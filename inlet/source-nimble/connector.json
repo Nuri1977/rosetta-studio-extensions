@@ -1,0 +1,161 @@
+{
+  "inlet": 1,
+  "type": "source-nimble",
+  "displayName": "Nimble",
+  "description": "Reads the people and companies of a Nimble CRM account through the Nimble API.",
+  "icon": {
+    "badge": "NB",
+    "color": "#27a9e1"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-nimble",
+  "spec": {
+    "type": "object",
+    "title": "Nimble",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "In Nimble, Settings → API Token: generate a token (admins only).",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Nimble API key (Settings → API Token)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.nimble.com/api/v1",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/contacts",
+      "query": {
+        "per_page": 1,
+        "fields": "first name"
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Nimble refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to Nimble."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "dedupe": true,
+    "records": "resources",
+    "paginate": {
+      "type": "page_number",
+      "startAt": 1,
+      "size": 100,
+      "stop": "{{ response.meta.page >= response.meta.pages }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "people",
+      "request": {
+        "path": "/contacts",
+        "query": {
+          "record_type": "person",
+          "page": "{{ page.number }}",
+          "per_page": 100,
+          "sort": "created:asc"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "first_name": {
+          "type": "string",
+          "value": "{{ record.fields['first name'][0].value }}"
+        },
+        "last_name": {
+          "type": "string",
+          "value": "{{ record.fields['last name'][0].value }}"
+        },
+        "title": {
+          "type": "string",
+          "value": "{{ record.fields['title'][0].value }}"
+        },
+        "parent_company": {
+          "type": "string",
+          "value": "{{ record.fields['parent company'][0].value }}"
+        },
+        "email": {
+          "type": "string",
+          "value": "{{ record.fields['email'][0].value }}"
+        },
+        "phone": {
+          "type": "string",
+          "value": "{{ record.fields['phone'][0].value }}"
+        },
+        "owner_id": "string",
+        "tags": "json",
+        "fields": "json",
+        "created": "timestamp",
+        "updated": "timestamp",
+        "last_contacted": "timestamp"
+      }
+    },
+    {
+      "name": "companies",
+      "request": {
+        "path": "/contacts",
+        "query": {
+          "record_type": "company",
+          "page": "{{ page.number }}",
+          "per_page": 100,
+          "sort": "created:asc"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "company_name": {
+          "type": "string",
+          "value": "{{ record.fields['company name'][0].value }}"
+        },
+        "domain": {
+          "type": "string",
+          "value": "{{ record.fields['URL'][0].value }}"
+        },
+        "email": {
+          "type": "string",
+          "value": "{{ record.fields['email'][0].value }}"
+        },
+        "phone": {
+          "type": "string",
+          "value": "{{ record.fields['phone'][0].value }}"
+        },
+        "owner_id": "string",
+        "tags": "json",
+        "fields": "json",
+        "created": "timestamp",
+        "updated": "timestamp",
+        "last_contacted": "timestamp"
+      }
+    }
+  ]
+}
