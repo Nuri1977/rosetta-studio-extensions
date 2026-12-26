@@ -1,0 +1,252 @@
+{
+  "inlet": 1,
+  "type": "source-snipcart",
+  "displayName": "Snipcart",
+  "description": "Reads the orders, customers and products of a Snipcart store.",
+  "icon": {
+    "badge": "SC",
+    "color": "#2f80ed"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-snipcart",
+  "spec": {
+    "type": "object",
+    "title": "Snipcart",
+    "required": [
+      "secret_key"
+    ],
+    "properties": {
+      "secret_key": {
+        "type": "string",
+        "title": "Secret API key",
+        "description": "In the Snipcart dashboard, Account → API keys → Secret API keys → Create. A test key reads test mode data, a live key live data.",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.secret_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Snipcart secret API key (Account → API keys)."
+    }
+  ],
+  "requester": {
+    "base": "https://app.snipcart.com/api",
+    "auth": {
+      "type": "basic",
+      "username": "{{ vars.key }}",
+      "password": ""
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.errors[0].message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/orders",
+      "query": {
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Snipcart refused the secret API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Snipcart ({{ response.totalItems }} orders)."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "items",
+    "paginate": {
+      "type": "offset",
+      "size": 50
+    },
+    "request": {
+      "query": {
+        "offset": "{{ page.offset }}",
+        "limit": 50
+      }
+    }
+  },
+  "streams": [
+    {
+      "name": "orders",
+      "primaryKey": "token",
+      "request": {
+        "path": "/orders"
+      },
+      "columns": {
+        "token": "string",
+        "invoice_number": {
+          "type": "string",
+          "from": "invoiceNumber"
+        },
+        "creation_date": {
+          "type": "timestamp",
+          "from": "creationDate"
+        },
+        "modification_date": {
+          "type": "timestamp",
+          "from": "modificationDate"
+        },
+        "completion_date": {
+          "type": "timestamp",
+          "from": "completionDate"
+        },
+        "status": "string",
+        "payment_status": {
+          "type": "string",
+          "from": "paymentStatus"
+        },
+        "payment_method": {
+          "type": "string",
+          "from": "paymentMethod"
+        },
+        "email": "string",
+        "currency": "string",
+        "items_total": {
+          "type": "number",
+          "from": "itemsTotal"
+        },
+        "subtotal": "number",
+        "total_taxes": {
+          "type": "number",
+          "from": "totalTaxes"
+        },
+        "shipping_fees": {
+          "type": "number",
+          "from": "shippingFees"
+        },
+        "final_grand_total": {
+          "type": "number",
+          "from": "finalGrandTotal"
+        },
+        "billing_address_country": {
+          "type": "string",
+          "from": "billingAddressCountry"
+        },
+        "shipping_address_country": {
+          "type": "string",
+          "from": "shippingAddressCountry"
+        },
+        "mode": "string",
+        "items": "json",
+        "discounts": "json",
+        "taxes": "json"
+      }
+    },
+    {
+      "name": "customers",
+      "request": {
+        "path": "/customers"
+      },
+      "columns": {
+        "id": "string",
+        "email": "string",
+        "mode": "string",
+        "status": "string",
+        "creation_date": {
+          "type": "timestamp",
+          "from": "creationDate"
+        },
+        "orders_count": {
+          "type": "integer",
+          "from": "statistics.ordersCount"
+        },
+        "orders_amount": {
+          "type": "number",
+          "from": "statistics.ordersAmount"
+        },
+        "subscriptions_count": {
+          "type": "integer",
+          "from": "statistics.subscriptionsCount"
+        },
+        "billing_address_name": {
+          "type": "string",
+          "from": "billingAddressName"
+        },
+        "billing_address_company_name": {
+          "type": "string",
+          "from": "billingAddressCompanyName"
+        },
+        "billing_address_city": {
+          "type": "string",
+          "from": "billingAddressCity"
+        },
+        "billing_address_country": {
+          "type": "string",
+          "from": "billingAddressCountry"
+        },
+        "shipping_address_same_as_billing": {
+          "type": "boolean",
+          "from": "shippingAddressSameAsBilling"
+        }
+      }
+    },
+    {
+      "name": "products",
+      "request": {
+        "path": "/products",
+        "query": {
+          "archived": true
+        }
+      },
+      "columns": {
+        "id": "string",
+        "user_defined_id": {
+          "type": "string",
+          "from": "userDefinedId"
+        },
+        "name": "string",
+        "url": "string",
+        "price": "number",
+        "archived": "boolean",
+        "mode": "string",
+        "stock": "integer",
+        "total_stock": {
+          "type": "integer",
+          "from": "totalStock"
+        },
+        "allow_out_of_stock_purchases": {
+          "type": "boolean",
+          "from": "allowOutOfStockPurchases"
+        },
+        "inventory_management_method": {
+          "type": "string",
+          "from": "inventoryManagementMethod"
+        },
+        "number_of_sales": {
+          "type": "integer",
+          "from": "statistics.numberOfSales"
+        },
+        "total_sales": {
+          "type": "number",
+          "from": "statistics.totalSales"
+        },
+        "categories": "json",
+        "variants": "json",
+        "custom_fields": {
+          "type": "json",
+          "from": "customFields"
+        },
+        "creation_date": {
+          "type": "timestamp",
+          "from": "creationDate"
+        },
+        "modification_date": {
+          "type": "timestamp",
+          "from": "modificationDate"
+        }
+      }
+    }
+  ]
+}

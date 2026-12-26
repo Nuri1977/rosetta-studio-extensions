@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-freescout",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: FreeScout",
+  "description": "A FreeScout source for Rosetta Inlet: reads the conversations, customers, mailboxes, users and tags of a FreeScout help desk.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

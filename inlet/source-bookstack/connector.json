@@ -1,0 +1,232 @@
+{
+  "inlet": 1,
+  "type": "source-bookstack",
+  "displayName": "BookStack",
+  "description": "Reads the shelves, books, chapters, pages and attachments of a BookStack wiki.",
+  "icon": {
+    "badge": "BS",
+    "color": "#206ea7"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-bookstack",
+  "spec": {
+    "type": "object",
+    "title": "BookStack",
+    "required": [
+      "base_url",
+      "token_id",
+      "token_secret"
+    ],
+    "properties": {
+      "base_url": {
+        "type": "string",
+        "title": "BookStack address",
+        "description": "The address of your BookStack, such as https://wiki.example.com.",
+        "order": 0
+      },
+      "token_id": {
+        "type": "string",
+        "title": "Token ID",
+        "description": "In BookStack, your profile → Edit profile → API Tokens → Create Token. Your role needs the Access System API permission.",
+        "order": 1
+      },
+      "token_secret": {
+        "type": "string",
+        "title": "Token secret",
+        "description": "The secret shown once beside the token ID.",
+        "secret": true,
+        "order": 2
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Only read content changed on or after this day. Leave empty to read everything.",
+        "format": "date",
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "id": "{{ (config.token_id ?? '') | trim }}",
+    "secret": "{{ (config.token_secret ?? '') | trim }}",
+    "base": "{{ ((config.base_url ?? '') | trim) | replace('/api', '') | match('^(.*?)/*$', 1) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.base | matches('^https?://')) }}",
+      "message": "Give the address of your BookStack, starting with https://."
+    },
+    {
+      "when": "{{ not vars.id or not vars.secret }}",
+      "message": "Paste a BookStack token ID and secret (your profile → API Tokens)."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}/api",
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "Token {{ vars.id }}:{{ vars.secret }}"
+    },
+    "error": [
+      "{{ response.error.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/books",
+      "query": {
+        "count": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "BookStack refused the token ({{ error ?? 'forbidden' }})."
+      }
+    ],
+    "success": "Connected to BookStack ({{ response.total }} books)."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "data",
+    "paginate": {
+      "type": "offset",
+      "size": 500
+    },
+    "incremental": {
+      "cursor": "updated_at",
+      "start": "{{ config.start_date ?? null }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "shelves",
+      "request": {
+        "path": "/shelves",
+        "query": {
+          "count": 500,
+          "offset": "{{ page.offset }}",
+          "sort": "+id",
+          "filter[updated_at:gte]": "{{ (start | iso | match('^(.{19})', 1)) | replace('T', ' ') }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "slug": "string",
+        "description": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp",
+        "created_by": "integer",
+        "updated_by": "integer",
+        "owned_by": "integer"
+      }
+    },
+    {
+      "name": "books",
+      "request": {
+        "path": "/books",
+        "query": {
+          "count": 500,
+          "offset": "{{ page.offset }}",
+          "sort": "+id",
+          "filter[updated_at:gte]": "{{ (start | iso | match('^(.{19})', 1)) | replace('T', ' ') }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "slug": "string",
+        "description": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp",
+        "created_by": "integer",
+        "updated_by": "integer",
+        "owned_by": "integer"
+      }
+    },
+    {
+      "name": "chapters",
+      "request": {
+        "path": "/chapters",
+        "query": {
+          "count": 500,
+          "offset": "{{ page.offset }}",
+          "sort": "+id",
+          "filter[updated_at:gte]": "{{ (start | iso | match('^(.{19})', 1)) | replace('T', ' ') }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "book_id": "integer",
+        "name": "string",
+        "slug": "string",
+        "book_slug": "string",
+        "description": "string",
+        "priority": "integer",
+        "created_at": "timestamp",
+        "updated_at": "timestamp",
+        "created_by": "integer",
+        "updated_by": "integer",
+        "owned_by": "integer"
+      }
+    },
+    {
+      "name": "pages",
+      "request": {
+        "path": "/pages",
+        "query": {
+          "count": 500,
+          "offset": "{{ page.offset }}",
+          "sort": "+id",
+          "filter[updated_at:gte]": "{{ (start | iso | match('^(.{19})', 1)) | replace('T', ' ') }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "book_id": "integer",
+        "chapter_id": "integer",
+        "name": "string",
+        "slug": "string",
+        "book_slug": "string",
+        "priority": "integer",
+        "draft": "boolean",
+        "template": "boolean",
+        "revision_count": "integer",
+        "editor": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp",
+        "created_by": "integer",
+        "updated_by": "integer",
+        "owned_by": "integer"
+      }
+    },
+    {
+      "name": "attachments",
+      "request": {
+        "path": "/attachments",
+        "query": {
+          "count": 500,
+          "offset": "{{ page.offset }}",
+          "sort": "+id",
+          "filter[updated_at:gte]": "{{ (start | iso | match('^(.{19})', 1)) | replace('T', ' ') }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "extension": "string",
+        "uploaded_to": "integer",
+        "external": "boolean",
+        "order": "integer",
+        "created_at": "timestamp",
+        "updated_at": "timestamp",
+        "created_by": "integer",
+        "updated_by": "integer"
+      }
+    }
+  ]
+}

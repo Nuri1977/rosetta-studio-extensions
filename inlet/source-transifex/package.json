@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-transifex",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Transifex",
+  "description": "A Transifex source for Rosetta Inlet: reads the organizations, projects, resources and translation progress of a Transifex account.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

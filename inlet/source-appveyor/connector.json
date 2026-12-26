@@ -1,0 +1,213 @@
+{
+  "inlet": 1,
+  "type": "source-appveyor",
+  "displayName": "AppVeyor",
+  "description": "Reads the projects and build history of an AppVeyor account.",
+  "icon": {
+    "badge": "AV",
+    "color": "#00b3e0"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-appveyor",
+  "spec": {
+    "type": "object",
+    "title": "AppVeyor",
+    "required": [
+      "api_token"
+    ],
+    "properties": {
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "In AppVeyor, your account menu → My Profile → API Keys. Copy the bearer token.",
+        "secret": true,
+        "order": 0
+      },
+      "account_name": {
+        "type": "string",
+        "title": "Account name",
+        "description": "Needed with a user-level (v2) key that can see several accounts: the account name, as in ci.appveyor.com/project/<account>/<project>. Leave empty for an account-level key.",
+        "order": 1
+      },
+      "server_url": {
+        "type": "string",
+        "title": "Server",
+        "description": "https://ci.appveyor.com, or the address of your AppVeyor Server.",
+        "default": "https://ci.appveyor.com",
+        "order": 2
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "The first sync reads builds started on or after this day. Leave empty to read the whole history.",
+        "format": "date",
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.api_token ?? '') | trim }}",
+    "account": "{{ (config.account_name ?? '') | trim }}",
+    "server": "{{ ((config.server_url ?? '') | trim | default('https://ci.appveyor.com')) | replace('/api', '') | match('^(.*?)/*$', 1) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste an AppVeyor API token (My Profile → API Keys)."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.server }}/api{{ if(vars.account, '/account/' + vars.account, '') }}",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/projects"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "AppVeyor refused the API token ({{ error ?? 'unauthorized' }}). A user-level (v2) key also needs the account name."
+      }
+    ],
+    "success": "Connected to AppVeyor ({{ response | length }} projects)."
+  },
+  "streams": [
+    {
+      "name": "projects",
+      "primaryKey": "project_id",
+      "records": "",
+      "paginate": {
+        "type": "none"
+      },
+      "request": {
+        "path": "/projects"
+      },
+      "columns": {
+        "project_id": {
+          "type": "integer",
+          "from": "projectId"
+        },
+        "account_id": {
+          "type": "integer",
+          "from": "accountId"
+        },
+        "account_name": {
+          "type": "string",
+          "from": "accountName"
+        },
+        "name": "string",
+        "slug": "string",
+        "repository_type": {
+          "type": "string",
+          "from": "repositoryType"
+        },
+        "repository_scm": {
+          "type": "string",
+          "from": "repositoryScm"
+        },
+        "repository_name": {
+          "type": "string",
+          "from": "repositoryName"
+        },
+        "repository_branch": {
+          "type": "string",
+          "from": "repositoryBranch"
+        },
+        "is_private": {
+          "type": "boolean",
+          "from": "isPrivate"
+        },
+        "created": "timestamp",
+        "updated": "timestamp"
+      }
+    },
+    {
+      "name": "builds",
+      "primaryKey": "build_id",
+      "slices": {
+        "type": "parent",
+        "stream": "projects"
+      },
+      "records": "builds",
+      "request": {
+        "path": "/projects/{{ slice.parent.account_name }}/{{ slice.parent.slug }}/history",
+        "query": {
+          "recordsNumber": 100,
+          "startBuildId": "{{ page.token }}"
+        }
+      },
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.builds[-1].buildId }}",
+        "stop": "{{ (response.builds | length) < 100 or (start and (response.builds[-1].created | unix) < (start | unix)) }}"
+      },
+      "incremental": {
+        "cursor": "created",
+        "start": "{{ config.start_date ?? null }}",
+        "lookback": "1d",
+        "filter": true
+      },
+      "columns": {
+        "build_id": {
+          "type": "integer",
+          "from": "buildId"
+        },
+        "project_id": {
+          "type": "integer",
+          "value": "{{ slice.parent.project_id }}"
+        },
+        "build_number": {
+          "type": "integer",
+          "from": "buildNumber"
+        },
+        "version": "string",
+        "message": "string",
+        "branch": "string",
+        "is_tag": {
+          "type": "boolean",
+          "from": "isTag"
+        },
+        "tag_name": {
+          "type": "string",
+          "from": "tagName"
+        },
+        "pull_request_id": {
+          "type": "string",
+          "from": "pullRequestId"
+        },
+        "commit_id": {
+          "type": "string",
+          "from": "commitId"
+        },
+        "author_name": {
+          "type": "string",
+          "from": "authorName"
+        },
+        "author_username": {
+          "type": "string",
+          "from": "authorUsername"
+        },
+        "committer_name": {
+          "type": "string",
+          "from": "committerName"
+        },
+        "committed": "timestamp",
+        "status": "string",
+        "created": "timestamp",
+        "started": "timestamp",
+        "finished": "timestamp",
+        "updated": "timestamp",
+        "jobs": "json"
+      }
+    }
+  ]
+}
