@@ -1,0 +1,181 @@
+{
+  "inlet": 1,
+  "type": "source-tidycal",
+  "displayName": "TidyCal",
+  "description": "Reads the bookings, booking types, contacts and teams of a TidyCal account.",
+  "icon": {
+    "badge": "TC",
+    "color": "#2563eb"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-tidycal",
+  "spec": {
+    "type": "object",
+    "title": "TidyCal",
+    "required": [
+      "api_token"
+    ],
+    "properties": {
+      "api_token": {
+        "type": "string",
+        "title": "Personal access token",
+        "description": "In TidyCal, Integrations → Advanced → Manage API keys → Personal tokens → Create new token.",
+        "secret": true,
+        "order": 0
+      },
+      "include_cancelled": {
+        "type": "boolean",
+        "title": "Include cancelled bookings",
+        "description": "Also read bookings that were cancelled.",
+        "default": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.api_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a TidyCal personal access token (Integrations → Advanced → Manage API keys)."
+    }
+  ],
+  "requester": {
+    "base": "https://tidycal.com/api",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/booking-types"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "TidyCal refused the token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to TidyCal ({{ response.total ?? response.meta.total ?? 0 }} booking types)."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "data",
+    "paginate": {
+      "type": "next_url",
+      "url": "{{ response.next_page_url ?? response.links.next }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "bookings",
+      "request": {
+        "path": "/bookings",
+        "query": {
+          "per_page": 100,
+          "order_by": "id",
+          "cancelled": "{{ if(config.include_cancelled == false, 'false', null) }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "booking_type_id": "integer",
+        "contact_id": "integer",
+        "starts_at": "timestamp",
+        "ends_at": "timestamp",
+        "cancelled_at": "timestamp",
+        "timezone": "string",
+        "meeting_url": "string",
+        "meeting_id": "string",
+        "seats": "integer",
+        "coupon_code": "string",
+        "contact_email": {
+          "type": "string",
+          "from": "contact.email"
+        },
+        "contact_name": {
+          "type": "string",
+          "from": "contact.name"
+        },
+        "questions": {
+          "type": "json",
+          "from": "questions"
+        },
+        "payment": {
+          "type": "json",
+          "from": "payment"
+        },
+        "hosts": {
+          "type": "json",
+          "from": "hosts"
+        },
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "booking_types",
+      "request": {
+        "path": "/booking-types"
+      },
+      "columns": {
+        "id": "integer",
+        "user_id": "integer",
+        "title": "string",
+        "description": "string",
+        "url_slug": "string",
+        "url": "string",
+        "duration_minutes": "integer",
+        "padding_minutes": "integer",
+        "price": "number",
+        "currency_code": "string",
+        "payment_platform": "string",
+        "private": "boolean",
+        "max_bookings": "integer",
+        "language": "string",
+        "disabled_at": "timestamp",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "contacts",
+      "request": {
+        "path": "/contacts",
+        "query": {
+          "per_page": 100
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "first_name": "string",
+        "last_name": "string",
+        "email": "string",
+        "phone_number": "string",
+        "timezone": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "teams",
+      "request": {
+        "path": "/teams"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    }
+  ]
+}
