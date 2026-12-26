@@ -1,0 +1,217 @@
+{
+  "inlet": 1,
+  "type": "source-upcloud",
+  "displayName": "UpCloud",
+  "description": "Reads the servers, storages, IP addresses, networks and zones of an UpCloud account.",
+  "icon": {
+    "badge": "UC",
+    "color": "#7b00ff"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-upcloud",
+  "spec": {
+    "type": "object",
+    "title": "UpCloud",
+    "properties": {
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "An UpCloud API token (ucat_…), made with the API or in the Control Panel. Or leave empty and give an API user name and password below.",
+        "secret": true,
+        "order": 0
+      },
+      "username": {
+        "type": "string",
+        "title": "API user name",
+        "description": "Only without a token: an UpCloud (sub-)account with API access switched on (Control Panel → People → the user → Allow API connections).",
+        "order": 1
+      },
+      "password": {
+        "type": "string",
+        "title": "API password",
+        "description": "The password of that user.",
+        "secret": true,
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.api_token ?? '') | trim }}",
+    "user": "{{ (config.username ?? '') | trim }}",
+    "auth": "{{ if((config.api_token ?? '') | trim, 'token', 'password') }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token and not (vars.user and config.password) }}",
+      "message": "Paste an UpCloud API token, or give an API user name and password."
+    }
+  ],
+  "requester": {
+    "base": "https://api.upcloud.com/1.3",
+    "auth": {
+      "type": "switch",
+      "on": "{{ vars.auth }}",
+      "cases": {
+        "token": {
+          "type": "bearer",
+          "token": "{{ vars.token }}"
+        },
+        "password": {
+          "type": "basic",
+          "username": "{{ vars.user }}",
+          "password": "{{ config.password }}"
+        }
+      }
+    },
+    "error": [
+      "{{ response.error.error_message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/account"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "UpCloud refused the sign-in ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to UpCloud as {{ response.account.username }}."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "zones",
+      "primaryKey": "id",
+      "records": "zones.zone",
+      "request": {
+        "path": "/zone"
+      },
+      "columns": {
+        "id": "string",
+        "description": "string",
+        "public": "string"
+      }
+    },
+    {
+      "name": "servers",
+      "primaryKey": "uuid",
+      "records": "servers.server",
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "request": {
+        "path": "/server",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "uuid": "string",
+        "hostname": "string",
+        "title": "string",
+        "zone": "string",
+        "state": "string",
+        "plan": "string",
+        "core_number": "integer",
+        "memory_amount": "integer",
+        "license": "number",
+        "tags": {
+          "type": "json",
+          "from": "tags.tag"
+        },
+        "labels": {
+          "type": "json",
+          "from": "labels.label"
+        }
+      }
+    },
+    {
+      "name": "storages",
+      "primaryKey": "uuid",
+      "records": "storages.storage",
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "request": {
+        "path": "/storage/private",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "uuid": "string",
+        "title": "string",
+        "type": "string",
+        "access": "string",
+        "state": "string",
+        "size": "integer",
+        "tier": "string",
+        "zone": "string",
+        "encrypted": "string",
+        "license": "number",
+        "created": "timestamp",
+        "labels": {
+          "type": "json",
+          "from": "labels.label"
+        }
+      }
+    },
+    {
+      "name": "ip_addresses",
+      "primaryKey": "address",
+      "records": "ip_addresses.ip_address",
+      "request": {
+        "path": "/ip_address"
+      },
+      "columns": {
+        "address": "string",
+        "access": "string",
+        "family": "string",
+        "ptr_record": "string",
+        "server": "string",
+        "mac": "string",
+        "floating": "string",
+        "part_of_plan": "string",
+        "zone": "string"
+      }
+    },
+    {
+      "name": "networks",
+      "primaryKey": "uuid",
+      "records": "networks.network",
+      "request": {
+        "path": "/network"
+      },
+      "columns": {
+        "uuid": "string",
+        "name": "string",
+        "type": "string",
+        "zone": "string",
+        "ip_networks": {
+          "type": "json",
+          "from": "ip_networks.ip_network"
+        },
+        "servers": {
+          "type": "json",
+          "from": "servers.server"
+        },
+        "labels": {
+          "type": "json",
+          "from": "labels.label"
+        }
+      }
+    }
+  ]
+}
