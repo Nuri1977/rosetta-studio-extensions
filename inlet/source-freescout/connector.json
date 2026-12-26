@@ -1,0 +1,324 @@
+{
+  "inlet": 1,
+  "type": "source-freescout",
+  "displayName": "FreeScout",
+  "description": "Reads the conversations, customers, mailboxes, users and tags of a FreeScout help desk.",
+  "icon": {
+    "badge": "FS",
+    "color": "#3f8abf"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-freescout",
+  "spec": {
+    "type": "object",
+    "title": "FreeScout",
+    "required": [
+      "base_url",
+      "api_key"
+    ],
+    "properties": {
+      "base_url": {
+        "type": "string",
+        "title": "FreeScout address",
+        "description": "The address of your FreeScout, such as https://help.example.com.",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "In FreeScout, Manage → API & Webhooks (the API & Webhooks module must be installed) → API key.",
+        "secret": true,
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "The first sync reads conversations and customers changed on or after this day. Leave empty to read them all.",
+        "format": "date",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "base": "{{ ((config.base_url ?? '') | trim) | replace('/api', '') | match('^(.*?)/*$', 1) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.base | matches('^https?://')) }}",
+      "message": "Give the address of your FreeScout, starting with https://."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a FreeScout API key (Manage → API & Webhooks)."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}/api",
+    "auth": {
+      "type": "header",
+      "name": "X-FreeScout-API-Key",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/mailboxes"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "FreeScout refused the API key ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 404,
+        "message": "No FreeScout API at {{ vars.base }}/api. Is the API & Webhooks module installed and switched on?"
+      }
+    ],
+    "success": "Connected to FreeScout ({{ response.page.totalElements }} mailboxes)."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "paginate": {
+      "type": "page_number",
+      "size": 50,
+      "stop": "{{ response.page.number >= response.page.totalPages }}"
+    },
+    "request": {
+      "query": {
+        "page": "{{ page.number }}",
+        "pageSize": 50
+      }
+    }
+  },
+  "streams": [
+    {
+      "name": "mailboxes",
+      "records": {
+        "path": "_embedded.mailboxes"
+      },
+      "request": {
+        "path": "/mailboxes"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "email": "string",
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "users",
+      "records": {
+        "path": "_embedded.users"
+      },
+      "request": {
+        "path": "/users"
+      },
+      "columns": {
+        "id": "integer",
+        "first_name": {
+          "type": "string",
+          "from": "firstName"
+        },
+        "last_name": {
+          "type": "string",
+          "from": "lastName"
+        },
+        "email": "string",
+        "role": "string",
+        "job_title": {
+          "type": "string",
+          "from": "jobTitle"
+        },
+        "phone": "string",
+        "timezone": "string",
+        "language": "string",
+        "alternate_emails": {
+          "type": "string",
+          "from": "alternateEmails"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "tags",
+      "records": {
+        "path": "_embedded.tags"
+      },
+      "request": {
+        "path": "/tags"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "counter": "integer",
+        "color": "integer"
+      }
+    },
+    {
+      "name": "customers",
+      "records": {
+        "path": "_embedded.customers"
+      },
+      "request": {
+        "path": "/customers",
+        "query": {
+          "updatedSince": "{{ if(start, (start | iso | match('^(.{19})', 1)) + 'Z', null) }}",
+          "sortField": "updatedAt",
+          "sortOrder": "asc"
+        }
+      },
+      "incremental": {
+        "cursor": "updated_at",
+        "start": "{{ config.start_date ?? null }}"
+      },
+      "columns": {
+        "id": "integer",
+        "first_name": {
+          "type": "string",
+          "from": "firstName"
+        },
+        "last_name": {
+          "type": "string",
+          "from": "lastName"
+        },
+        "company": "string",
+        "job_title": {
+          "type": "string",
+          "from": "jobTitle"
+        },
+        "photo_url": {
+          "type": "string",
+          "from": "photoUrl"
+        },
+        "notes": "string",
+        "emails": {
+          "type": "json",
+          "from": "_embedded.emails"
+        },
+        "phones": {
+          "type": "json",
+          "from": "_embedded.phones"
+        },
+        "address": {
+          "type": "json",
+          "from": "_embedded.address"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "conversations",
+      "records": {
+        "path": "_embedded.conversations"
+      },
+      "request": {
+        "path": "/conversations",
+        "query": {
+          "updatedSince": "{{ if(start, (start | iso | match('^(.{19})', 1)) + 'Z', null) }}",
+          "sortField": "updatedAt",
+          "sortOrder": "asc"
+        }
+      },
+      "incremental": {
+        "cursor": "updated_at",
+        "start": "{{ config.start_date ?? null }}"
+      },
+      "columns": {
+        "id": "integer",
+        "number": "integer",
+        "threads_count": {
+          "type": "integer",
+          "from": "threads"
+        },
+        "type": "string",
+        "folder_id": {
+          "type": "integer",
+          "from": "folderId"
+        },
+        "status": "string",
+        "state": "string",
+        "subject": "string",
+        "preview": "string",
+        "mailbox_id": {
+          "type": "integer",
+          "from": "mailboxId"
+        },
+        "assignee_id": {
+          "type": "integer",
+          "from": "assignee.id"
+        },
+        "customer_id": {
+          "type": "integer",
+          "from": "customer.id"
+        },
+        "customer_email": {
+          "type": "string",
+          "from": "customer.email"
+        },
+        "created_by": {
+          "type": "json",
+          "from": "createdBy"
+        },
+        "closed_by": {
+          "type": "integer",
+          "from": "closedBy"
+        },
+        "source": "json",
+        "cc": "json",
+        "bcc": "json",
+        "custom_fields": {
+          "type": "json",
+          "from": "customFields"
+        },
+        "customer_waiting_since": {
+          "type": "json",
+          "from": "customerWaitingSince"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        },
+        "closed_at": {
+          "type": "timestamp",
+          "from": "closedAt"
+        },
+        "user_updated_at": {
+          "type": "timestamp",
+          "from": "userUpdatedAt"
+        }
+      }
+    }
+  ]
+}
