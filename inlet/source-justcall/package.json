@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-justcall",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: JustCall",
+  "description": "A JustCall source for Rosetta Inlet: reads the calls, users and phone numbers of a JustCall account through the JustCall API (v2.1).",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
