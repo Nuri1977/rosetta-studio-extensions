@@ -1,0 +1,195 @@
+{
+  "inlet": 1,
+  "type": "source-pennylane",
+  "displayName": "Pennylane",
+  "description": "Reads the customers, suppliers, products, customer invoices and supplier invoices of a Pennylane company.",
+  "icon": {
+    "badge": "PL",
+    "color": "#00a86b"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-pennylane",
+  "spec": {
+    "type": "object",
+    "title": "Pennylane",
+    "required": [
+      "api_token"
+    ],
+    "properties": {
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "In Pennylane, Settings → Connectivity → Developers → Generate an API token, read-only, for the company to read.",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.api_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a Pennylane API token (Settings → Connectivity → Developers)."
+    }
+  ],
+  "requester": {
+    "base": "https://app.pennylane.com/api/external/v2",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.error }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/me"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Pennylane refused the API token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to Pennylane: {{ response.company.name ?? 'company' }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "dedupe": true,
+    "records": "items",
+    "paginate": {
+      "type": "token",
+      "token": "{{ response.next_cursor }}",
+      "stop": "{{ not response.has_more }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "customers",
+      "request": {
+        "path": "/customers",
+        "query": {
+          "limit": 100,
+          "cursor": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "customer_type": "string",
+        "reference": "string",
+        "emails": "json",
+        "phone": "string",
+        "billing_address": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "suppliers",
+      "request": {
+        "path": "/suppliers",
+        "query": {
+          "limit": 100,
+          "cursor": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "emails": "json",
+        "postal_address": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "products",
+      "request": {
+        "path": "/products",
+        "query": {
+          "limit": 100,
+          "cursor": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "label": "string",
+        "description": "string",
+        "reference": "string",
+        "unit": "string",
+        "price_before_tax": "number",
+        "vat_rate": "string",
+        "currency": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "customer_invoices",
+      "request": {
+        "path": "/customer_invoices",
+        "query": {
+          "limit": 100,
+          "cursor": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "label": "string",
+        "invoice_number": "string",
+        "customer_id": {
+          "type": "integer",
+          "from": "customer.id"
+        },
+        "status": "string",
+        "paid": "boolean",
+        "currency": "string",
+        "amount": "number",
+        "currency_amount": "number",
+        "currency_tax": "number",
+        "remaining_amount": "number",
+        "date": "date",
+        "deadline": "date",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "supplier_invoices",
+      "request": {
+        "path": "/supplier_invoices",
+        "query": {
+          "limit": 100,
+          "cursor": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "label": "string",
+        "invoice_number": "string",
+        "supplier_id": {
+          "type": "integer",
+          "from": "supplier.id"
+        },
+        "status": "string",
+        "paid": "boolean",
+        "currency": "string",
+        "amount": "number",
+        "currency_amount": "number",
+        "currency_tax": "number",
+        "remaining_amount": "number",
+        "date": "date",
+        "deadline": "date",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    }
+  ]
+}

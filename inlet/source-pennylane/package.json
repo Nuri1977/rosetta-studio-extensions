@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-pennylane",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Pennylane",
+  "description": "A Pennylane source for Rosetta Inlet: reads the customers, suppliers, products, customer invoices and supplier invoices of a Pennylane company.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
