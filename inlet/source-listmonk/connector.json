@@ -1,0 +1,218 @@
+{
+  "inlet": 1,
+  "type": "source-listmonk",
+  "displayName": "listmonk",
+  "description": "Reads the subscribers, lists, campaigns and templates of a listmonk server.",
+  "icon": {
+    "badge": "LM",
+    "color": "#0055d4"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-listmonk",
+  "spec": {
+    "type": "object",
+    "title": "listmonk",
+    "required": [
+      "url",
+      "api_user",
+      "api_token"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Server address",
+        "description": "The address of your listmonk server, such as https://lists.example.com.",
+        "order": 0
+      },
+      "api_user": {
+        "type": "string",
+        "title": "API user",
+        "description": "The name of a listmonk API user: in listmonk, Admin → Users, add a user of the API type with a role that can read subscribers, lists, campaigns and templates.",
+        "order": 1
+      },
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "The token listmonk shows once when the API user is made.",
+        "secret": true,
+        "order": 2
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read subscribers changed on or after this day (YYYY-MM-DD). Empty for everything.",
+        "format": "date",
+        "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$",
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "base": "{{ (config.url ?? '') | trim | match('^(https?://[^/?#]+(/[^?#]*[^/?#])?)/*$', 1) }}",
+    "user": "{{ (config.api_user ?? '') | trim }}",
+    "key": "{{ (config.api_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.base }}",
+      "message": "Fill in the address of your listmonk server, starting with https://."
+    },
+    {
+      "when": "{{ not vars.user or not vars.key }}",
+      "message": "Fill in a listmonk API user and its token (Admin → Users)."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}/api",
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "token {{ vars.user }}:{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/lists",
+      "query": {
+        "per_page": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "listmonk refused the API user or token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to listmonk: {{ response.data.total }} lists."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "subscribers",
+      "records": "data.results",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "startAt": 1,
+        "stop": "{{ response.data.page * response.data.per_page >= response.data.total }}"
+      },
+      "request": {
+        "path": "/subscribers",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": 100,
+          "order_by": "updated_at",
+          "order": "asc",
+          "query": "{{ 'subscribers.updated_at >= ' + \"'\" + (start | iso) + \"'\" }}"
+        }
+      },
+      "incremental": {
+        "cursor": "updated_at",
+        "start": "{{ config.start_date or '2000-01-01' }}",
+        "lookback": "1h"
+      },
+      "columns": {
+        "id": "integer",
+        "uuid": "string",
+        "email": "string",
+        "name": "string",
+        "status": "string",
+        "attribs": "json",
+        "lists": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "lists",
+      "records": "data.results",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "startAt": 1,
+        "stop": "{{ response.data.page * response.data.per_page >= response.data.total }}"
+      },
+      "request": {
+        "path": "/lists",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": 100
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "uuid": "string",
+        "name": "string",
+        "type": "string",
+        "optin": "string",
+        "tags": "json",
+        "subscriber_count": "integer",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "campaigns",
+      "records": "data.results",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "startAt": 1,
+        "stop": "{{ response.data.page * response.data.per_page >= response.data.total }}"
+      },
+      "request": {
+        "path": "/campaigns",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": 100
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "uuid": "string",
+        "name": "string",
+        "subject": "string",
+        "from_email": "string",
+        "status": "string",
+        "type": "string",
+        "tags": "json",
+        "lists": "json",
+        "sent": "integer",
+        "to_send": "integer",
+        "views": "integer",
+        "clicks": "integer",
+        "bounces": "integer",
+        "send_at": "timestamp",
+        "started_at": "timestamp",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "templates",
+      "records": "data",
+      "request": {
+        "path": "/templates",
+        "query": {
+          "no_body": "true"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "type": "string",
+        "is_default": "boolean",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    }
+  ]
+}
