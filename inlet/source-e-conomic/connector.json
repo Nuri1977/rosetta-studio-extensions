@@ -1,0 +1,333 @@
+{
+  "inlet": 1,
+  "type": "source-e-conomic",
+  "displayName": "e-conomic",
+  "description": "Reads the customers, suppliers, products, booked invoices and accounts of an e-conomic agreement through the e-conomic REST API.",
+  "icon": {
+    "badge": "EC",
+    "color": "#1b8c4a"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-e-conomic",
+  "spec": {
+    "type": "object",
+    "title": "e-conomic",
+    "required": [
+      "app_secret_token",
+      "agreement_grant_token"
+    ],
+    "properties": {
+      "app_secret_token": {
+        "type": "string",
+        "title": "App secret token",
+        "description": "The secret token of your e-conomic app, from the e-conomic developer portal (secure.e-conomic.com/developer).",
+        "secret": true,
+        "order": 0
+      },
+      "agreement_grant_token": {
+        "type": "string",
+        "title": "Agreement grant token",
+        "description": "The token you get when the agreement installs your app (the grant link of the app). It gives access to that one agreement.",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "app": "{{ (config.app_secret_token ?? '') | trim }}",
+    "grant": "{{ (config.agreement_grant_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.app }}",
+      "message": "Paste the app secret token."
+    },
+    {
+      "when": "{{ not vars.grant }}",
+      "message": "Paste the agreement grant token."
+    }
+  ],
+  "requester": {
+    "base": "https://restapi.e-conomic.com",
+    "headers": {
+      "X-AppSecretToken": "{{ vars.app }}"
+    },
+    "auth": {
+      "type": "header",
+      "name": "X-AgreementGrantToken",
+      "value": "{{ vars.grant }}"
+    },
+    "error": "{{ response.message }}"
+  },
+  "check": {
+    "request": {
+      "path": "/self"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "e-conomic refused the tokens ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to e-conomic agreement {{ response.agreementNumber }} ({{ response.company.name }})."
+  },
+  "defaults": {
+    "dedupe": true,
+    "records": "collection",
+    "paginate": {
+      "type": "next_url",
+      "url": "{{ response.pagination.nextPage }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "customers",
+      "request": {
+        "path": "/customers",
+        "query": {
+          "pagesize": 100
+        }
+      },
+      "primaryKey": "customer_number",
+      "columns": {
+        "customer_number": {
+          "type": "integer",
+          "from": "customerNumber"
+        },
+        "name": "string",
+        "currency": "string",
+        "email": "string",
+        "address": "string",
+        "city": "string",
+        "zip": "string",
+        "country": "string",
+        "telephone_and_fax_number": {
+          "type": "string",
+          "from": "telephoneAndFaxNumber"
+        },
+        "corporate_identification_number": {
+          "type": "string",
+          "from": "corporateIdentificationNumber"
+        },
+        "balance": "number",
+        "due_amount": {
+          "type": "number",
+          "from": "dueAmount"
+        },
+        "credit_limit": {
+          "type": "number",
+          "from": "creditLimit"
+        },
+        "barred": "boolean",
+        "customer_group_number": {
+          "type": "integer",
+          "from": "customerGroup.customerGroupNumber"
+        },
+        "payment_terms_number": {
+          "type": "integer",
+          "from": "paymentTerms.paymentTermsNumber"
+        },
+        "vat_zone_number": {
+          "type": "integer",
+          "from": "vatZone.vatZoneNumber"
+        },
+        "last_updated": {
+          "type": "timestamp",
+          "from": "lastUpdated"
+        }
+      }
+    },
+    {
+      "name": "suppliers",
+      "request": {
+        "path": "/suppliers",
+        "query": {
+          "pagesize": 100
+        }
+      },
+      "primaryKey": "supplier_number",
+      "columns": {
+        "supplier_number": {
+          "type": "integer",
+          "from": "supplierNumber"
+        },
+        "name": "string",
+        "currency": "string",
+        "email": "string",
+        "address": "string",
+        "city": "string",
+        "zip": "string",
+        "country": "string",
+        "corporate_identification_number": {
+          "type": "string",
+          "from": "corporateIdentificationNumber"
+        },
+        "barred": "boolean",
+        "supplier_group_number": {
+          "type": "integer",
+          "from": "supplierGroup.supplierGroupNumber"
+        },
+        "payment_terms_number": {
+          "type": "integer",
+          "from": "paymentTerms.paymentTermsNumber"
+        },
+        "vat_zone_number": {
+          "type": "integer",
+          "from": "vatZone.vatZoneNumber"
+        }
+      }
+    },
+    {
+      "name": "products",
+      "request": {
+        "path": "/products",
+        "query": {
+          "pagesize": 100
+        }
+      },
+      "primaryKey": "product_number",
+      "columns": {
+        "product_number": {
+          "type": "string",
+          "from": "productNumber"
+        },
+        "name": "string",
+        "description": "string",
+        "cost_price": {
+          "type": "number",
+          "from": "costPrice"
+        },
+        "recommended_price": {
+          "type": "number",
+          "from": "recommendedPrice"
+        },
+        "sales_price": {
+          "type": "number",
+          "from": "salesPrice"
+        },
+        "bar_code": {
+          "type": "string",
+          "from": "barCode"
+        },
+        "barred": "boolean",
+        "product_group_number": {
+          "type": "integer",
+          "from": "productGroup.productGroupNumber"
+        },
+        "unit_number": {
+          "type": "integer",
+          "from": "unit.unitNumber"
+        },
+        "last_updated": {
+          "type": "timestamp",
+          "from": "lastUpdated"
+        }
+      }
+    },
+    {
+      "name": "booked_invoices",
+      "request": {
+        "path": "/invoices/booked",
+        "query": {
+          "pagesize": 100
+        }
+      },
+      "primaryKey": "booked_invoice_number",
+      "columns": {
+        "booked_invoice_number": {
+          "type": "integer",
+          "from": "bookedInvoiceNumber"
+        },
+        "date": "date",
+        "due_date": {
+          "type": "date",
+          "from": "dueDate"
+        },
+        "currency": "string",
+        "exchange_rate": {
+          "type": "number",
+          "from": "exchangeRate"
+        },
+        "net_amount": {
+          "type": "number",
+          "from": "netAmount"
+        },
+        "net_amount_in_base_currency": {
+          "type": "number",
+          "from": "netAmountInBaseCurrency"
+        },
+        "gross_amount": {
+          "type": "number",
+          "from": "grossAmount"
+        },
+        "gross_amount_in_base_currency": {
+          "type": "number",
+          "from": "grossAmountInBaseCurrency"
+        },
+        "vat_amount": {
+          "type": "number",
+          "from": "vatAmount"
+        },
+        "rounding_amount": {
+          "type": "number",
+          "from": "roundingAmount"
+        },
+        "remainder": "number",
+        "remainder_in_base_currency": {
+          "type": "number",
+          "from": "remainderInBaseCurrency"
+        },
+        "customer_number": {
+          "type": "integer",
+          "from": "customer.customerNumber"
+        },
+        "recipient_name": {
+          "type": "string",
+          "from": "recipient.name"
+        },
+        "payment_terms_number": {
+          "type": "integer",
+          "from": "paymentTerms.paymentTermsNumber"
+        },
+        "notes": "json",
+        "references": "json"
+      }
+    },
+    {
+      "name": "accounts",
+      "request": {
+        "path": "/accounts",
+        "query": {
+          "pagesize": 100
+        }
+      },
+      "primaryKey": "account_number",
+      "columns": {
+        "account_number": {
+          "type": "integer",
+          "from": "accountNumber"
+        },
+        "name": "string",
+        "account_type": {
+          "type": "string",
+          "from": "accountType"
+        },
+        "balance": "number",
+        "debit_credit": {
+          "type": "string",
+          "from": "debitCredit"
+        },
+        "block_direct_entries": {
+          "type": "boolean",
+          "from": "blockDirectEntries"
+        },
+        "vat_code": {
+          "type": "string",
+          "from": "vatAccount.vatCode"
+        }
+      }
+    }
+  ]
+}
