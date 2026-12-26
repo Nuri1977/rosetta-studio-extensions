@@ -1,0 +1,160 @@
+{
+  "inlet": 1,
+  "type": "source-pocketbase",
+  "displayName": "PocketBase",
+  "description": "Reads the collections and records of a PocketBase server, with a superuser token.",
+  "icon": {
+    "badge": "PB",
+    "color": "#16161a"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-pocketbase",
+  "spec": {
+    "type": "object",
+    "title": "PocketBase",
+    "required": [
+      "url",
+      "token"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Server address",
+        "description": "The address of your PocketBase server, such as https://pb.example.com.",
+        "order": 0
+      },
+      "token": {
+        "type": "string",
+        "title": "Superuser token",
+        "description": "A long-lived superuser auth token: in the PocketBase dashboard, Collections → _superusers → open a superuser → Impersonate, and set a long duration.",
+        "secret": true,
+        "order": 1
+      },
+      "collections": {
+        "type": "string",
+        "title": "Collections",
+        "description": "Only these collections, comma-separated by name. Empty for every collection that is not a system one.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "base": "{{ (config.url ?? '') | trim | match('^(https?://[^?#]+?)(/api)?/*$', 1) }}",
+    "key": "{{ (config.token ?? '') | trim | replace('Bearer ', '') }}",
+    "only": "{{ (config.collections ?? '') | replace(' ', '') | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.base }}",
+      "message": "The server address should look like https://pb.example.com."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a PocketBase superuser token."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}/api",
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/collections",
+      "query": {
+        "perPage": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "PocketBase refused the superuser token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to PocketBase as a superuser."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "collections",
+      "records": {
+        "path": "items",
+        "where": "{{ not record.system and (not vars.only or record.name in vars.only) }}"
+      },
+      "request": {
+        "path": "/collections",
+        "query": {
+          "page": "{{ page.number }}",
+          "perPage": 200
+        }
+      },
+      "paginate": {
+        "type": "page_number",
+        "size": 200,
+        "startAt": 1,
+        "stop": "{{ response.page >= response.totalPages }}"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "type": "string",
+        "fields": {
+          "type": "json",
+          "value": "{{ record.fields ?? record.schema }}"
+        },
+        "created": "timestamp",
+        "updated": "timestamp"
+      }
+    },
+    {
+      "name": "records",
+      "primaryKey": [
+        "collection",
+        "id"
+      ],
+      "records": "items",
+      "slices": {
+        "type": "parent",
+        "stream": "collections"
+      },
+      "request": {
+        "path": "/collections/{{ slice.parent.name }}/records",
+        "query": {
+          "page": "{{ page.number }}",
+          "perPage": 200,
+          "sort": "id"
+        }
+      },
+      "paginate": {
+        "type": "page_number",
+        "size": 200,
+        "startAt": 1,
+        "stop": "{{ response.page >= response.totalPages }}"
+      },
+      "columns": {
+        "collection": {
+          "type": "string",
+          "value": "{{ slice.parent.name }}"
+        },
+        "id": "string",
+        "created": "timestamp",
+        "updated": "timestamp",
+        "data": {
+          "type": "json",
+          "value": "{{ record }}"
+        }
+      }
+    }
+  ]
+}
