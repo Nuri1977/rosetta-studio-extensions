@@ -1,0 +1,302 @@
+{
+  "inlet": 1,
+  "type": "source-mautic",
+  "displayName": "Mautic",
+  "description": "Reads the contacts, segments, campaigns and emails of a Mautic instance.",
+  "icon": {
+    "badge": "MA",
+    "color": "#4e5e9e"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-mautic",
+  "spec": {
+    "type": "object",
+    "title": "Mautic",
+    "required": [
+      "url",
+      "username",
+      "password"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Mautic address",
+        "description": "The address of your Mautic instance, such as https://mautic.example.com.",
+        "order": 0
+      },
+      "username": {
+        "type": "string",
+        "title": "User name",
+        "description": "A Mautic user that can view contacts, segments, campaigns and emails.",
+        "order": 1
+      },
+      "password": {
+        "type": "string",
+        "title": "Password",
+        "description": "That user's password. Basic sign-in to the API must be switched on: in Mautic, Settings → Configuration → API settings, set API enabled and HTTP basic auth enabled to Yes.",
+        "secret": true,
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "base": "{{ (config.url ?? '') | trim | match('^(https?://[^/?#]+(/[^?#]*[^/?#])?)/*$', 1) }}",
+    "user": "{{ (config.username ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.base }}",
+      "message": "Fill in the address of your Mautic instance, starting with https://."
+    },
+    {
+      "when": "{{ not vars.user or not config.password }}",
+      "message": "Fill in a Mautic user name and password."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}/api",
+    "auth": {
+      "type": "basic",
+      "username": "{{ vars.user }}",
+      "password": "{{ config.password }}"
+    },
+    "error": [
+      "{{ response.errors[0].message }}",
+      "{{ response.error.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/users/self"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Mautic refused the user name or password ({{ error ?? 'unauthorized' }}). Check that HTTP basic auth is switched on in API settings."
+      }
+    ],
+    "success": "Signed in to Mautic as {{ response.username }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "contacts",
+      "records": {
+        "hook": "values"
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "request": {
+        "path": "/contacts",
+        "query": {
+          "start": "{{ page.offset }}",
+          "limit": 100,
+          "orderBy": "id",
+          "orderByDir": "asc"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "email": {
+          "type": "string",
+          "from": "fields.all.email"
+        },
+        "firstname": {
+          "type": "string",
+          "from": "fields.all.firstname"
+        },
+        "lastname": {
+          "type": "string",
+          "from": "fields.all.lastname"
+        },
+        "company": {
+          "type": "string",
+          "from": "fields.all.company"
+        },
+        "country": {
+          "type": "string",
+          "from": "fields.all.country"
+        },
+        "points": "integer",
+        "stage": {
+          "type": "string",
+          "from": "stage.name"
+        },
+        "owner_id": {
+          "type": "integer",
+          "from": "owner.id"
+        },
+        "tags": "json",
+        "fields": {
+          "type": "json",
+          "from": "fields.all"
+        },
+        "last_active": {
+          "type": "timestamp",
+          "from": "lastActive"
+        },
+        "date_identified": {
+          "type": "timestamp",
+          "from": "dateIdentified"
+        },
+        "date_added": {
+          "type": "timestamp",
+          "from": "dateAdded"
+        },
+        "date_modified": {
+          "type": "timestamp",
+          "from": "dateModified"
+        }
+      }
+    },
+    {
+      "name": "segments",
+      "records": {
+        "hook": "values"
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "request": {
+        "path": "/segments",
+        "query": {
+          "start": "{{ page.offset }}",
+          "limit": 100,
+          "orderBy": "id",
+          "orderByDir": "asc"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "alias": "string",
+        "description": "string",
+        "is_published": {
+          "type": "boolean",
+          "from": "isPublished"
+        },
+        "is_global": {
+          "type": "boolean",
+          "from": "isGlobal"
+        },
+        "filters": "json",
+        "date_added": {
+          "type": "timestamp",
+          "from": "dateAdded"
+        },
+        "date_modified": {
+          "type": "timestamp",
+          "from": "dateModified"
+        }
+      }
+    },
+    {
+      "name": "campaigns",
+      "records": {
+        "hook": "values"
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "request": {
+        "path": "/campaigns",
+        "query": {
+          "start": "{{ page.offset }}",
+          "limit": 100,
+          "orderBy": "id",
+          "orderByDir": "asc"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "description": "string",
+        "is_published": {
+          "type": "boolean",
+          "from": "isPublished"
+        },
+        "publish_up": {
+          "type": "timestamp",
+          "from": "publishUp"
+        },
+        "publish_down": {
+          "type": "timestamp",
+          "from": "publishDown"
+        },
+        "category": {
+          "type": "string",
+          "from": "category.title"
+        },
+        "date_added": {
+          "type": "timestamp",
+          "from": "dateAdded"
+        },
+        "date_modified": {
+          "type": "timestamp",
+          "from": "dateModified"
+        }
+      }
+    },
+    {
+      "name": "emails",
+      "records": {
+        "hook": "values"
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "request": {
+        "path": "/emails",
+        "query": {
+          "start": "{{ page.offset }}",
+          "limit": 100,
+          "orderBy": "id",
+          "orderByDir": "asc"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "subject": "string",
+        "email_type": {
+          "type": "string",
+          "from": "emailType"
+        },
+        "is_published": {
+          "type": "boolean",
+          "from": "isPublished"
+        },
+        "sent_count": {
+          "type": "integer",
+          "from": "sentCount"
+        },
+        "read_count": {
+          "type": "integer",
+          "from": "readCount"
+        },
+        "publish_up": {
+          "type": "timestamp",
+          "from": "publishUp"
+        },
+        "date_added": {
+          "type": "timestamp",
+          "from": "dateAdded"
+        },
+        "date_modified": {
+          "type": "timestamp",
+          "from": "dateModified"
+        }
+      }
+    }
+  ]
+}

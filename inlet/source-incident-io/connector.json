@@ -1,0 +1,196 @@
+{
+  "inlet": 1,
+  "type": "source-incident-io",
+  "displayName": "incident.io",
+  "description": "Reads the incidents, follow-ups, severities, statuses and users of an incident.io organization.",
+  "icon": {
+    "badge": "IO",
+    "color": "#f25533"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-incident-io",
+  "spec": {
+    "type": "object",
+    "title": "incident.io",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "An incident.io API key: in incident.io, Settings → API keys, add a key that can view incidents, follow-ups and users.",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste an incident.io API key (Settings → API keys)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.incident.io",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.errors[0].message }}",
+      "{{ response.type }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/v1/identity"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "incident.io refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to incident.io as the key {{ response.identity.name }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "incidents",
+      "records": "incidents",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.pagination_meta.after }}",
+        "stop": "{{ not response.pagination_meta.after }}"
+      },
+      "request": {
+        "path": "/v2/incidents",
+        "query": {
+          "page_size": 250,
+          "after": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "reference": "string",
+        "name": "string",
+        "summary": "string",
+        "status": {
+          "type": "string",
+          "from": "incident_status.name"
+        },
+        "status_category": {
+          "type": "string",
+          "from": "incident_status.category"
+        },
+        "severity": {
+          "type": "string",
+          "from": "severity.name"
+        },
+        "incident_type": {
+          "type": "string",
+          "from": "incident_type.name"
+        },
+        "mode": "string",
+        "visibility": "string",
+        "creator_email": {
+          "type": "string",
+          "from": "creator.user.email"
+        },
+        "permalink": "string",
+        "incident_role_assignments": "json",
+        "custom_field_entries": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "follow_ups",
+      "records": "follow_ups",
+      "request": {
+        "path": "/v2/follow_ups"
+      },
+      "columns": {
+        "id": "string",
+        "incident_id": "string",
+        "title": "string",
+        "description": "string",
+        "status": "string",
+        "assignee_email": {
+          "type": "string",
+          "from": "assignee.email"
+        },
+        "priority": {
+          "type": "string",
+          "from": "priority.name"
+        },
+        "completed_at": "timestamp",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "severities",
+      "records": "severities",
+      "request": {
+        "path": "/v1/severities"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "description": "string",
+        "rank": "integer",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "incident_statuses",
+      "records": "incident_statuses",
+      "request": {
+        "path": "/v1/incident_statuses"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "description": "string",
+        "category": "string",
+        "rank": "integer",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "users",
+      "records": "users",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.pagination_meta.after }}",
+        "stop": "{{ not response.pagination_meta.after }}"
+      },
+      "request": {
+        "path": "/v2/users",
+        "query": {
+          "page_size": 250,
+          "after": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "email": "string",
+        "role": "string",
+        "slack_user_id": "string"
+      }
+    }
+  ]
+}
