@@ -1,0 +1,148 @@
+{
+  "inlet": 1,
+  "type": "source-strapi",
+  "displayName": "Strapi",
+  "description": "Reads the entries of the Strapi collection types picked, through the REST API, with an API token.",
+  "icon": {
+    "badge": "ST",
+    "color": "#4945ff"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-strapi",
+  "spec": {
+    "type": "object",
+    "title": "Strapi",
+    "required": [
+      "url",
+      "token",
+      "collections"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Server address",
+        "description": "The address of your Strapi server or Strapi Cloud project, such as https://cms.example.com.",
+        "order": 0
+      },
+      "token": {
+        "type": "string",
+        "title": "API token",
+        "description": "In the Strapi admin, Settings → API Tokens: create a Read-only token.",
+        "secret": true,
+        "order": 1
+      },
+      "collections": {
+        "type": "string",
+        "title": "Collection types",
+        "description": "The plural API IDs of the collection types to read, comma-separated, as in their REST address /api/<plural>: articles, categories.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "base": "{{ (config.url ?? '') | trim | match('^(https?://[^?#]+?)(/api)?/*$', 1) }}",
+    "key": "{{ (config.token ?? '') | trim }}",
+    "names": "{{ (config.collections ?? '') | replace(' ', '') | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.base }}",
+      "message": "The server address should look like https://cms.example.com."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Strapi API token (Settings → API Tokens)."
+    },
+    {
+      "when": "{{ not vars.names }}",
+      "message": "Name at least one collection type, by its plural API ID (articles)."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}/api",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.error.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/{{ vars.names | first }}",
+      "query": {
+        "pagination[pageSize]": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Strapi refused the API token ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 404,
+        "message": "Strapi has no collection type {{ vars.names | first }} (use its plural API ID)."
+      }
+    ],
+    "success": "Signed in to Strapi with the API token."
+  },
+  "streams": [
+    {
+      "name": "entries",
+      "primaryKey": [
+        "collection",
+        "id"
+      ],
+      "dedupe": true,
+      "records": "data",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.names }}"
+      },
+      "request": {
+        "path": "/{{ slice.value }}",
+        "query": {
+          "pagination[page]": "{{ page.number }}",
+          "pagination[pageSize]": 100,
+          "sort": "id:asc"
+        }
+      },
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "startAt": 1,
+        "stop": "{{ response.meta.pagination.page >= response.meta.pagination.pageCount }}"
+      },
+      "columns": {
+        "collection": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "id": "integer",
+        "document_id": {
+          "type": "string",
+          "from": "documentId"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "value": "{{ record.createdAt ?? record.attributes.createdAt }}"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "value": "{{ record.updatedAt ?? record.attributes.updatedAt }}"
+        },
+        "published_at": {
+          "type": "timestamp",
+          "value": "{{ record.publishedAt ?? record.attributes.publishedAt }}"
+        },
+        "data": {
+          "type": "json",
+          "value": "{{ record.attributes ?? record }}"
+        }
+      }
+    }
+  ]
+}

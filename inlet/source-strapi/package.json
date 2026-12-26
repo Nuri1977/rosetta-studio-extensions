@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-strapi",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Strapi",
+  "description": "A Strapi source for Rosetta Inlet: reads the entries of the Strapi collection types picked, through the REST API, with an API token.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
