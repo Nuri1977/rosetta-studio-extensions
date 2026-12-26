@@ -1,0 +1,243 @@
+{
+  "inlet": 1,
+  "type": "source-figma",
+  "displayName": "Figma",
+  "description": "Reads the projects, files, file versions, comments and published components of Figma teams.",
+  "icon": {
+    "badge": "FG",
+    "color": "#a259ff"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-figma",
+  "spec": {
+    "type": "object",
+    "title": "Figma",
+    "required": [
+      "access_token",
+      "team_ids"
+    ],
+    "properties": {
+      "access_token": {
+        "type": "string",
+        "title": "Personal access token",
+        "description": "In Figma, Settings → Security → Personal access tokens. Give it read access to files, file versions, comments, projects and team library content.",
+        "secret": true,
+        "order": 0
+      },
+      "team_ids": {
+        "type": "string",
+        "title": "Team IDs",
+        "description": "One or more team IDs, separated by commas. A team ID is the number after /team/ in the address of a team page.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.access_token ?? '') | trim }}",
+    "teams": "{{ (config.team_ids ?? '') | replace(' ', '') | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a Figma personal access token (Settings → Security)."
+    },
+    {
+      "when": "{{ (vars.teams | length) == 0 }}",
+      "message": "Give at least one Figma team ID (the number after /team/ in a team page address)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.figma.com",
+    "auth": {
+      "type": "header",
+      "name": "X-Figma-Token",
+      "value": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.err }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/v1/me"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Figma refused the token ({{ error ?? 'forbidden' }})."
+      }
+    ],
+    "success": "Signed in to Figma as {{ response.handle }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "",
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "projects",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.teams }}"
+      },
+      "request": {
+        "path": "/v1/teams/{{ slice.value }}/projects"
+      },
+      "records": "projects",
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "team_id": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        }
+      }
+    },
+    {
+      "name": "files",
+      "primaryKey": "key",
+      "slices": {
+        "type": "parent",
+        "stream": "projects"
+      },
+      "request": {
+        "path": "/v1/projects/{{ slice.parent.id }}/files"
+      },
+      "records": "files",
+      "columns": {
+        "key": "string",
+        "name": "string",
+        "thumbnail_url": "string",
+        "last_modified": "timestamp",
+        "project_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        }
+      }
+    },
+    {
+      "name": "file_versions",
+      "primaryKey": [
+        "file_key",
+        "id"
+      ],
+      "slices": {
+        "type": "parent",
+        "stream": "files"
+      },
+      "request": {
+        "path": "/v1/files/{{ slice.parent.key }}/versions",
+        "query": {
+          "page_size": 30
+        }
+      },
+      "records": "versions",
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response.pagination.next_page }}"
+      },
+      "columns": {
+        "id": "string",
+        "file_key": {
+          "type": "string",
+          "value": "{{ slice.parent.key }}"
+        },
+        "created_at": "timestamp",
+        "label": "string",
+        "description": "string",
+        "user_id": {
+          "type": "string",
+          "from": "user.id"
+        },
+        "user_handle": {
+          "type": "string",
+          "from": "user.handle"
+        },
+        "user": "json"
+      }
+    },
+    {
+      "name": "comments",
+      "slices": {
+        "type": "parent",
+        "stream": "files"
+      },
+      "request": {
+        "path": "/v1/files/{{ slice.parent.key }}/comments"
+      },
+      "records": "comments",
+      "columns": {
+        "id": "string",
+        "file_key": {
+          "type": "string",
+          "value": "{{ slice.parent.key }}"
+        },
+        "parent_id": "string",
+        "message": "string",
+        "order_id": "string",
+        "created_at": "timestamp",
+        "resolved_at": "timestamp",
+        "user_id": {
+          "type": "string",
+          "from": "user.id"
+        },
+        "user_handle": {
+          "type": "string",
+          "from": "user.handle"
+        },
+        "client_meta": "json",
+        "reactions": "json"
+      }
+    },
+    {
+      "name": "components",
+      "primaryKey": "key",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.teams }}"
+      },
+      "request": {
+        "path": "/v1/teams/{{ slice.value }}/components",
+        "query": {
+          "page_size": 30,
+          "after": "{{ page.token }}"
+        }
+      },
+      "records": "meta.components",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.meta.cursor.after }}",
+        "stop": "{{ (response.meta.components | length) < 30 }}"
+      },
+      "columns": {
+        "key": "string",
+        "team_id": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "file_key": "string",
+        "node_id": "string",
+        "name": "string",
+        "description": "string",
+        "thumbnail_url": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp",
+        "user_id": {
+          "type": "string",
+          "from": "user.id"
+        },
+        "user_handle": {
+          "type": "string",
+          "from": "user.handle"
+        },
+        "containing_frame": "json"
+      }
+    }
+  ]
+}
