@@ -1,0 +1,189 @@
+{
+  "inlet": 1,
+  "type": "source-rewardful",
+  "displayName": "Rewardful",
+  "description": "Reads the affiliates, referrals and commissions of a Rewardful account through the Rewardful REST API.",
+  "icon": {
+    "badge": "RF",
+    "color": "#5b4fe0"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-rewardful",
+  "spec": {
+    "type": "object",
+    "title": "Rewardful",
+    "required": [
+      "api_secret"
+    ],
+    "properties": {
+      "api_secret": {
+        "type": "string",
+        "title": "API secret",
+        "description": "In Rewardful, Company settings → API keys: copy the API Secret.",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_secret ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Rewardful API secret (Company settings → API keys)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.getrewardful.com/v1",
+    "auth": {
+      "type": "basic",
+      "username": "{{ vars.key }}",
+      "password": ""
+    },
+    "error": "{{ response.error }}"
+  },
+  "check": {
+    "request": {
+      "path": "/affiliates",
+      "query": {
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Rewardful refused the API secret ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to Rewardful."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "dedupe": true,
+    "records": "data",
+    "paginate": {
+      "type": "page_number",
+      "startAt": 1,
+      "size": 100,
+      "stop": "{{ not response.pagination.next_page }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "affiliates",
+      "request": {
+        "path": "/affiliates",
+        "query": {
+          "page": "{{ page.number }}",
+          "limit": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "first_name": "string",
+        "last_name": "string",
+        "email": "string",
+        "paypal_email": "string",
+        "wise_email": "string",
+        "state": "string",
+        "visitors": "integer",
+        "leads": "integer",
+        "conversions": "integer",
+        "campaign_id": {
+          "type": "string",
+          "from": "campaign.id"
+        },
+        "campaign_name": {
+          "type": "string",
+          "from": "campaign.name"
+        },
+        "links": "json",
+        "coupon": "json",
+        "stripe_customer_id": "string",
+        "stripe_account_id": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "referrals",
+      "request": {
+        "path": "/referrals",
+        "query": {
+          "page": "{{ page.number }}",
+          "limit": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "affiliate_id": {
+          "type": "string",
+          "from": "affiliate.id"
+        },
+        "link_id": {
+          "type": "string",
+          "from": "link.id"
+        },
+        "link_token": {
+          "type": "string",
+          "from": "link.token"
+        },
+        "visits": "integer",
+        "conversion_state": "string",
+        "customer_id": {
+          "type": "string",
+          "from": "customer.id"
+        },
+        "customer_platform": {
+          "type": "string",
+          "from": "customer.platform"
+        },
+        "became_lead_at": "timestamp",
+        "became_conversion_at": "timestamp",
+        "expires_at": "timestamp",
+        "deactivated_at": "timestamp",
+        "stripe_account_id": "string",
+        "stripe_customer_id": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "commissions",
+      "request": {
+        "path": "/commissions",
+        "query": {
+          "page": "{{ page.number }}",
+          "limit": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "amount": "integer",
+        "currency": "string",
+        "state": "string",
+        "due_at": "timestamp",
+        "paid_at": "timestamp",
+        "voided_at": "timestamp",
+        "campaign_id": {
+          "type": "string",
+          "from": "campaign.id"
+        },
+        "sale_id": {
+          "type": "string",
+          "from": "sale.id"
+        },
+        "affiliate_id": {
+          "type": "string",
+          "from": "sale.affiliate.id"
+        },
+        "sale": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    }
+  ]
+}
