@@ -1,0 +1,403 @@
+{
+  "inlet": 1,
+  "type": "source-firefly-iii",
+  "displayName": "Firefly III",
+  "description": "Reads the accounts, transactions, budgets, categories, tags and bills of a Firefly III server.",
+  "icon": {
+    "badge": "F3",
+    "color": "#cd5029"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-firefly-iii",
+  "spec": {
+    "type": "object",
+    "title": "Firefly III",
+    "required": [
+      "base_url",
+      "access_token"
+    ],
+    "properties": {
+      "base_url": {
+        "type": "string",
+        "title": "Firefly III address",
+        "description": "The address you open Firefly III at, such as https://money.example.com.",
+        "order": 0
+      },
+      "access_token": {
+        "type": "string",
+        "title": "Personal access token",
+        "description": "In Firefly III, Options → Profile → OAuth → Personal Access Tokens → Create new token.",
+        "secret": true,
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "The first sync reads transactions dated on or after this day. Leave empty to read them all.",
+        "format": "date",
+        "order": 2
+      },
+      "lookback_days": {
+        "type": "integer",
+        "title": "Look back (days)",
+        "description": "Each sync reads this many days of transactions again before the newest date it read, to pick up late or edited ones.",
+        "default": 30,
+        "minimum": 0,
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "base": "{{ (config.base_url ?? '') | trim | match('^(https?://.*?)(/api(/v1)?)?/*$', 1) }}",
+    "token": "{{ (config.access_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.base }}",
+      "message": "Give the Firefly III address, starting with https://."
+    },
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a Firefly III personal access token (Options → Profile → OAuth)."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}/api/v1",
+    "headers": {
+      "accept": "application/vnd.api+json"
+    },
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/about/user"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Firefly III refused the access token ({{ error ?? 'unauthenticated' }})."
+      }
+    ],
+    "success": "Signed in to Firefly III as {{ response.data.attributes.email }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "data",
+    "paginate": {
+      "type": "page_number",
+      "size": 100,
+      "stop": "{{ response.meta.pagination.current_page >= response.meta.pagination.total_pages }}"
+    },
+    "request": {
+      "query": {
+        "page": "{{ page.number }}",
+        "limit": 100
+      }
+    }
+  },
+  "streams": [
+    {
+      "name": "accounts",
+      "request": {
+        "path": "/accounts",
+        "query": {
+          "type": "all"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": {
+          "type": "string",
+          "from": "attributes.name"
+        },
+        "type": {
+          "type": "string",
+          "from": "attributes.type"
+        },
+        "account_role": {
+          "type": "string",
+          "from": "attributes.account_role"
+        },
+        "active": {
+          "type": "boolean",
+          "from": "attributes.active"
+        },
+        "currency_code": {
+          "type": "string",
+          "from": "attributes.currency_code"
+        },
+        "current_balance": {
+          "type": "number",
+          "from": "attributes.current_balance"
+        },
+        "current_balance_date": {
+          "type": "timestamp",
+          "from": "attributes.current_balance_date"
+        },
+        "opening_balance": {
+          "type": "number",
+          "from": "attributes.opening_balance"
+        },
+        "opening_balance_date": {
+          "type": "timestamp",
+          "from": "attributes.opening_balance_date"
+        },
+        "iban": {
+          "type": "string",
+          "from": "attributes.iban"
+        },
+        "account_number": {
+          "type": "string",
+          "from": "attributes.account_number"
+        },
+        "include_net_worth": {
+          "type": "boolean",
+          "from": "attributes.include_net_worth"
+        },
+        "notes": {
+          "type": "string",
+          "from": "attributes.notes"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "attributes.created_at"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "attributes.updated_at"
+        }
+      }
+    },
+    {
+      "name": "transactions",
+      "primaryKey": "transaction_journal_id",
+      "records": {
+        "path": "data",
+        "each": "attributes.transactions"
+      },
+      "request": {
+        "path": "/transactions",
+        "query": {
+          "type": "all",
+          "start": "{{ start | date }}"
+        }
+      },
+      "incremental": {
+        "cursor": "date",
+        "start": "{{ config.start_date or '1970-01-01' }}",
+        "lookback": "{{ config.lookback_days ?? 30 }}d"
+      },
+      "columns": {
+        "group_id": {
+          "type": "integer",
+          "value": "{{ parent.id }}"
+        },
+        "group_title": {
+          "type": "string",
+          "value": "{{ parent.attributes.group_title }}"
+        },
+        "transaction_journal_id": "integer",
+        "type": "string",
+        "date": "timestamp",
+        "order": "integer",
+        "description": "string",
+        "amount": "number",
+        "currency_code": "string",
+        "foreign_amount": "number",
+        "foreign_currency_code": "string",
+        "source_id": "integer",
+        "source_name": "string",
+        "source_type": "string",
+        "destination_id": "integer",
+        "destination_name": "string",
+        "destination_type": "string",
+        "budget_id": "integer",
+        "budget_name": "string",
+        "category_id": "integer",
+        "category_name": "string",
+        "bill_id": "integer",
+        "bill_name": "string",
+        "reconciled": "boolean",
+        "tags": "json",
+        "notes": "string",
+        "external_id": "string",
+        "created_at": {
+          "type": "timestamp",
+          "value": "{{ parent.attributes.created_at }}"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "value": "{{ parent.attributes.updated_at }}"
+        }
+      }
+    },
+    {
+      "name": "budgets",
+      "request": {
+        "path": "/budgets"
+      },
+      "columns": {
+        "id": "integer",
+        "name": {
+          "type": "string",
+          "from": "attributes.name"
+        },
+        "active": {
+          "type": "boolean",
+          "from": "attributes.active"
+        },
+        "order": {
+          "type": "integer",
+          "from": "attributes.order"
+        },
+        "notes": {
+          "type": "string",
+          "from": "attributes.notes"
+        },
+        "auto_budget_type": {
+          "type": "string",
+          "from": "attributes.auto_budget_type"
+        },
+        "auto_budget_amount": {
+          "type": "number",
+          "from": "attributes.auto_budget_amount"
+        },
+        "auto_budget_period": {
+          "type": "string",
+          "from": "attributes.auto_budget_period"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "attributes.created_at"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "attributes.updated_at"
+        }
+      }
+    },
+    {
+      "name": "categories",
+      "request": {
+        "path": "/categories"
+      },
+      "columns": {
+        "id": "integer",
+        "name": {
+          "type": "string",
+          "from": "attributes.name"
+        },
+        "notes": {
+          "type": "string",
+          "from": "attributes.notes"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "attributes.created_at"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "attributes.updated_at"
+        }
+      }
+    },
+    {
+      "name": "tags",
+      "request": {
+        "path": "/tags"
+      },
+      "columns": {
+        "id": "integer",
+        "tag": {
+          "type": "string",
+          "from": "attributes.tag"
+        },
+        "date": {
+          "type": "date",
+          "from": "attributes.date"
+        },
+        "description": {
+          "type": "string",
+          "from": "attributes.description"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "attributes.created_at"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "attributes.updated_at"
+        }
+      }
+    },
+    {
+      "name": "bills",
+      "request": {
+        "path": "/bills"
+      },
+      "columns": {
+        "id": "integer",
+        "name": {
+          "type": "string",
+          "from": "attributes.name"
+        },
+        "amount_min": {
+          "type": "number",
+          "from": "attributes.amount_min"
+        },
+        "amount_max": {
+          "type": "number",
+          "from": "attributes.amount_max"
+        },
+        "currency_code": {
+          "type": "string",
+          "from": "attributes.currency_code"
+        },
+        "date": {
+          "type": "timestamp",
+          "from": "attributes.date"
+        },
+        "end_date": {
+          "type": "timestamp",
+          "from": "attributes.end_date"
+        },
+        "extension_date": {
+          "type": "timestamp",
+          "from": "attributes.extension_date"
+        },
+        "repeat_freq": {
+          "type": "string",
+          "from": "attributes.repeat_freq"
+        },
+        "skip": {
+          "type": "integer",
+          "from": "attributes.skip"
+        },
+        "active": {
+          "type": "boolean",
+          "from": "attributes.active"
+        },
+        "notes": {
+          "type": "string",
+          "from": "attributes.notes"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "attributes.created_at"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "attributes.updated_at"
+        }
+      }
+    }
+  ]
+}
