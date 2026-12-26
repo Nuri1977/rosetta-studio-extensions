@@ -1,0 +1,226 @@
+{
+  "inlet": 1,
+  "type": "source-harvest-forecast",
+  "displayName": "Harvest Forecast",
+  "description": "Reads the projects, people, clients, milestones, placeholders and assignments of a Harvest Forecast account.",
+  "icon": {
+    "badge": "FC",
+    "color": "#f36c00"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-harvest-forecast",
+  "spec": {
+    "type": "object",
+    "title": "Harvest Forecast",
+    "required": [
+      "access_token",
+      "account_id"
+    ],
+    "properties": {
+      "access_token": {
+        "type": "string",
+        "title": "Personal access token",
+        "description": "At id.getharvest.com/developers, create a personal access token.",
+        "secret": true,
+        "order": 0
+      },
+      "account_id": {
+        "type": "string",
+        "title": "Forecast account ID",
+        "description": "On the same developers page, the ID listed for your Forecast account (not the Harvest one).",
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Assignments from",
+        "description": "The first day of assignments to read, as YYYY-MM-DD. Empty means one year back.",
+        "format": "date",
+        "order": 2
+      },
+      "days_ahead": {
+        "type": "integer",
+        "title": "Days ahead",
+        "description": "How far into the future assignments are read.",
+        "default": 365,
+        "minimum": 1,
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.access_token ?? '') | trim }}",
+    "account": "{{ (config.account_id ?? '') | string | trim }}",
+    "from": "{{ if(config.start_date, config.start_date, now | minus_days(365) | date) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a Harvest personal access token (id.getharvest.com/developers)."
+    },
+    {
+      "when": "{{ not (vars.account | matches('^[0-9]+$')) }}",
+      "message": "The Forecast account ID is a number, shown on id.getharvest.com/developers."
+    }
+  ],
+  "requester": {
+    "base": "https://api.forecastapp.com",
+    "headers": {
+      "Forecast-Account-ID": "{{ vars.account }}",
+      "User-Agent": "Rosetta Inlet"
+    },
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.reason }}",
+      "{{ response.error_description }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/whoami"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Forecast refused the token or account ID ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to Forecast as {{ response.current_user.email }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "",
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "projects",
+      "request": {
+        "path": "/projects"
+      },
+      "records": "projects",
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "code": "string",
+        "color": "string",
+        "notes": "string",
+        "start_date": "date",
+        "end_date": "date",
+        "harvest_id": "integer",
+        "archived": "boolean",
+        "client_id": "integer",
+        "tags": "json",
+        "updated_at": "timestamp",
+        "updated_by_id": "integer"
+      }
+    },
+    {
+      "name": "people",
+      "request": {
+        "path": "/people"
+      },
+      "records": "people",
+      "columns": {
+        "id": "integer",
+        "first_name": "string",
+        "last_name": "string",
+        "email": "string",
+        "login": "string",
+        "admin": "boolean",
+        "archived": "boolean",
+        "subscribed": "boolean",
+        "avatar_url": "string",
+        "roles": "json",
+        "weekly_capacity": "integer",
+        "working_days": "json",
+        "harvest_user_id": "integer",
+        "updated_at": "timestamp",
+        "updated_by_id": "integer"
+      }
+    },
+    {
+      "name": "clients",
+      "request": {
+        "path": "/clients"
+      },
+      "records": "clients",
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "harvest_id": "integer",
+        "archived": "boolean",
+        "updated_at": "timestamp",
+        "updated_by_id": "integer"
+      }
+    },
+    {
+      "name": "milestones",
+      "request": {
+        "path": "/milestones"
+      },
+      "records": "milestones",
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "date": "date",
+        "project_id": "integer",
+        "updated_at": "timestamp",
+        "updated_by_id": "integer"
+      }
+    },
+    {
+      "name": "placeholders",
+      "request": {
+        "path": "/placeholders"
+      },
+      "records": "placeholders",
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "archived": "boolean",
+        "roles": "json",
+        "updated_at": "timestamp",
+        "updated_by_id": "integer"
+      }
+    },
+    {
+      "name": "assignments",
+      "slices": {
+        "type": "time_windows",
+        "from": "{{ vars.from }}",
+        "to": "{{ now | plus_days(config.days_ahead ?? 365) }}",
+        "step": "90d"
+      },
+      "request": {
+        "path": "/assignments",
+        "query": {
+          "start_date": "{{ slice.start | date }}",
+          "end_date": "{{ slice.end | date }}"
+        }
+      },
+      "records": "assignments",
+      "columns": {
+        "id": "integer",
+        "start_date": "date",
+        "end_date": "date",
+        "allocation": "integer",
+        "notes": "string",
+        "project_id": "integer",
+        "person_id": "integer",
+        "placeholder_id": "integer",
+        "repeated_assignment_set_id": "integer",
+        "active_on_days_off": "boolean",
+        "updated_at": "timestamp",
+        "updated_by_id": "integer"
+      }
+    }
+  ]
+}

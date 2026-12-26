@@ -1,0 +1,497 @@
+{
+  "inlet": 1,
+  "type": "source-atera",
+  "displayName": "Atera",
+  "description": "Reads the customers, contacts, agents, tickets and alerts of an Atera account.",
+  "icon": {
+    "badge": "AT",
+    "color": "#1b6dff"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-atera",
+  "spec": {
+    "type": "object",
+    "title": "Atera",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "In Atera, Admin → Data management → API. An admin can copy the key there.",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste an Atera API key (Admin → Data management → API)."
+    }
+  ],
+  "requester": {
+    "base": "https://app.atera.com/api/v3",
+    "auth": {
+      "type": "header",
+      "name": "X-API-KEY",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.Message }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/customers",
+      "query": {
+        "page": 1,
+        "itemsInPage": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Atera refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to Atera."
+  },
+  "defaults": {
+    "records": "items",
+    "paginate": {
+      "type": "page_number",
+      "size": 50
+    }
+  },
+  "streams": [
+    {
+      "name": "customers",
+      "primaryKey": "customer_id",
+      "request": {
+        "path": "/customers",
+        "query": {
+          "page": "{{ page.number }}",
+          "itemsInPage": 50
+        }
+      },
+      "columns": {
+        "customer_id": {
+          "type": "integer",
+          "from": "CustomerID"
+        },
+        "customer_name": {
+          "type": "string",
+          "from": "CustomerName"
+        },
+        "business_number": {
+          "type": "string",
+          "from": "BusinessNumber"
+        },
+        "domain": {
+          "type": "string",
+          "from": "Domain"
+        },
+        "address": {
+          "type": "string",
+          "from": "Address"
+        },
+        "city": {
+          "type": "string",
+          "from": "City"
+        },
+        "state": {
+          "type": "string",
+          "from": "State"
+        },
+        "country": {
+          "type": "string",
+          "from": "Country"
+        },
+        "zip_code_str": {
+          "type": "string",
+          "from": "ZipCodeStr"
+        },
+        "phone": {
+          "type": "string",
+          "from": "Phone"
+        },
+        "fax": {
+          "type": "string",
+          "from": "Fax"
+        },
+        "notes": {
+          "type": "string",
+          "from": "Notes"
+        },
+        "links": {
+          "type": "string",
+          "from": "Links"
+        },
+        "longitude": {
+          "type": "number",
+          "from": "Longitude"
+        },
+        "latitude": {
+          "type": "number",
+          "from": "Latitude"
+        },
+        "created_on": {
+          "type": "timestamp",
+          "value": "{{ if(record.CreatedOn, (record.CreatedOn | replace('Z', '')) + 'Z', null) }}"
+        },
+        "last_modified": {
+          "type": "timestamp",
+          "value": "{{ if(record.LastModified, (record.LastModified | replace('Z', '')) + 'Z', null) }}"
+        }
+      }
+    },
+    {
+      "name": "contacts",
+      "primaryKey": "end_user_id",
+      "request": {
+        "path": "/contacts",
+        "query": {
+          "page": "{{ page.number }}",
+          "itemsInPage": 50
+        }
+      },
+      "columns": {
+        "end_user_id": {
+          "type": "integer",
+          "from": "EndUserID"
+        },
+        "customer_id": {
+          "type": "integer",
+          "from": "CustomerID"
+        },
+        "customer_name": {
+          "type": "string",
+          "from": "CustomerName"
+        },
+        "firstname": {
+          "type": "string",
+          "from": "Firstname"
+        },
+        "lastname": {
+          "type": "string",
+          "from": "Lastname"
+        },
+        "job_title": {
+          "type": "string",
+          "from": "JobTitle"
+        },
+        "email": {
+          "type": "string",
+          "from": "Email"
+        },
+        "phone": {
+          "type": "string",
+          "from": "Phone"
+        },
+        "mobile_phone": {
+          "type": "string",
+          "from": "MobilePhone"
+        },
+        "is_contact_person": {
+          "type": "boolean",
+          "from": "IsContactPerson"
+        },
+        "in_ignore_mode": {
+          "type": "boolean",
+          "from": "InIgnoreMode"
+        },
+        "created_on": {
+          "type": "timestamp",
+          "value": "{{ if(record.CreatedOn, (record.CreatedOn | replace('Z', '')) + 'Z', null) }}"
+        },
+        "last_modified": {
+          "type": "timestamp",
+          "value": "{{ if(record.LastModified, (record.LastModified | replace('Z', '')) + 'Z', null) }}"
+        }
+      }
+    },
+    {
+      "name": "agents",
+      "primaryKey": "agent_id",
+      "request": {
+        "path": "/agents",
+        "query": {
+          "page": "{{ page.number }}",
+          "itemsInPage": 50
+        }
+      },
+      "columns": {
+        "agent_id": {
+          "type": "integer",
+          "from": "AgentID"
+        },
+        "machine_id": {
+          "type": "integer",
+          "from": "MachineID"
+        },
+        "device_guid": {
+          "type": "string",
+          "from": "DeviceGuid"
+        },
+        "customer_id": {
+          "type": "integer",
+          "from": "CustomerID"
+        },
+        "customer_name": {
+          "type": "string",
+          "from": "CustomerName"
+        },
+        "agent_name": {
+          "type": "string",
+          "from": "AgentName"
+        },
+        "system_name": {
+          "type": "string",
+          "from": "SystemName"
+        },
+        "machine_name": {
+          "type": "string",
+          "from": "MachineName"
+        },
+        "domain_name": {
+          "type": "string",
+          "from": "DomainName"
+        },
+        "current_logged_users": {
+          "type": "string",
+          "from": "CurrentLoggedUsers"
+        },
+        "online": {
+          "type": "boolean",
+          "from": "Online"
+        },
+        "os": {
+          "type": "string",
+          "from": "OS"
+        },
+        "os_type": {
+          "type": "string",
+          "from": "OSType"
+        },
+        "ip_addresses": {
+          "type": "json",
+          "from": "IpAddresses"
+        },
+        "vendor": {
+          "type": "string",
+          "from": "Vendor"
+        },
+        "vendor_serial_number": {
+          "type": "string",
+          "from": "VendorSerialNumber"
+        },
+        "processor": {
+          "type": "string",
+          "from": "Processor"
+        },
+        "memory": {
+          "type": "integer",
+          "from": "Memory"
+        },
+        "agent_version": {
+          "type": "string",
+          "from": "AgentVersion"
+        },
+        "favorite": {
+          "type": "boolean",
+          "from": "Favorite"
+        },
+        "last_reboot_time": {
+          "type": "timestamp",
+          "value": "{{ if(record.LastRebootTime, (record.LastRebootTime | replace('Z', '')) + 'Z', null) }}"
+        },
+        "created": {
+          "type": "timestamp",
+          "value": "{{ if(record.Created, (record.Created | replace('Z', '')) + 'Z', null) }}"
+        },
+        "modified": {
+          "type": "timestamp",
+          "value": "{{ if(record.Modified, (record.Modified | replace('Z', '')) + 'Z', null) }}"
+        }
+      }
+    },
+    {
+      "name": "tickets",
+      "primaryKey": "ticket_id",
+      "request": {
+        "path": "/tickets",
+        "query": {
+          "page": "{{ page.number }}",
+          "itemsInPage": 50
+        }
+      },
+      "columns": {
+        "ticket_id": {
+          "type": "integer",
+          "from": "TicketID"
+        },
+        "ticket_title": {
+          "type": "string",
+          "from": "TicketTitle"
+        },
+        "ticket_priority": {
+          "type": "string",
+          "from": "TicketPriority"
+        },
+        "ticket_impact": {
+          "type": "string",
+          "from": "TicketImpact"
+        },
+        "ticket_status": {
+          "type": "string",
+          "from": "TicketStatus"
+        },
+        "ticket_source": {
+          "type": "string",
+          "from": "TicketSource"
+        },
+        "ticket_type": {
+          "type": "string",
+          "from": "TicketType"
+        },
+        "end_user_id": {
+          "type": "integer",
+          "from": "EndUserID"
+        },
+        "end_user_email": {
+          "type": "string",
+          "from": "EndUserEmail"
+        },
+        "end_user_first_name": {
+          "type": "string",
+          "from": "EndUserFirstName"
+        },
+        "end_user_last_name": {
+          "type": "string",
+          "from": "EndUserLastName"
+        },
+        "technician_contact_id": {
+          "type": "integer",
+          "from": "TechnicianContactID"
+        },
+        "technician_email": {
+          "type": "string",
+          "from": "TechnicianEmail"
+        },
+        "customer_id": {
+          "type": "integer",
+          "from": "CustomerID"
+        },
+        "customer_name": {
+          "type": "string",
+          "from": "CustomerName"
+        },
+        "ticket_created_date": {
+          "type": "timestamp",
+          "value": "{{ if(record.TicketCreatedDate, (record.TicketCreatedDate | replace('Z', '')) + 'Z', null) }}"
+        },
+        "ticket_resolved_date": {
+          "type": "timestamp",
+          "value": "{{ if(record.TicketResolvedDate, (record.TicketResolvedDate | replace('Z', '')) + 'Z', null) }}"
+        },
+        "last_end_user_comment_timestamp": {
+          "type": "timestamp",
+          "value": "{{ if(record.LastEndUserCommentTimestamp, (record.LastEndUserCommentTimestamp | replace('Z', '')) + 'Z', null) }}"
+        },
+        "last_technician_comment_timestamp": {
+          "type": "timestamp",
+          "value": "{{ if(record.LastTechnicianCommentTimestamp, (record.LastTechnicianCommentTimestamp | replace('Z', '')) + 'Z', null) }}"
+        }
+      }
+    },
+    {
+      "name": "alerts",
+      "primaryKey": "alert_id",
+      "request": {
+        "path": "/alerts",
+        "query": {
+          "page": "{{ page.number }}",
+          "itemsInPage": 50
+        }
+      },
+      "columns": {
+        "alert_id": {
+          "type": "integer",
+          "from": "AlertID"
+        },
+        "code": {
+          "type": "integer",
+          "from": "Code"
+        },
+        "source": {
+          "type": "string",
+          "from": "Source"
+        },
+        "title": {
+          "type": "string",
+          "from": "Title"
+        },
+        "severity": {
+          "type": "string",
+          "from": "Severity"
+        },
+        "alert_message": {
+          "type": "string",
+          "from": "AlertMessage"
+        },
+        "additional_info": {
+          "type": "string",
+          "from": "AdditionalInfo"
+        },
+        "device_guid": {
+          "type": "string",
+          "from": "DeviceGuid"
+        },
+        "device_name": {
+          "type": "string",
+          "from": "DeviceName"
+        },
+        "customer_id": {
+          "type": "integer",
+          "from": "CustomerID"
+        },
+        "customer_name": {
+          "type": "string",
+          "from": "CustomerName"
+        },
+        "alert_category_id": {
+          "type": "string",
+          "from": "AlertCategoryID"
+        },
+        "ticket_id": {
+          "type": "integer",
+          "from": "TicketID"
+        },
+        "archived": {
+          "type": "boolean",
+          "from": "Archived"
+        },
+        "created": {
+          "type": "timestamp",
+          "value": "{{ if(record.Created, (record.Created | replace('Z', '')) + 'Z', null) }}"
+        },
+        "snoozed_end_date": {
+          "type": "timestamp",
+          "value": "{{ if(record.SnoozedEndDate, (record.SnoozedEndDate | replace('Z', '')) + 'Z', null) }}"
+        },
+        "archived_date": {
+          "type": "timestamp",
+          "value": "{{ if(record.ArchivedDate, (record.ArchivedDate | replace('Z', '')) + 'Z', null) }}"
+        }
+      }
+    }
+  ]
+}

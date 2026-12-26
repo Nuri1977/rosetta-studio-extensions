@@ -1,0 +1,245 @@
+{
+  "inlet": 1,
+  "type": "source-travis-ci",
+  "displayName": "Travis CI",
+  "description": "Reads the repositories, builds, branches and cron jobs of a Travis CI account.",
+  "icon": {
+    "badge": "TR",
+    "color": "#3eaaaf"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-travis-ci",
+  "spec": {
+    "type": "object",
+    "title": "Travis CI",
+    "required": [
+      "api_token"
+    ],
+    "properties": {
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "On travis-ci.com, your profile → Settings → API authentication → Copy token.",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.api_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a Travis CI API token (Settings → API authentication)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.travis-ci.com",
+    "headers": {
+      "Travis-API-Version": "3",
+      "User-Agent": "Rosetta Inlet"
+    },
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "token {{ vars.token }}"
+    },
+    "error": [
+      "{{ response.error_message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/user"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Travis CI refused the API token ({{ error ?? 'forbidden' }})."
+      }
+    ],
+    "success": "Signed in to Travis CI as {{ response.login }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "",
+    "paginate": {
+      "type": "offset",
+      "size": 100,
+      "stop": "{{ response['@pagination'].is_last }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "repositories",
+      "request": {
+        "path": "/repos",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "records": "repositories",
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "slug": "string",
+        "description": "string",
+        "vcs_type": "string",
+        "vcs_id": "string",
+        "github_id": "integer",
+        "github_language": "string",
+        "active": "boolean",
+        "private": "boolean",
+        "starred": "boolean",
+        "managed_by_installation": "boolean",
+        "active_on_org": "boolean",
+        "owner_id": {
+          "type": "integer",
+          "from": "owner.id"
+        },
+        "owner_login": {
+          "type": "string",
+          "from": "owner.login"
+        },
+        "default_branch": {
+          "type": "string",
+          "from": "default_branch.name"
+        }
+      }
+    },
+    {
+      "name": "builds",
+      "request": {
+        "path": "/builds",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "records": "builds",
+      "columns": {
+        "id": "integer",
+        "number": "string",
+        "state": "string",
+        "previous_state": "string",
+        "event_type": "string",
+        "duration": "integer",
+        "pull_request_title": "string",
+        "pull_request_number": "integer",
+        "private": "boolean",
+        "repository_id": {
+          "type": "integer",
+          "from": "repository.id"
+        },
+        "repository_slug": {
+          "type": "string",
+          "from": "repository.slug"
+        },
+        "branch": {
+          "type": "string",
+          "from": "branch.name"
+        },
+        "tag": {
+          "type": "string",
+          "from": "tag.name"
+        },
+        "commit_sha": {
+          "type": "string",
+          "from": "commit.sha"
+        },
+        "commit_ref": {
+          "type": "string",
+          "from": "commit.ref"
+        },
+        "commit_message": {
+          "type": "string",
+          "from": "commit.message"
+        },
+        "created_by_login": {
+          "type": "string",
+          "from": "created_by.login"
+        },
+        "jobs": "json",
+        "started_at": "timestamp",
+        "finished_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "branches",
+      "primaryKey": [
+        "repository_id",
+        "name"
+      ],
+      "slices": {
+        "type": "parent",
+        "stream": "repositories"
+      },
+      "request": {
+        "path": "/repo/{{ slice.parent.id }}/branches",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "records": "branches",
+      "columns": {
+        "name": "string",
+        "repository_id": {
+          "type": "integer",
+          "value": "{{ slice.parent.id }}"
+        },
+        "default_branch": "boolean",
+        "exists_on_github": "boolean",
+        "last_build_id": {
+          "type": "integer",
+          "from": "last_build.id"
+        },
+        "last_build_number": {
+          "type": "string",
+          "from": "last_build.number"
+        },
+        "last_build_state": {
+          "type": "string",
+          "from": "last_build.state"
+        }
+      }
+    },
+    {
+      "name": "crons",
+      "slices": {
+        "type": "parent",
+        "stream": "repositories"
+      },
+      "request": {
+        "path": "/repo/{{ slice.parent.id }}/crons",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "records": "crons",
+      "columns": {
+        "id": "integer",
+        "repository_id": {
+          "type": "integer",
+          "value": "{{ slice.parent.id }}"
+        },
+        "branch": {
+          "type": "string",
+          "from": "branch.name"
+        },
+        "interval": "string",
+        "dont_run_if_recent_build_exists": "boolean",
+        "active": "boolean",
+        "last_run": "timestamp",
+        "next_run": "timestamp",
+        "created_at": "timestamp"
+      }
+    }
+  ]
+}

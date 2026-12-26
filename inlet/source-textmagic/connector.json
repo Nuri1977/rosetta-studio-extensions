@@ -1,0 +1,239 @@
+{
+  "inlet": 1,
+  "type": "source-textmagic",
+  "displayName": "Textmagic",
+  "description": "Reads the sent messages, replies, sending sessions, contacts and lists of a Textmagic account.",
+  "icon": {
+    "badge": "TM",
+    "color": "#00a3e0"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-textmagic",
+  "spec": {
+    "type": "object",
+    "title": "Textmagic",
+    "required": [
+      "username",
+      "api_key"
+    ],
+    "properties": {
+      "username": {
+        "type": "string",
+        "title": "Username",
+        "description": "Your Textmagic username, shown on the API settings page.",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "In Textmagic, Services → API → API settings → Add new API key.",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "user": "{{ (config.username ?? '') | trim }}",
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.user }}",
+      "message": "Give your Textmagic username."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Textmagic API key (Services → API → API settings)."
+    }
+  ],
+  "requester": {
+    "base": "https://rest.textmagic.com/api/v2",
+    "headers": {
+      "X-TM-Username": "{{ vars.user }}",
+      "X-TM-Key": "{{ vars.key }}"
+    },
+    "auth": {
+      "type": "none"
+    },
+    "error": [
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/user"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Textmagic refused the username or API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to Textmagic as {{ response.username }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "resources",
+    "paginate": {
+      "type": "page_number",
+      "size": 100,
+      "stop": "{{ response.page >= response.pageCount }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "messages",
+      "request": {
+        "path": "/messages",
+        "query": {
+          "page": "{{ page.number }}",
+          "limit": 100
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "receiver": "string",
+        "sender": "string",
+        "message_time": {
+          "type": "timestamp",
+          "from": "messageTime"
+        },
+        "status": "string",
+        "text": "string",
+        "charset": "string",
+        "first_name": {
+          "type": "string",
+          "from": "firstName"
+        },
+        "last_name": {
+          "type": "string",
+          "from": "lastName"
+        },
+        "country": "string",
+        "price": "number",
+        "parts_count": {
+          "type": "integer",
+          "from": "partsCount"
+        }
+      }
+    },
+    {
+      "name": "replies",
+      "request": {
+        "path": "/replies",
+        "query": {
+          "page": "{{ page.number }}",
+          "limit": 100
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "sender": "string",
+        "receiver": "string",
+        "message_time": {
+          "type": "timestamp",
+          "from": "messageTime"
+        },
+        "text": "string"
+      }
+    },
+    {
+      "name": "sessions",
+      "request": {
+        "path": "/sessions",
+        "query": {
+          "page": "{{ page.number }}",
+          "limit": 100
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "start_time": {
+          "type": "timestamp",
+          "from": "startTime"
+        },
+        "text": "string",
+        "source": "string",
+        "reference_id": {
+          "type": "string",
+          "from": "referenceId"
+        },
+        "price": "number",
+        "numbers_count": {
+          "type": "integer",
+          "from": "numbersCount"
+        },
+        "destination": "string"
+      }
+    },
+    {
+      "name": "contacts",
+      "request": {
+        "path": "/contacts",
+        "query": {
+          "page": "{{ page.number }}",
+          "limit": 100
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "first_name": {
+          "type": "string",
+          "from": "firstName"
+        },
+        "last_name": {
+          "type": "string",
+          "from": "lastName"
+        },
+        "company_name": {
+          "type": "string",
+          "from": "companyName"
+        },
+        "phone": "string",
+        "email": "string",
+        "country_id": {
+          "type": "string",
+          "from": "country.id"
+        },
+        "country_name": {
+          "type": "string",
+          "from": "country.name"
+        },
+        "phone_type": {
+          "type": "string",
+          "from": "phoneType"
+        },
+        "favorited": "boolean",
+        "blocked": "boolean",
+        "lists": "json",
+        "custom_fields": {
+          "type": "json",
+          "from": "customFields"
+        }
+      }
+    },
+    {
+      "name": "lists",
+      "request": {
+        "path": "/lists",
+        "query": {
+          "page": "{{ page.number }}",
+          "limit": 100
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "description": "string",
+        "favorited": "boolean",
+        "shared": "boolean",
+        "members_count": {
+          "type": "integer",
+          "from": "membersCount"
+        }
+      }
+    }
+  ]
+}

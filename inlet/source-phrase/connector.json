@@ -1,0 +1,249 @@
+{
+  "inlet": 1,
+  "type": "source-phrase",
+  "displayName": "Phrase Strings",
+  "description": "Reads the projects, locales, keys, translations and jobs of a Phrase Strings account.",
+  "icon": {
+    "badge": "PH",
+    "color": "#0d47a1"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-phrase",
+  "spec": {
+    "type": "object",
+    "title": "Phrase Strings",
+    "required": [
+      "access_token"
+    ],
+    "properties": {
+      "access_token": {
+        "type": "string",
+        "title": "Access token",
+        "description": "In Phrase Strings, Settings → Profile → Access tokens. The read scope is enough.",
+        "secret": true,
+        "order": 0
+      },
+      "region": {
+        "type": "string",
+        "title": "Data center",
+        "description": "eu for api.phrase.com, us for api.us.app.phrase.com.",
+        "enum": [
+          "eu",
+          "us"
+        ],
+        "default": "eu",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.access_token ?? '') | trim }}",
+    "base": "{{ if(config.region == 'us', 'https://api.us.app.phrase.com/v2', 'https://api.phrase.com/v2') }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a Phrase Strings access token (Settings → Profile → Access tokens)."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}",
+    "headers": {
+      "User-Agent": "Rosetta Inlet"
+    },
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "token {{ vars.token }}"
+    },
+    "error": [
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/user"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Phrase refused the access token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to Phrase as {{ response.username }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "",
+    "paginate": {
+      "type": "page_number",
+      "size": 100
+    }
+  },
+  "templates": {
+    "child": {
+      "slices": {
+        "type": "parent",
+        "stream": "projects"
+      }
+    }
+  },
+  "streams": [
+    {
+      "name": "projects",
+      "request": {
+        "path": "/projects",
+        "query": {
+          "per_page": 100,
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "slug": "string",
+        "main_format": "string",
+        "project_image_url": "string",
+        "account_id": {
+          "type": "string",
+          "from": "account.id"
+        },
+        "space_id": {
+          "type": "string",
+          "from": "space.id"
+        },
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "locales",
+      "use": "child",
+      "request": {
+        "path": "/projects/{{ slice.parent.id }}/locales",
+        "query": {
+          "per_page": 100,
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "project_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "name": "string",
+        "code": "string",
+        "default": "boolean",
+        "main": "boolean",
+        "rtl": "boolean",
+        "plural_forms": "json",
+        "source_locale_id": {
+          "type": "string",
+          "from": "source_locale.id"
+        },
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "keys",
+      "use": "child",
+      "request": {
+        "path": "/projects/{{ slice.parent.id }}/keys",
+        "query": {
+          "per_page": 100,
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "project_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "name": "string",
+        "description": "string",
+        "name_hash": "string",
+        "plural": "boolean",
+        "data_type": "string",
+        "tags": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "translations",
+      "use": "child",
+      "request": {
+        "path": "/projects/{{ slice.parent.id }}/translations",
+        "query": {
+          "per_page": 100,
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "project_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "content": "string",
+        "unverified": "boolean",
+        "excluded": "boolean",
+        "plural_suffix": "string",
+        "state": "string",
+        "key_id": {
+          "type": "string",
+          "from": "key.id"
+        },
+        "key_name": {
+          "type": "string",
+          "from": "key.name"
+        },
+        "locale_id": {
+          "type": "string",
+          "from": "locale.id"
+        },
+        "locale_code": {
+          "type": "string",
+          "from": "locale.code"
+        },
+        "placeholders": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "jobs",
+      "use": "child",
+      "request": {
+        "path": "/projects/{{ slice.parent.id }}/jobs",
+        "query": {
+          "per_page": 100,
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "project_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "name": "string",
+        "briefing": "string",
+        "state": "string",
+        "ticket_url": "string",
+        "branch_name": {
+          "type": "string",
+          "from": "branch.name"
+        },
+        "due_date": "timestamp",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    }
+  ]
+}
