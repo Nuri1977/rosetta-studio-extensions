@@ -1,0 +1,247 @@
+{
+  "inlet": 1,
+  "type": "source-mantisbt",
+  "displayName": "MantisBT",
+  "description": "Reads the projects, issues and issue notes of a MantisBT (Mantis Bug Tracker) server.",
+  "icon": {
+    "badge": "MB",
+    "color": "#36598c"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-mantisbt",
+  "spec": {
+    "type": "object",
+    "title": "MantisBT",
+    "required": [
+      "base_url",
+      "api_token"
+    ],
+    "properties": {
+      "base_url": {
+        "type": "string",
+        "title": "MantisBT address",
+        "description": "The address you open MantisBT at, such as https://bugs.example.com or https://acme.mantishub.io. Needs MantisBT 2.x with the REST API.",
+        "order": 0
+      },
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "In MantisBT, My Account → API Tokens → Create API Token. It reads what your user can see.",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "base": "{{ (config.base_url ?? '') | trim | match('^(.*?)(/api/rest)?/*$', 1) }}",
+    "token": "{{ (config.api_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.base | matches('^https?://')) }}",
+      "message": "Fill in the MantisBT address, starting with https:// (such as https://bugs.example.com)."
+    },
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a MantisBT API token (My Account → API Tokens)."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}/api/rest",
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/users/me"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "MantisBT refused the API token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to MantisBT as {{ response.real_name ?? response.name }}."
+  },
+  "defaults": {
+    "primaryKey": "id"
+  },
+  "streams": [
+    {
+      "name": "projects",
+      "records": "projects",
+      "paginate": {
+        "type": "none"
+      },
+      "request": {
+        "path": "/projects"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "description": "string",
+        "enabled": "boolean",
+        "status": {
+          "type": "string",
+          "from": "status.name"
+        },
+        "view_state": {
+          "type": "string",
+          "from": "view_state.name"
+        },
+        "access_level": {
+          "type": "string",
+          "from": "access_level.name"
+        },
+        "categories": {
+          "type": "json",
+          "from": "categories"
+        },
+        "versions": {
+          "type": "json",
+          "from": "versions"
+        },
+        "custom_fields": {
+          "type": "json",
+          "from": "custom_fields"
+        }
+      }
+    },
+    {
+      "name": "issues",
+      "records": "issues",
+      "paginate": {
+        "type": "page_number",
+        "size": 100
+      },
+      "request": {
+        "path": "/issues",
+        "query": {
+          "page_size": 100,
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "summary": "string",
+        "description": "string",
+        "project_id": {
+          "type": "integer",
+          "from": "project.id"
+        },
+        "project_name": {
+          "type": "string",
+          "from": "project.name"
+        },
+        "category": {
+          "type": "string",
+          "from": "category.name"
+        },
+        "reporter": {
+          "type": "string",
+          "from": "reporter.name"
+        },
+        "handler": {
+          "type": "string",
+          "from": "handler.name"
+        },
+        "status": {
+          "type": "string",
+          "from": "status.name"
+        },
+        "resolution": {
+          "type": "string",
+          "from": "resolution.name"
+        },
+        "priority": {
+          "type": "string",
+          "from": "priority.name"
+        },
+        "severity": {
+          "type": "string",
+          "from": "severity.name"
+        },
+        "reproducibility": {
+          "type": "string",
+          "from": "reproducibility.name"
+        },
+        "view_state": {
+          "type": "string",
+          "from": "view_state.name"
+        },
+        "version": {
+          "type": "string",
+          "from": "version.name"
+        },
+        "fixed_in_version": {
+          "type": "string",
+          "from": "fixed_in_version.name"
+        },
+        "target_version": {
+          "type": "string",
+          "from": "target_version.name"
+        },
+        "sticky": "boolean",
+        "tags": {
+          "type": "json",
+          "from": "tags"
+        },
+        "custom_fields": {
+          "type": "json",
+          "from": "custom_fields"
+        },
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "issue_notes",
+      "records": {
+        "path": "issues",
+        "each": "notes"
+      },
+      "paginate": {
+        "type": "page_number",
+        "size": 100
+      },
+      "request": {
+        "path": "/issues",
+        "query": {
+          "page_size": 100,
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "issue_id": {
+          "type": "integer",
+          "value": "{{ parent.id }}"
+        },
+        "reporter": {
+          "type": "string",
+          "from": "reporter.name"
+        },
+        "text": "string",
+        "view_state": {
+          "type": "string",
+          "from": "view_state.name"
+        },
+        "type": "string",
+        "time_tracking": {
+          "type": "string",
+          "from": "time_tracking.duration"
+        },
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    }
+  ]
+}
