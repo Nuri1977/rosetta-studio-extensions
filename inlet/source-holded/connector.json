@@ -1,0 +1,303 @@
+{
+  "inlet": 1,
+  "type": "source-holded",
+  "displayName": "Holded",
+  "description": "Reads the contacts, products, invoices, estimates, purchases, CRM leads and projects of a Holded account.",
+  "icon": {
+    "badge": "HO",
+    "color": "#ff4d4d"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-holded",
+  "spec": {
+    "type": "object",
+    "title": "Holded",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "In Holded, Settings → Developers → New API key.",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Holded API key (Settings → Developers)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.holded.com/api",
+    "auth": {
+      "type": "header",
+      "name": "key",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.info }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/invoicing/v1/contacts",
+      "query": {
+        "page": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Holded refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to Holded: {{ response | length }} contacts on the first page."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "dedupe": true,
+    "records": "",
+    "paginate": {
+      "type": "page_number",
+      "size": 500,
+      "startAt": 1
+    }
+  },
+  "streams": [
+    {
+      "name": "contacts",
+      "request": {
+        "path": "/invoicing/v1/contacts",
+        "query": {
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "custom_id": {
+          "type": "string",
+          "from": "customId"
+        },
+        "name": "string",
+        "trade_name": {
+          "type": "string",
+          "from": "tradeName"
+        },
+        "email": "string",
+        "phone": "string",
+        "mobile": "string",
+        "type": "string",
+        "isperson": "boolean",
+        "bill_address": {
+          "type": "json",
+          "from": "billAddress"
+        },
+        "tags": "json"
+      }
+    },
+    {
+      "name": "products",
+      "request": {
+        "path": "/invoicing/v1/products",
+        "query": {
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "kind": "string",
+        "name": "string",
+        "desc": "string",
+        "sku": "string",
+        "price": "number",
+        "tax": "number",
+        "total": "number",
+        "stock": "number",
+        "tags": "json"
+      }
+    },
+    {
+      "name": "invoices",
+      "request": {
+        "path": "/invoicing/v1/documents/invoice",
+        "query": {
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "doc_number": {
+          "type": "string",
+          "from": "docNumber"
+        },
+        "contact": "string",
+        "contact_name": {
+          "type": "string",
+          "from": "contactName"
+        },
+        "desc": "string",
+        "date": "timestamp",
+        "due_date": {
+          "type": "timestamp",
+          "from": "dueDate"
+        },
+        "status": "integer",
+        "currency": "string",
+        "subtotal": "number",
+        "tax": "number",
+        "total": "number",
+        "payments_pending": {
+          "type": "number",
+          "from": "paymentsPending"
+        },
+        "products": "json",
+        "tags": "json"
+      }
+    },
+    {
+      "name": "estimates",
+      "request": {
+        "path": "/invoicing/v1/documents/estimate",
+        "query": {
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "doc_number": {
+          "type": "string",
+          "from": "docNumber"
+        },
+        "contact": "string",
+        "contact_name": {
+          "type": "string",
+          "from": "contactName"
+        },
+        "desc": "string",
+        "date": "timestamp",
+        "due_date": {
+          "type": "timestamp",
+          "from": "dueDate"
+        },
+        "status": "integer",
+        "currency": "string",
+        "subtotal": "number",
+        "tax": "number",
+        "total": "number",
+        "payments_pending": {
+          "type": "number",
+          "from": "paymentsPending"
+        },
+        "products": "json",
+        "tags": "json"
+      }
+    },
+    {
+      "name": "purchases",
+      "request": {
+        "path": "/invoicing/v1/documents/purchase",
+        "query": {
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "doc_number": {
+          "type": "string",
+          "from": "docNumber"
+        },
+        "contact": "string",
+        "contact_name": {
+          "type": "string",
+          "from": "contactName"
+        },
+        "desc": "string",
+        "date": "timestamp",
+        "due_date": {
+          "type": "timestamp",
+          "from": "dueDate"
+        },
+        "status": "integer",
+        "currency": "string",
+        "subtotal": "number",
+        "tax": "number",
+        "total": "number",
+        "payments_pending": {
+          "type": "number",
+          "from": "paymentsPending"
+        },
+        "products": "json",
+        "tags": "json"
+      }
+    },
+    {
+      "name": "leads",
+      "request": {
+        "path": "/crm/v1/leads",
+        "query": {
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "funnel_id": {
+          "type": "string",
+          "from": "funnelId"
+        },
+        "contact_id": {
+          "type": "string",
+          "from": "contactId"
+        },
+        "contact_name": {
+          "type": "string",
+          "from": "contactName"
+        },
+        "name": "string",
+        "value": "number",
+        "stage_id": {
+          "type": "string",
+          "from": "stageId"
+        },
+        "status": "integer",
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "projects",
+      "request": {
+        "path": "/projects/v1/projects",
+        "query": {
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "desc": "string",
+        "status": "string",
+        "customer_id": {
+          "type": "string",
+          "from": "customerId"
+        },
+        "tags": "json"
+      }
+    }
+  ]
+}
