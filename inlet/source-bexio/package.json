@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-bexio",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Bexio",
+  "description": "A Bexio source for Rosetta Inlet: reads the contacts, invoices, orders, quotes and articles of a Bexio company through the Bexio API.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

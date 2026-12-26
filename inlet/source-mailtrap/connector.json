@@ -1,0 +1,194 @@
+{
+  "inlet": 1,
+  "type": "source-mailtrap",
+  "displayName": "Mailtrap",
+  "description": "Reads the accounts, projects, sandbox inboxes and their messages, and sending domains of a Mailtrap account through the Mailtrap API.",
+  "icon": {
+    "badge": "MT",
+    "color": "#22a85a"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-mailtrap",
+  "spec": {
+    "type": "object",
+    "title": "Mailtrap",
+    "required": [
+      "api_token",
+      "account_id"
+    ],
+    "properties": {
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "In Mailtrap, Settings → API Tokens: add a token with viewer access to the account.",
+        "secret": true,
+        "order": 0
+      },
+      "account_id": {
+        "type": "string",
+        "title": "Account ID",
+        "description": "The number in the address of your Mailtrap account (mailtrap.io/accounts/<id>), or the id of the account in Settings → Account Settings.",
+        "order": 1
+      },
+      "read_messages": {
+        "type": "boolean",
+        "title": "Read sandbox messages",
+        "description": "Read the messages in every sandbox inbox (their headers and sizes, not their bodies).",
+        "default": true,
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.api_token ?? '') | trim }}",
+    "account": "{{ (config.account_id ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a Mailtrap API token (Settings → API Tokens)."
+    },
+    {
+      "when": "{{ not vars.account }}",
+      "message": "Fill in the Mailtrap account ID."
+    }
+  ],
+  "requester": {
+    "base": "https://mailtrap.io/api",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.error }}",
+      "{{ response.errors }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/accounts/{{ vars.account }}/inboxes"
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "Mailtrap refused the API token ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": [
+          403,
+          404
+        ],
+        "message": "The token cannot read Mailtrap account {{ vars.account }} ({{ error ?? 'forbidden' }})."
+      }
+    ],
+    "success": "Signed in to Mailtrap account {{ vars.account }}; it has {{ response | length }} sandbox inboxes."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": ""
+  },
+  "streams": [
+    {
+      "name": "accounts",
+      "request": {
+        "path": "/accounts"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "access_levels": "json"
+      }
+    },
+    {
+      "name": "projects",
+      "request": {
+        "path": "/accounts/{{ vars.account }}/projects"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "inbox_ids": {
+          "type": "json",
+          "value": "{{ record.inboxes | map('id') }}"
+        },
+        "share_links": "json",
+        "permissions": "json"
+      }
+    },
+    {
+      "name": "inboxes",
+      "request": {
+        "path": "/accounts/{{ vars.account }}/inboxes"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "project_id": "integer",
+        "username": "string",
+        "status": "string",
+        "email_username": "string",
+        "email_domain": "string",
+        "domain": "string",
+        "max_size": "integer",
+        "emails_count": "integer",
+        "emails_unread_count": "integer",
+        "sent_messages_count": "integer",
+        "forwarded_messages_count": "integer",
+        "last_message_sent_at": "timestamp",
+        "used": "boolean",
+        "max_message_size": "integer"
+      }
+    },
+    {
+      "name": "messages",
+      "enabled": "{{ config.read_messages ?? true }}",
+      "request": {
+        "path": "/accounts/{{ vars.account }}/inboxes/{{ slice.parent.id }}/messages",
+        "query": {
+          "last_id": "{{ page.token }}"
+        }
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "inboxes"
+      },
+      "dedupe": true,
+      "paginate": {
+        "type": "token",
+        "token": "{{ page.lastRecord.id }}"
+      },
+      "columns": {
+        "id": "integer",
+        "inbox_id": "integer",
+        "subject": "string",
+        "from_email": "string",
+        "from_name": "string",
+        "to_email": "string",
+        "to_name": "string",
+        "email_size": "integer",
+        "is_read": "boolean",
+        "sent_at": "timestamp",
+        "created_at": "timestamp",
+        "human_size": "string",
+        "smtp_information": "json"
+      }
+    },
+    {
+      "name": "sending_domains",
+      "request": {
+        "path": "/accounts/{{ vars.account }}/sending_domains"
+      },
+      "records": "data",
+      "columns": {
+        "id": "integer",
+        "domain_name": "string",
+        "demo": "boolean",
+        "compliance_status": "string",
+        "dns_verified": "boolean",
+        "dns_verified_at": "timestamp",
+        "open_tracking_enabled": "boolean",
+        "click_tracking_enabled": "boolean",
+        "dns_records": "json"
+      }
+    }
+  ]
+}

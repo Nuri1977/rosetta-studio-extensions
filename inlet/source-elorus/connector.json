@@ -1,0 +1,231 @@
+{
+  "inlet": 1,
+  "type": "source-elorus",
+  "displayName": "Elorus",
+  "description": "Reads the contacts, invoices, estimates, expenses and products of an Elorus organization through the Elorus API.",
+  "icon": {
+    "badge": "EL",
+    "color": "#2a6fdb"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-elorus",
+  "spec": {
+    "type": "object",
+    "title": "Elorus",
+    "required": [
+      "api_key",
+      "organization_id"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "In Elorus, your user profile → API: copy the API key.",
+        "secret": true,
+        "order": 0
+      },
+      "organization_id": {
+        "type": "string",
+        "title": "Organization ID",
+        "description": "The ID of the organization, shown next to the API key in your profile.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "org": "{{ (config.organization_id ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste an Elorus API key (profile → API)."
+    },
+    {
+      "when": "{{ not vars.org }}",
+      "message": "Fill in the organization ID."
+    }
+  ],
+  "requester": {
+    "base": "https://api.elorus.com/v1.2",
+    "headers": {
+      "X-Elorus-Organization": "{{ vars.org }}"
+    },
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "Token {{ vars.key }}"
+    },
+    "error": [
+      "{{ response.detail }}",
+      "{{ response.errors[0].message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/contacts/",
+      "query": {
+        "page_size": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Elorus refused the API key or organization ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to Elorus; the organization has {{ response.count }} contacts."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "dedupe": true,
+    "records": "results",
+    "paginate": {
+      "type": "next_url",
+      "url": "{{ response.next }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "contacts",
+      "request": {
+        "path": "/contacts/",
+        "query": {
+          "page_size": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "active": "boolean",
+        "company": "string",
+        "first_name": "string",
+        "last_name": "string",
+        "profession": "string",
+        "vat_number": "string",
+        "is_client": "boolean",
+        "is_supplier": "boolean",
+        "client_type": "string",
+        "default_currency_code": "string",
+        "email": "json",
+        "phones": "json",
+        "addresses": "json",
+        "tags": "json",
+        "created": "timestamp",
+        "modified": "timestamp"
+      }
+    },
+    {
+      "name": "invoices",
+      "request": {
+        "path": "/invoices/",
+        "query": {
+          "page_size": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "status": "string",
+        "draft": "boolean",
+        "number": "string",
+        "sequence": "string",
+        "sequence_flat": "string",
+        "date": "date",
+        "due_date": "date",
+        "client": "string",
+        "client_display_name": "string",
+        "currency_code": "string",
+        "exchange_rate": "string",
+        "net": "string",
+        "total": "string",
+        "payable": "string",
+        "paid": "string",
+        "is_void": "boolean",
+        "created": "timestamp",
+        "modified": "timestamp"
+      }
+    },
+    {
+      "name": "estimates",
+      "request": {
+        "path": "/estimates/",
+        "query": {
+          "page_size": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "status": "string",
+        "draft": "boolean",
+        "number": "string",
+        "sequence": "string",
+        "sequence_flat": "string",
+        "date": "date",
+        "due_date": "date",
+        "client": "string",
+        "client_display_name": "string",
+        "currency_code": "string",
+        "exchange_rate": "string",
+        "net": "string",
+        "total": "string",
+        "payable": "string",
+        "paid": "string",
+        "is_void": "boolean",
+        "created": "timestamp",
+        "modified": "timestamp",
+        "valid_until": "date"
+      }
+    },
+    {
+      "name": "expenses",
+      "request": {
+        "path": "/expenses/",
+        "query": {
+          "page_size": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "status": "string",
+        "draft": "boolean",
+        "number": "string",
+        "date": "date",
+        "due_date": "date",
+        "supplier": "string",
+        "supplier_display_name": "string",
+        "currency_code": "string",
+        "net": "string",
+        "total": "string",
+        "payable": "string",
+        "paid": "string",
+        "is_void": "boolean",
+        "created": "timestamp",
+        "modified": "timestamp"
+      }
+    },
+    {
+      "name": "products",
+      "request": {
+        "path": "/products/",
+        "query": {
+          "page_size": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "title": "string",
+        "code": "string",
+        "description": "string",
+        "active": "boolean",
+        "sale_value": "string",
+        "purchase_value": "string",
+        "unit_measure": "integer",
+        "manage_stock": "boolean",
+        "stock": "string",
+        "created": "timestamp",
+        "modified": "timestamp"
+      }
+    }
+  ]
+}

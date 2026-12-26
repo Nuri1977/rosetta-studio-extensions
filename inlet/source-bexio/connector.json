@@ -1,0 +1,220 @@
+{
+  "inlet": 1,
+  "type": "source-bexio",
+  "displayName": "Bexio",
+  "description": "Reads the contacts, invoices, orders, quotes and articles of a Bexio company through the Bexio API.",
+  "icon": {
+    "badge": "BX",
+    "color": "#0b6e4f"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-bexio",
+  "spec": {
+    "type": "object",
+    "title": "Bexio",
+    "required": [
+      "api_token"
+    ],
+    "properties": {
+      "api_token": {
+        "type": "string",
+        "title": "Personal access token",
+        "description": "In Bexio, the developer portal (developer.bexio.com) → Personal Access Tokens: create a token for this company.",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.api_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a Bexio personal access token."
+    }
+  ],
+  "requester": {
+    "base": "https://api.bexio.com",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": "{{ response.message }}"
+  },
+  "check": {
+    "request": {
+      "path": "/2.0/contact",
+      "query": {
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Bexio refused the token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to Bexio."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "dedupe": true,
+    "records": "",
+    "paginate": {
+      "type": "offset",
+      "size": 500
+    }
+  },
+  "streams": [
+    {
+      "name": "contacts",
+      "request": {
+        "path": "/2.0/contact",
+        "query": {
+          "limit": 500,
+          "offset": "{{ page.offset }}",
+          "order_by": "id"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "nr": "string",
+        "contact_type_id": "integer",
+        "name_1": "string",
+        "name_2": "string",
+        "salutation_id": "integer",
+        "address": "string",
+        "postcode": "string",
+        "city": "string",
+        "country_id": "integer",
+        "mail": "string",
+        "mail_second": "string",
+        "phone_fixed": "string",
+        "phone_mobile": "string",
+        "url": "string",
+        "contact_group_ids": "string",
+        "user_id": "integer",
+        "owner_id": "integer",
+        "updated_at": "string"
+      }
+    },
+    {
+      "name": "invoices",
+      "request": {
+        "path": "/2.0/kb_invoice",
+        "query": {
+          "limit": 500,
+          "offset": "{{ page.offset }}",
+          "order_by": "id"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "document_nr": "string",
+        "title": "string",
+        "contact_id": "integer",
+        "contact_sub_id": "integer",
+        "user_id": "integer",
+        "kb_item_status_id": "integer",
+        "currency_id": "integer",
+        "mwst_type": "integer",
+        "mwst_is_net": "boolean",
+        "total": "string",
+        "total_net": "string",
+        "total_gross": "string",
+        "total_taxes": "string",
+        "is_valid_from": "date",
+        "updated_at": "string",
+        "is_valid_to": "date"
+      }
+    },
+    {
+      "name": "orders",
+      "request": {
+        "path": "/2.0/kb_order",
+        "query": {
+          "limit": 500,
+          "offset": "{{ page.offset }}",
+          "order_by": "id"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "document_nr": "string",
+        "title": "string",
+        "contact_id": "integer",
+        "contact_sub_id": "integer",
+        "user_id": "integer",
+        "kb_item_status_id": "integer",
+        "currency_id": "integer",
+        "mwst_type": "integer",
+        "mwst_is_net": "boolean",
+        "total": "string",
+        "total_net": "string",
+        "total_gross": "string",
+        "total_taxes": "string",
+        "is_valid_from": "date",
+        "updated_at": "string"
+      }
+    },
+    {
+      "name": "quotes",
+      "request": {
+        "path": "/2.0/kb_offer",
+        "query": {
+          "limit": 500,
+          "offset": "{{ page.offset }}",
+          "order_by": "id"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "document_nr": "string",
+        "title": "string",
+        "contact_id": "integer",
+        "contact_sub_id": "integer",
+        "user_id": "integer",
+        "kb_item_status_id": "integer",
+        "currency_id": "integer",
+        "mwst_type": "integer",
+        "mwst_is_net": "boolean",
+        "total": "string",
+        "total_net": "string",
+        "total_gross": "string",
+        "total_taxes": "string",
+        "is_valid_from": "date",
+        "updated_at": "string",
+        "is_valid_until": "date"
+      }
+    },
+    {
+      "name": "articles",
+      "request": {
+        "path": "/2.0/article",
+        "query": {
+          "limit": 500,
+          "offset": "{{ page.offset }}",
+          "order_by": "id"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "user_id": "integer",
+        "article_type_id": "integer",
+        "contact_id": "integer",
+        "intern_code": "string",
+        "intern_name": "string",
+        "intern_description": "string",
+        "purchase_price": "string",
+        "sale_price": "string",
+        "currency_id": "integer",
+        "unit_id": "integer",
+        "is_stock": "boolean",
+        "stock_nr": "integer"
+      }
+    }
+  ]
+}

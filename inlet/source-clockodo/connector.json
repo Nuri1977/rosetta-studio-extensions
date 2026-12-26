@@ -1,0 +1,226 @@
+{
+  "inlet": 1,
+  "type": "source-clockodo",
+  "displayName": "Clockodo",
+  "description": "Reads the customers, projects, services, users and time entries of a Clockodo company through the Clockodo API.",
+  "icon": {
+    "badge": "CO",
+    "color": "#e2541b"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-clockodo",
+  "spec": {
+    "type": "object",
+    "title": "Clockodo",
+    "required": [
+      "email",
+      "api_key"
+    ],
+    "properties": {
+      "email": {
+        "type": "string",
+        "title": "Email",
+        "description": "The email address you sign in to Clockodo with. It is also sent to Clockodo to name this connection, as Clockodo asks of every app.",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "In Clockodo, My area → Personal data: the API key.",
+        "secret": true,
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "format": "date",
+        "title": "Start date",
+        "description": "Read time entries from this day on (YYYY-MM-DD). Empty starts a year ago.",
+        "order": 2
+      },
+      "lookback_days": {
+        "type": "integer",
+        "title": "Look back (days)",
+        "description": "Each sync reads this many days of time entries again, to pick up entries changed after they were read.",
+        "default": 30,
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "email": "{{ (config.email ?? '') | trim }}",
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.email }}",
+      "message": "Fill in the email address you sign in to Clockodo with."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste your Clockodo API key (My area → Personal data)."
+    }
+  ],
+  "requester": {
+    "base": "https://my.clockodo.com/api",
+    "headers": {
+      "X-ClockodoApiUser": "{{ vars.email }}",
+      "X-Clockodo-External-Application": "Rosetta Inlet;{{ vars.email }}"
+    },
+    "auth": {
+      "type": "header",
+      "name": "X-ClockodoApiKey",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.error.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/v2/users"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Clockodo refused the email or API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to Clockodo; the company has {{ response.users | length }} users."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "dedupe": true
+  },
+  "templates": {
+    "paged": {
+      "paginate": {
+        "type": "page_number",
+        "size": 1,
+        "stop": "{{ response.paging.current_page >= response.paging.count_pages }}"
+      }
+    }
+  },
+  "streams": [
+    {
+      "name": "customers",
+      "use": "paged",
+      "request": {
+        "path": "/v2/customers",
+        "query": {
+          "page": "{{ page.number }}"
+        }
+      },
+      "records": "customers",
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "number": "string",
+        "active": "boolean",
+        "billable_default": "boolean",
+        "note": "string",
+        "color": "integer"
+      }
+    },
+    {
+      "name": "projects",
+      "use": "paged",
+      "request": {
+        "path": "/v2/projects",
+        "query": {
+          "page": "{{ page.number }}"
+        }
+      },
+      "records": "projects",
+      "columns": {
+        "id": "integer",
+        "customers_id": "integer",
+        "name": "string",
+        "number": "string",
+        "active": "boolean",
+        "billable_default": "boolean",
+        "note": "string",
+        "budget_money": "number",
+        "budget_is_hours": "boolean",
+        "budget_is_not_strict": "boolean",
+        "completed": "boolean",
+        "completed_at": "timestamp"
+      }
+    },
+    {
+      "name": "services",
+      "request": {
+        "path": "/v2/services"
+      },
+      "records": "services",
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "number": "string",
+        "active": "boolean",
+        "note": "string"
+      }
+    },
+    {
+      "name": "users",
+      "request": {
+        "path": "/v2/users"
+      },
+      "records": "users",
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "number": "string",
+        "email": "string",
+        "role": "string",
+        "active": "boolean",
+        "teams_id": "integer",
+        "language": "string",
+        "timezone": "string"
+      }
+    },
+    {
+      "name": "entries",
+      "use": "paged",
+      "records": "entries",
+      "request": {
+        "path": "/v2/entries",
+        "query": {
+          "time_since": "{{ slice.start | unix | int | iso | replace('.000Z', 'Z') }}",
+          "time_until": "{{ slice.end | unix | int | iso | replace('.000Z', 'Z') }}",
+          "page": "{{ page.number }}"
+        }
+      },
+      "incremental": {
+        "cursor": "time_since",
+        "start": "{{ config.start_date or (now | minus('365d') | date) }}",
+        "lookback": "{{ config.lookback_days ?? 30 }}d"
+      },
+      "slices": {
+        "type": "time_windows",
+        "from": "{{ start }}",
+        "to": "{{ now }}",
+        "step": "30d"
+      },
+      "columns": {
+        "id": "integer",
+        "type": "integer",
+        "customers_id": "integer",
+        "projects_id": "integer",
+        "users_id": "integer",
+        "services_id": "integer",
+        "billable": "integer",
+        "text": "string",
+        "time_since": "timestamp",
+        "time_until": "timestamp",
+        "duration": "integer",
+        "hourly_rate": "number",
+        "lumpsum": "number",
+        "time_insert": "timestamp",
+        "time_last_change": "timestamp"
+      }
+    }
+  ]
+}

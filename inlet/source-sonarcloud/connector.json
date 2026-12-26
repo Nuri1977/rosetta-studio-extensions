@@ -1,0 +1,190 @@
+{
+  "inlet": 1,
+  "type": "source-sonarcloud",
+  "displayName": "SonarCloud",
+  "description": "Reads the projects, issues and quality gates of a SonarCloud (SonarQube Cloud) organization through the SonarCloud Web API.",
+  "icon": {
+    "badge": "SC",
+    "color": "#f3702a"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-sonarcloud",
+  "spec": {
+    "type": "object",
+    "title": "SonarCloud",
+    "required": [
+      "token",
+      "organization"
+    ],
+    "properties": {
+      "token": {
+        "type": "string",
+        "title": "Token",
+        "description": "In SonarCloud, My Account → Security: generate a token. Listing projects needs the Administer permission on the organization.",
+        "secret": true,
+        "order": 0
+      },
+      "organization": {
+        "type": "string",
+        "title": "Organization key",
+        "description": "The key of the organization, as in sonarcloud.io/organizations/<key>.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.token ?? '') | trim }}",
+    "org": "{{ (config.organization ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a SonarCloud token (My Account → Security)."
+    },
+    {
+      "when": "{{ not vars.org }}",
+      "message": "Fill in the organization key."
+    }
+  ],
+  "requester": {
+    "base": "https://sonarcloud.io/api",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": "{{ response.errors[0].msg }}"
+  },
+  "check": {
+    "request": {
+      "path": "/projects/search",
+      "query": {
+        "organization": "{{ vars.org }}",
+        "ps": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "SonarCloud refused the token ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 404,
+        "message": "SonarCloud has no organization {{ vars.org }} ({{ error ?? 'not found' }})."
+      }
+    ],
+    "success": "Signed in to SonarCloud; organization {{ vars.org }} has {{ response.paging.total }} projects."
+  },
+  "defaults": {
+    "primaryKey": "key",
+    "dedupe": true
+  },
+  "templates": {
+    "paged": {
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "maxPages": 100,
+        "stop": "{{ response.paging.pageIndex * response.paging.pageSize >= response.paging.total }}"
+      }
+    }
+  },
+  "streams": [
+    {
+      "name": "projects",
+      "use": "paged",
+      "request": {
+        "path": "/projects/search",
+        "query": {
+          "organization": "{{ vars.org }}",
+          "p": "{{ page.number }}",
+          "ps": 100
+        }
+      },
+      "records": "components",
+      "columns": {
+        "key": "string",
+        "organization": "string",
+        "name": "string",
+        "qualifier": "string",
+        "visibility": "string",
+        "last_analysis_date": {
+          "type": "timestamp",
+          "from": "lastAnalysisDate"
+        },
+        "revision": "string"
+      }
+    },
+    {
+      "name": "issues",
+      "use": "paged",
+      "request": {
+        "path": "/issues/search",
+        "query": {
+          "organization": "{{ vars.org }}",
+          "p": "{{ page.number }}",
+          "ps": 100
+        }
+      },
+      "records": "issues",
+      "columns": {
+        "key": "string",
+        "organization": "string",
+        "project": "string",
+        "component": "string",
+        "rule": "string",
+        "type": "string",
+        "severity": "string",
+        "status": "string",
+        "resolution": "string",
+        "message": "string",
+        "line": "integer",
+        "effort": "string",
+        "debt": "string",
+        "author": "string",
+        "tags": "json",
+        "clean_code_attribute": {
+          "type": "string",
+          "from": "cleanCodeAttribute"
+        },
+        "impacts": "json",
+        "creation_date": {
+          "type": "timestamp",
+          "from": "creationDate"
+        },
+        "update_date": {
+          "type": "timestamp",
+          "from": "updateDate"
+        },
+        "close_date": {
+          "type": "timestamp",
+          "from": "closeDate"
+        }
+      }
+    },
+    {
+      "name": "quality_gates",
+      "request": {
+        "path": "/qualitygates/list",
+        "query": {
+          "organization": "{{ vars.org }}"
+        }
+      },
+      "records": "qualitygates",
+      "primaryKey": "id",
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "is_default": {
+          "type": "boolean",
+          "from": "isDefault"
+        },
+        "is_built_in": {
+          "type": "boolean",
+          "from": "isBuiltIn"
+        }
+      }
+    }
+  ]
+}

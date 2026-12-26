@@ -1,0 +1,255 @@
+{
+  "inlet": 1,
+  "type": "source-elastic-email",
+  "displayName": "Elastic Email",
+  "description": "Reads the contacts, lists, campaigns, templates and suppressions of an Elastic Email account through the Elastic Email API v4.",
+  "icon": {
+    "badge": "EE",
+    "color": "#2f6bd6"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-elastic-email",
+  "spec": {
+    "type": "object",
+    "title": "Elastic Email",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "In Elastic Email, Settings → Manage API Keys: create a key with read access to contacts, lists, campaigns and templates.",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste an Elastic Email API key (Settings → Manage API Keys)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.elasticemail.com/v4",
+    "auth": {
+      "type": "header",
+      "name": "X-ElasticEmail-ApiKey",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.Error }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/lists",
+      "query": {
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Elastic Email refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to Elastic Email."
+  },
+  "defaults": {
+    "dedupe": true,
+    "records": "",
+    "paginate": {
+      "type": "offset",
+      "size": 100
+    }
+  },
+  "streams": [
+    {
+      "name": "contacts",
+      "request": {
+        "path": "/contacts",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "primaryKey": "email",
+      "columns": {
+        "email": {
+          "type": "string",
+          "from": "Email"
+        },
+        "status": {
+          "type": "string",
+          "from": "Status"
+        },
+        "first_name": {
+          "type": "string",
+          "from": "FirstName"
+        },
+        "last_name": {
+          "type": "string",
+          "from": "LastName"
+        },
+        "source": {
+          "type": "string",
+          "from": "Source"
+        },
+        "date_added": {
+          "type": "string",
+          "from": "DateAdded"
+        },
+        "date_updated": {
+          "type": "string",
+          "from": "DateUpdated"
+        },
+        "status_change_date": {
+          "type": "string",
+          "from": "StatusChangeDate"
+        },
+        "custom_fields": {
+          "type": "json",
+          "from": "CustomFields"
+        },
+        "consent": {
+          "type": "json",
+          "from": "Consent"
+        },
+        "activity": {
+          "type": "json",
+          "from": "Activity"
+        }
+      }
+    },
+    {
+      "name": "lists",
+      "request": {
+        "path": "/lists",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "primaryKey": "public_list_id",
+      "columns": {
+        "public_list_id": {
+          "type": "string",
+          "from": "PublicListID"
+        },
+        "list_name": {
+          "type": "string",
+          "from": "ListName"
+        },
+        "allow_unsubscribe": {
+          "type": "boolean",
+          "from": "AllowUnsubscribe"
+        },
+        "date_added": {
+          "type": "string",
+          "from": "DateAdded"
+        }
+      }
+    },
+    {
+      "name": "campaigns",
+      "request": {
+        "path": "/campaigns",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "primaryKey": "name",
+      "columns": {
+        "name": {
+          "type": "string",
+          "from": "Name"
+        },
+        "status": {
+          "type": "string",
+          "from": "Status"
+        },
+        "recipients": {
+          "type": "json",
+          "from": "Recipients"
+        },
+        "options": {
+          "type": "json",
+          "from": "Options"
+        },
+        "content": {
+          "type": "json",
+          "value": "{{ record.Content | map('Subject') }}",
+          "description": "The subject of each content variant"
+        }
+      }
+    },
+    {
+      "name": "templates",
+      "request": {
+        "path": "/templates",
+        "query": {
+          "scopeType": "Personal",
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "primaryKey": "name",
+      "columns": {
+        "name": {
+          "type": "string",
+          "from": "Name"
+        },
+        "subject": {
+          "type": "string",
+          "from": "Subject"
+        },
+        "template_type": {
+          "type": "string",
+          "from": "TemplateType"
+        },
+        "template_scope": {
+          "type": "string",
+          "from": "TemplateScope"
+        },
+        "date_added": {
+          "type": "string",
+          "from": "DateAdded"
+        }
+      }
+    },
+    {
+      "name": "suppressions",
+      "request": {
+        "path": "/suppressions",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "primaryKey": "email",
+      "columns": {
+        "email": {
+          "type": "string",
+          "from": "Email"
+        },
+        "error_code": {
+          "type": "string",
+          "from": "ErrorCode"
+        },
+        "date_updated": {
+          "type": "string",
+          "from": "DateUpdated"
+        }
+      }
+    }
+  ]
+}
