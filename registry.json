@@ -4845,6 +4845,20 @@
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
     },
     {
+      "id": "rosetta-studio.inlet-source-mattermost",
+      "name": "inlet-source-mattermost",
+      "displayName": "Inlet source: Mattermost",
+      "description": "A Mattermost source for Rosetta Inlet: reads the users, teams and public channels of a Mattermost server through the Mattermost REST API v4.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-mattermost",
+      "download": "dist/rosetta-studio.inlet-source-mattermost-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
       "id": "rosetta-studio.inlet-source-mautic",
       "name": "inlet-source-mautic",
       "displayName": "Inlet source: Mautic",
@@ -5064,6 +5078,20 @@
       "category": "ingestion",
       "path": "inlet/source-new-relic",
       "download": "dist/rosetta-studio.inlet-source-new-relic-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
+      "id": "rosetta-studio.inlet-source-nimble",
+      "name": "inlet-source-nimble",
+      "displayName": "Inlet source: Nimble",
+      "description": "A Nimble source for Rosetta Inlet: reads the people and companies of a Nimble CRM account through the Nimble API.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-nimble",
+      "download": "dist/rosetta-studio.inlet-source-nimble-0.1.0.zip",
       "studio": ">=2.0.0",
       "author": "Rosetta Studio core team",
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
@@ -5657,6 +5685,20 @@
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
     },
     {
+      "id": "rosetta-studio.inlet-source-prodpad",
+      "name": "inlet-source-prodpad",
+      "displayName": "Inlet source: ProdPad",
+      "description": "A ProdPad source for Rosetta Inlet: reads the ideas, contacts and companies of a ProdPad account through the ProdPad API.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-prodpad",
+      "download": "dist/rosetta-studio.inlet-source-prodpad-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
       "id": "rosetta-studio.inlet-source-productboard",
       "name": "inlet-source-productboard",
       "displayName": "Inlet source: Productboard",
@@ -5909,6 +5951,20 @@
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
     },
     {
+      "id": "rosetta-studio.inlet-source-rewardful",
+      "name": "inlet-source-rewardful",
+      "displayName": "Inlet source: Rewardful",
+      "description": "A Rewardful source for Rosetta Inlet: reads the affiliates, referrals and commissions of a Rewardful account through the Rewardful REST API.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-rewardful",
+      "download": "dist/rosetta-studio.inlet-source-rewardful-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
       "id": "rosetta-studio.inlet-source-rippling",
       "name": "inlet-source-rippling",
       "displayName": "Inlet source: Rippling",
@@ -6105,6 +6161,20 @@
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
     },
     {
+      "id": "rosetta-studio.inlet-source-sender",
+      "name": "inlet-source-sender",
+      "displayName": "Inlet source: Sender",
+      "description": "A Sender source for Rosetta Inlet: reads the subscribers, groups and campaigns of a Sender (sender.net) account through the Sender API v2.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-sender",
+      "download": "dist/rosetta-studio.inlet-source-sender-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
       "id": "rosetta-studio.inlet-source-sendgrid",
       "name": "inlet-source-sendgrid",
       "displayName": "Inlet source: SendGrid",
@@ -6287,6 +6357,20 @@
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
     },
     {
+      "id": "rosetta-studio.inlet-source-simplecast",
+      "name": "inlet-source-simplecast",
+      "displayName": "Inlet source: Simplecast",
+      "description": "A Simplecast source for Rosetta Inlet: reads the podcasts and episodes of a Simplecast account through the Simplecast API.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-simplecast",
+      "download": "dist/rosetta-studio.inlet-source-simplecast-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
       "id": "rosetta-studio.inlet-source-slack",
       "name": "inlet-source-slack",
       "displayName": "Inlet source: Slack",
@@ -6338,6 +6422,20 @@
       "category": "ingestion",
       "path": "inlet/source-smartsheet",
       "download": "dist/rosetta-studio.inlet-source-smartsheet-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
+      "id": "rosetta-studio.inlet-source-smartwaiver",
+      "name": "inlet-source-smartwaiver",
+      "displayName": "Inlet source: Smartwaiver",
+      "description": "A Smartwaiver source for Rosetta Inlet: reads the signed waivers and waiver templates of a Smartwaiver account through the Smartwaiver API v4.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-smartwaiver",
+      "download": "dist/rosetta-studio.inlet-source-smartwaiver-0.1.0.zip",
       "studio": ">=2.0.0",
       "author": "Rosetta Studio core team",
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
@@ -6436,6 +6534,20 @@
       "category": "ingestion",
       "path": "inlet/source-sparkpost",
       "download": "dist/rosetta-studio.inlet-source-sparkpost-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
+      "id": "rosetta-studio.inlet-source-sproutvideo",
+      "name": "inlet-source-sproutvideo",
+      "displayName": "Inlet source: SproutVideo",
+      "description": "A SproutVideo source for Rosetta Inlet: reads the videos, playlists and tags of a SproutVideo account through the SproutVideo API.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-sproutvideo",
+      "download": "dist/rosetta-studio.inlet-source-sproutvideo-0.1.0.zip",
       "studio": ">=2.0.0",
       "author": "Rosetta Studio core team",
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
@@ -6730,6 +6842,20 @@
       "category": "ingestion",
       "path": "inlet/source-telnyx",
       "download": "dist/rosetta-studio.inlet-source-telnyx-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
+      "id": "rosetta-studio.inlet-source-tempo",
+      "name": "inlet-source-tempo",
+      "displayName": "Inlet source: Tempo",
+      "description": "A Tempo source for Rosetta Inlet: reads the worklogs, teams and accounts of Tempo Timesheets for Jira Cloud through the Tempo REST API 4.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-tempo",
+      "download": "dist/rosetta-studio.inlet-source-tempo-0.1.0.zip",
       "studio": ">=2.0.0",
       "author": "Rosetta Studio core team",
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
@@ -7066,6 +7192,20 @@
       "category": "ingestion",
       "path": "inlet/source-updown",
       "download": "dist/rosetta-studio.inlet-source-updown-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
+      "id": "rosetta-studio.inlet-source-upstash",
+      "name": "inlet-source-upstash",
+      "displayName": "Inlet source: Upstash",
+      "description": "An Upstash source for Rosetta Inlet: reads the Redis databases, Vector indexes and teams of an Upstash account through the Upstash Developer API.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-upstash",
+      "download": "dist/rosetta-studio.inlet-source-upstash-0.1.0.zip",
       "studio": ">=2.0.0",
       "author": "Rosetta Studio core team",
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
