@@ -1,0 +1,201 @@
+{
+  "inlet": 1,
+  "type": "source-canvas",
+  "displayName": "Canvas LMS",
+  "description": "Reads the accounts, courses, users and enrollments of a Canvas LMS school.",
+  "icon": {
+    "badge": "CV",
+    "color": "#e72429"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-canvas",
+  "spec": {
+    "type": "object",
+    "title": "Canvas LMS",
+    "required": [
+      "base_url",
+      "access_token"
+    ],
+    "properties": {
+      "base_url": {
+        "type": "string",
+        "title": "Canvas address",
+        "description": "The address of your Canvas, such as https://school.instructure.com.",
+        "order": 0
+      },
+      "access_token": {
+        "type": "string",
+        "title": "Access token",
+        "description": "In Canvas, Account → Settings → Approved Integrations → New Access Token. Use an account administrator, who can see the courses, users and enrollments of the accounts they manage.",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.access_token ?? '') | trim }}",
+    "base": "{{ ((config.base_url ?? '') | trim) | replace('/api/v1', '') | match('^(.*?)/*$', 1) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.base | matches('^https?://')) }}",
+      "message": "Give the address of your Canvas, starting with https://."
+    },
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a Canvas access token (Account → Settings → New Access Token)."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}/api/v1",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.errors[0].message }}",
+      "{{ response.message }}"
+    ],
+    "retry": {
+      "when": "{{ status == 403 and ((response | string) | matches('Rate Limit Exceeded')) }}",
+      "max": 5
+    }
+  },
+  "check": {
+    "request": {
+      "path": "/users/self"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Canvas refused the access token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to Canvas as {{ response.name }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "",
+    "paginate": {
+      "type": "link_header"
+    },
+    "request": {
+      "query": {
+        "per_page": 100
+      }
+    }
+  },
+  "streams": [
+    {
+      "name": "accounts",
+      "request": {
+        "path": "/accounts"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "uuid": "string",
+        "parent_account_id": "integer",
+        "root_account_id": "integer",
+        "workflow_state": "string",
+        "default_time_zone": "string",
+        "sis_account_id": "string"
+      }
+    },
+    {
+      "name": "courses",
+      "slices": {
+        "type": "parent",
+        "stream": "accounts"
+      },
+      "request": {
+        "path": "/accounts/{{ slice.parent.id }}/courses",
+        "query": {
+          "include[]": "total_students"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "account_id": "integer",
+        "root_account_id": "integer",
+        "enrollment_term_id": "integer",
+        "name": "string",
+        "course_code": "string",
+        "workflow_state": "string",
+        "sis_course_id": "string",
+        "uuid": "string",
+        "start_at": "timestamp",
+        "end_at": "timestamp",
+        "created_at": "timestamp",
+        "is_public": "boolean",
+        "default_view": "string",
+        "license": "string",
+        "time_zone": "string",
+        "total_students": "integer"
+      }
+    },
+    {
+      "name": "users",
+      "slices": {
+        "type": "parent",
+        "stream": "accounts"
+      },
+      "request": {
+        "path": "/accounts/{{ slice.parent.id }}/users"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "sortable_name": "string",
+        "short_name": "string",
+        "sis_user_id": "string",
+        "login_id": "string",
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "name": "enrollments",
+      "slices": {
+        "type": "parent",
+        "stream": "courses"
+      },
+      "request": {
+        "path": "/courses/{{ slice.parent.id }}/enrollments"
+      },
+      "columns": {
+        "id": "integer",
+        "course_id": "integer",
+        "course_section_id": "integer",
+        "user_id": "integer",
+        "type": "string",
+        "role": "string",
+        "role_id": "integer",
+        "enrollment_state": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp",
+        "start_at": "timestamp",
+        "end_at": "timestamp",
+        "last_activity_at": "timestamp",
+        "total_activity_time": "integer",
+        "current_score": {
+          "type": "number",
+          "from": "grades.current_score"
+        },
+        "final_score": {
+          "type": "number",
+          "from": "grades.final_score"
+        },
+        "current_grade": {
+          "type": "string",
+          "from": "grades.current_grade"
+        },
+        "final_grade": {
+          "type": "string",
+          "from": "grades.final_grade"
+        }
+      }
+    }
+  ]
+}
