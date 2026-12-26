@@ -1,0 +1,198 @@
+{
+  "inlet": 1,
+  "type": "source-goatcounter",
+  "displayName": "GoatCounter",
+  "description": "Reads the sites, pages, daily visit totals and browser, system and location totals of a GoatCounter site.",
+  "icon": {
+    "badge": "GC",
+    "color": "#9a15a4"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-goatcounter",
+  "spec": {
+    "type": "object",
+    "title": "GoatCounter",
+    "required": [
+      "url",
+      "token"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Site address",
+        "description": "The address of your GoatCounter dashboard, such as https://mysite.goatcounter.com, or your own server.",
+        "order": 0
+      },
+      "token": {
+        "type": "string",
+        "title": "API token",
+        "description": "In GoatCounter, Settings → API → New token, with the Read statistics permission.",
+        "secret": true,
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Count visits from this day (YYYY-MM-DD). Empty for 2019-01-01.",
+        "format": "date",
+        "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "base": "{{ (config.url ?? '') | trim | match('^(.*?)/*$', 1) }}",
+    "token": "{{ (config.token ?? '') | trim }}",
+    "from": "{{ config.start_date or '2019-01-01' }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.base | matches('^https?://')) }}",
+      "message": "Fill in the GoatCounter site address, starting with https:// (such as https://mysite.goatcounter.com)."
+    },
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a GoatCounter API token (Settings → API)."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}/api/v0",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/me"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "GoatCounter refused the API token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to GoatCounter as {{ response.user.email }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "sites",
+      "records": "sites",
+      "request": {
+        "path": "/sites"
+      },
+      "columns": {
+        "id": "integer",
+        "parent": "integer",
+        "code": "string",
+        "cname": "string",
+        "link_domain": "string",
+        "state": "string",
+        "settings": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "paths",
+      "records": "paths",
+      "paginate": {
+        "type": "token",
+        "token": "{{ page.lastRecord.id }}",
+        "stop": "{{ not response.more }}"
+      },
+      "request": {
+        "path": "/paths",
+        "query": {
+          "limit": 200,
+          "after": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "path": "string",
+        "title": "string",
+        "event": "boolean"
+      }
+    },
+    {
+      "name": "daily_totals",
+      "primaryKey": "day",
+      "records": "stats",
+      "request": {
+        "path": "/stats/total",
+        "query": {
+          "start": "{{ vars.from }}",
+          "end": "{{ now | date }}"
+        }
+      },
+      "columns": {
+        "day": "date",
+        "daily": "integer",
+        "hourly": "json"
+      }
+    },
+    {
+      "name": "browsers",
+      "records": "stats",
+      "request": {
+        "path": "/stats/browsers",
+        "query": {
+          "start": "{{ vars.from }}",
+          "end": "{{ now | date }}",
+          "limit": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "count": "integer"
+      }
+    },
+    {
+      "name": "systems",
+      "records": "stats",
+      "request": {
+        "path": "/stats/systems",
+        "query": {
+          "start": "{{ vars.from }}",
+          "end": "{{ now | date }}",
+          "limit": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "count": "integer"
+      }
+    },
+    {
+      "name": "locations",
+      "records": "stats",
+      "request": {
+        "path": "/stats/locations",
+        "query": {
+          "start": "{{ vars.from }}",
+          "end": "{{ now | date }}",
+          "limit": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "count": "integer"
+      }
+    }
+  ]
+}

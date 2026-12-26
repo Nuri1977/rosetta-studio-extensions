@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-goatcounter",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: GoatCounter",
+  "description": "A GoatCounter source for Rosetta Inlet: reads the sites, pages, daily visit totals and browser, system and location totals of a GoatCounter site.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
