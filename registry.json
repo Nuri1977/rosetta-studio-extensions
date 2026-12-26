@@ -1695,6 +1695,20 @@
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
     },
     {
+      "id": "rosetta-studio.inlet-source-alchemer",
+      "name": "inlet-source-alchemer",
+      "displayName": "Inlet source: Alchemer",
+      "description": "An Alchemer source for Rosetta Inlet: reads the surveys, survey responses and contact lists of an Alchemer account through the Alchemer API (v5).",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-alchemer",
+      "download": "dist/rosetta-studio.inlet-source-alchemer-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
       "id": "rosetta-studio.inlet-source-algolia",
       "name": "inlet-source-algolia",
       "displayName": "Inlet source: Algolia",
@@ -1732,6 +1746,20 @@
       "category": "ingestion",
       "path": "inlet/source-amplitude",
       "download": "dist/rosetta-studio.inlet-source-amplitude-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
+      "id": "rosetta-studio.inlet-source-api-video",
+      "name": "inlet-source-api-video",
+      "displayName": "Inlet source: api.video",
+      "description": "An api.video source for Rosetta Inlet: reads the videos, live streams, players and webhooks of an api.video project through the api.video API.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-api-video",
+      "download": "dist/rosetta-studio.inlet-source-api-video-0.1.0.zip",
       "studio": ">=2.0.0",
       "author": "Rosetta Studio core team",
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
@@ -2208,6 +2236,20 @@
       "category": "ingestion",
       "path": "inlet/source-buttondown",
       "download": "dist/rosetta-studio.inlet-source-buttondown-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
+      "id": "rosetta-studio.inlet-source-cachet",
+      "name": "inlet-source-cachet",
+      "displayName": "Inlet source: Cachet",
+      "description": "A Cachet source for Rosetta Inlet: reads the components, component groups, incidents and metrics of a Cachet status page through the Cachet API (v1).",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-cachet",
+      "download": "dist/rosetta-studio.inlet-source-cachet-0.1.0.zip",
       "studio": ">=2.0.0",
       "author": "Rosetta Studio core team",
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
@@ -2899,6 +2941,20 @@
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
     },
     {
+      "id": "rosetta-studio.inlet-source-dub",
+      "name": "inlet-source-dub",
+      "displayName": "Inlet source: Dub",
+      "description": "A Dub source for Rosetta Inlet: reads the short links, domains and tags of a Dub workspace through the Dub API.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-dub",
+      "download": "dist/rosetta-studio.inlet-source-dub-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
       "id": "rosetta-studio.inlet-source-duckdb",
       "name": "inlet-source-duckdb",
       "displayName": "Inlet source: DuckDB",
@@ -3151,6 +3207,20 @@
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
     },
     {
+      "id": "rosetta-studio.inlet-source-flipt",
+      "name": "inlet-source-flipt",
+      "displayName": "Inlet source: Flipt",
+      "description": "A Flipt source for Rosetta Inlet: reads the namespaces, feature flags and segments of a Flipt server through the Flipt REST API (v1).",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-flipt",
+      "download": "dist/rosetta-studio.inlet-source-flipt-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
       "id": "rosetta-studio.inlet-source-float",
       "name": "inlet-source-float",
       "displayName": "Inlet source: Float",
@@ -3188,6 +3258,20 @@
       "category": "ingestion",
       "path": "inlet/source-fly-io",
       "download": "dist/rosetta-studio.inlet-source-fly-io-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
+      "id": "rosetta-studio.inlet-source-folk",
+      "name": "inlet-source-folk",
+      "displayName": "Inlet source: folk",
+      "description": "A folk source for Rosetta Inlet: reads the people, companies and groups of a folk workspace through the folk API (v1).",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-folk",
+      "download": "dist/rosetta-studio.inlet-source-folk-0.1.0.zip",
       "studio": ">=2.0.0",
       "author": "Rosetta Studio core team",
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
@@ -4047,6 +4131,20 @@
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
     },
     {
+      "id": "rosetta-studio.inlet-source-justcall",
+      "name": "inlet-source-justcall",
+      "displayName": "Inlet source: JustCall",
+      "description": "A JustCall source for Rosetta Inlet: reads the calls, users and phone numbers of a JustCall account through the JustCall API (v2.1).",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-justcall",
+      "download": "dist/rosetta-studio.inlet-source-justcall-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
       "id": "rosetta-studio.inlet-source-kajabi",
       "name": "inlet-source-kajabi",
       "displayName": "Inlet source: Kajabi",
@@ -4420,6 +4518,20 @@
       "category": "ingestion",
       "path": "inlet/source-mailerlite",
       "download": "dist/rosetta-studio.inlet-source-mailerlite-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
+      "id": "rosetta-studio.inlet-source-mailersend",
+      "name": "inlet-source-mailersend",
+      "displayName": "Inlet source: MailerSend",
+      "description": "A MailerSend source for Rosetta Inlet: reads the domains, messages, templates and recipients of a MailerSend account through the MailerSend API.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-mailersend",
+      "download": "dist/rosetta-studio.inlet-source-mailersend-0.1.0.zip",
       "studio": ">=2.0.0",
       "author": "Rosetta Studio core team",
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
@@ -5671,6 +5783,20 @@
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
     },
     {
+      "id": "rosetta-studio.inlet-source-scaleway",
+      "name": "inlet-source-scaleway",
+      "displayName": "Inlet source: Scaleway",
+      "description": "A Scaleway source for Rosetta Inlet: reads the projects, Instance servers, Kubernetes clusters and Managed Database instances of a Scaleway organization through the Scaleway API.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-scaleway",
+      "download": "dist/rosetta-studio.inlet-source-scaleway-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
       "id": "rosetta-studio.inlet-source-segment",
       "name": "inlet-source-segment",
       "displayName": "Inlet source: Segment",
@@ -5834,6 +5960,20 @@
       "category": "ingestion",
       "path": "inlet/source-shopify",
       "download": "dist/rosetta-studio.inlet-source-shopify-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
+      "id": "rosetta-studio.inlet-source-short-io",
+      "name": "inlet-source-short-io",
+      "displayName": "Inlet source: Short.io",
+      "description": "A Short.io source for Rosetta Inlet: reads the domains and short links of a Short.io account through the Short.io API.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-short-io",
+      "download": "dist/rosetta-studio.inlet-source-short-io-0.1.0.zip",
       "studio": ">=2.0.0",
       "author": "Rosetta Studio core team",
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
