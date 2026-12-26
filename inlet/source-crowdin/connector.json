@@ -1,0 +1,476 @@
+{
+  "inlet": 1,
+  "type": "source-crowdin",
+  "displayName": "Crowdin",
+  "description": "Reads the projects, files, source strings, tasks and translation progress of a Crowdin or Crowdin Enterprise account.",
+  "icon": {
+    "badge": "CR",
+    "color": "#2e3340"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-crowdin",
+  "spec": {
+    "type": "object",
+    "title": "Crowdin",
+    "required": [
+      "access_token"
+    ],
+    "properties": {
+      "access_token": {
+        "type": "string",
+        "title": "Personal access token",
+        "description": "In Crowdin, Account settings → API → New token. Read scopes for projects, source files and strings, and tasks are enough.",
+        "secret": true,
+        "order": 0
+      },
+      "organization": {
+        "type": "string",
+        "title": "Organization (Crowdin Enterprise)",
+        "description": "Only for Crowdin Enterprise: the first part of your address, as in <organization>.crowdin.com. Leave empty for crowdin.com.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.access_token ?? '') | trim }}",
+    "org": "{{ (config.organization ?? '') | trim | lower | host | match('^([a-z0-9-]+)', 1) }}",
+    "base": "{{ if(vars.org, 'https://' + vars.org + '.api.crowdin.com/api/v2', 'https://api.crowdin.com/api/v2') }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a Crowdin personal access token (Account settings → API)."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.error.message }}",
+      "{{ response.errors[0].error.errors[0].message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/user"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Crowdin refused the token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to Crowdin as {{ response.data.username }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "data",
+    "paginate": {
+      "type": "offset",
+      "size": 100
+    }
+  },
+  "templates": {
+    "child": {
+      "slices": {
+        "type": "parent",
+        "stream": "projects"
+      }
+    }
+  },
+  "streams": [
+    {
+      "name": "projects",
+      "request": {
+        "path": "/projects",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "data.id"
+        },
+        "user_id": {
+          "type": "integer",
+          "from": "data.userId"
+        },
+        "name": {
+          "type": "string",
+          "from": "data.name"
+        },
+        "identifier": {
+          "type": "string",
+          "from": "data.identifier"
+        },
+        "description": {
+          "type": "string",
+          "from": "data.description"
+        },
+        "type": {
+          "type": "integer",
+          "from": "data.type"
+        },
+        "visibility": {
+          "type": "string",
+          "from": "data.visibility"
+        },
+        "source_language_id": {
+          "type": "string",
+          "from": "data.sourceLanguageId"
+        },
+        "target_language_ids": {
+          "type": "json",
+          "from": "data.targetLanguageIds"
+        },
+        "language_access_policy": {
+          "type": "string",
+          "from": "data.languageAccessPolicy"
+        },
+        "public_downloads": {
+          "type": "boolean",
+          "from": "data.publicDownloads"
+        },
+        "web_url": {
+          "type": "string",
+          "from": "data.webUrl"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "data.createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "data.updatedAt"
+        },
+        "last_activity": {
+          "type": "timestamp",
+          "from": "data.lastActivity"
+        }
+      }
+    },
+    {
+      "name": "files",
+      "use": "child",
+      "request": {
+        "path": "/projects/{{ slice.parent.id }}/files",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "data.id"
+        },
+        "project_id": {
+          "type": "integer",
+          "value": "{{ slice.parent.id }}"
+        },
+        "branch_id": {
+          "type": "integer",
+          "from": "data.branchId"
+        },
+        "directory_id": {
+          "type": "integer",
+          "from": "data.directoryId"
+        },
+        "name": {
+          "type": "string",
+          "from": "data.name"
+        },
+        "title": {
+          "type": "string",
+          "from": "data.title"
+        },
+        "type": {
+          "type": "string",
+          "from": "data.type"
+        },
+        "path": {
+          "type": "string",
+          "from": "data.path"
+        },
+        "status": {
+          "type": "string",
+          "from": "data.status"
+        },
+        "revision_id": {
+          "type": "integer",
+          "from": "data.revisionId"
+        },
+        "priority": {
+          "type": "string",
+          "from": "data.priority"
+        },
+        "excluded_target_languages": {
+          "type": "json",
+          "from": "data.excludedTargetLanguages"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "data.createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "data.updatedAt"
+        }
+      }
+    },
+    {
+      "name": "strings",
+      "use": "child",
+      "request": {
+        "path": "/projects/{{ slice.parent.id }}/strings",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "data.id"
+        },
+        "project_id": {
+          "type": "integer",
+          "value": "{{ slice.parent.id }}"
+        },
+        "file_id": {
+          "type": "integer",
+          "from": "data.fileId"
+        },
+        "branch_id": {
+          "type": "integer",
+          "from": "data.branchId"
+        },
+        "directory_id": {
+          "type": "integer",
+          "from": "data.directoryId"
+        },
+        "identifier": {
+          "type": "string",
+          "from": "data.identifier"
+        },
+        "text": {
+          "type": "string",
+          "value": "{{ if(record.data.text | type == 'string', record.data.text, record.data.text | json) }}"
+        },
+        "type": {
+          "type": "string",
+          "from": "data.type"
+        },
+        "context": {
+          "type": "string",
+          "from": "data.context"
+        },
+        "max_length": {
+          "type": "integer",
+          "from": "data.maxLength"
+        },
+        "is_hidden": {
+          "type": "boolean",
+          "from": "data.isHidden"
+        },
+        "is_duplicate": {
+          "type": "boolean",
+          "from": "data.isDuplicate"
+        },
+        "master_string_id": {
+          "type": "integer",
+          "from": "data.masterStringId"
+        },
+        "has_plurals": {
+          "type": "boolean",
+          "from": "data.hasPlurals"
+        },
+        "is_icu": {
+          "type": "boolean",
+          "from": "data.isIcu"
+        },
+        "label_ids": {
+          "type": "json",
+          "from": "data.labelIds"
+        },
+        "revision": {
+          "type": "integer",
+          "from": "data.revision"
+        },
+        "web_url": {
+          "type": "string",
+          "from": "data.webUrl"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "data.createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "data.updatedAt"
+        }
+      }
+    },
+    {
+      "name": "tasks",
+      "use": "child",
+      "request": {
+        "path": "/projects/{{ slice.parent.id }}/tasks",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "data.id"
+        },
+        "project_id": {
+          "type": "integer",
+          "value": "{{ slice.parent.id }}"
+        },
+        "creator_id": {
+          "type": "integer",
+          "from": "data.creatorId"
+        },
+        "type": {
+          "type": "integer",
+          "from": "data.type"
+        },
+        "status": {
+          "type": "string",
+          "from": "data.status"
+        },
+        "title": {
+          "type": "string",
+          "from": "data.title"
+        },
+        "description": {
+          "type": "string",
+          "from": "data.description"
+        },
+        "source_language_id": {
+          "type": "string",
+          "from": "data.sourceLanguageId"
+        },
+        "target_language_id": {
+          "type": "string",
+          "from": "data.targetLanguageId"
+        },
+        "assignees": {
+          "type": "json",
+          "from": "data.assignees"
+        },
+        "file_ids": {
+          "type": "json",
+          "from": "data.fileIds"
+        },
+        "progress_percent": {
+          "type": "integer",
+          "from": "data.progress.percent"
+        },
+        "words_count": {
+          "type": "integer",
+          "from": "data.wordsCount"
+        },
+        "comments_count": {
+          "type": "integer",
+          "from": "data.commentsCount"
+        },
+        "is_archived": {
+          "type": "boolean",
+          "from": "data.isArchived"
+        },
+        "web_url": {
+          "type": "string",
+          "from": "data.webUrl"
+        },
+        "deadline": {
+          "type": "timestamp",
+          "from": "data.deadline"
+        },
+        "started_at": {
+          "type": "timestamp",
+          "from": "data.startedAt"
+        },
+        "resolved_at": {
+          "type": "timestamp",
+          "from": "data.resolvedAt"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "data.createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "data.updatedAt"
+        }
+      }
+    },
+    {
+      "name": "language_progress",
+      "use": "child",
+      "primaryKey": [
+        "project_id",
+        "language_id"
+      ],
+      "request": {
+        "path": "/projects/{{ slice.parent.id }}/languages/progress",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "language_id": {
+          "type": "string",
+          "from": "data.languageId"
+        },
+        "project_id": {
+          "type": "integer",
+          "value": "{{ slice.parent.id }}"
+        },
+        "translation_progress": {
+          "type": "integer",
+          "from": "data.translationProgress"
+        },
+        "approval_progress": {
+          "type": "integer",
+          "from": "data.approvalProgress"
+        },
+        "words_total": {
+          "type": "integer",
+          "from": "data.words.total"
+        },
+        "words_translated": {
+          "type": "integer",
+          "from": "data.words.translated"
+        },
+        "words_approved": {
+          "type": "integer",
+          "from": "data.words.approved"
+        },
+        "phrases_total": {
+          "type": "integer",
+          "from": "data.phrases.total"
+        },
+        "phrases_translated": {
+          "type": "integer",
+          "from": "data.phrases.translated"
+        },
+        "phrases_approved": {
+          "type": "integer",
+          "from": "data.phrases.approved"
+        }
+      }
+    }
+  ]
+}
