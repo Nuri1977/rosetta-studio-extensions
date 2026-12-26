@@ -1,0 +1,304 @@
+{
+  "inlet": 1,
+  "type": "source-statsig",
+  "displayName": "Statsig",
+  "description": "Reads the feature gates, experiments, dynamic configs, segments and layers of a Statsig project.",
+  "icon": {
+    "badge": "SS",
+    "color": "#194b7d"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-statsig",
+  "spec": {
+    "type": "object",
+    "title": "Statsig",
+    "required": [
+      "console_key"
+    ],
+    "properties": {
+      "console_key": {
+        "type": "string",
+        "title": "Console API key",
+        "description": "In Statsig, Project Settings → Keys & Environments → Console API keys, with read-only access. It starts with console-.",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.console_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Statsig Console API key (Project Settings → Keys & Environments)."
+    }
+  ],
+  "requester": {
+    "base": "https://statsigapi.net/console/v1",
+    "headers": {
+      "STATSIG-API-VERSION": "20240601"
+    },
+    "auth": {
+      "type": "header",
+      "name": "STATSIG-API-KEY",
+      "value": "{{ vars.key }}"
+    },
+    "error": "{{ response.message }}"
+  },
+  "check": {
+    "request": {
+      "path": "/gates",
+      "query": {
+        "page": 1,
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Statsig refused the Console API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to Statsig: {{ response.pagination.totalItems }} feature gates."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "dedupe": true,
+    "records": "data",
+    "paginate": {
+      "type": "page_number",
+      "size": 100,
+      "startAt": 1,
+      "stop": "{{ not response.pagination.nextPage }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "gates",
+      "request": {
+        "path": "/gates",
+        "query": {
+          "page": "{{ page.number }}",
+          "limit": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "description": "string",
+        "id_type": {
+          "type": "string",
+          "from": "idType"
+        },
+        "is_enabled": {
+          "type": "boolean",
+          "from": "isEnabled"
+        },
+        "status": "string",
+        "type": "string",
+        "rules": "json",
+        "tags": "json",
+        "creator_name": {
+          "type": "string",
+          "from": "creatorName"
+        },
+        "last_modifier_name": {
+          "type": "string",
+          "from": "lastModifierName"
+        },
+        "created_time": {
+          "type": "timestamp",
+          "from": "createdTime"
+        },
+        "last_modified_time": {
+          "type": "timestamp",
+          "from": "lastModifiedTime"
+        }
+      }
+    },
+    {
+      "name": "experiments",
+      "request": {
+        "path": "/experiments",
+        "query": {
+          "page": "{{ page.number }}",
+          "limit": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "description": "string",
+        "hypothesis": "string",
+        "id_type": {
+          "type": "string",
+          "from": "idType"
+        },
+        "status": "string",
+        "layer_id": {
+          "type": "string",
+          "from": "layerID"
+        },
+        "allocation": "number",
+        "start_time": {
+          "type": "timestamp",
+          "from": "startTime"
+        },
+        "end_time": {
+          "type": "timestamp",
+          "from": "endTime"
+        },
+        "decision_reason": {
+          "type": "string",
+          "from": "decisionReason"
+        },
+        "groups": "json",
+        "primary_metrics": {
+          "type": "json",
+          "from": "primaryMetrics"
+        },
+        "tags": "json",
+        "creator_name": {
+          "type": "string",
+          "from": "creatorName"
+        },
+        "last_modifier_name": {
+          "type": "string",
+          "from": "lastModifierName"
+        },
+        "created_time": {
+          "type": "timestamp",
+          "from": "createdTime"
+        },
+        "last_modified_time": {
+          "type": "timestamp",
+          "from": "lastModifiedTime"
+        }
+      }
+    },
+    {
+      "name": "dynamic_configs",
+      "request": {
+        "path": "/dynamic_configs",
+        "query": {
+          "page": "{{ page.number }}",
+          "limit": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "description": "string",
+        "id_type": {
+          "type": "string",
+          "from": "idType"
+        },
+        "is_enabled": {
+          "type": "boolean",
+          "from": "isEnabled"
+        },
+        "default_value": {
+          "type": "json",
+          "from": "defaultValue"
+        },
+        "rules": "json",
+        "tags": "json",
+        "creator_name": {
+          "type": "string",
+          "from": "creatorName"
+        },
+        "last_modifier_name": {
+          "type": "string",
+          "from": "lastModifierName"
+        },
+        "created_time": {
+          "type": "timestamp",
+          "from": "createdTime"
+        },
+        "last_modified_time": {
+          "type": "timestamp",
+          "from": "lastModifiedTime"
+        }
+      }
+    },
+    {
+      "name": "segments",
+      "request": {
+        "path": "/segments",
+        "query": {
+          "page": "{{ page.number }}",
+          "limit": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "description": "string",
+        "id_type": {
+          "type": "string",
+          "from": "idType"
+        },
+        "type": "string",
+        "count": "integer",
+        "tags": "json",
+        "creator_name": {
+          "type": "string",
+          "from": "creatorName"
+        },
+        "last_modifier_name": {
+          "type": "string",
+          "from": "lastModifierName"
+        },
+        "created_time": {
+          "type": "timestamp",
+          "from": "createdTime"
+        },
+        "last_modified_time": {
+          "type": "timestamp",
+          "from": "lastModifiedTime"
+        }
+      }
+    },
+    {
+      "name": "layers",
+      "request": {
+        "path": "/layers",
+        "query": {
+          "page": "{{ page.number }}",
+          "limit": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "description": "string",
+        "id_type": {
+          "type": "string",
+          "from": "idType"
+        },
+        "parameters": "json",
+        "experiments": "json",
+        "tags": "json",
+        "creator_name": {
+          "type": "string",
+          "from": "creatorName"
+        },
+        "last_modifier_name": {
+          "type": "string",
+          "from": "lastModifierName"
+        },
+        "created_time": {
+          "type": "timestamp",
+          "from": "createdTime"
+        },
+        "last_modified_time": {
+          "type": "timestamp",
+          "from": "lastModifiedTime"
+        }
+      }
+    }
+  ]
+}
