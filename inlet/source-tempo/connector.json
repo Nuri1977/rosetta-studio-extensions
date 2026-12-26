@@ -1,0 +1,212 @@
+{
+  "inlet": 1,
+  "type": "source-tempo",
+  "displayName": "Tempo",
+  "description": "Reads the worklogs, teams and accounts of Tempo Timesheets for Jira Cloud through the Tempo REST API 4.",
+  "icon": {
+    "badge": "TP",
+    "color": "#2f6fe4"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-tempo",
+  "spec": {
+    "type": "object",
+    "title": "Tempo",
+    "required": [
+      "api_token"
+    ],
+    "properties": {
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "In Jira, Apps → Tempo → Settings → API Integration: create a token with view access to worklogs, teams and accounts.",
+        "secret": true,
+        "order": 0
+      },
+      "region": {
+        "type": "string",
+        "title": "Region",
+        "description": "Where the Tempo instance is hosted: global (api.tempo.io) or eu (api.eu.tempo.io).",
+        "enum": [
+          "global",
+          "eu"
+        ],
+        "default": "global",
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "format": "date",
+        "title": "Start date",
+        "description": "Read worklogs updated on or after this day (YYYY-MM-DD). Empty reads everything.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Tempo API token (Tempo → Settings → API Integration)."
+    }
+  ],
+  "requester": {
+    "base": "{{ if(config.region == 'eu', 'https://api.eu.tempo.io/4', 'https://api.tempo.io/4') }}",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.errors[0].message }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/teams",
+      "query": {
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Tempo refused the API token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to Tempo."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "dedupe": true,
+    "records": "results",
+    "paginate": {
+      "type": "next_url",
+      "url": "{{ response.metadata.next }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "worklogs",
+      "primaryKey": "tempo_worklog_id",
+      "request": {
+        "path": "/worklogs",
+        "query": {
+          "limit": 1000,
+          "updatedFrom": "{{ start | date }}"
+        }
+      },
+      "incremental": {
+        "cursor": "updated_at",
+        "start": "{{ config.start_date or '2000-01-01' }}"
+      },
+      "columns": {
+        "tempo_worklog_id": {
+          "type": "integer",
+          "from": "tempoWorklogId"
+        },
+        "issue_id": {
+          "type": "integer",
+          "from": "issue.id"
+        },
+        "time_spent_seconds": {
+          "type": "integer",
+          "from": "timeSpentSeconds"
+        },
+        "billable_seconds": {
+          "type": "integer",
+          "from": "billableSeconds"
+        },
+        "start_date": {
+          "type": "date",
+          "from": "startDate"
+        },
+        "start_time": {
+          "type": "string",
+          "from": "startTime"
+        },
+        "start_date_time_utc": {
+          "type": "timestamp",
+          "from": "startDateTimeUtc"
+        },
+        "description": "string",
+        "author_account_id": {
+          "type": "string",
+          "from": "author.accountId"
+        },
+        "attributes": "json",
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "teams",
+      "request": {
+        "path": "/teams",
+        "query": {
+          "limit": 1000
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "summary": "string",
+        "lead_account_id": {
+          "type": "string",
+          "from": "lead.accountId"
+        },
+        "program_id": {
+          "type": "integer",
+          "from": "program.id"
+        },
+        "administrative": "boolean"
+      }
+    },
+    {
+      "name": "accounts",
+      "request": {
+        "path": "/accounts",
+        "query": {
+          "limit": 1000
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "key": "string",
+        "name": "string",
+        "status": "string",
+        "global": "boolean",
+        "monthly_budget": {
+          "type": "number",
+          "from": "monthlyBudget"
+        },
+        "lead_account_id": {
+          "type": "string",
+          "from": "lead.accountId"
+        },
+        "customer_key": {
+          "type": "string",
+          "from": "customer.key"
+        },
+        "category_key": {
+          "type": "string",
+          "from": "category.key"
+        },
+        "contact_account_id": {
+          "type": "string",
+          "from": "contact.accountId"
+        }
+      }
+    }
+  ]
+}
