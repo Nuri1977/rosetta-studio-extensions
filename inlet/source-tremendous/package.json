@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-tremendous",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Tremendous",
+  "description": "A Tremendous source for Rosetta Inlet: reads the orders, rewards, campaigns, funding sources and members of a Tremendous organization.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

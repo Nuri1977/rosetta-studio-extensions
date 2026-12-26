@@ -1,0 +1,221 @@
+{
+  "inlet": 1,
+  "type": "source-tremendous",
+  "displayName": "Tremendous",
+  "description": "Reads the orders, rewards, campaigns, funding sources and members of a Tremendous organization.",
+  "icon": {
+    "badge": "TR",
+    "color": "#2f2a95"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-tremendous",
+  "spec": {
+    "type": "object",
+    "title": "Tremendous",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "environment": {
+        "type": "string",
+        "title": "Environment",
+        "description": "production for your real account (www.tremendous.com), sandbox for the test one (testflight.tremendous.com). Each has its own keys.",
+        "enum": [
+          "production",
+          "sandbox"
+        ],
+        "default": "production",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "In Tremendous, Team settings → Developers → API keys → Add API key.",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "host": "{{ if(config.environment == 'sandbox', 'https://testflight.tremendous.com', 'https://www.tremendous.com') }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Tremendous API key (Team settings → Developers → API keys)."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.host }}/api/v2",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.errors.message }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/campaigns"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Tremendous refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to Tremendous."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "dedupe": true,
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "orders",
+      "records": "orders",
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "request": {
+        "path": "/orders",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "external_id": "string",
+        "campaign_id": "string",
+        "status": "string",
+        "channel": "string",
+        "invoice_id": "string",
+        "subtotal": {
+          "type": "number",
+          "from": "payment.subtotal"
+        },
+        "total": {
+          "type": "number",
+          "from": "payment.total"
+        },
+        "fees": {
+          "type": "number",
+          "from": "payment.fees"
+        },
+        "discount": {
+          "type": "number",
+          "from": "payment.discount"
+        },
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "name": "rewards",
+      "records": "rewards",
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "request": {
+        "path": "/rewards",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "order_id": "string",
+        "amount": {
+          "type": "number",
+          "from": "value.denomination"
+        },
+        "currency": {
+          "type": "string",
+          "from": "value.currency_code"
+        },
+        "recipient_name": {
+          "type": "string",
+          "from": "recipient.name"
+        },
+        "recipient_email": {
+          "type": "string",
+          "from": "recipient.email"
+        },
+        "delivery_method": {
+          "type": "string",
+          "from": "delivery.method"
+        },
+        "delivery_status": {
+          "type": "string",
+          "from": "delivery.status"
+        },
+        "products": "json",
+        "custom_fields": "json",
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "name": "campaigns",
+      "records": "campaigns",
+      "request": {
+        "path": "/campaigns"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "description": "string",
+        "products": "json"
+      }
+    },
+    {
+      "name": "funding_sources",
+      "records": "funding_sources",
+      "request": {
+        "path": "/funding_sources"
+      },
+      "columns": {
+        "id": "string",
+        "method": "string",
+        "type": "string",
+        "status": "string",
+        "usage_permissions": "json",
+        "available_cents": {
+          "type": "integer",
+          "from": "meta.available_cents"
+        },
+        "pending_cents": {
+          "type": "integer",
+          "from": "meta.pending_cents"
+        }
+      }
+    },
+    {
+      "name": "members",
+      "records": "members",
+      "request": {
+        "path": "/members"
+      },
+      "columns": {
+        "id": "string",
+        "email": "string",
+        "name": "string",
+        "role": "string",
+        "status": "string",
+        "active": "boolean",
+        "created_at": "timestamp",
+        "last_login_at": "timestamp"
+      }
+    }
+  ]
+}
