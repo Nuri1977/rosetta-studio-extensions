@@ -1,0 +1,258 @@
+{
+  "inlet": 1,
+  "type": "source-xendit",
+  "displayName": "Xendit",
+  "description": "Reads the invoices, transactions, payment requests, refunds and payment methods of a Xendit account.",
+  "icon": {
+    "badge": "XE",
+    "color": "#2b5fe3"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-xendit",
+  "spec": {
+    "type": "object",
+    "title": "Xendit",
+    "required": [
+      "secret_key"
+    ],
+    "properties": {
+      "secret_key": {
+        "type": "string",
+        "title": "Secret API key",
+        "description": "In the Xendit dashboard, Settings → API keys → Generate secret key, with Read permission for money-in and transactions. A test mode key reads test mode.",
+        "secret": true,
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read transactions updated on or after this day (YYYY-MM-DD). Empty for everything.",
+        "format": "date",
+        "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.secret_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Xendit secret API key (Settings → API keys)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.xendit.co",
+    "auth": {
+      "type": "basic",
+      "username": "{{ vars.key }}",
+      "password": ""
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error_code }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/balance"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Xendit refused the secret key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to Xendit."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "invoices",
+      "records": "",
+      "paginate": {
+        "type": "token",
+        "token": "{{ page.lastRecord.id }}"
+      },
+      "request": {
+        "path": "/v2/invoices",
+        "query": {
+          "limit": 100,
+          "last_invoice_id": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "external_id": "string",
+        "user_id": "string",
+        "status": "string",
+        "merchant_name": "string",
+        "amount": "number",
+        "paid_amount": "number",
+        "currency": "string",
+        "payer_email": "string",
+        "description": "string",
+        "payment_method": "string",
+        "payment_channel": "string",
+        "bank_code": "string",
+        "invoice_url": "string",
+        "items": "json",
+        "expiry_date": "timestamp",
+        "paid_at": "timestamp",
+        "created": "timestamp",
+        "updated": "timestamp"
+      }
+    },
+    {
+      "name": "transactions",
+      "records": "data",
+      "paginate": {
+        "type": "token",
+        "token": "{{ page.lastRecord.id }}",
+        "stop": "{{ not response.has_more }}"
+      },
+      "request": {
+        "path": "/transactions",
+        "query": {
+          "limit": 100,
+          "after_id": "{{ page.token }}",
+          "updated[gte]": "{{ start | iso }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "product_id": "string",
+        "type": "string",
+        "status": "string",
+        "channel_category": "string",
+        "channel_code": "string",
+        "reference_id": "string",
+        "account_identifier": "string",
+        "currency": "string",
+        "amount": "number",
+        "net_amount": "number",
+        "cashflow": "string",
+        "settlement_status": "string",
+        "estimated_settlement_time": "timestamp",
+        "business_id": "string",
+        "fee": "json",
+        "created": "timestamp",
+        "updated": "timestamp"
+      },
+      "incremental": {
+        "cursor": "updated",
+        "start": "{{ config.start_date or '2000-01-01' }}",
+        "lookback": "1h"
+      }
+    },
+    {
+      "name": "payment_requests",
+      "records": "data",
+      "paginate": {
+        "type": "token",
+        "token": "{{ page.lastRecord.id }}",
+        "stop": "{{ not response.has_more }}"
+      },
+      "request": {
+        "path": "/payment_requests",
+        "query": {
+          "limit": 100,
+          "after_id": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "reference_id": "string",
+        "business_id": "string",
+        "customer_id": "string",
+        "currency": "string",
+        "amount": "number",
+        "country": "string",
+        "status": "string",
+        "description": "string",
+        "capture_method": "string",
+        "failure_code": "string",
+        "payment_method_type": {
+          "type": "string",
+          "from": "payment_method.type"
+        },
+        "payment_method_id": {
+          "type": "string",
+          "from": "payment_method.id"
+        },
+        "metadata": "json",
+        "created": "timestamp",
+        "updated": "timestamp"
+      }
+    },
+    {
+      "name": "refunds",
+      "records": "data",
+      "paginate": {
+        "type": "token",
+        "token": "{{ page.lastRecord.id }}",
+        "stop": "{{ not response.has_more }}"
+      },
+      "request": {
+        "path": "/refunds",
+        "query": {
+          "limit": 100,
+          "after_id": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "payment_request_id": "string",
+        "invoice_id": "string",
+        "payment_id": "string",
+        "reference_id": "string",
+        "amount": "number",
+        "currency": "string",
+        "country": "string",
+        "channel_code": "string",
+        "status": "string",
+        "reason": "string",
+        "failure_code": "string",
+        "refund_fee_amount": "number",
+        "metadata": "json",
+        "created": "timestamp",
+        "updated": "timestamp"
+      }
+    },
+    {
+      "name": "payment_methods",
+      "records": "data",
+      "paginate": {
+        "type": "token",
+        "token": "{{ page.lastRecord.id }}",
+        "stop": "{{ not response.has_more }}"
+      },
+      "request": {
+        "path": "/v2/payment_methods",
+        "query": {
+          "limit": 100,
+          "after_id": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "type": "string",
+        "status": "string",
+        "reusability": "string",
+        "country": "string",
+        "customer_id": "string",
+        "reference_id": "string",
+        "description": "string",
+        "metadata": "json",
+        "created": "timestamp",
+        "updated": "timestamp"
+      }
+    }
+  ]
+}
