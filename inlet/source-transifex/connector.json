@@ -1,0 +1,315 @@
+{
+  "inlet": 1,
+  "type": "source-transifex",
+  "displayName": "Transifex",
+  "description": "Reads the organizations, projects, resources and translation progress of a Transifex account.",
+  "icon": {
+    "badge": "TX",
+    "color": "#0064ab"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-transifex",
+  "spec": {
+    "type": "object",
+    "title": "Transifex",
+    "required": [
+      "api_token"
+    ],
+    "properties": {
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "In Transifex, User settings → API token → Generate a token.",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.api_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a Transifex API token (User settings → API token)."
+    }
+  ],
+  "requester": {
+    "base": "https://rest.api.transifex.com",
+    "headers": {
+      "accept": "application/vnd.api+json"
+    },
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.errors[0].detail }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/organizations"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Transifex refused the API token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Transifex ({{ response.data | length }} organizations)."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "data",
+    "paginate": {
+      "type": "next_url",
+      "url": "{{ response.links.next }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "organizations",
+      "request": {
+        "path": "/organizations"
+      },
+      "columns": {
+        "id": "string",
+        "slug": {
+          "type": "string",
+          "from": "attributes.slug"
+        },
+        "name": {
+          "type": "string",
+          "from": "attributes.name"
+        },
+        "private": {
+          "type": "boolean",
+          "from": "attributes.private"
+        },
+        "logo_url": {
+          "type": "string",
+          "from": "attributes.logo_url"
+        }
+      }
+    },
+    {
+      "name": "projects",
+      "slices": {
+        "type": "parent",
+        "stream": "organizations"
+      },
+      "request": {
+        "path": "/projects",
+        "query": {
+          "filter[organization]": "{{ slice.parent.id }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "organization_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "slug": {
+          "type": "string",
+          "from": "attributes.slug"
+        },
+        "name": {
+          "type": "string",
+          "from": "attributes.name"
+        },
+        "type": {
+          "type": "string",
+          "from": "attributes.type"
+        },
+        "description": {
+          "type": "string",
+          "from": "attributes.description"
+        },
+        "private": {
+          "type": "boolean",
+          "from": "attributes.private"
+        },
+        "archived": {
+          "type": "boolean",
+          "from": "attributes.archived"
+        },
+        "tags": {
+          "type": "json",
+          "from": "attributes.tags"
+        },
+        "homepage_url": {
+          "type": "string",
+          "from": "attributes.homepage_url"
+        },
+        "repository_url": {
+          "type": "string",
+          "from": "attributes.repository_url"
+        },
+        "license": {
+          "type": "string",
+          "from": "attributes.license"
+        },
+        "datetime_created": {
+          "type": "timestamp",
+          "from": "attributes.datetime_created"
+        },
+        "datetime_modified": {
+          "type": "timestamp",
+          "from": "attributes.datetime_modified"
+        },
+        "source_language": {
+          "type": "string",
+          "from": "relationships.source_language.data.id"
+        }
+      }
+    },
+    {
+      "name": "resources",
+      "slices": {
+        "type": "parent",
+        "stream": "projects"
+      },
+      "request": {
+        "path": "/resources",
+        "query": {
+          "filter[project]": "{{ slice.parent.id }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "project_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "slug": {
+          "type": "string",
+          "from": "attributes.slug"
+        },
+        "name": {
+          "type": "string",
+          "from": "attributes.name"
+        },
+        "priority": {
+          "type": "string",
+          "from": "attributes.priority"
+        },
+        "i18n_version": {
+          "type": "integer",
+          "from": "attributes.i18n_version"
+        },
+        "accept_translations": {
+          "type": "boolean",
+          "from": "attributes.accept_translations"
+        },
+        "categories": {
+          "type": "json",
+          "from": "attributes.categories"
+        },
+        "string_count": {
+          "type": "integer",
+          "from": "attributes.string_count"
+        },
+        "word_count": {
+          "type": "integer",
+          "from": "attributes.word_count"
+        },
+        "datetime_created": {
+          "type": "timestamp",
+          "from": "attributes.datetime_created"
+        },
+        "datetime_modified": {
+          "type": "timestamp",
+          "from": "attributes.datetime_modified"
+        }
+      }
+    },
+    {
+      "name": "resource_language_stats",
+      "slices": {
+        "type": "parent",
+        "stream": "projects"
+      },
+      "request": {
+        "path": "/resource_language_stats",
+        "query": {
+          "filter[project]": "{{ slice.parent.id }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "project_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "resource_id": {
+          "type": "string",
+          "from": "relationships.resource.data.id"
+        },
+        "language": {
+          "type": "string",
+          "from": "relationships.language.data.id"
+        },
+        "total_strings": {
+          "type": "integer",
+          "from": "attributes.total_strings"
+        },
+        "total_words": {
+          "type": "integer",
+          "from": "attributes.total_words"
+        },
+        "translated_strings": {
+          "type": "integer",
+          "from": "attributes.translated_strings"
+        },
+        "translated_words": {
+          "type": "integer",
+          "from": "attributes.translated_words"
+        },
+        "untranslated_strings": {
+          "type": "integer",
+          "from": "attributes.untranslated_strings"
+        },
+        "untranslated_words": {
+          "type": "integer",
+          "from": "attributes.untranslated_words"
+        },
+        "reviewed_strings": {
+          "type": "integer",
+          "from": "attributes.reviewed_strings"
+        },
+        "reviewed_words": {
+          "type": "integer",
+          "from": "attributes.reviewed_words"
+        },
+        "proofread_strings": {
+          "type": "integer",
+          "from": "attributes.proofread_strings"
+        },
+        "proofread_words": {
+          "type": "integer",
+          "from": "attributes.proofread_words"
+        },
+        "last_update": {
+          "type": "timestamp",
+          "from": "attributes.last_update"
+        },
+        "last_translation_update": {
+          "type": "timestamp",
+          "from": "attributes.last_translation_update"
+        },
+        "last_review_update": {
+          "type": "timestamp",
+          "from": "attributes.last_review_update"
+        },
+        "last_proofread_update": {
+          "type": "timestamp",
+          "from": "attributes.last_proofread_update"
+        }
+      }
+    }
+  ]
+}
