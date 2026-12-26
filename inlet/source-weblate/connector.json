@@ -1,0 +1,205 @@
+{
+  "inlet": 1,
+  "type": "source-weblate",
+  "displayName": "Weblate",
+  "description": "Reads the projects, components, translation statistics and change history of a Weblate server.",
+  "icon": {
+    "badge": "WL",
+    "color": "#2eccaa"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-weblate",
+  "spec": {
+    "type": "object",
+    "title": "Weblate",
+    "required": [
+      "api_token"
+    ],
+    "properties": {
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "In Weblate, your profile → Account → API access → your personal API key (wlu_…), or a project token (wlp_…).",
+        "secret": true,
+        "order": 0
+      },
+      "server_url": {
+        "type": "string",
+        "title": "Server",
+        "description": "https://hosted.weblate.org for Hosted Weblate, or the address of your own Weblate.",
+        "default": "https://hosted.weblate.org",
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "The first sync reads changes made on or after this day. Leave empty to read the whole history.",
+        "format": "date",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.api_token ?? '') | trim }}",
+    "server": "{{ ((config.server_url ?? '') | trim | default('https://hosted.weblate.org')) | replace('/api', '') | match('^(.*?)/*$', 1) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a Weblate API token (your profile → API access)."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.server }}/api",
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "Token {{ vars.token }}"
+    },
+    "error": [
+      "{{ response.detail }}",
+      "{{ response.errors[0].detail }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/projects/"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Weblate refused the API token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Weblate ({{ response.count }} projects)."
+  },
+  "defaults": {
+    "records": "results",
+    "paginate": {
+      "type": "next_url",
+      "url": "{{ response.next }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "projects",
+      "primaryKey": "slug",
+      "request": {
+        "path": "/projects/"
+      },
+      "columns": {
+        "slug": "string",
+        "name": "string",
+        "web": "string",
+        "source_language": {
+          "type": "string",
+          "from": "source_language.code"
+        },
+        "url": "string",
+        "web_url": "string"
+      }
+    },
+    {
+      "name": "components",
+      "primaryKey": [
+        "project_slug",
+        "slug"
+      ],
+      "request": {
+        "path": "/components/"
+      },
+      "columns": {
+        "project_slug": {
+          "type": "string",
+          "from": "project.slug"
+        },
+        "slug": "string",
+        "name": "string",
+        "vcs": "string",
+        "repo": "string",
+        "branch": "string",
+        "file_format": "string",
+        "filemask": "string",
+        "template": "string",
+        "license": "string",
+        "source_language": {
+          "type": "string",
+          "from": "source_language.code"
+        },
+        "priority": "integer",
+        "restricted": "boolean",
+        "locked": "boolean",
+        "url": "string",
+        "web_url": "string"
+      }
+    },
+    {
+      "name": "translations",
+      "primaryKey": [
+        "project_slug",
+        "component_slug",
+        "language_code"
+      ],
+      "request": {
+        "path": "/translations/"
+      },
+      "columns": {
+        "project_slug": {
+          "type": "string",
+          "from": "component.project.slug"
+        },
+        "component_slug": {
+          "type": "string",
+          "from": "component.slug"
+        },
+        "language_code": "string",
+        "filename": "string",
+        "revision": "string",
+        "is_template": "boolean",
+        "is_source": "boolean",
+        "total": "integer",
+        "total_words": "integer",
+        "translated": "integer",
+        "translated_words": "integer",
+        "translated_percent": "number",
+        "fuzzy": "integer",
+        "failing_checks": "integer",
+        "have_suggestion": "integer",
+        "have_comment": "integer",
+        "last_change": "timestamp",
+        "last_author": "string",
+        "url": "string",
+        "web_url": "string"
+      }
+    },
+    {
+      "name": "changes",
+      "primaryKey": "id",
+      "request": {
+        "path": "/changes/",
+        "query": {
+          "timestamp_after": "{{ start | iso }}"
+        }
+      },
+      "incremental": {
+        "cursor": "timestamp",
+        "start": "{{ config.start_date ?? null }}"
+      },
+      "columns": {
+        "id": "integer",
+        "timestamp": "timestamp",
+        "action": "integer",
+        "action_name": "string",
+        "target": "string",
+        "user": "string",
+        "author": "string",
+        "unit": "string",
+        "translation": "string",
+        "component": "string",
+        "details": "json"
+      }
+    }
+  ]
+}
