@@ -1,0 +1,184 @@
+{
+  "inlet": 1,
+  "type": "source-agile-crm",
+  "displayName": "Agile CRM",
+  "description": "Reads the contacts, companies, deals and users of an Agile CRM account through its REST API.",
+  "icon": {
+    "badge": "AG",
+    "color": "#2a7ff1"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-agile-crm",
+  "spec": {
+    "type": "object",
+    "title": "Agile CRM",
+    "required": [
+      "domain",
+      "email",
+      "api_key"
+    ],
+    "properties": {
+      "domain": {
+        "type": "string",
+        "title": "Domain",
+        "description": "Your Agile CRM domain: the acme in acme.agilecrm.com.",
+        "order": 0
+      },
+      "email": {
+        "type": "string",
+        "title": "E-mail",
+        "description": "The e-mail address you sign in to Agile CRM with.",
+        "order": 1
+      },
+      "api_key": {
+        "type": "string",
+        "title": "REST API key",
+        "description": "In Agile CRM, Admin Settings → Developers & API → REST API key.",
+        "secret": true,
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "domain": "{{ (config.domain ?? '') | trim | lower | replace('https://', '') | replace('.agilecrm.com', '') | match('^([a-z0-9-]+)/*$', 1) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.domain }}",
+      "message": "The domain should be the acme in acme.agilecrm.com."
+    }
+  ],
+  "requester": {
+    "base": "https://{{ vars.domain }}.agilecrm.com/dev/api",
+    "auth": {
+      "type": "basic",
+      "username": "{{ config.email | trim }}",
+      "password": "{{ config.api_key | trim }}"
+    }
+  },
+  "check": {
+    "request": {
+      "path": "/contacts",
+      "query": {
+        "page_size": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Agile CRM refused the e-mail and REST API key."
+      }
+    ],
+    "success": "Signed in to Agile CRM ({{ vars.domain }})."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "dedupe": true,
+    "records": ""
+  },
+  "streams": [
+    {
+      "name": "contacts",
+      "paginate": {
+        "type": "token",
+        "token": "{{ page.lastRecord.cursor }}"
+      },
+      "request": {
+        "path": "/contacts",
+        "query": {
+          "page_size": 100,
+          "cursor": "{{ page.token or null }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "type": "string",
+        "created_time": "timestamp",
+        "updated_time": "timestamp",
+        "lead_score": "integer",
+        "star_value": "integer",
+        "tags": "json",
+        "properties": "json",
+        "owner_id": {
+          "type": "integer",
+          "from": "owner.id"
+        }
+      }
+    },
+    {
+      "name": "companies",
+      "paginate": {
+        "type": "token",
+        "token": "{{ page.lastRecord.cursor }}"
+      },
+      "request": {
+        "method": "POST",
+        "path": "/contacts/companies/list",
+        "form": {
+          "page_size": 100,
+          "global_sort_key": "-created_time",
+          "cursor": "{{ page.token or null }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "type": "string",
+        "created_time": "timestamp",
+        "updated_time": "timestamp",
+        "star_value": "integer",
+        "tags": "json",
+        "properties": "json",
+        "owner_id": {
+          "type": "integer",
+          "from": "owner.id"
+        }
+      }
+    },
+    {
+      "name": "deals",
+      "paginate": {
+        "type": "token",
+        "token": "{{ page.lastRecord.cursor }}"
+      },
+      "request": {
+        "path": "/opportunity",
+        "query": {
+          "page_size": 100,
+          "cursor": "{{ page.token or null }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "expected_value": "number",
+        "probability": "integer",
+        "milestone": "string",
+        "pipeline_id": "integer",
+        "close_date": "timestamp",
+        "created_time": "timestamp",
+        "updated_time": "timestamp",
+        "contact_ids": "json",
+        "custom_data": "json",
+        "owner_id": {
+          "type": "integer",
+          "from": "owner.id"
+        }
+      }
+    },
+    {
+      "name": "users",
+      "request": {
+        "path": "/users"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "email": "string",
+        "is_admin": "boolean",
+        "is_disabled": "boolean"
+      }
+    }
+  ]
+}
