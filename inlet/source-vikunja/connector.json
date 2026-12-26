@@ -1,0 +1,191 @@
+{
+  "inlet": 1,
+  "type": "source-vikunja",
+  "displayName": "Vikunja",
+  "description": "Reads the projects, tasks, labels and teams of a Vikunja server.",
+  "icon": {
+    "badge": "VK",
+    "color": "#196aff"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-vikunja",
+  "spec": {
+    "type": "object",
+    "title": "Vikunja",
+    "required": [
+      "url",
+      "token"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Vikunja address",
+        "description": "The address you open Vikunja at, such as https://vikunja.example.com or https://app.vikunja.cloud.",
+        "order": 0
+      },
+      "token": {
+        "type": "string",
+        "title": "API token",
+        "description": "In Vikunja, Settings → API Tokens → Create a token, with read permission for projects, tasks, labels and teams. It starts with tk_.",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "base": "{{ (config.url ?? '') | trim | match('^(.*?)/*$', 1) }}",
+    "token": "{{ (config.token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.base | matches('^https?://')) }}",
+      "message": "Fill in the Vikunja address, starting with https:// (such as https://vikunja.example.com)."
+    },
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a Vikunja API token (Settings → API Tokens)."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}/api/v1",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/user"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Vikunja refused the API token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to Vikunja as {{ response.username }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "dedupe": true,
+    "records": "",
+    "paginate": {
+      "type": "page_number",
+      "size": 50
+    }
+  },
+  "streams": [
+    {
+      "name": "projects",
+      "request": {
+        "path": "/projects",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": 50,
+          "is_archived": true
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "title": "string",
+        "description": "string",
+        "identifier": "string",
+        "hex_color": "string",
+        "parent_project_id": "integer",
+        "owner_username": {
+          "type": "string",
+          "from": "owner.username"
+        },
+        "is_archived": "boolean",
+        "is_favorite": "boolean",
+        "position": "number",
+        "created": "timestamp",
+        "updated": "timestamp"
+      }
+    },
+    {
+      "name": "tasks",
+      "request": {
+        "path": "/tasks/all",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": 50,
+          "sort_by": "id",
+          "order_by": "asc"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "project_id": "integer",
+        "identifier": "string",
+        "index": "integer",
+        "title": "string",
+        "description": "string",
+        "done": "boolean",
+        "done_at": "timestamp",
+        "due_date": "timestamp",
+        "start_date": "timestamp",
+        "end_date": "timestamp",
+        "priority": "integer",
+        "percent_done": "number",
+        "repeat_after": "integer",
+        "bucket_id": "integer",
+        "is_favorite": "boolean",
+        "labels": "json",
+        "assignees": "json",
+        "created_by": {
+          "type": "string",
+          "from": "created_by.username"
+        },
+        "created": "timestamp",
+        "updated": "timestamp"
+      }
+    },
+    {
+      "name": "labels",
+      "request": {
+        "path": "/labels",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": 50
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "title": "string",
+        "description": "string",
+        "hex_color": "string",
+        "created_by": {
+          "type": "string",
+          "from": "created_by.username"
+        },
+        "created": "timestamp",
+        "updated": "timestamp"
+      }
+    },
+    {
+      "name": "teams",
+      "request": {
+        "path": "/teams",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": 50
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "description": "string",
+        "members": "json",
+        "is_public": "boolean",
+        "created": "timestamp",
+        "updated": "timestamp"
+      }
+    }
+  ]
+}

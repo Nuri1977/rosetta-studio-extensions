@@ -1,0 +1,300 @@
+{
+  "inlet": 1,
+  "type": "source-gitea",
+  "displayName": "Gitea",
+  "description": "Reads the repositories, organizations, issues, pull requests and releases of a Gitea or Forgejo server.",
+  "icon": {
+    "badge": "GT",
+    "color": "#609926"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-gitea",
+  "spec": {
+    "type": "object",
+    "title": "Gitea",
+    "required": [
+      "url",
+      "token"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Gitea address",
+        "description": "The address you open Gitea or Forgejo at, such as https://git.example.com or https://codeberg.org.",
+        "order": 0
+      },
+      "token": {
+        "type": "string",
+        "title": "Access token",
+        "description": "In Gitea, Settings → Applications → Generate new token, with read access to repository, issue, organization and user.",
+        "secret": true,
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read issues and pull requests updated on or after this day (YYYY-MM-DD). Empty for everything.",
+        "format": "date",
+        "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "base": "{{ (config.url ?? '') | trim | match('^(.*?)/*$', 1) }}",
+    "token": "{{ (config.token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.base | matches('^https?://')) }}",
+      "message": "Fill in the Gitea address, starting with https:// (such as https://git.example.com)."
+    },
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a Gitea access token (Settings → Applications)."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}/api/v1",
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "token {{ vars.token }}"
+    },
+    "error": [
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/user"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Gitea refused the access token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to Gitea as {{ response.login }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "dedupe": true,
+    "records": ""
+  },
+  "streams": [
+    {
+      "name": "repositories",
+      "records": "data",
+      "paginate": {
+        "type": "page_number",
+        "size": 50
+      },
+      "request": {
+        "path": "/repos/search",
+        "query": {
+          "limit": 50,
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "full_name": "string",
+        "owner_login": {
+          "type": "string",
+          "from": "owner.login"
+        },
+        "description": "string",
+        "private": "boolean",
+        "fork": "boolean",
+        "archived": "boolean",
+        "mirror": "boolean",
+        "default_branch": "string",
+        "language": "string",
+        "stars_count": "integer",
+        "forks_count": "integer",
+        "open_issues_count": "integer",
+        "open_pr_counter": "integer",
+        "size": "integer",
+        "html_url": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "organizations",
+      "paginate": {
+        "type": "page_number",
+        "size": 50
+      },
+      "request": {
+        "path": "/user/orgs",
+        "query": {
+          "limit": 50,
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "username": "string",
+        "full_name": "string",
+        "description": "string",
+        "website": "string",
+        "location": "string",
+        "visibility": "string",
+        "repo_admin_change_team_access": "boolean"
+      }
+    },
+    {
+      "name": "issues",
+      "paginate": {
+        "type": "page_number",
+        "size": 50
+      },
+      "incremental": {
+        "cursor": "updated_at",
+        "start": "{{ config.start_date or '2000-01-01' }}",
+        "lookback": "1h"
+      },
+      "request": {
+        "path": "/repos/issues/search",
+        "query": {
+          "type": "issues",
+          "state": "all",
+          "since": "{{ start | iso }}",
+          "limit": 50,
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "number": "integer",
+        "repository_id": {
+          "type": "integer",
+          "from": "repository.id"
+        },
+        "repository": {
+          "type": "string",
+          "from": "repository.full_name"
+        },
+        "title": "string",
+        "state": "string",
+        "user_login": {
+          "type": "string",
+          "from": "user.login"
+        },
+        "labels": "json",
+        "milestone_title": {
+          "type": "string",
+          "from": "milestone.title"
+        },
+        "assignees": "json",
+        "comments": "integer",
+        "html_url": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp",
+        "closed_at": "timestamp"
+      }
+    },
+    {
+      "name": "pull_requests",
+      "paginate": {
+        "type": "page_number",
+        "size": 50
+      },
+      "incremental": {
+        "cursor": "updated_at",
+        "start": "{{ config.start_date or '2000-01-01' }}",
+        "lookback": "1h"
+      },
+      "request": {
+        "path": "/repos/issues/search",
+        "query": {
+          "type": "pulls",
+          "state": "all",
+          "since": "{{ start | iso }}",
+          "limit": 50,
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "number": "integer",
+        "repository_id": {
+          "type": "integer",
+          "from": "repository.id"
+        },
+        "repository": {
+          "type": "string",
+          "from": "repository.full_name"
+        },
+        "title": "string",
+        "state": "string",
+        "user_login": {
+          "type": "string",
+          "from": "user.login"
+        },
+        "labels": "json",
+        "milestone_title": {
+          "type": "string",
+          "from": "milestone.title"
+        },
+        "assignees": "json",
+        "comments": "integer",
+        "html_url": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp",
+        "closed_at": "timestamp",
+        "merged": {
+          "type": "boolean",
+          "from": "pull_request.merged"
+        },
+        "merged_at": {
+          "type": "timestamp",
+          "from": "pull_request.merged_at"
+        }
+      }
+    },
+    {
+      "name": "releases",
+      "paginate": {
+        "type": "page_number",
+        "size": 50
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "repositories"
+      },
+      "request": {
+        "path": "/repos/{{ slice.parent.full_name }}/releases",
+        "query": {
+          "limit": 50,
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "repository": {
+          "type": "string",
+          "value": "{{ slice.parent.full_name }}"
+        },
+        "tag_name": "string",
+        "target_commitish": "string",
+        "name": "string",
+        "body": "string",
+        "draft": "boolean",
+        "prerelease": "boolean",
+        "author_login": {
+          "type": "string",
+          "from": "author.login"
+        },
+        "html_url": "string",
+        "created_at": "timestamp",
+        "published_at": "timestamp"
+      }
+    }
+  ]
+}

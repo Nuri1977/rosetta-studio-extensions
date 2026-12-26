@@ -1,0 +1,168 @@
+{
+  "inlet": 1,
+  "type": "source-updown",
+  "displayName": "Updown.io",
+  "description": "Reads the checks, downtimes, alert recipients and status pages of an Updown.io account.",
+  "icon": {
+    "badge": "UP",
+    "color": "#39b54a"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-updown",
+  "spec": {
+    "type": "object",
+    "title": "Updown.io",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "In Updown.io, Settings → API. The read-only key is enough.",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste an Updown.io API key (Settings → API)."
+    }
+  ],
+  "requester": {
+    "base": "https://updown.io/api",
+    "auth": {
+      "type": "header",
+      "name": "X-API-KEY",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/checks"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Updown.io refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to Updown.io."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "",
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "checks",
+      "primaryKey": "token",
+      "request": {
+        "path": "/checks"
+      },
+      "columns": {
+        "token": "string",
+        "url": "string",
+        "alias": "string",
+        "last_status": "integer",
+        "uptime": "number",
+        "down": "boolean",
+        "down_since": "timestamp",
+        "error": "string",
+        "period": "integer",
+        "apdex_t": "number",
+        "string_match": "string",
+        "enabled": "boolean",
+        "published": "boolean",
+        "disabled_locations": "json",
+        "recipients": "json",
+        "last_check_at": "timestamp",
+        "next_check_at": "timestamp",
+        "mute_until": "string",
+        "http_verb": "string",
+        "ssl_valid": {
+          "type": "boolean",
+          "from": "ssl.valid"
+        },
+        "ssl_expires_at": {
+          "type": "timestamp",
+          "from": "ssl.expires_at"
+        },
+        "ssl_error": {
+          "type": "string",
+          "from": "ssl.error"
+        }
+      }
+    },
+    {
+      "name": "downtimes",
+      "paginate": {
+        "type": "page_number",
+        "size": 100
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "checks"
+      },
+      "request": {
+        "path": "/checks/{{ slice.parent.token }}/downtimes",
+        "query": {
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "check_token": {
+          "type": "string",
+          "value": "{{ slice.parent.token }}"
+        },
+        "error": "string",
+        "started_at": "timestamp",
+        "ended_at": "timestamp",
+        "duration": "integer",
+        "partial": "boolean"
+      }
+    },
+    {
+      "name": "recipients",
+      "request": {
+        "path": "/recipients"
+      },
+      "columns": {
+        "id": "string",
+        "type": "string",
+        "name": "string",
+        "value": "string",
+        "selected": "boolean"
+      }
+    },
+    {
+      "name": "status_pages",
+      "primaryKey": "token",
+      "request": {
+        "path": "/status_pages"
+      },
+      "columns": {
+        "token": "string",
+        "url": "string",
+        "name": "string",
+        "description": "string",
+        "visibility": "string",
+        "checks": "json"
+      }
+    }
+  ]
+}

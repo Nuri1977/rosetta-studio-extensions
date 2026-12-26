@@ -1,0 +1,261 @@
+{
+  "inlet": 1,
+  "type": "source-luma",
+  "displayName": "Luma",
+  "description": "Reads the events, guests, people and person tags of a Luma calendar.",
+  "icon": {
+    "badge": "LU",
+    "color": "#ff5c5c"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-luma",
+  "spec": {
+    "type": "object",
+    "title": "Luma",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "In Luma, open the calendar → Settings → Developer → Create API key. The API needs Luma Plus; a key reads one calendar.",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Luma API key (calendar Settings → Developer)."
+    }
+  ],
+  "requester": {
+    "base": "https://public-api.luma.com/v1",
+    "auth": {
+      "type": "header",
+      "name": "x-luma-api-key",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/user/get-self"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Luma refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to Luma as {{ response.user.name }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "dedupe": true,
+    "records": "entries"
+  },
+  "streams": [
+    {
+      "name": "events",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.next_cursor }}",
+        "stop": "{{ not response.has_more }}"
+      },
+      "request": {
+        "path": "/calendar/list-events",
+        "query": {
+          "pagination_limit": 50,
+          "pagination_cursor": "{{ page.token }}",
+          "sort_column": "start_at",
+          "sort_direction": "asc"
+        }
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "api_id"
+        },
+        "name": {
+          "type": "string",
+          "from": "event.name"
+        },
+        "description": {
+          "type": "string",
+          "from": "event.description"
+        },
+        "start_at": {
+          "type": "timestamp",
+          "from": "event.start_at"
+        },
+        "end_at": {
+          "type": "timestamp",
+          "from": "event.end_at"
+        },
+        "timezone": {
+          "type": "string",
+          "from": "event.timezone"
+        },
+        "url": {
+          "type": "string",
+          "from": "event.url"
+        },
+        "visibility": {
+          "type": "string",
+          "from": "event.visibility"
+        },
+        "meeting_url": {
+          "type": "string",
+          "from": "event.meeting_url"
+        },
+        "geo_address": {
+          "type": "json",
+          "from": "event.geo_address_json"
+        },
+        "cover_url": {
+          "type": "string",
+          "from": "event.cover_url"
+        },
+        "tags": "json",
+        "created_at": {
+          "type": "timestamp",
+          "from": "event.created_at"
+        }
+      }
+    },
+    {
+      "name": "guests",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.next_cursor }}",
+        "stop": "{{ not response.has_more }}"
+      },
+      "request": {
+        "path": "/event/get-guests",
+        "query": {
+          "pagination_limit": 50,
+          "pagination_cursor": "{{ page.token }}",
+          "event_api_id": "{{ slice.parent.id }}"
+        }
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "api_id"
+        },
+        "event_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "user_name": {
+          "type": "string",
+          "from": "guest.user_name"
+        },
+        "user_email": {
+          "type": "string",
+          "from": "guest.user_email"
+        },
+        "approval_status": {
+          "type": "string",
+          "from": "guest.approval_status"
+        },
+        "registered_at": {
+          "type": "timestamp",
+          "from": "guest.registered_at"
+        },
+        "checked_in_at": {
+          "type": "timestamp",
+          "from": "guest.checked_in_at"
+        },
+        "ticket_name": {
+          "type": "string",
+          "from": "guest.event_ticket.name"
+        },
+        "amount_cents": {
+          "type": "integer",
+          "from": "guest.event_ticket.amount"
+        },
+        "currency": {
+          "type": "string",
+          "from": "guest.event_ticket.currency"
+        },
+        "registration_answers": {
+          "type": "json",
+          "from": "guest.registration_answers"
+        }
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "events"
+      }
+    },
+    {
+      "name": "people",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.next_cursor }}",
+        "stop": "{{ not response.has_more }}"
+      },
+      "request": {
+        "path": "/calendar/list-people",
+        "query": {
+          "pagination_limit": 50,
+          "pagination_cursor": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "api_id"
+        },
+        "name": {
+          "type": "string",
+          "from": "user.name"
+        },
+        "email": {
+          "type": "string",
+          "from": "user.email"
+        },
+        "event_approved_count": "integer",
+        "event_checked_in_count": "integer",
+        "revenue_usd_cents": "integer",
+        "tags": "json",
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "name": "person_tags",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.next_cursor }}",
+        "stop": "{{ not response.has_more }}"
+      },
+      "request": {
+        "path": "/calendar/list-person-tags",
+        "query": {
+          "pagination_limit": 50,
+          "pagination_cursor": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "api_id"
+        },
+        "name": "string",
+        "color": "string",
+        "created_at": "timestamp"
+      }
+    }
+  ]
+}
