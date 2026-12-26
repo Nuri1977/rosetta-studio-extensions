@@ -1,0 +1,178 @@
+{
+  "inlet": 1,
+  "type": "source-kobotoolbox",
+  "displayName": "KoboToolbox",
+  "description": "Reads the forms (assets) and form submissions of a KoboToolbox account.",
+  "icon": {
+    "badge": "KO",
+    "color": "#2095f3"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-kobotoolbox",
+  "spec": {
+    "type": "object",
+    "title": "KoboToolbox",
+    "required": [
+      "api_token"
+    ],
+    "properties": {
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "In KoboToolbox, Account settings → Security → API key. Display and copy it.",
+        "secret": true,
+        "order": 0
+      },
+      "server_url": {
+        "type": "string",
+        "title": "Server",
+        "description": "The KoboToolbox server your account is on: https://kf.kobotoolbox.org (global), https://eu.kobotoolbox.org (EU) or your own.",
+        "default": "https://kf.kobotoolbox.org",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.api_token ?? '') | trim }}",
+    "server": "{{ ((config.server_url ?? '') | trim | default('https://kf.kobotoolbox.org')) | replace('/api/v2', '') | match('^(.*?)/*$', 1) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a KoboToolbox API key (Account settings → Security)."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.server }}",
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "Token {{ vars.token }}"
+    },
+    "error": [
+      "{{ response.detail }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/me/"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "KoboToolbox refused the API key ({{ error ?? 'forbidden' }})."
+      }
+    ],
+    "success": "Signed in to KoboToolbox as {{ response.username }}."
+  },
+  "defaults": {
+    "primaryKey": "uid",
+    "records": "results",
+    "paginate": {
+      "type": "next_url",
+      "url": "{{ response.next }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "assets",
+      "request": {
+        "path": "/api/v2/assets/",
+        "query": {
+          "format": "json",
+          "limit": 100
+        }
+      },
+      "columns": {
+        "uid": "string",
+        "name": "string",
+        "asset_type": "string",
+        "owner_username": {
+          "type": "string",
+          "from": "owner__username"
+        },
+        "has_deployment": "boolean",
+        "deployment_active": {
+          "type": "boolean",
+          "from": "deployment__active"
+        },
+        "deployment_submission_count": {
+          "type": "integer",
+          "from": "deployment__submission_count"
+        },
+        "version_id": "string",
+        "date_created": "timestamp",
+        "date_modified": "timestamp",
+        "date_deployed": "timestamp",
+        "settings": "json"
+      }
+    },
+    {
+      "name": "submissions",
+      "primaryKey": [
+        "asset_uid",
+        "id"
+      ],
+      "slices": {
+        "type": "parent",
+        "stream": "assets",
+        "where": "{{ record.asset_type == 'survey' and record.has_deployment }}"
+      },
+      "request": {
+        "path": "/api/v2/assets/{{ slice.parent.uid }}/data/",
+        "query": {
+          "format": "json",
+          "limit": 100
+        }
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "_id"
+        },
+        "asset_uid": {
+          "type": "string",
+          "value": "{{ slice.parent.uid }}"
+        },
+        "uuid": {
+          "type": "string",
+          "from": "_uuid"
+        },
+        "submission_time": {
+          "type": "timestamp",
+          "from": "_submission_time"
+        },
+        "submitted_by": {
+          "type": "string",
+          "from": "_submitted_by"
+        },
+        "status": {
+          "type": "string",
+          "from": "_status"
+        },
+        "form_version": {
+          "type": "string",
+          "from": "__version__"
+        },
+        "validation_status": {
+          "type": "json",
+          "from": "_validation_status"
+        },
+        "geolocation": {
+          "type": "json",
+          "from": "_geolocation"
+        },
+        "attachments": {
+          "type": "json",
+          "from": "_attachments"
+        },
+        "data": {
+          "type": "json",
+          "value": "{{ record }}"
+        }
+      }
+    }
+  ]
+}
