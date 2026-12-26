@@ -1,0 +1,172 @@
+{
+  "inlet": 1,
+  "type": "source-timecamp",
+  "displayName": "TimeCamp",
+  "description": "Reads the time entries, tasks and users of a TimeCamp account.",
+  "icon": {
+    "badge": "TC",
+    "color": "#2a9d3c"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-timecamp",
+  "spec": {
+    "type": "object",
+    "title": "TimeCamp",
+    "required": [
+      "api_token"
+    ],
+    "properties": {
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "Your TimeCamp API token: in TimeCamp, your profile → Settings, copy the API token at the bottom of the page. It reads what your user can see.",
+        "secret": true,
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read time entries from this day (YYYY-MM-DD). Empty for the last year.",
+        "format": "date",
+        "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$",
+        "order": 1
+      },
+      "lookback_days": {
+        "type": "integer",
+        "title": "Days read again",
+        "description": "Each sync reads this many days before the last entry read again, for entries changed after the fact.",
+        "default": 7,
+        "minimum": 0,
+        "maximum": 90,
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste your TimeCamp API token (profile → Settings)."
+    }
+  ],
+  "requester": {
+    "base": "https://app.timecamp.com/third_party/api",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/user"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "TimeCamp refused the API token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to TimeCamp as {{ response.email }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "entries",
+      "records": "",
+      "request": {
+        "path": "/entries",
+        "query": {
+          "from": "{{ slice.start | date }}",
+          "to": "{{ slice.end | date }}",
+          "opt_fields": "tags"
+        }
+      },
+      "slices": {
+        "type": "time_windows",
+        "from": "{{ start }}",
+        "to": "{{ now }}",
+        "step": "30d"
+      },
+      "incremental": {
+        "cursor": "date",
+        "start": "{{ config.start_date or (now | minus_days(365) | date) }}",
+        "lookback": "{{ config.lookback_days ?? 7 }}d"
+      },
+      "columns": {
+        "id": "integer",
+        "date": "date",
+        "duration": "integer",
+        "user_id": "integer",
+        "user_name": "string",
+        "task_id": "integer",
+        "task_name": {
+          "type": "string",
+          "from": "name"
+        },
+        "description": "string",
+        "start_time": "string",
+        "end_time": "string",
+        "billable": "boolean",
+        "tags": "json",
+        "last_modify": "string"
+      }
+    },
+    {
+      "name": "tasks",
+      "records": {
+        "hook": "values"
+      },
+      "request": {
+        "path": "/tasks",
+        "query": {
+          "status": "all"
+        }
+      },
+      "primaryKey": "task_id",
+      "columns": {
+        "task_id": "integer",
+        "parent_id": "integer",
+        "name": "string",
+        "level": "integer",
+        "archived": "boolean",
+        "billable": "boolean",
+        "budgeted": "integer",
+        "budget_unit": "string",
+        "color": "string",
+        "keywords": "string",
+        "tags": "json",
+        "users": "json",
+        "add_date": "string",
+        "modify_time": "string"
+      }
+    },
+    {
+      "name": "users",
+      "records": "",
+      "request": {
+        "path": "/users"
+      },
+      "primaryKey": "user_id",
+      "columns": {
+        "user_id": "integer",
+        "email": "string",
+        "display_name": "string",
+        "group_id": "integer",
+        "login_count": "integer",
+        "login_time": "string",
+        "synch_time": "string"
+      }
+    }
+  ]
+}
