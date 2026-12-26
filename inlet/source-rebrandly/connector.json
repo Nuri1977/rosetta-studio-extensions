@@ -1,0 +1,219 @@
+{
+  "inlet": 1,
+  "type": "source-rebrandly",
+  "displayName": "Rebrandly",
+  "description": "Reads the branded links, domains, tags and workspaces of a Rebrandly account.",
+  "icon": {
+    "badge": "RB",
+    "color": "#ff4f5e"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-rebrandly",
+  "spec": {
+    "type": "object",
+    "title": "Rebrandly",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "In Rebrandly, Account → API keys → New API key.",
+        "secret": true,
+        "order": 0
+      },
+      "workspace": {
+        "type": "string",
+        "title": "Workspace ID",
+        "description": "Leave empty for your main workspace, or paste the ID of another workspace (Workspaces → the workspace → its ID in the address).",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "ws": "{{ (config.workspace ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Rebrandly API key (Account → API keys)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.rebrandly.com/v1",
+    "auth": {
+      "type": "header",
+      "name": "apikey",
+      "value": "{{ vars.key }}"
+    },
+    "headers": {
+      "workspace": "{{ vars.ws }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.code }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/account"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Rebrandly refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to Rebrandly as {{ response.username }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "dedupe": true,
+    "records": ""
+  },
+  "streams": [
+    {
+      "name": "links",
+      "paginate": {
+        "type": "token",
+        "token": "{{ page.lastRecord.id }}"
+      },
+      "request": {
+        "path": "/links",
+        "query": {
+          "limit": 25,
+          "last": "{{ page.token }}",
+          "orderBy": "createdAt",
+          "orderDir": "desc"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "title": "string",
+        "slashtag": "string",
+        "destination": "string",
+        "short_url": {
+          "type": "string",
+          "from": "shortUrl"
+        },
+        "domain_id": {
+          "type": "string",
+          "from": "domain.id"
+        },
+        "domain_name": {
+          "type": "string",
+          "from": "domain.fullName"
+        },
+        "status": "string",
+        "clicks": "integer",
+        "sessions": "integer",
+        "is_public": {
+          "type": "boolean",
+          "from": "isPublic"
+        },
+        "favourite": "boolean",
+        "last_click_at": {
+          "type": "timestamp",
+          "from": "lastClickAt"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "domains",
+      "paginate": {
+        "type": "token",
+        "token": "{{ page.lastRecord.id }}"
+      },
+      "request": {
+        "path": "/domains",
+        "query": {
+          "limit": 25,
+          "last": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "full_name": {
+          "type": "string",
+          "from": "fullName"
+        },
+        "top_level_domain": {
+          "type": "string",
+          "from": "topLevelDomain"
+        },
+        "level": "integer",
+        "type": "string",
+        "active": "boolean",
+        "status": "string",
+        "https": "boolean",
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "tags",
+      "paginate": {
+        "type": "token",
+        "token": "{{ page.lastRecord.id }}"
+      },
+      "request": {
+        "path": "/tags",
+        "query": {
+          "limit": 25,
+          "last": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "color": "string"
+      }
+    },
+    {
+      "name": "workspaces",
+      "paginate": {
+        "type": "none"
+      },
+      "request": {
+        "path": "/workspaces"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "avatar_url": {
+          "type": "string",
+          "from": "avatarUrl"
+        },
+        "links": "integer",
+        "domains": "integer",
+        "teammates": "integer",
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    }
+  ]
+}
