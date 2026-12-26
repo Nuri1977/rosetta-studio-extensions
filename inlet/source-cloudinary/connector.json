@@ -1,0 +1,260 @@
+{
+  "inlet": 1,
+  "type": "source-cloudinary",
+  "displayName": "Cloudinary",
+  "description": "Reads the images, videos, raw files, root folders and account usage of a Cloudinary product environment.",
+  "icon": {
+    "badge": "CL",
+    "color": "#3448c5"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-cloudinary",
+  "spec": {
+    "type": "object",
+    "title": "Cloudinary",
+    "required": [
+      "cloud_name",
+      "api_key",
+      "api_secret"
+    ],
+    "properties": {
+      "cloud_name": {
+        "type": "string",
+        "title": "Cloud name",
+        "description": "The cloud name on the Cloudinary dashboard (Programmable Media → Dashboard).",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "Settings → API Keys in Cloudinary.",
+        "order": 1
+      },
+      "api_secret": {
+        "type": "string",
+        "title": "API secret",
+        "description": "The secret shown beside the API key.",
+        "secret": true,
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "cloud": "{{ (config.cloud_name ?? '') | trim | lower }}",
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "secret": "{{ (config.api_secret ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.cloud | matches('^[a-z0-9_-]+$')) }}",
+      "message": "The cloud name is on the Cloudinary dashboard, letters, digits, - and _ only."
+    },
+    {
+      "when": "{{ not vars.key or not vars.secret }}",
+      "message": "Paste the API key and the API secret (Settings → API Keys)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.cloudinary.com/v1_1/{{ vars.cloud }}",
+    "auth": {
+      "type": "basic",
+      "username": "{{ vars.key }}",
+      "password": "{{ vars.secret }}"
+    },
+    "error": "{{ response.error.message }}"
+  },
+  "check": {
+    "request": {
+      "path": "/usage"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Cloudinary refused the API key and secret ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 404,
+        "message": "Cloudinary has no cloud named {{ vars.cloud }}."
+      }
+    ],
+    "success": "Signed in to Cloudinary: {{ response.plan }} plan, {{ response.resources }} assets."
+  },
+  "defaults": {
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "images",
+      "primaryKey": "asset_id",
+      "request": {
+        "path": "/resources/image",
+        "query": {
+          "max_results": 500,
+          "tags": true,
+          "next_cursor": "{{ page.token }}"
+        }
+      },
+      "records": "resources",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.next_cursor }}",
+        "stop": "{{ not response.next_cursor }}"
+      },
+      "columns": {
+        "asset_id": "string",
+        "public_id": "string",
+        "resource_type": "string",
+        "type": "string",
+        "format": "string",
+        "version": "integer",
+        "asset_folder": "string",
+        "folder": "string",
+        "display_name": "string",
+        "bytes": "integer",
+        "width": "integer",
+        "height": "integer",
+        "duration": "number",
+        "access_mode": "string",
+        "secure_url": "string",
+        "tags": "json",
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "name": "videos",
+      "primaryKey": "asset_id",
+      "request": {
+        "path": "/resources/video",
+        "query": {
+          "max_results": 500,
+          "tags": true,
+          "next_cursor": "{{ page.token }}"
+        }
+      },
+      "records": "resources",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.next_cursor }}",
+        "stop": "{{ not response.next_cursor }}"
+      },
+      "columns": {
+        "asset_id": "string",
+        "public_id": "string",
+        "resource_type": "string",
+        "type": "string",
+        "format": "string",
+        "version": "integer",
+        "asset_folder": "string",
+        "folder": "string",
+        "display_name": "string",
+        "bytes": "integer",
+        "width": "integer",
+        "height": "integer",
+        "duration": "number",
+        "access_mode": "string",
+        "secure_url": "string",
+        "tags": "json",
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "name": "raw_files",
+      "primaryKey": "asset_id",
+      "request": {
+        "path": "/resources/raw",
+        "query": {
+          "max_results": 500,
+          "tags": true,
+          "next_cursor": "{{ page.token }}"
+        }
+      },
+      "records": "resources",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.next_cursor }}",
+        "stop": "{{ not response.next_cursor }}"
+      },
+      "columns": {
+        "asset_id": "string",
+        "public_id": "string",
+        "resource_type": "string",
+        "type": "string",
+        "format": "string",
+        "version": "integer",
+        "asset_folder": "string",
+        "folder": "string",
+        "display_name": "string",
+        "bytes": "integer",
+        "width": "integer",
+        "height": "integer",
+        "duration": "number",
+        "access_mode": "string",
+        "secure_url": "string",
+        "tags": "json",
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "name": "folders",
+      "primaryKey": "path",
+      "request": {
+        "path": "/folders",
+        "query": {
+          "max_results": 500,
+          "next_cursor": "{{ page.token }}"
+        }
+      },
+      "records": "folders",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.next_cursor }}",
+        "stop": "{{ not response.next_cursor }}"
+      },
+      "columns": {
+        "name": "string",
+        "path": "string",
+        "external_id": "string"
+      }
+    },
+    {
+      "name": "usage",
+      "primaryKey": "last_updated",
+      "request": {
+        "path": "/usage"
+      },
+      "records": "",
+      "paginate": {
+        "type": "none"
+      },
+      "columns": {
+        "plan": "string",
+        "last_updated": "date",
+        "credits_used": {
+          "type": "number",
+          "from": "credits.usage"
+        },
+        "credits_limit": {
+          "type": "number",
+          "from": "credits.limit"
+        },
+        "storage_bytes": {
+          "type": "integer",
+          "from": "storage.usage"
+        },
+        "bandwidth_bytes": {
+          "type": "integer",
+          "from": "bandwidth.usage"
+        },
+        "transformations": {
+          "type": "integer",
+          "from": "transformations.usage"
+        },
+        "requests": "integer",
+        "resources": "integer",
+        "derived_resources": "integer"
+      }
+    }
+  ]
+}
