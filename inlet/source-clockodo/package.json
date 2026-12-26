@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-clockodo",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Clockodo",
+  "description": "A Clockodo source for Rosetta Inlet: reads the customers, projects, services, users and time entries of a Clockodo company through the Clockodo API.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
