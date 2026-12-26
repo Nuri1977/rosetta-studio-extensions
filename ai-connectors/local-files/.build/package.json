@@ -1,0 +1,12 @@
+{
+  "name": "rosetta-studio-local-files-vendor-build",
+  "private": true,
+  "license": "MIT",
+  "dependencies": {
+    "@modelcontextprotocol/server-filesystem": "1.0.0",
+    "esbuild": "0.28.2"
+  },
+  "overrides": {
+    "minimatch": "11.0.27"
+  }
+}

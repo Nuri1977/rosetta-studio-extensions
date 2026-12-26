@@ -1,0 +1,19 @@
+{
+  "name": "local-files",
+  "publisher": "rosetta-studio",
+  "displayName": "Local files",
+  "description": "Lets the AI assistant list, search and read the files in Studio's projects folder, through the official MCP Filesystem server (bundled). Read-only: it cannot change, move or create files, and it cannot open anything outside the projects folder.",
+  "category": "ai-connector",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "build:vendor": "npm ci --prefix .build && node .build/build.mjs"
+  }
+}

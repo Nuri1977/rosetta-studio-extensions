@@ -11,6 +11,11 @@
       "id": "ingestion",
       "displayName": "Ingestion",
       "description": "Rosetta Inlet and its source connectors: move data from a database, files or a SaaS app into one of your Studio connections."
+    },
+    {
+      "id": "ai-connector",
+      "displayName": "AI connectors",
+      "description": "MCP servers for the AI assistant: each one gives it the tools of one app or data source."
     }
   ],
   "extensions": [
@@ -7682,6 +7687,20 @@
       "category": "ingestion",
       "path": "inlet/source-zuora",
       "download": "dist/rosetta-studio.inlet-source-zuora-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
+      "id": "rosetta-studio.local-files",
+      "name": "local-files",
+      "displayName": "Local files",
+      "description": "Lets the AI assistant list, search and read the files in Studio's projects folder, through the official MCP Filesystem server (bundled). Read-only: it cannot change, move or create files, and it cannot open anything outside the projects folder.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ai-connector",
+      "path": "ai-connectors/local-files",
+      "download": "dist/rosetta-studio.local-files-0.1.0.zip",
       "studio": ">=2.0.0",
       "author": "Rosetta Studio core team",
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
