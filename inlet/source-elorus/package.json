@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-elorus",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Elorus",
+  "description": "An Elorus source for Rosetta Inlet: reads the contacts, invoices, estimates, expenses and products of an Elorus organization through the Elorus API.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
