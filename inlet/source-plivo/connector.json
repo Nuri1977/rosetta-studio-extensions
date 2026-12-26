@@ -1,0 +1,192 @@
+{
+  "inlet": 1,
+  "type": "source-plivo",
+  "displayName": "Plivo",
+  "description": "Reads the messages, calls, phone numbers and applications of a Plivo account through the Plivo API.",
+  "icon": {
+    "badge": "PL",
+    "color": "#323dfe"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-plivo",
+  "spec": {
+    "type": "object",
+    "title": "Plivo",
+    "required": [
+      "auth_id",
+      "auth_token"
+    ],
+    "properties": {
+      "auth_id": {
+        "type": "string",
+        "title": "Auth ID",
+        "description": "On the Plivo console's overview page: the account's Auth ID.",
+        "order": 0
+      },
+      "auth_token": {
+        "type": "string",
+        "title": "Auth Token",
+        "description": "On the same page: the Auth Token.",
+        "secret": true,
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "Messages and calls from this day on, on the first sync. Empty for the last 89 days (Plivo keeps message records for 90 days).",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "id": "{{ (config.auth_id ?? '') | trim }}",
+    "from": "{{ config.start_date or (now | minus('89d') | date) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.id | matches('^[A-Z0-9]{10,}$')) }}",
+      "message": "The Auth ID should look like MAXXXXXXXXXXXXXXXXXX (from the Plivo console)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.plivo.com/v1/Account/{{ vars.id }}",
+    "auth": {
+      "type": "basic",
+      "username": "{{ vars.id }}",
+      "password": "{{ config.auth_token | trim }}"
+    },
+    "error": [
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Plivo refused the Auth ID and Auth Token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to Plivo as {{ response.name ?? vars.id }}."
+  },
+  "defaults": {
+    "dedupe": true,
+    "records": "objects",
+    "paginate": {
+      "type": "offset",
+      "size": 20
+    }
+  },
+  "streams": [
+    {
+      "name": "messages",
+      "primaryKey": "message_uuid",
+      "request": {
+        "path": "/Message/",
+        "query": {
+          "limit": 20,
+          "offset": "{{ page.offset }}",
+          "message_time__gte": "{{ start | iso | before('.') | replace('T', ' ') }}"
+        }
+      },
+      "incremental": {
+        "cursor": "message_time",
+        "start": "{{ vars.from }}",
+        "lookback": "1h"
+      },
+      "columns": {
+        "message_uuid": "string",
+        "from_number": "string",
+        "to_number": "string",
+        "message_direction": "string",
+        "message_state": "string",
+        "message_type": "string",
+        "units": "integer",
+        "total_amount": "number",
+        "total_rate": "number",
+        "error_code": "string",
+        "message_time": "timestamp"
+      }
+    },
+    {
+      "name": "calls",
+      "primaryKey": "call_uuid",
+      "request": {
+        "path": "/Call/",
+        "query": {
+          "limit": 20,
+          "offset": "{{ page.offset }}",
+          "end_time__gte": "{{ start | iso | before('.') | replace('T', ' ') }}"
+        }
+      },
+      "incremental": {
+        "cursor": "end_time",
+        "start": "{{ vars.from }}",
+        "lookback": "1h"
+      },
+      "columns": {
+        "call_uuid": "string",
+        "from_number": "string",
+        "to_number": "string",
+        "call_direction": "string",
+        "call_duration": "integer",
+        "bill_duration": "integer",
+        "total_amount": "number",
+        "hangup_cause_name": "string",
+        "hangup_source": "string",
+        "initiation_time": "timestamp",
+        "answer_time": "timestamp",
+        "end_time": "timestamp"
+      }
+    },
+    {
+      "name": "numbers",
+      "primaryKey": "number",
+      "request": {
+        "path": "/Number/",
+        "query": {
+          "limit": 20,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "number": "string",
+        "alias": "string",
+        "number_type": "string",
+        "active": "boolean",
+        "country": "string",
+        "region": "string",
+        "monthly_rental_rate": "number",
+        "application": "string",
+        "sms_enabled": "boolean",
+        "voice_enabled": "boolean",
+        "added_on": "date"
+      }
+    },
+    {
+      "name": "applications",
+      "primaryKey": "app_id",
+      "request": {
+        "path": "/Application/",
+        "query": {
+          "limit": 20,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "app_id": "string",
+        "app_name": "string",
+        "answer_url": "string",
+        "message_url": "string",
+        "default_app": "boolean",
+        "enabled": "boolean",
+        "sub_account": "string"
+      }
+    }
+  ]
+}

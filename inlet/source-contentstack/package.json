@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-contentstack",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Contentstack",
+  "description": "A Contentstack source for Rosetta Inlet: reads the content types, published entries and assets of a stack through the Content Delivery API.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

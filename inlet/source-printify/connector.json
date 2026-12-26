@@ -1,0 +1,157 @@
+{
+  "inlet": 1,
+  "type": "source-printify",
+  "displayName": "Printify",
+  "description": "Reads the shops, products and orders of a Printify account through the Printify API.",
+  "icon": {
+    "badge": "PF",
+    "color": "#39b75d"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-printify",
+  "spec": {
+    "type": "object",
+    "title": "Printify",
+    "required": [
+      "token"
+    ],
+    "properties": {
+      "token": {
+        "type": "string",
+        "title": "Personal access token",
+        "description": "In Printify, My account → Connections → Personal access tokens: generate a token with the shops, products and orders read scopes.",
+        "secret": true,
+        "order": 0
+      },
+      "shop_ids": {
+        "type": "string",
+        "title": "Shop IDs",
+        "description": "Only these shops, comma-separated by ID. Empty for every shop of the account.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.token ?? '') | trim }}",
+    "ids": "{{ (config.shop_ids ?? '') | replace(' ', '') | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Printify personal access token (My account → Connections)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.printify.com/v1",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/shops.json"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Printify refused the personal access token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to Printify."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "shops",
+      "records": {
+        "path": "",
+        "where": "{{ not vars.ids or (record.id | string) in vars.ids }}"
+      },
+      "request": {
+        "path": "/shops.json"
+      },
+      "columns": {
+        "id": "integer",
+        "title": "string",
+        "sales_channel": "string"
+      }
+    },
+    {
+      "name": "products",
+      "records": "data",
+      "slices": {
+        "type": "parent",
+        "stream": "shops"
+      },
+      "request": {
+        "path": "/shops/{{ slice.parent.id }}/products.json",
+        "query": {
+          "limit": 50
+        }
+      },
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response.next_page_url }}"
+      },
+      "columns": {
+        "id": "string",
+        "shop_id": "integer",
+        "title": "string",
+        "description": "string",
+        "visible": "boolean",
+        "is_locked": "boolean",
+        "blueprint_id": "integer",
+        "print_provider_id": "integer",
+        "tags": "json",
+        "variants": "json",
+        "images": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "orders",
+      "records": "data",
+      "slices": {
+        "type": "parent",
+        "stream": "shops"
+      },
+      "request": {
+        "path": "/shops/{{ slice.parent.id }}/orders.json",
+        "query": {
+          "limit": 10
+        }
+      },
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response.next_page_url }}"
+      },
+      "columns": {
+        "id": "string",
+        "shop_id": {
+          "type": "integer",
+          "value": "{{ slice.parent.id }}"
+        },
+        "status": "string",
+        "shipping_method": "integer",
+        "total_price": "integer",
+        "total_shipping": "integer",
+        "total_tax": "integer",
+        "address_to": "json",
+        "line_items": "json",
+        "metadata": "json",
+        "created_at": "timestamp"
+      }
+    }
+  ]
+}
