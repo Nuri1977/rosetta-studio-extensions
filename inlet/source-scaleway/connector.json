@@ -1,0 +1,209 @@
+{
+  "inlet": 1,
+  "type": "source-scaleway",
+  "displayName": "Scaleway",
+  "description": "Reads the projects, Instance servers, Kubernetes clusters and Managed Database instances of a Scaleway organization through the Scaleway API.",
+  "icon": {
+    "badge": "SW",
+    "color": "#4f0599"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-scaleway",
+  "spec": {
+    "type": "object",
+    "title": "Scaleway",
+    "required": [
+      "secret_key"
+    ],
+    "properties": {
+      "secret_key": {
+        "type": "string",
+        "title": "Secret key",
+        "description": "In the Scaleway console, IAM → API keys: the secret key of an API key whose user or application can read the projects and resources.",
+        "secret": true,
+        "order": 0
+      },
+      "zones": {
+        "type": "string",
+        "title": "Zones",
+        "description": "Comma-separated zones to list Instance servers in.",
+        "default": "fr-par-1,fr-par-2,nl-ams-1,pl-waw-1",
+        "order": 1
+      },
+      "regions": {
+        "type": "string",
+        "title": "Regions",
+        "description": "Comma-separated regions to list Kubernetes clusters and database instances in.",
+        "default": "fr-par,nl-ams,pl-waw",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.secret_key ?? '') | trim }}",
+    "zones": "{{ (config.zones or 'fr-par-1,fr-par-2,nl-ams-1,pl-waw-1') | replace(' ', '') | split(',') }}",
+    "regions": "{{ (config.regions or 'fr-par,nl-ams,pl-waw') | replace(' ', '') | split(',') }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste the secret key of a Scaleway API key (IAM → API keys)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.scaleway.com",
+    "auth": {
+      "type": "header",
+      "name": "X-Auth-Token",
+      "value": "{{ vars.key }}"
+    },
+    "error": "{{ response.message }}"
+  },
+  "check": {
+    "request": {
+      "path": "/account/v3/projects",
+      "query": {
+        "page_size": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Scaleway refused the secret key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to Scaleway."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "dedupe": true,
+    "paginate": {
+      "type": "page_number",
+      "size": 100,
+      "startAt": 1
+    }
+  },
+  "streams": [
+    {
+      "name": "projects",
+      "request": {
+        "path": "/account/v3/projects",
+        "query": {
+          "page": "{{ page.number }}",
+          "page_size": 100
+        }
+      },
+      "records": "projects",
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "organization_id": "string",
+        "description": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "servers",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.zones }}"
+      },
+      "request": {
+        "path": "/instance/v1/zones/{{ slice.value }}/servers",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": 100
+        }
+      },
+      "records": "servers",
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "zone": "string",
+        "project_id": {
+          "type": "string",
+          "from": "project"
+        },
+        "organization_id": {
+          "type": "string",
+          "from": "organization"
+        },
+        "commercial_type": "string",
+        "state": "string",
+        "hostname": "string",
+        "arch": "string",
+        "boot_type": "string",
+        "dynamic_ip_required": "boolean",
+        "tags": "json",
+        "image": "json",
+        "public_ips": "json",
+        "private_ip": "string",
+        "security_group": "json",
+        "creation_date": "timestamp",
+        "modification_date": "timestamp"
+      }
+    },
+    {
+      "name": "kubernetes_clusters",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.regions }}"
+      },
+      "request": {
+        "path": "/k8s/v1/regions/{{ slice.value }}/clusters",
+        "query": {
+          "page": "{{ page.number }}",
+          "page_size": 100
+        }
+      },
+      "records": "clusters",
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "region": "string",
+        "project_id": "string",
+        "organization_id": "string",
+        "type": "string",
+        "status": "string",
+        "version": "string",
+        "cni": "string",
+        "cluster_url": "string",
+        "tags": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "database_instances",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.regions }}"
+      },
+      "request": {
+        "path": "/rdb/v1/regions/{{ slice.value }}/instances",
+        "query": {
+          "page": "{{ page.number }}",
+          "page_size": 100
+        }
+      },
+      "records": "instances",
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "region": "string",
+        "project_id": "string",
+        "organization_id": "string",
+        "status": "string",
+        "engine": "string",
+        "node_type": "string",
+        "is_ha_cluster": "boolean",
+        "volume": "json",
+        "tags": "json",
+        "created_at": "timestamp"
+      }
+    }
+  ]
+}

@@ -1,0 +1,190 @@
+{
+  "inlet": 1,
+  "type": "source-alchemer",
+  "displayName": "Alchemer",
+  "description": "Reads the surveys, survey responses and contact lists of an Alchemer account through the Alchemer API (v5).",
+  "icon": {
+    "badge": "AL",
+    "color": "#ea4f25"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-alchemer",
+  "spec": {
+    "type": "object",
+    "title": "Alchemer",
+    "required": [
+      "api_token",
+      "api_token_secret"
+    ],
+    "properties": {
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "In Alchemer, your account menu → Integrations → API: create an API key and copy its API token.",
+        "order": 0
+      },
+      "api_token_secret": {
+        "type": "string",
+        "title": "API token secret",
+        "description": "The secret shown next to the API token.",
+        "secret": true,
+        "order": 1
+      },
+      "data_center": {
+        "type": "string",
+        "title": "Data center",
+        "description": "Where the account lives: us (api.alchemer.com), eu (api.alchemer.eu) or ca (api.alchemer-ca.com).",
+        "default": "us",
+        "enum": [
+          "us",
+          "eu",
+          "ca"
+        ],
+        "order": 2
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Responses since",
+        "description": "Read survey responses submitted on or after this date (YYYY-MM-DD). Empty reads them all.",
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.api_token ?? '') | trim }}",
+    "secret": "{{ (config.api_token_secret ?? '') | trim }}",
+    "dc": "{{ (config.data_center ?? 'us') | trim | lower }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token or not vars.secret }}",
+      "message": "Paste an Alchemer API token and its secret (Integrations → API)."
+    }
+  ],
+  "requester": {
+    "base": "{{ (vars.dc == 'eu' and 'https://api.alchemer.eu') or (vars.dc == 'ca' and 'https://api.alchemer-ca.com') or 'https://api.alchemer.com' }}/v5",
+    "auth": {
+      "type": "query",
+      "name": "api_token",
+      "value": "{{ vars.token }}"
+    },
+    "error": "{{ response.message }}"
+  },
+  "check": {
+    "request": {
+      "path": "/survey",
+      "query": {
+        "api_token_secret": "{{ vars.secret }}",
+        "resultsperpage": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Alchemer refused the API token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to Alchemer."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "dedupe": true,
+    "records": "data",
+    "paginate": {
+      "type": "page_number",
+      "size": 500,
+      "startAt": 1,
+      "stop": "{{ response.page >= response.total_pages }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "surveys",
+      "request": {
+        "path": "/survey",
+        "query": {
+          "api_token_secret": "{{ vars.secret }}",
+          "page": "{{ page.number }}",
+          "resultsperpage": 500
+        }
+      },
+      "columns": {
+        "id": "string",
+        "title": "string",
+        "type": "string",
+        "status": "string",
+        "team": "json",
+        "forward_only": "boolean",
+        "languages": "json",
+        "statistics": "json",
+        "links": "json",
+        "created_on": "timestamp",
+        "modified_on": "timestamp"
+      }
+    },
+    {
+      "name": "survey_responses",
+      "primaryKey": [
+        "survey_id",
+        "id"
+      ],
+      "slices": {
+        "type": "parent",
+        "stream": "surveys"
+      },
+      "request": {
+        "path": "/survey/{{ slice.parent.id }}/surveyresponse",
+        "query": {
+          "api_token_secret": "{{ vars.secret }}",
+          "page": "{{ page.number }}",
+          "resultsperpage": 500,
+          "filter[field][0]": "{{ (start and 'date_submitted') or null }}",
+          "filter[operator][0]": "{{ (start and '>=') or null }}",
+          "filter[value][0]": "{{ (start and (start | date)) or null }}"
+        }
+      },
+      "incremental": {
+        "cursor": "date_submitted",
+        "start": "{{ config.start_date }}",
+        "filter": true
+      },
+      "columns": {
+        "survey_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "id": "string",
+        "contact_id": "string",
+        "status": "string",
+        "is_test_data": "string",
+        "language": "string",
+        "session_id": "string",
+        "referer": "string",
+        "date_started": "timestamp",
+        "date_submitted": "timestamp",
+        "survey_data": "json"
+      }
+    },
+    {
+      "name": "contact_lists",
+      "request": {
+        "path": "/contactlist",
+        "query": {
+          "api_token_secret": "{{ vars.secret }}",
+          "page": "{{ page.number }}",
+          "resultsperpage": 500
+        }
+      },
+      "columns": {
+        "id": "string",
+        "list_name": "string",
+        "list_owner": "string",
+        "list_contacts_count": "integer",
+        "created_on": "timestamp",
+        "modified_on": "timestamp"
+      }
+    }
+  ]
+}

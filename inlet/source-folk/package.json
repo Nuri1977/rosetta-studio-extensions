@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-folk",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: folk",
+  "description": "A folk source for Rosetta Inlet: reads the people, companies and groups of a folk workspace through the folk API (v1).",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

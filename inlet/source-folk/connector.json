@@ -1,0 +1,185 @@
+{
+  "inlet": 1,
+  "type": "source-folk",
+  "displayName": "folk",
+  "description": "Reads the people, companies and groups of a folk workspace through the folk API (v1).",
+  "icon": {
+    "badge": "FK",
+    "color": "#ff5a1f"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-folk",
+  "spec": {
+    "type": "object",
+    "title": "folk",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "In folk, Settings → API: create an API key for the workspace.",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a folk API key (Settings → API)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.folk.app/v1",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.error.message }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/groups",
+      "query": {
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "folk refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to folk."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "dedupe": true,
+    "records": "data.items",
+    "paginate": {
+      "type": "next_url",
+      "url": "{{ response.data.pagination.nextLink }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "people",
+      "request": {
+        "path": "/people",
+        "query": {
+          "limit": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "first_name": {
+          "type": "string",
+          "from": "firstName"
+        },
+        "last_name": {
+          "type": "string",
+          "from": "lastName"
+        },
+        "full_name": {
+          "type": "string",
+          "from": "fullName"
+        },
+        "description": "string",
+        "job_title": {
+          "type": "string",
+          "from": "jobTitle"
+        },
+        "birthday": "date",
+        "emails": "json",
+        "phones": "json",
+        "urls": "json",
+        "addresses": "json",
+        "companies": "json",
+        "groups": "json",
+        "custom_field_values": {
+          "type": "json",
+          "from": "customFieldValues"
+        },
+        "created_by": {
+          "type": "json",
+          "from": "createdBy"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        }
+      }
+    },
+    {
+      "name": "companies",
+      "request": {
+        "path": "/companies",
+        "query": {
+          "limit": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "description": "string",
+        "industry": "string",
+        "employee_range": {
+          "type": "string",
+          "from": "employeeRange"
+        },
+        "foundation_year": {
+          "type": "string",
+          "from": "foundationYear"
+        },
+        "funding_raised": {
+          "type": "string",
+          "from": "fundingRaised"
+        },
+        "last_funding_date": {
+          "type": "date",
+          "from": "lastFundingDate"
+        },
+        "emails": "json",
+        "phones": "json",
+        "urls": "json",
+        "addresses": "json",
+        "groups": "json",
+        "custom_field_values": {
+          "type": "json",
+          "from": "customFieldValues"
+        },
+        "created_by": {
+          "type": "json",
+          "from": "createdBy"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        }
+      }
+    },
+    {
+      "name": "groups",
+      "request": {
+        "path": "/groups",
+        "query": {
+          "limit": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string"
+      }
+    }
+  ]
+}

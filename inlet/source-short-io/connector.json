@@ -1,0 +1,168 @@
+{
+  "inlet": 1,
+  "type": "source-short-io",
+  "displayName": "Short.io",
+  "description": "Reads the domains and short links of a Short.io account through the Short.io API.",
+  "icon": {
+    "badge": "SH",
+    "color": "#1a73e8"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-short-io",
+  "spec": {
+    "type": "object",
+    "title": "Short.io",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "Secret API key",
+        "description": "In Short.io, Integrations & API → API: create a secret key (not a public key).",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Short.io secret API key (Integrations & API → API)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.short.io",
+    "auth": {
+      "type": "header",
+      "name": "authorization",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/api/domains"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Short.io refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to Short.io."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "domains",
+      "request": {
+        "path": "/api/domains"
+      },
+      "records": "",
+      "columns": {
+        "id": "integer",
+        "hostname": "string",
+        "state": "string",
+        "link_type": {
+          "type": "string",
+          "from": "linkType"
+        },
+        "cloaking": "boolean",
+        "hide_referer": {
+          "type": "boolean",
+          "from": "hideReferer"
+        },
+        "https_links": {
+          "type": "boolean",
+          "from": "httpsLinks"
+        },
+        "team_id": {
+          "type": "integer",
+          "from": "TeamId"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "links",
+      "primaryKey": "id_string",
+      "slices": {
+        "type": "parent",
+        "stream": "domains"
+      },
+      "request": {
+        "path": "/api/links",
+        "query": {
+          "domain_id": "{{ slice.parent.id }}",
+          "limit": 150,
+          "pageToken": "{{ page.token }}"
+        }
+      },
+      "records": "links",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.nextPageToken }}",
+        "stop": "{{ not response.nextPageToken }}"
+      },
+      "columns": {
+        "id_string": {
+          "type": "string",
+          "from": "idString"
+        },
+        "id": "integer",
+        "domain_id": {
+          "type": "integer",
+          "from": "DomainId"
+        },
+        "owner_id": {
+          "type": "integer",
+          "from": "OwnerId"
+        },
+        "original_url": {
+          "type": "string",
+          "from": "originalURL"
+        },
+        "path": "string",
+        "short_url": {
+          "type": "string",
+          "from": "shortURL"
+        },
+        "secure_short_url": {
+          "type": "string",
+          "from": "secureShortURL"
+        },
+        "title": "string",
+        "archived": "boolean",
+        "cloaking": "boolean",
+        "tags": "json",
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    }
+  ]
+}

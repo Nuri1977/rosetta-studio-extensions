@@ -1,0 +1,199 @@
+{
+  "inlet": 1,
+  "type": "source-flipt",
+  "displayName": "Flipt",
+  "description": "Reads the namespaces, feature flags and segments of a Flipt server through the Flipt REST API (v1).",
+  "icon": {
+    "badge": "FL",
+    "color": "#7c3aed"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-flipt",
+  "spec": {
+    "type": "object",
+    "title": "Flipt",
+    "required": [
+      "url"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Flipt URL",
+        "description": "The address of your Flipt server, such as https://flipt.example.com.",
+        "order": 0
+      },
+      "token": {
+        "type": "string",
+        "title": "Client token",
+        "description": "A static client token (Settings → API Tokens in the Flipt UI). Leave empty if the server has authentication switched off.",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not ((config.url ?? '') | trim) }}",
+      "message": "Enter the address of your Flipt server."
+    }
+  ],
+  "requester": {
+    "base": "{{ (config.url ?? '') | trim | match('^(https?://[^?#]+?)/*$', 1) }}",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": "{{ response.message }}"
+  },
+  "check": {
+    "request": {
+      "path": "/api/v1/namespaces",
+      "query": {
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Flipt refused the client token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Flipt."
+  },
+  "defaults": {
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "namespaces",
+      "primaryKey": "key",
+      "records": "namespaces",
+      "request": {
+        "path": "/api/v1/namespaces",
+        "query": {
+          "limit": 100,
+          "pageToken": "{{ page.token }}"
+        }
+      },
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.nextPageToken }}",
+        "stop": "{{ not response.nextPageToken }}"
+      },
+      "columns": {
+        "key": "string",
+        "name": "string",
+        "description": "string",
+        "protected": "boolean",
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "flags",
+      "slices": {
+        "type": "parent",
+        "stream": "namespaces"
+      },
+      "primaryKey": [
+        "namespace_key",
+        "key"
+      ],
+      "records": "flags",
+      "request": {
+        "path": "/api/v1/namespaces/{{ slice.parent.key }}/flags",
+        "query": {
+          "limit": 100,
+          "pageToken": "{{ page.token }}"
+        }
+      },
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.nextPageToken }}",
+        "stop": "{{ not response.nextPageToken }}"
+      },
+      "columns": {
+        "namespace_key": {
+          "type": "string",
+          "from": "namespaceKey"
+        },
+        "key": "string",
+        "name": "string",
+        "description": "string",
+        "type": "string",
+        "enabled": "boolean",
+        "variants": "json",
+        "default_variant": {
+          "type": "json",
+          "from": "defaultVariant"
+        },
+        "metadata": "json",
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "segments",
+      "slices": {
+        "type": "parent",
+        "stream": "namespaces"
+      },
+      "primaryKey": [
+        "namespace_key",
+        "key"
+      ],
+      "records": "segments",
+      "request": {
+        "path": "/api/v1/namespaces/{{ slice.parent.key }}/segments",
+        "query": {
+          "limit": 100,
+          "pageToken": "{{ page.token }}"
+        }
+      },
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.nextPageToken }}",
+        "stop": "{{ not response.nextPageToken }}"
+      },
+      "columns": {
+        "namespace_key": {
+          "type": "string",
+          "from": "namespaceKey"
+        },
+        "key": "string",
+        "name": "string",
+        "description": "string",
+        "match_type": {
+          "type": "string",
+          "from": "matchType"
+        },
+        "constraints": "json",
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    }
+  ]
+}

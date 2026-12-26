@@ -1,0 +1,145 @@
+{
+  "inlet": 1,
+  "type": "source-mailersend",
+  "displayName": "MailerSend",
+  "description": "Reads the domains, messages, templates and recipients of a MailerSend account through the MailerSend API.",
+  "icon": {
+    "badge": "MS",
+    "color": "#4f46e5"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-mailersend",
+  "spec": {
+    "type": "object",
+    "title": "MailerSend",
+    "required": [
+      "api_token"
+    ],
+    "properties": {
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "In MailerSend, Integrations → API tokens: create a token with read access to domains, activity (messages), templates and recipients.",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.api_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a MailerSend API token (Integrations → API tokens)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.mailersend.com/v1",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": "{{ response.message }}"
+  },
+  "check": {
+    "request": {
+      "path": "/domains",
+      "query": {
+        "limit": 10
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "MailerSend refused the API token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to MailerSend."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "dedupe": true,
+    "records": "data",
+    "paginate": {
+      "type": "next_url",
+      "url": "{{ response.links.next }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "domains",
+      "request": {
+        "path": "/domains",
+        "query": {
+          "limit": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "dkim": "boolean",
+        "spf": "boolean",
+        "tracking": "boolean",
+        "is_verified": "boolean",
+        "is_cname_verified": "boolean",
+        "is_dns_active": "boolean",
+        "is_cname_active": "boolean",
+        "is_tracking_allowed": "boolean",
+        "has_not_queued_messages": "boolean",
+        "not_queued_messages_count": "integer",
+        "domain_settings": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "messages",
+      "request": {
+        "path": "/messages",
+        "query": {
+          "limit": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "templates",
+      "request": {
+        "path": "/templates",
+        "query": {
+          "limit": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "type": "string",
+        "image_path": "string",
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "name": "recipients",
+      "request": {
+        "path": "/recipients",
+        "query": {
+          "limit": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "email": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp",
+        "deleted_at": "timestamp"
+      }
+    }
+  ]
+}

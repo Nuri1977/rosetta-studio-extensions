@@ -1,0 +1,237 @@
+{
+  "inlet": 1,
+  "type": "source-api-video",
+  "displayName": "api.video",
+  "description": "Reads the videos, live streams, players and webhooks of an api.video project through the api.video API.",
+  "icon": {
+    "badge": "AV",
+    "color": "#fa5b30"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-api-video",
+  "spec": {
+    "type": "object",
+    "title": "api.video",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "In the api.video dashboard, API keys: copy the key of the project (production or sandbox).",
+        "secret": true,
+        "order": 0
+      },
+      "sandbox": {
+        "type": "boolean",
+        "title": "Sandbox",
+        "description": "Read the sandbox environment (sandbox.api.video) instead of production. Turn on for a sandbox key.",
+        "default": false,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste an api.video API key (dashboard → API keys)."
+    }
+  ],
+  "requester": {
+    "base": "{{ (config.sandbox and 'https://sandbox.api.video') or 'https://ws.api.video' }}",
+    "auth": {
+      "type": "basic",
+      "username": "{{ vars.key }}",
+      "password": ""
+    },
+    "error": [
+      "{{ response.title }}",
+      "{{ response.detail }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/videos",
+      "query": {
+        "pageSize": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "api.video refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to api.video."
+  },
+  "defaults": {
+    "dedupe": true,
+    "records": "data",
+    "paginate": {
+      "type": "page_number",
+      "size": 100,
+      "startAt": 1,
+      "stop": "{{ response.pagination.currentPage >= response.pagination.pagesTotal }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "videos",
+      "primaryKey": "video_id",
+      "request": {
+        "path": "/videos",
+        "query": {
+          "currentPage": "{{ page.number }}",
+          "pageSize": 100,
+          "sortBy": "createdAt",
+          "sortOrder": "asc"
+        }
+      },
+      "columns": {
+        "video_id": {
+          "type": "string",
+          "from": "videoId"
+        },
+        "title": "string",
+        "description": "string",
+        "public": "boolean",
+        "panoramic": "boolean",
+        "mp4_support": {
+          "type": "boolean",
+          "from": "mp4Support"
+        },
+        "discarded": "boolean",
+        "language": "string",
+        "player_id": {
+          "type": "string",
+          "from": "playerId"
+        },
+        "tags": "json",
+        "metadata": "json",
+        "source": "json",
+        "assets": "json",
+        "published_at": {
+          "type": "timestamp",
+          "from": "publishedAt"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "live_streams",
+      "primaryKey": "live_stream_id",
+      "request": {
+        "path": "/live-streams",
+        "query": {
+          "currentPage": "{{ page.number }}",
+          "pageSize": 100
+        }
+      },
+      "columns": {
+        "live_stream_id": {
+          "type": "string",
+          "from": "liveStreamId"
+        },
+        "name": "string",
+        "public": "boolean",
+        "broadcasting": "boolean",
+        "player_id": {
+          "type": "string",
+          "from": "playerId"
+        },
+        "assets": "json",
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "players",
+      "primaryKey": "player_id",
+      "request": {
+        "path": "/players",
+        "query": {
+          "currentPage": "{{ page.number }}",
+          "pageSize": 100
+        }
+      },
+      "columns": {
+        "player_id": {
+          "type": "string",
+          "from": "playerId"
+        },
+        "name": "string",
+        "enable_api": {
+          "type": "boolean",
+          "from": "enableApi"
+        },
+        "enable_controls": {
+          "type": "boolean",
+          "from": "enableControls"
+        },
+        "force_autoplay": {
+          "type": "boolean",
+          "from": "forceAutoplay"
+        },
+        "hide_title": {
+          "type": "boolean",
+          "from": "hideTitle"
+        },
+        "force_loop": {
+          "type": "boolean",
+          "from": "forceLoop"
+        },
+        "assets": "json",
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "webhooks",
+      "primaryKey": "webhook_id",
+      "request": {
+        "path": "/webhooks",
+        "query": {
+          "currentPage": "{{ page.number }}",
+          "pageSize": 100
+        }
+      },
+      "columns": {
+        "webhook_id": {
+          "type": "string",
+          "from": "webhookId"
+        },
+        "url": "string",
+        "events": "json",
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        }
+      }
+    }
+  ]
+}

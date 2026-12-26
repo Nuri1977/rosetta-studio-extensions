@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-cachet",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Cachet",
+  "description": "A Cachet source for Rosetta Inlet: reads the components, component groups, incidents and metrics of a Cachet status page through the Cachet API (v1).",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
