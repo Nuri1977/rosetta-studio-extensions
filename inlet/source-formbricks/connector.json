@@ -1,0 +1,186 @@
+{
+  "inlet": 1,
+  "type": "source-formbricks",
+  "displayName": "Formbricks",
+  "description": "Reads the surveys, responses and actions of a Formbricks environment, cloud or self-hosted.",
+  "icon": {
+    "badge": "FB",
+    "color": "#00c4b8"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-formbricks",
+  "spec": {
+    "type": "object",
+    "title": "Formbricks",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "In Formbricks, Organization settings → API Keys → Add API key, with read access to the environment to read.",
+        "secret": true,
+        "order": 0
+      },
+      "api_host": {
+        "type": "string",
+        "title": "Formbricks address",
+        "description": "For self-hosted Formbricks, its address (such as https://forms.example.com). Leave as is for Formbricks Cloud.",
+        "default": "https://app.formbricks.com",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "host": "{{ (config.api_host or 'https://app.formbricks.com') | trim | match('^(https?://[^/?#]+)/?$', 1) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Formbricks API key (Organization settings → API Keys)."
+    },
+    {
+      "when": "{{ not vars.host }}",
+      "message": "The Formbricks address is the start of its web address, such as https://app.formbricks.com."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.host }}/api/v1/management",
+    "auth": {
+      "type": "header",
+      "name": "x-api-key",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.details.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/me"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Formbricks refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to Formbricks: {{ response.project.name ?? 'environment' }} ({{ response.type ?? 'environment' }})."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "dedupe": true,
+    "records": "data"
+  },
+  "streams": [
+    {
+      "name": "surveys",
+      "request": {
+        "path": "/surveys"
+      },
+      "paginate": {
+        "type": "none"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "type": "string",
+        "status": "string",
+        "environment_id": {
+          "type": "string",
+          "from": "environmentId"
+        },
+        "created_by": {
+          "type": "string",
+          "from": "createdBy"
+        },
+        "display_option": {
+          "type": "string",
+          "from": "displayOption"
+        },
+        "questions": "json",
+        "triggers": "json",
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "responses",
+      "request": {
+        "path": "/responses",
+        "query": {
+          "limit": 100,
+          "skip": "{{ page.offset }}"
+        }
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "columns": {
+        "id": "string",
+        "survey_id": {
+          "type": "string",
+          "from": "surveyId"
+        },
+        "finished": "boolean",
+        "language": "string",
+        "contact_id": {
+          "type": "string",
+          "from": "contact.id"
+        },
+        "data": "json",
+        "meta": "json",
+        "ttc": "json",
+        "tags": "json",
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "action_classes",
+      "request": {
+        "path": "/action-classes"
+      },
+      "paginate": {
+        "type": "none"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "description": "string",
+        "type": "string",
+        "key": "string",
+        "environment_id": {
+          "type": "string",
+          "from": "environmentId"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    }
+  ]
+}
