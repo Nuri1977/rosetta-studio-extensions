@@ -1,0 +1,229 @@
+{
+  "inlet": 1,
+  "type": "source-unleash",
+  "displayName": "Unleash",
+  "description": "Reads the projects, feature flags, environments, segments and context fields of an Unleash instance.",
+  "icon": {
+    "badge": "UN",
+    "color": "#1a4049"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-unleash",
+  "spec": {
+    "type": "object",
+    "title": "Unleash",
+    "required": [
+      "url",
+      "token"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Unleash address",
+        "description": "The address you open Unleash at, such as https://unleash.example.com or https://us.app.unleash-hosted.com/abcd1234.",
+        "order": 0
+      },
+      "token": {
+        "type": "string",
+        "title": "Admin API token",
+        "description": "In Unleash, Admin settings → API access → New API token (Admin), or a personal access token from your profile.",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "base": "{{ (config.url ?? '') | trim | match('^(.*?)/*$', 1) }}",
+    "token": "{{ (config.token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.base | matches('^https?://')) }}",
+      "message": "Fill in the Unleash address, starting with https:// (such as https://unleash.example.com)."
+    },
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste an Unleash admin API token (Admin settings → API access)."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}/api/admin",
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.name }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/projects"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Unleash refused the API token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to Unleash."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "projects",
+      "records": "projects",
+      "request": {
+        "path": "/projects"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "description": "string",
+        "health": "integer",
+        "feature_count": {
+          "type": "integer",
+          "from": "featureCount"
+        },
+        "member_count": {
+          "type": "integer",
+          "from": "memberCount"
+        },
+        "mode": "string",
+        "favorite": "boolean",
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "features",
+      "primaryKey": "name",
+      "records": "features",
+      "slices": {
+        "type": "parent",
+        "stream": "projects"
+      },
+      "request": {
+        "path": "/projects/{{ slice.parent.id }}/features"
+      },
+      "columns": {
+        "name": "string",
+        "project": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "type": "string",
+        "description": "string",
+        "stale": "boolean",
+        "archived": "boolean",
+        "impression_data": {
+          "type": "boolean",
+          "from": "impressionData"
+        },
+        "favorite": "boolean",
+        "environments": "json",
+        "tags": "json",
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "last_seen_at": {
+          "type": "timestamp",
+          "from": "lastSeenAt"
+        }
+      }
+    },
+    {
+      "name": "environments",
+      "primaryKey": "name",
+      "records": "environments",
+      "request": {
+        "path": "/environments"
+      },
+      "columns": {
+        "name": "string",
+        "type": "string",
+        "enabled": "boolean",
+        "protected": "boolean",
+        "sort_order": {
+          "type": "integer",
+          "from": "sortOrder"
+        },
+        "project_count": {
+          "type": "integer",
+          "from": "projectCount"
+        },
+        "api_token_count": {
+          "type": "integer",
+          "from": "apiTokenCount"
+        },
+        "enabled_toggle_count": {
+          "type": "integer",
+          "from": "enabledToggleCount"
+        }
+      }
+    },
+    {
+      "name": "segments",
+      "records": "segments",
+      "request": {
+        "path": "/segments"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "description": "string",
+        "project": "string",
+        "constraints": "json",
+        "created_by": {
+          "type": "string",
+          "from": "createdBy"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        }
+      }
+    },
+    {
+      "name": "context_fields",
+      "primaryKey": "name",
+      "records": "",
+      "request": {
+        "path": "/context"
+      },
+      "columns": {
+        "name": "string",
+        "description": "string",
+        "stickiness": "boolean",
+        "sort_order": {
+          "type": "integer",
+          "from": "sortOrder"
+        },
+        "legal_values": {
+          "type": "json",
+          "from": "legalValues"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        }
+      }
+    }
+  ]
+}
