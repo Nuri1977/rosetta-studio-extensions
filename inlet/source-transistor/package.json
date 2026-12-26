@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-transistor",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Transistor",
+  "description": "A Transistor source for Rosetta Inlet: reads the shows, episodes, private podcast subscribers and download analytics of a Transistor.fm account.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
