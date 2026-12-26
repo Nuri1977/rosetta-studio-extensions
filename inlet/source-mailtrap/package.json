@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-mailtrap",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Mailtrap",
+  "description": "A Mailtrap source for Rosetta Inlet: reads the accounts, projects, sandbox inboxes and their messages, and sending domains of a Mailtrap account through the Mailtrap API.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
