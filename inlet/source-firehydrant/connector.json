@@ -1,0 +1,215 @@
+{
+  "inlet": 1,
+  "type": "source-firehydrant",
+  "displayName": "FireHydrant",
+  "description": "Reads the incidents, services, environments, teams and severities of a FireHydrant organization.",
+  "icon": {
+    "badge": "FH",
+    "color": "#e8473b"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-firehydrant",
+  "spec": {
+    "type": "object",
+    "title": "FireHydrant",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "A FireHydrant API key: in FireHydrant, Settings → API keys, create a bot key that can read.",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a FireHydrant API key (Settings → API keys)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.firehydrant.io/v1",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.detail }}",
+      "{{ response.error }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/ping"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "FireHydrant refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to FireHydrant as {{ response.actor.name ?? \"the API key\" }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "incidents",
+      "records": "data",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "startAt": 1,
+        "stop": "{{ not response.pagination.next }}"
+      },
+      "request": {
+        "path": "/incidents",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "number": "integer",
+        "name": "string",
+        "summary": "string",
+        "description": "string",
+        "current_milestone": "string",
+        "severity": "string",
+        "priority": "string",
+        "active": "boolean",
+        "private": "boolean",
+        "incident_url": "string",
+        "tag_list": "json",
+        "impacts": "json",
+        "created_by_email": {
+          "type": "string",
+          "from": "created_by.email"
+        },
+        "started_at": "timestamp",
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "name": "services",
+      "records": "data",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "startAt": 1,
+        "stop": "{{ not response.pagination.next }}"
+      },
+      "request": {
+        "path": "/services",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "slug": "string",
+        "description": "string",
+        "service_tier": "integer",
+        "owner_name": {
+          "type": "string",
+          "from": "owner.name"
+        },
+        "labels": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "environments",
+      "records": "data",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "startAt": 1,
+        "stop": "{{ not response.pagination.next }}"
+      },
+      "request": {
+        "path": "/environments",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "slug": "string",
+        "description": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "teams",
+      "records": "data",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "startAt": 1,
+        "stop": "{{ not response.pagination.next }}"
+      },
+      "request": {
+        "path": "/teams",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "slug": "string",
+        "description": "string",
+        "memberships": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "severities",
+      "records": "data",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "startAt": 1,
+        "stop": "{{ not response.pagination.next }}"
+      },
+      "request": {
+        "path": "/severities",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": 100
+        }
+      },
+      "primaryKey": "slug",
+      "columns": {
+        "slug": "string",
+        "description": "string",
+        "type": "string",
+        "position": "integer",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    }
+  ]
+}
