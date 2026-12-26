@@ -1,0 +1,234 @@
+{
+  "inlet": 1,
+  "type": "source-invoiced",
+  "displayName": "Invoiced",
+  "description": "Reads the customers, invoices, credit notes, payments and subscriptions of an Invoiced account through the Invoiced API.",
+  "icon": {
+    "badge": "IV",
+    "color": "#0f9d7a"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-invoiced",
+  "spec": {
+    "type": "object",
+    "title": "Invoiced",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "In Invoiced, Settings → Developers → API Keys: create a key.",
+        "secret": true,
+        "order": 0
+      },
+      "sandbox": {
+        "type": "boolean",
+        "title": "Sandbox",
+        "description": "Read from the Invoiced sandbox (api.sandbox.invoiced.com) instead of the live account.",
+        "default": false,
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "format": "date",
+        "title": "Start date",
+        "description": "Read records updated on or after this day (YYYY-MM-DD). Empty reads everything.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste an Invoiced API key (Settings → Developers → API Keys)."
+    }
+  ],
+  "requester": {
+    "base": "{{ if(config.sandbox, 'https://api.sandbox.invoiced.com', 'https://api.invoiced.com') }}",
+    "auth": {
+      "type": "basic",
+      "username": "{{ vars.key }}",
+      "password": ""
+    },
+    "error": "{{ response.message }}"
+  },
+  "check": {
+    "request": {
+      "path": "/customers",
+      "query": {
+        "per_page": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Invoiced refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to Invoiced."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "dedupe": true,
+    "records": "",
+    "paginate": {
+      "type": "link_header"
+    },
+    "incremental": {
+      "cursor": "updated_at",
+      "start": "{{ config.start_date or '2000-01-01' }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "customers",
+      "request": {
+        "path": "/customers",
+        "query": {
+          "per_page": 100,
+          "updated_after": "{{ start | unix }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "number": "string",
+        "name": "string",
+        "email": "string",
+        "type": "string",
+        "autopay": "boolean",
+        "payment_terms": "string",
+        "currency": "string",
+        "country": "string",
+        "city": "string",
+        "tax_id": "string",
+        "parent_customer": "integer",
+        "created_at": "timestamp",
+        "updated_at": "timestamp",
+        "metadata": "json"
+      }
+    },
+    {
+      "name": "invoices",
+      "request": {
+        "path": "/invoices",
+        "query": {
+          "per_page": 100,
+          "updated_after": "{{ start | unix }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "customer": "integer",
+        "number": "string",
+        "name": "string",
+        "currency": "string",
+        "status": "string",
+        "draft": "boolean",
+        "closed": "boolean",
+        "paid": "boolean",
+        "autopay": "boolean",
+        "date": "timestamp",
+        "due_date": "timestamp",
+        "payment_terms": "string",
+        "subtotal": "number",
+        "total": "number",
+        "balance": "number",
+        "subscription": "integer",
+        "url": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp",
+        "metadata": "json"
+      }
+    },
+    {
+      "name": "credit_notes",
+      "request": {
+        "path": "/credit_notes",
+        "query": {
+          "per_page": 100,
+          "updated_after": "{{ start | unix }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "customer": "integer",
+        "invoice": "integer",
+        "number": "string",
+        "currency": "string",
+        "status": "string",
+        "draft": "boolean",
+        "closed": "boolean",
+        "paid": "boolean",
+        "date": "timestamp",
+        "subtotal": "number",
+        "total": "number",
+        "balance": "number",
+        "created_at": "timestamp",
+        "updated_at": "timestamp",
+        "metadata": "json"
+      }
+    },
+    {
+      "name": "payments",
+      "request": {
+        "path": "/payments",
+        "query": {
+          "per_page": 100,
+          "updated_after": "{{ start | unix }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "customer": "integer",
+        "date": "timestamp",
+        "currency": "string",
+        "amount": "number",
+        "balance": "number",
+        "method": "string",
+        "reference": "string",
+        "source": "string",
+        "voided": "boolean",
+        "matched": "boolean",
+        "created_at": "timestamp",
+        "updated_at": "timestamp",
+        "metadata": "json"
+      }
+    },
+    {
+      "name": "subscriptions",
+      "request": {
+        "path": "/subscriptions",
+        "query": {
+          "per_page": 100,
+          "updated_after": "{{ start | unix }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "customer": "integer",
+        "plan": "string",
+        "quantity": "integer",
+        "status": "string",
+        "cycles": "integer",
+        "start_date": "timestamp",
+        "period_start": "timestamp",
+        "period_end": "timestamp",
+        "renews_next": "timestamp",
+        "cancel_at_period_end": "boolean",
+        "canceled_at": "timestamp",
+        "recurring_total": "number",
+        "mrr": "number",
+        "created_at": "timestamp",
+        "updated_at": "timestamp",
+        "metadata": "json"
+      }
+    }
+  ]
+}
