@@ -1,0 +1,140 @@
+{
+  "inlet": 1,
+  "type": "source-sproutvideo",
+  "displayName": "SproutVideo",
+  "description": "Reads the videos, playlists and tags of a SproutVideo account through the SproutVideo API.",
+  "icon": {
+    "badge": "SV",
+    "color": "#3fa142"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-sproutvideo",
+  "spec": {
+    "type": "object",
+    "title": "SproutVideo",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "In SproutVideo, Account → API: copy the API key.",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a SproutVideo API key (Account → API)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.sproutvideo.com/v1",
+    "auth": {
+      "type": "header",
+      "name": "SproutVideo-Api-Key",
+      "value": "{{ vars.key }}"
+    }
+  },
+  "check": {
+    "request": {
+      "path": "/tags",
+      "query": {
+        "per_page": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "SproutVideo refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to SproutVideo."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "dedupe": true,
+    "paginate": {
+      "type": "page_number",
+      "startAt": 1,
+      "size": 100,
+      "stop": "{{ not response.next_page }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "videos",
+      "records": "videos",
+      "request": {
+        "path": "/videos",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "title": "string",
+        "description": "string",
+        "state": "string",
+        "privacy": "integer",
+        "duration": "number",
+        "width": "integer",
+        "height": "integer",
+        "plays": "integer",
+        "progress": "integer",
+        "tags": "json",
+        "folder_id": "string",
+        "requires_signed_embeds": "boolean",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "playlists",
+      "records": "playlists",
+      "request": {
+        "path": "/playlists",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "title": "string",
+        "description": "string",
+        "privacy": "integer",
+        "videos": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "tags",
+      "records": "tags",
+      "request": {
+        "path": "/tags",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "videos": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    }
+  ]
+}

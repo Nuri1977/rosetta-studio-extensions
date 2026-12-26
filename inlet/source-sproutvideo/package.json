@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-sproutvideo",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: SproutVideo",
+  "description": "A SproutVideo source for Rosetta Inlet: reads the videos, playlists and tags of a SproutVideo account through the SproutVideo API.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
