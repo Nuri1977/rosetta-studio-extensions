@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-directus",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Directus",
+  "description": "A Directus source for Rosetta Inlet: reads the collections, fields and items of a Directus project that a static token can see.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

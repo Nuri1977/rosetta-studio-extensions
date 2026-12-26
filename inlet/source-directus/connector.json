@@ -1,0 +1,167 @@
+{
+  "inlet": 1,
+  "type": "source-directus",
+  "displayName": "Directus",
+  "description": "Reads the collections, fields and items of a Directus project that a static token can see.",
+  "icon": {
+    "badge": "DI",
+    "color": "#6644ff"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-directus",
+  "spec": {
+    "type": "object",
+    "title": "Directus",
+    "required": [
+      "url",
+      "token"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Project address",
+        "description": "The address of your Directus project, such as https://example.directus.app.",
+        "order": 0
+      },
+      "token": {
+        "type": "string",
+        "title": "Static token",
+        "description": "In Directus, User Directory → a user with read access → Token: generate a static token and save the user.",
+        "secret": true,
+        "order": 1
+      },
+      "collections": {
+        "type": "string",
+        "title": "Collections",
+        "description": "Only these collections, as a comma-separated list of collection names. Empty for every collection the token can read (Directus's own directus_ collections are left out).",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "base": "{{ (config.url ?? '') | trim | match('^(https?://[^?#]+?)/*$', 1) }}",
+    "key": "{{ (config.token ?? '') | trim }}",
+    "only": "{{ (config.collections ?? '') | replace(' ', '') | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.base }}",
+      "message": "The project address should look like https://example.directus.app."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Directus static token (User Directory → user → Token)."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.errors[0].message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/users/me",
+      "query": {
+        "fields": "id,email"
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Directus refused the static token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to Directus as {{ response.data.email }}."
+  },
+  "defaults": {
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "collections",
+      "primaryKey": "collection",
+      "records": {
+        "path": "data",
+        "where": "{{ record.schema != null and not (record.collection | matches('^directus_')) and (not vars.only or record.collection in vars.only) }}"
+      },
+      "request": {
+        "path": "/collections"
+      },
+      "columns": {
+        "collection": "string",
+        "meta": "json",
+        "schema": "json"
+      }
+    },
+    {
+      "name": "fields",
+      "primaryKey": [
+        "collection",
+        "field"
+      ],
+      "records": "data",
+      "slices": {
+        "type": "parent",
+        "stream": "collections"
+      },
+      "request": {
+        "path": "/fields/{{ slice.parent.collection }}"
+      },
+      "columns": {
+        "collection": "string",
+        "field": "string",
+        "type": "string",
+        "meta": "json",
+        "schema": "json"
+      }
+    },
+    {
+      "name": "items",
+      "primaryKey": [
+        "collection",
+        "id"
+      ],
+      "records": {
+        "path": "data",
+        "where": "{{ record.id != null }}"
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "collections"
+      },
+      "request": {
+        "path": "/items/{{ slice.parent.collection }}",
+        "query": {
+          "limit": 200,
+          "offset": "{{ page.offset }}",
+          "sort": "id"
+        }
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 200
+      },
+      "columns": {
+        "collection": {
+          "type": "string",
+          "value": "{{ slice.parent.collection }}"
+        },
+        "id": {
+          "type": "string",
+          "value": "{{ record.id | string }}"
+        },
+        "data": {
+          "type": "json",
+          "value": "{{ record }}"
+        }
+      }
+    }
+  ]
+}
