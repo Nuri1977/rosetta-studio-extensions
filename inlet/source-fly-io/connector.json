@@ -1,0 +1,167 @@
+{
+  "inlet": 1,
+  "type": "source-fly-io",
+  "displayName": "Fly.io",
+  "description": "Reads the apps, Machines and volumes of a Fly.io organization through the Machines API.",
+  "icon": {
+    "badge": "FL",
+    "color": "#7b3be2"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-fly-io",
+  "spec": {
+    "type": "object",
+    "title": "Fly.io",
+    "required": [
+      "token"
+    ],
+    "properties": {
+      "token": {
+        "type": "string",
+        "title": "API token",
+        "description": "A Fly.io token: fly tokens create readonly (or org) in a terminal, or Tokens in the dashboard. Paste it whole, including FlyV1 when it starts with that.",
+        "secret": true,
+        "order": 0
+      },
+      "org_slug": {
+        "type": "string",
+        "title": "Organization",
+        "description": "The organization slug to read; personal for your personal organization.",
+        "default": "personal",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.token ?? '') | trim }}",
+    "org": "{{ (config.org_slug or 'personal') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Fly.io API token (fly tokens create readonly)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.machines.dev/v1",
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "{{ (vars.key | match('^(FlyV1 .+)$', 1)) or ('Bearer ' + (vars.key | replace('Bearer ', ''))) }}"
+    },
+    "error": [
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/apps",
+      "query": {
+        "org_slug": "{{ vars.org }}"
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Fly.io refused the API token ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 404,
+        "message": "Fly.io has no organization {{ vars.org }} for this token."
+      }
+    ],
+    "success": "Signed in to Fly.io ({{ response.total_apps }} apps in {{ vars.org }})."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "apps",
+      "records": "apps",
+      "request": {
+        "path": "/apps",
+        "query": {
+          "org_slug": "{{ vars.org }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "machine_count": "integer",
+        "network": "string",
+        "org_slug": {
+          "type": "string",
+          "value": "{{ vars.org }}"
+        }
+      }
+    },
+    {
+      "name": "machines",
+      "primaryKey": [
+        "app_name",
+        "id"
+      ],
+      "records": "",
+      "slices": {
+        "type": "parent",
+        "stream": "apps"
+      },
+      "request": {
+        "path": "/apps/{{ slice.parent.name }}/machines"
+      },
+      "columns": {
+        "app_name": {
+          "type": "string",
+          "value": "{{ slice.parent.name }}"
+        },
+        "id": "string",
+        "name": "string",
+        "state": "string",
+        "region": "string",
+        "instance_id": "string",
+        "private_ip": "string",
+        "image": {
+          "type": "string",
+          "value": "{{ record.image_ref.repository ?? '' }}{{ record.image_ref.tag and ':' or '' }}{{ record.image_ref.tag ?? '' }}"
+        },
+        "config": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "volumes",
+      "primaryKey": [
+        "app_name",
+        "id"
+      ],
+      "records": "",
+      "slices": {
+        "type": "parent",
+        "stream": "apps"
+      },
+      "request": {
+        "path": "/apps/{{ slice.parent.name }}/volumes"
+      },
+      "columns": {
+        "app_name": {
+          "type": "string",
+          "value": "{{ slice.parent.name }}"
+        },
+        "id": "string",
+        "name": "string",
+        "state": "string",
+        "size_gb": "integer",
+        "region": "string",
+        "zone": "string",
+        "encrypted": "boolean",
+        "attached_machine_id": "string",
+        "created_at": "timestamp"
+      }
+    }
+  ]
+}

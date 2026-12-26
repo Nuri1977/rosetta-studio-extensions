@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-fly-io",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Fly.io",
+  "description": "A Fly.io source for Rosetta Inlet: reads the apps, Machines and volumes of a Fly.io organization through the Machines API.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
