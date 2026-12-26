@@ -1,0 +1,261 @@
+{
+  "inlet": 1,
+  "type": "source-growthbook",
+  "displayName": "GrowthBook",
+  "description": "Reads the feature flags, experiments, metrics, projects and environments of a GrowthBook organization, cloud or self-hosted.",
+  "icon": {
+    "badge": "GB",
+    "color": "#7817d3"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-growthbook",
+  "spec": {
+    "type": "object",
+    "title": "GrowthBook",
+    "required": [
+      "secret_key"
+    ],
+    "properties": {
+      "secret_key": {
+        "type": "string",
+        "title": "Secret key",
+        "description": "In GrowthBook, Settings → API Keys → New secret key with the readonly role. It starts with secret_.",
+        "secret": true,
+        "order": 0
+      },
+      "api_host": {
+        "type": "string",
+        "title": "API host",
+        "description": "For self-hosted GrowthBook, the address of its API (such as https://growthbook-api.example.com). Leave as is for GrowthBook Cloud.",
+        "default": "https://api.growthbook.io",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.secret_key ?? '') | trim }}",
+    "host": "{{ (config.api_host or 'https://api.growthbook.io') | trim | replace('/api/v1', '') | match('^(https?://[^/?#]+(/[^?#]*[^/?#])?)/?$', 1) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a GrowthBook secret key (Settings → API Keys)."
+    },
+    {
+      "when": "{{ not vars.host }}",
+      "message": "The API host is an address such as https://api.growthbook.io."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.host }}/api/v1",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.key }}"
+    },
+    "error": "{{ response.message }}"
+  },
+  "check": {
+    "request": {
+      "path": "/projects",
+      "query": {
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "GrowthBook refused the secret key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to GrowthBook: {{ response.total }} projects."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "features",
+      "request": {
+        "path": "/features",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "records": "features",
+      "paginate": {
+        "type": "offset",
+        "size": 100,
+        "stop": "{{ not response.hasMore }}"
+      },
+      "columns": {
+        "id": "string",
+        "description": "string",
+        "owner": "string",
+        "project": "string",
+        "value_type": {
+          "type": "string",
+          "from": "valueType"
+        },
+        "default_value": {
+          "type": "string",
+          "from": "defaultValue"
+        },
+        "archived": "boolean",
+        "tags": "json",
+        "environments": "json",
+        "date_created": {
+          "type": "timestamp",
+          "from": "dateCreated"
+        },
+        "date_updated": {
+          "type": "timestamp",
+          "from": "dateUpdated"
+        }
+      }
+    },
+    {
+      "name": "experiments",
+      "request": {
+        "path": "/experiments",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "records": "experiments",
+      "paginate": {
+        "type": "offset",
+        "size": 100,
+        "stop": "{{ not response.hasMore }}"
+      },
+      "columns": {
+        "id": "string",
+        "tracking_key": {
+          "type": "string",
+          "from": "trackingKey"
+        },
+        "name": "string",
+        "project": "string",
+        "hypothesis": "string",
+        "description": "string",
+        "owner": "string",
+        "type": "string",
+        "status": "string",
+        "archived": "boolean",
+        "hash_attribute": {
+          "type": "string",
+          "from": "hashAttribute"
+        },
+        "tags": "json",
+        "variations": "json",
+        "phases": "json",
+        "result_summary": {
+          "type": "json",
+          "from": "resultSummary"
+        },
+        "date_created": {
+          "type": "timestamp",
+          "from": "dateCreated"
+        },
+        "date_updated": {
+          "type": "timestamp",
+          "from": "dateUpdated"
+        }
+      }
+    },
+    {
+      "name": "metrics",
+      "request": {
+        "path": "/metrics",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "records": "metrics",
+      "paginate": {
+        "type": "offset",
+        "size": 100,
+        "stop": "{{ not response.hasMore }}"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "description": "string",
+        "type": "string",
+        "owner": "string",
+        "datasource_id": {
+          "type": "string",
+          "from": "datasourceId"
+        },
+        "archived": "boolean",
+        "tags": "json",
+        "projects": "json",
+        "date_created": {
+          "type": "timestamp",
+          "from": "dateCreated"
+        },
+        "date_updated": {
+          "type": "timestamp",
+          "from": "dateUpdated"
+        }
+      }
+    },
+    {
+      "name": "projects",
+      "request": {
+        "path": "/projects",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "records": "projects",
+      "paginate": {
+        "type": "offset",
+        "size": 100,
+        "stop": "{{ not response.hasMore }}"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "description": "string",
+        "date_created": {
+          "type": "timestamp",
+          "from": "dateCreated"
+        },
+        "date_updated": {
+          "type": "timestamp",
+          "from": "dateUpdated"
+        }
+      }
+    },
+    {
+      "name": "environments",
+      "request": {
+        "path": "/environments"
+      },
+      "records": "environments",
+      "paginate": {
+        "type": "none"
+      },
+      "columns": {
+        "id": "string",
+        "description": "string",
+        "toggle_on_list": {
+          "type": "boolean",
+          "from": "toggleOnList"
+        },
+        "default_state": {
+          "type": "boolean",
+          "from": "defaultState"
+        },
+        "projects": "json"
+      }
+    }
+  ]
+}
