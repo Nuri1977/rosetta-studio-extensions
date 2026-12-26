@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-bannerbear",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Bannerbear",
+  "description": "A Bannerbear source for Rosetta Inlet: reads the templates, images, videos, animated GIFs and collections of a Bannerbear project.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
