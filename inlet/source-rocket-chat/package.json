@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-rocket-chat",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Rocket.Chat",
+  "description": "A Rocket.Chat source for Rosetta Inlet: reads the public channels, their messages and the users of a Rocket.Chat workspace.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
