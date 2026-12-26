@@ -1,0 +1,215 @@
+{
+  "inlet": 1,
+  "type": "source-talentlms",
+  "displayName": "TalentLMS",
+  "description": "Reads the users, courses, enrollments, groups, branches and categories of a TalentLMS portal.",
+  "icon": {
+    "badge": "TL",
+    "color": "#1f6feb"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-talentlms",
+  "spec": {
+    "type": "object",
+    "title": "TalentLMS",
+    "required": [
+      "domain",
+      "api_key"
+    ],
+    "properties": {
+      "domain": {
+        "type": "string",
+        "title": "Portal domain",
+        "description": "The first part of your portal address: acme for acme.talentlms.com.",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "In TalentLMS, Account & Settings → Integrations → API. Switch the API on and copy the key. Only an administrator can.",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "domain": "{{ (config.domain ?? '') | trim | lower | replace('https://', '') | replace('http://', '') | before('.talentlms.com') | before('/') }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.domain }}",
+      "message": "Give the TalentLMS portal domain (acme for acme.talentlms.com)."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a TalentLMS API key (Account & Settings → Integrations → API)."
+    }
+  ],
+  "requester": {
+    "base": "https://{{ vars.domain }}.talentlms.com/api/v1",
+    "auth": {
+      "type": "basic",
+      "username": "{{ vars.key }}",
+      "password": ""
+    },
+    "error": [
+      "{{ response.error.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/siteinfo"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "TalentLMS refused the API key ({{ error ?? 'forbidden' }})."
+      }
+    ],
+    "success": "Connected to the TalentLMS portal {{ response.domain }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "",
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "users",
+      "request": {
+        "path": "/users"
+      },
+      "columns": {
+        "id": "integer",
+        "login": "string",
+        "first_name": "string",
+        "last_name": "string",
+        "email": "string",
+        "user_type": "string",
+        "timezone": "string",
+        "language": "string",
+        "status": "string",
+        "level": "integer",
+        "points": "integer",
+        "created_on": "string",
+        "last_updated": "string",
+        "last_updated_at": {
+          "type": "timestamp",
+          "value": "{{ record.last_updated_timestamp | int }}"
+        },
+        "deactivation_date": "string"
+      }
+    },
+    {
+      "name": "courses",
+      "request": {
+        "path": "/courses"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "code": "string",
+        "category_id": "integer",
+        "description": "string",
+        "price": "string",
+        "status": "string",
+        "creation_date": "string",
+        "last_update_on": "string",
+        "creator_id": "integer",
+        "hide_from_catalog": "boolean",
+        "time_limit": "integer",
+        "level": "integer",
+        "shared": "boolean",
+        "certification": "string",
+        "certification_duration": "string"
+      }
+    },
+    {
+      "name": "user_courses",
+      "primaryKey": [
+        "user_id",
+        "course_id"
+      ],
+      "slices": {
+        "type": "parent",
+        "stream": "users"
+      },
+      "request": {
+        "path": "/users/id:{{ slice.parent.id }}"
+      },
+      "records": "courses",
+      "columns": {
+        "user_id": {
+          "type": "integer",
+          "value": "{{ slice.parent.id }}"
+        },
+        "course_id": {
+          "type": "integer",
+          "from": "id"
+        },
+        "name": "string",
+        "role": "string",
+        "enrolled_on": "string",
+        "completed_on": "string",
+        "completion_status": "string",
+        "completion_percentage": "number",
+        "expired_on": "string",
+        "total_time": "string",
+        "total_time_seconds": "integer"
+      }
+    },
+    {
+      "name": "groups",
+      "request": {
+        "path": "/groups"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "description": "string",
+        "key": "string",
+        "price": "string",
+        "owner_id": "integer",
+        "belongs_to_branch": "integer",
+        "max_redemptions": "integer",
+        "redemptions_sofar": "integer",
+        "users": "json",
+        "courses": "json"
+      }
+    },
+    {
+      "name": "branches",
+      "request": {
+        "path": "/branches"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "description": "string",
+        "theme": "string",
+        "language": "string",
+        "timezone": "string",
+        "signup_method": "string",
+        "internal_announcement": "string",
+        "external_announcement": "string"
+      }
+    },
+    {
+      "name": "categories",
+      "request": {
+        "path": "/categories"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "price": "string",
+        "parent_category_id": "integer"
+      }
+    }
+  ]
+}
