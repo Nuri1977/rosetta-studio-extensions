@@ -1,0 +1,192 @@
+{
+  "inlet": 1,
+  "type": "source-dub",
+  "displayName": "Dub",
+  "description": "Reads the short links, domains and tags of a Dub workspace through the Dub API.",
+  "icon": {
+    "badge": "DB",
+    "color": "#000000"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-dub",
+  "spec": {
+    "type": "object",
+    "title": "Dub",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "In Dub, workspace Settings → API Keys: create a key with read access to links, domains and tags (it starts with dub_).",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Dub API key (Settings → API Keys)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.dub.co",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.error.message }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/domains",
+      "query": {
+        "page": 1,
+        "pageSize": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Dub refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to Dub."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "dedupe": true,
+    "records": "",
+    "paginate": {
+      "type": "page_number",
+      "size": 100,
+      "startAt": 1
+    }
+  },
+  "streams": [
+    {
+      "name": "links",
+      "request": {
+        "path": "/links",
+        "query": {
+          "page": "{{ page.number }}",
+          "pageSize": 100,
+          "sortBy": "createdAt",
+          "sortOrder": "asc",
+          "showArchived": true
+        }
+      },
+      "columns": {
+        "id": "string",
+        "domain": "string",
+        "key": "string",
+        "url": "string",
+        "short_link": {
+          "type": "string",
+          "from": "shortLink"
+        },
+        "title": "string",
+        "archived": "boolean",
+        "expires_at": {
+          "type": "timestamp",
+          "from": "expiresAt"
+        },
+        "external_id": {
+          "type": "string",
+          "from": "externalId"
+        },
+        "folder_id": {
+          "type": "string",
+          "from": "folderId"
+        },
+        "tags": "json",
+        "clicks": "integer",
+        "leads": "integer",
+        "sales": "integer",
+        "sale_amount": {
+          "type": "number",
+          "from": "saleAmount"
+        },
+        "last_clicked": {
+          "type": "timestamp",
+          "from": "lastClicked"
+        },
+        "user_id": {
+          "type": "string",
+          "from": "userId"
+        },
+        "workspace_id": {
+          "type": "string",
+          "from": "workspaceId"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "domains",
+      "request": {
+        "path": "/domains",
+        "query": {
+          "page": "{{ page.number }}",
+          "pageSize": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "slug": "string",
+        "verified": "boolean",
+        "primary": "boolean",
+        "archived": "boolean",
+        "placeholder": "string",
+        "expired_url": {
+          "type": "string",
+          "from": "expiredUrl"
+        },
+        "not_found_url": {
+          "type": "string",
+          "from": "notFoundUrl"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "tags",
+      "request": {
+        "path": "/tags",
+        "query": {
+          "page": "{{ page.number }}",
+          "pageSize": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "color": "string"
+      }
+    }
+  ]
+}
