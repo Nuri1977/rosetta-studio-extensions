@@ -1,0 +1,263 @@
+{
+  "inlet": 1,
+  "type": "source-lokalise",
+  "displayName": "Lokalise",
+  "description": "Reads the projects, keys, contributors, tasks and languages of a Lokalise team.",
+  "icon": {
+    "badge": "LK",
+    "color": "#2f80ed"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-lokalise",
+  "spec": {
+    "type": "object",
+    "title": "Lokalise",
+    "required": [
+      "api_token"
+    ],
+    "properties": {
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "In Lokalise, your profile → Profile settings → API tokens. A read-only token is enough.",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.api_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a Lokalise API token (Profile settings → API tokens)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.lokalise.com/api2",
+    "auth": {
+      "type": "header",
+      "name": "X-Api-Token",
+      "value": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.error.message }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/projects",
+      "query": {
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Lokalise refused the API token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to Lokalise."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "",
+    "paginate": {
+      "type": "page_number",
+      "size": 100
+    }
+  },
+  "templates": {
+    "child": {
+      "slices": {
+        "type": "parent",
+        "stream": "projects"
+      }
+    }
+  },
+  "streams": [
+    {
+      "name": "projects",
+      "primaryKey": "project_id",
+      "request": {
+        "path": "/projects",
+        "query": {
+          "limit": 100,
+          "page": "{{ page.number }}"
+        }
+      },
+      "records": "projects",
+      "columns": {
+        "project_id": "string",
+        "project_type": "string",
+        "name": "string",
+        "description": "string",
+        "created_at": {
+          "type": "timestamp",
+          "from": "created_at_timestamp"
+        },
+        "created_by": "integer",
+        "created_by_email": "string",
+        "team_id": "integer",
+        "base_language_id": "integer",
+        "base_language_iso": "string",
+        "settings": "json",
+        "statistics": "json"
+      }
+    },
+    {
+      "name": "keys",
+      "use": "child",
+      "primaryKey": "key_id",
+      "request": {
+        "path": "/projects/{{ slice.parent.project_id }}/keys",
+        "query": {
+          "limit": 100,
+          "page": "{{ page.number }}"
+        }
+      },
+      "records": "keys",
+      "columns": {
+        "key_id": "integer",
+        "project_id": {
+          "type": "string",
+          "value": "{{ slice.parent.project_id }}"
+        },
+        "key_name_web": {
+          "type": "string",
+          "from": "key_name.web"
+        },
+        "key_name": "json",
+        "description": "string",
+        "platforms": "json",
+        "filenames": "json",
+        "tags": "json",
+        "context": "string",
+        "char_limit": "integer",
+        "is_plural": "boolean",
+        "is_hidden": "boolean",
+        "is_archived": "boolean",
+        "created_at": {
+          "type": "timestamp",
+          "from": "created_at_timestamp"
+        },
+        "modified_at": {
+          "type": "timestamp",
+          "from": "modified_at_timestamp"
+        },
+        "translations_modified_at": {
+          "type": "timestamp",
+          "from": "translations_modified_at_timestamp"
+        }
+      }
+    },
+    {
+      "name": "contributors",
+      "use": "child",
+      "primaryKey": [
+        "project_id",
+        "user_id"
+      ],
+      "request": {
+        "path": "/projects/{{ slice.parent.project_id }}/contributors",
+        "query": {
+          "limit": 100,
+          "page": "{{ page.number }}"
+        }
+      },
+      "records": "contributors",
+      "columns": {
+        "user_id": "integer",
+        "project_id": {
+          "type": "string",
+          "value": "{{ slice.parent.project_id }}"
+        },
+        "email": "string",
+        "fullname": "string",
+        "is_admin": "boolean",
+        "is_reviewer": "boolean",
+        "languages": "json",
+        "admin_rights": "json",
+        "created_at": {
+          "type": "timestamp",
+          "from": "created_at_timestamp"
+        }
+      }
+    },
+    {
+      "name": "tasks",
+      "use": "child",
+      "primaryKey": "task_id",
+      "request": {
+        "path": "/projects/{{ slice.parent.project_id }}/tasks",
+        "query": {
+          "limit": 100,
+          "page": "{{ page.number }}"
+        }
+      },
+      "records": "tasks",
+      "columns": {
+        "task_id": "integer",
+        "project_id": {
+          "type": "string",
+          "value": "{{ slice.parent.project_id }}"
+        },
+        "title": "string",
+        "description": "string",
+        "status": "string",
+        "progress": "integer",
+        "task_type": "string",
+        "parent_task_id": "integer",
+        "due_date": {
+          "type": "timestamp",
+          "from": "due_date_timestamp"
+        },
+        "keys_count": "integer",
+        "words_count": "integer",
+        "created_by": "integer",
+        "created_by_email": "string",
+        "created_at": {
+          "type": "timestamp",
+          "from": "created_at_timestamp"
+        },
+        "completed_at": {
+          "type": "timestamp",
+          "from": "completed_at_timestamp"
+        },
+        "languages": "json",
+        "closing_tags": "json"
+      }
+    },
+    {
+      "name": "languages",
+      "use": "child",
+      "primaryKey": [
+        "project_id",
+        "lang_id"
+      ],
+      "request": {
+        "path": "/projects/{{ slice.parent.project_id }}/languages",
+        "query": {
+          "limit": 100,
+          "page": "{{ page.number }}"
+        }
+      },
+      "records": "languages",
+      "columns": {
+        "lang_id": "integer",
+        "project_id": {
+          "type": "string",
+          "value": "{{ slice.parent.project_id }}"
+        },
+        "lang_iso": "string",
+        "lang_name": "string",
+        "is_rtl": "boolean",
+        "plural_forms": "json"
+      }
+    }
+  ]
+}
