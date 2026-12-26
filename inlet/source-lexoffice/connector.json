@@ -1,0 +1,220 @@
+{
+  "inlet": 1,
+  "type": "source-lexoffice",
+  "displayName": "Lexoffice",
+  "description": "Reads the contacts, vouchers and articles of a Lexoffice (Lexware Office) organization through the Lexoffice Public API.",
+  "icon": {
+    "badge": "LX",
+    "color": "#0a6eb4"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-lexoffice",
+  "spec": {
+    "type": "object",
+    "title": "Lexoffice",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "In Lexoffice, Settings → Public API (or app.lexoffice.de/addons/public-api): create an API key.",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Lexoffice API key (Settings → Public API)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.lexoffice.io/v1",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/profile"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Lexoffice refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to Lexoffice as {{ response.companyName }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "dedupe": true,
+    "records": "content",
+    "paginate": {
+      "type": "page_number",
+      "startAt": 0,
+      "size": 100,
+      "stop": "{{ response.last }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "contacts",
+      "request": {
+        "path": "/contacts",
+        "query": {
+          "page": "{{ page.number }}",
+          "size": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "organization_id": {
+          "type": "string",
+          "from": "organizationId"
+        },
+        "version": "integer",
+        "customer_number": {
+          "type": "integer",
+          "from": "roles.customer.number"
+        },
+        "vendor_number": {
+          "type": "integer",
+          "from": "roles.vendor.number"
+        },
+        "company_name": {
+          "type": "string",
+          "from": "company.name"
+        },
+        "person": "json",
+        "company": "json",
+        "addresses": "json",
+        "email_addresses": {
+          "type": "json",
+          "from": "emailAddresses"
+        },
+        "phone_numbers": {
+          "type": "json",
+          "from": "phoneNumbers"
+        },
+        "note": "string",
+        "archived": "boolean"
+      }
+    },
+    {
+      "name": "vouchers",
+      "request": {
+        "path": "/voucherlist",
+        "query": {
+          "voucherType": "any",
+          "voucherStatus": "any",
+          "page": "{{ page.number }}",
+          "size": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "voucher_type": {
+          "type": "string",
+          "from": "voucherType"
+        },
+        "voucher_status": {
+          "type": "string",
+          "from": "voucherStatus"
+        },
+        "voucher_number": {
+          "type": "string",
+          "from": "voucherNumber"
+        },
+        "voucher_date": {
+          "type": "timestamp",
+          "from": "voucherDate"
+        },
+        "created_date": {
+          "type": "timestamp",
+          "from": "createdDate"
+        },
+        "updated_date": {
+          "type": "timestamp",
+          "from": "updatedDate"
+        },
+        "due_date": {
+          "type": "timestamp",
+          "from": "dueDate"
+        },
+        "contact_id": {
+          "type": "string",
+          "from": "contactId"
+        },
+        "contact_name": {
+          "type": "string",
+          "from": "contactName"
+        },
+        "total_amount": {
+          "type": "number",
+          "from": "totalAmount"
+        },
+        "open_amount": {
+          "type": "number",
+          "from": "openAmount"
+        },
+        "currency": "string",
+        "archived": "boolean"
+      }
+    },
+    {
+      "name": "articles",
+      "request": {
+        "path": "/articles",
+        "query": {
+          "page": "{{ page.number }}",
+          "size": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "organization_id": {
+          "type": "string",
+          "from": "organizationId"
+        },
+        "title": "string",
+        "description": "string",
+        "type": "string",
+        "article_number": {
+          "type": "string",
+          "from": "articleNumber"
+        },
+        "gtin": "string",
+        "note": "string",
+        "unit_name": {
+          "type": "string",
+          "from": "unitName"
+        },
+        "price": "json",
+        "archived": "boolean",
+        "created_date": {
+          "type": "timestamp",
+          "from": "createdDate"
+        },
+        "updated_date": {
+          "type": "timestamp",
+          "from": "updatedDate"
+        },
+        "version": "integer"
+      }
+    }
+  ]
+}
