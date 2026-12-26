@@ -1,0 +1,166 @@
+{
+  "inlet": 1,
+  "type": "source-telnyx",
+  "displayName": "Telnyx",
+  "description": "Reads the phone numbers, messaging profiles, connections and number orders of a Telnyx account through the API v2.",
+  "icon": {
+    "badge": "TX",
+    "color": "#00c08b"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-telnyx",
+  "spec": {
+    "type": "object",
+    "title": "Telnyx",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "In the Telnyx Mission Control Portal, Account settings → Keys & Credentials → API Keys: create an API key (v2).",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Telnyx API key (Keys & Credentials → API Keys)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.telnyx.com/v2",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.errors[0].detail }}",
+      "{{ response.errors[0].title }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/phone_numbers",
+      "query": {
+        "page[size]": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Telnyx refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to Telnyx."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "dedupe": true,
+    "records": "data",
+    "paginate": {
+      "type": "page_number",
+      "size": 250,
+      "startAt": 1,
+      "stop": "{{ response.meta.page_number >= response.meta.total_pages }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "phone_numbers",
+      "request": {
+        "path": "/phone_numbers",
+        "query": {
+          "page[number]": "{{ page.number }}",
+          "page[size]": 250
+        }
+      },
+      "columns": {
+        "id": "string",
+        "phone_number": "string",
+        "status": "string",
+        "phone_number_type": "string",
+        "connection_id": "string",
+        "connection_name": "string",
+        "messaging_profile_id": "string",
+        "billing_group_id": "string",
+        "emergency_enabled": "boolean",
+        "tags": "json",
+        "purchased_at": "timestamp",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "messaging_profiles",
+      "request": {
+        "path": "/messaging_profiles",
+        "query": {
+          "page[number]": "{{ page.number }}",
+          "page[size]": 250
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "enabled": "boolean",
+        "webhook_url": "string",
+        "whitelisted_destinations": "json",
+        "number_pool_settings": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "connections",
+      "request": {
+        "path": "/connections",
+        "query": {
+          "page[number]": "{{ page.number }}",
+          "page[size]": 250
+        }
+      },
+      "columns": {
+        "id": "string",
+        "connection_name": "string",
+        "record_type": "string",
+        "active": "boolean",
+        "anchorsite_override": "string",
+        "outbound_voice_profile_id": "string",
+        "tags": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "number_orders",
+      "request": {
+        "path": "/number_orders",
+        "query": {
+          "page[number]": "{{ page.number }}",
+          "page[size]": 250
+        }
+      },
+      "columns": {
+        "id": "string",
+        "status": "string",
+        "phone_numbers_count": "integer",
+        "phone_numbers": "json",
+        "connection_id": "string",
+        "messaging_profile_id": "string",
+        "customer_reference": "string",
+        "requirements_met": "boolean",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    }
+  ]
+}
