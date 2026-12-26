@@ -1,0 +1,253 @@
+{
+  "inlet": 1,
+  "type": "source-semaphore",
+  "displayName": "Semaphore CI",
+  "description": "Reads the projects, workflows, pipelines and notifications of a Semaphore CI organization.",
+  "icon": {
+    "badge": "SE",
+    "color": "#19a974"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-semaphore",
+  "spec": {
+    "type": "object",
+    "title": "Semaphore CI",
+    "required": [
+      "organization",
+      "api_token"
+    ],
+    "properties": {
+      "organization": {
+        "type": "string",
+        "title": "Organization",
+        "description": "The first part of your organization address: acme for acme.semaphoreci.com.",
+        "order": 0
+      },
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "In Semaphore, your profile → Profile Settings → API Token → Regenerate API Token. It reads what your user can see in the organization.",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.api_token ?? '') | trim }}",
+    "org": "{{ (config.organization ?? '') | trim | lower | replace('https://', '') | before('.semaphoreci.com') | before('/') }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.org }}",
+      "message": "Give the Semaphore organization (acme for acme.semaphoreci.com)."
+    },
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a Semaphore API token (Profile Settings → API Token)."
+    }
+  ],
+  "requester": {
+    "base": "https://{{ vars.org }}.semaphoreci.com/api/v1alpha",
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "Token {{ vars.token }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/projects"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Semaphore refused the API token ({{ error ?? 'forbidden' }})."
+      },
+      {
+        "status": 404,
+        "message": "Semaphore has no organization {{ vars.org }}."
+      }
+    ],
+    "success": "Connected to the Semaphore organization {{ vars.org }} ({{ response | length }} projects on the first page)."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "",
+    "paginate": {
+      "type": "link_header"
+    }
+  },
+  "streams": [
+    {
+      "name": "projects",
+      "request": {
+        "path": "/projects"
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "metadata.id"
+        },
+        "name": {
+          "type": "string",
+          "from": "metadata.name"
+        },
+        "description": {
+          "type": "string",
+          "from": "metadata.description"
+        },
+        "owner_id": {
+          "type": "string",
+          "from": "metadata.owner_id"
+        },
+        "org_id": {
+          "type": "string",
+          "from": "metadata.org_id"
+        },
+        "repository_url": {
+          "type": "string",
+          "from": "spec.repository.url"
+        },
+        "repository_owner": {
+          "type": "string",
+          "from": "spec.repository.owner"
+        },
+        "repository_name": {
+          "type": "string",
+          "from": "spec.repository.name"
+        },
+        "pipeline_file": {
+          "type": "string",
+          "from": "spec.repository.pipeline_file"
+        },
+        "visibility": {
+          "type": "string",
+          "from": "spec.visibility"
+        },
+        "spec": "json"
+      }
+    },
+    {
+      "name": "workflows",
+      "primaryKey": "wf_id",
+      "slices": {
+        "type": "parent",
+        "stream": "projects"
+      },
+      "request": {
+        "path": "/plumber-workflows",
+        "query": {
+          "project_id": "{{ slice.parent.id }}"
+        }
+      },
+      "columns": {
+        "wf_id": "string",
+        "project_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "initial_ppl_id": "string",
+        "branch_id": "string",
+        "branch_name": "string",
+        "commit_sha": "string",
+        "hook_id": "string",
+        "requester_id": "string",
+        "triggered_by": "string",
+        "created_at": {
+          "type": "timestamp",
+          "value": "{{ record.created_at.seconds }}"
+        }
+      }
+    },
+    {
+      "name": "pipelines",
+      "primaryKey": "ppl_id",
+      "slices": {
+        "type": "parent",
+        "stream": "projects"
+      },
+      "request": {
+        "path": "/pipelines",
+        "query": {
+          "project_id": "{{ slice.parent.id }}"
+        }
+      },
+      "columns": {
+        "ppl_id": "string",
+        "project_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "wf_id": "string",
+        "name": "string",
+        "branch_name": "string",
+        "commit_sha": "string",
+        "yaml_file_name": "string",
+        "working_directory": "string",
+        "state": "string",
+        "result": "string",
+        "result_reason": "string",
+        "terminated_by": "string",
+        "error_description": "string",
+        "created_at": {
+          "type": "timestamp",
+          "value": "{{ record.created_at.seconds }}"
+        },
+        "pending_at": {
+          "type": "timestamp",
+          "value": "{{ record.pending_at.seconds }}"
+        },
+        "queuing_at": {
+          "type": "timestamp",
+          "value": "{{ record.queuing_at.seconds }}"
+        },
+        "running_at": {
+          "type": "timestamp",
+          "value": "{{ record.running_at.seconds }}"
+        },
+        "stopping_at": {
+          "type": "timestamp",
+          "value": "{{ record.stopping_at.seconds }}"
+        },
+        "done_at": {
+          "type": "timestamp",
+          "value": "{{ record.done_at.seconds }}"
+        }
+      }
+    },
+    {
+      "name": "notifications",
+      "request": {
+        "path": "/notifications"
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "metadata.id"
+        },
+        "name": {
+          "type": "string",
+          "from": "metadata.name"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "value": "{{ record.metadata.create_time }}"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "value": "{{ record.metadata.update_time }}"
+        },
+        "rules": {
+          "type": "json",
+          "from": "spec.rules"
+        }
+      }
+    }
+  ]
+}
