@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-datocms",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: DatoCMS",
+  "description": "A DatoCMS source for Rosetta Inlet: reads the models, fields, records, uploads, collaborators and environments of a DatoCMS project.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
