@@ -1,0 +1,309 @@
+{
+  "inlet": 1,
+  "type": "source-outseta",
+  "displayName": "Outseta",
+  "description": "Reads the people, accounts, deals and plans of an Outseta account through the Outseta REST API.",
+  "icon": {
+    "badge": "OS",
+    "color": "#5a3fd6"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-outseta",
+  "spec": {
+    "type": "object",
+    "title": "Outseta",
+    "required": [
+      "subdomain",
+      "api_key",
+      "secret_key"
+    ],
+    "properties": {
+      "subdomain": {
+        "type": "string",
+        "title": "Subdomain",
+        "description": "The first part of your Outseta address: acme for acme.outseta.com.",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "In Outseta, Settings → Integrations → API Keys: add an API key.",
+        "order": 1
+      },
+      "secret_key": {
+        "type": "string",
+        "title": "Secret key",
+        "description": "The secret key shown once when the API key is made.",
+        "secret": true,
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "sub": "{{ (config.subdomain ?? '') | trim | replace('https://', '') | replace('.outseta.com', '') | replace('/', '') }}",
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "secret": "{{ (config.secret_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.sub }}",
+      "message": "Fill in your Outseta subdomain (acme for acme.outseta.com)."
+    },
+    {
+      "when": "{{ not vars.key or not vars.secret }}",
+      "message": "Paste the Outseta API key and its secret key (Settings → Integrations → API Keys)."
+    }
+  ],
+  "requester": {
+    "base": "https://{{ vars.sub }}.outseta.com/api/v1",
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "Outseta {{ vars.key }}:{{ vars.secret }}"
+    },
+    "error": [
+      "{{ response.ErrorMessage }}",
+      "{{ response.Message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/crm/people",
+      "query": {
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Outseta refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to Outseta; the account has {{ response.metadata.total }} people."
+  },
+  "defaults": {
+    "primaryKey": "uid",
+    "dedupe": true,
+    "records": "items",
+    "paginate": {
+      "type": "offset",
+      "size": 100
+    }
+  },
+  "streams": [
+    {
+      "name": "people",
+      "request": {
+        "path": "/crm/people",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "uid": {
+          "type": "string",
+          "from": "Uid"
+        },
+        "email": {
+          "type": "string",
+          "from": "Email"
+        },
+        "first_name": {
+          "type": "string",
+          "from": "FirstName"
+        },
+        "last_name": {
+          "type": "string",
+          "from": "LastName"
+        },
+        "title": {
+          "type": "string",
+          "from": "Title"
+        },
+        "timezone": {
+          "type": "string",
+          "from": "Timezone"
+        },
+        "language": {
+          "type": "string",
+          "from": "Language"
+        },
+        "phone_mobile": {
+          "type": "string",
+          "from": "PhoneMobile"
+        },
+        "phone_work": {
+          "type": "string",
+          "from": "PhoneWork"
+        },
+        "account_uid": {
+          "type": "string",
+          "from": "Account.Uid"
+        },
+        "account_name": {
+          "type": "string",
+          "from": "Account.Name"
+        },
+        "created": {
+          "type": "string",
+          "from": "Created"
+        },
+        "updated": {
+          "type": "string",
+          "from": "Updated"
+        }
+      }
+    },
+    {
+      "name": "accounts",
+      "request": {
+        "path": "/crm/accounts",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "uid": {
+          "type": "string",
+          "from": "Uid"
+        },
+        "name": {
+          "type": "string",
+          "from": "Name"
+        },
+        "account_stage": {
+          "type": "integer",
+          "from": "AccountStage"
+        },
+        "account_stage_label": {
+          "type": "string",
+          "from": "AccountStageLabel"
+        },
+        "is_demo": {
+          "type": "boolean",
+          "from": "IsDemo"
+        },
+        "subscription_uid": {
+          "type": "string",
+          "from": "CurrentSubscription.Uid"
+        },
+        "plan_uid": {
+          "type": "string",
+          "from": "CurrentSubscription.Plan.Uid"
+        },
+        "created": {
+          "type": "string",
+          "from": "Created"
+        },
+        "updated": {
+          "type": "string",
+          "from": "Updated"
+        }
+      }
+    },
+    {
+      "name": "deals",
+      "request": {
+        "path": "/crm/deals",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "uid": {
+          "type": "string",
+          "from": "Uid"
+        },
+        "name": {
+          "type": "string",
+          "from": "Name"
+        },
+        "amount": {
+          "type": "number",
+          "from": "Amount"
+        },
+        "due_date": {
+          "type": "string",
+          "from": "DueDate"
+        },
+        "stage": {
+          "type": "string",
+          "from": "DealPipelineStage.Name"
+        },
+        "account_uid": {
+          "type": "string",
+          "from": "Account.Uid"
+        },
+        "created": {
+          "type": "string",
+          "from": "Created"
+        },
+        "updated": {
+          "type": "string",
+          "from": "Updated"
+        }
+      }
+    },
+    {
+      "name": "plans",
+      "request": {
+        "path": "/billing/plans",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "uid": {
+          "type": "string",
+          "from": "Uid"
+        },
+        "name": {
+          "type": "string",
+          "from": "Name"
+        },
+        "description": {
+          "type": "string",
+          "from": "Description"
+        },
+        "is_active": {
+          "type": "boolean",
+          "from": "IsActive"
+        },
+        "monthly_rate": {
+          "type": "number",
+          "from": "MonthlyRate"
+        },
+        "quarterly_rate": {
+          "type": "number",
+          "from": "QuarterlyRate"
+        },
+        "annual_rate": {
+          "type": "number",
+          "from": "AnnualRate"
+        },
+        "setup_fee": {
+          "type": "number",
+          "from": "SetupFee"
+        },
+        "trial_period_days": {
+          "type": "integer",
+          "from": "TrialPeriodDays"
+        },
+        "created": {
+          "type": "string",
+          "from": "Created"
+        },
+        "updated": {
+          "type": "string",
+          "from": "Updated"
+        }
+      }
+    }
+  ]
+}
