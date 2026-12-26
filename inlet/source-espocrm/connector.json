@@ -1,0 +1,507 @@
+{
+  "inlet": 1,
+  "type": "source-espocrm",
+  "displayName": "EspoCRM",
+  "description": "Reads the accounts, contacts, leads, opportunities and cases of an EspoCRM instance.",
+  "icon": {
+    "badge": "ES",
+    "color": "#5c8ab6"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-espocrm",
+  "spec": {
+    "type": "object",
+    "title": "EspoCRM",
+    "required": [
+      "site_url",
+      "api_key"
+    ],
+    "properties": {
+      "site_url": {
+        "type": "string",
+        "title": "Site address",
+        "description": "The address you open EspoCRM at, such as https://crm.example.com.",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "In EspoCRM, Administration → API Users: create an API user with API Key authentication and a role that can read these records, then copy its key.",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "site": "{{ (config.site_url ?? '') | trim | match('^(.*?)/*$', 1) }}",
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.site | matches('^https?://[^/]+')) }}",
+      "message": "The site address starts with https://, as in https://crm.example.com."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste the API key of an EspoCRM API user (Administration → API Users)."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.site }}/api/v1",
+    "auth": {
+      "type": "header",
+      "name": "X-Api-Key",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ headers[\"x-status-reason\"] }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/App/user"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "EspoCRM refused the API key; check that the API user is active and uses API Key authentication."
+      }
+    ],
+    "success": "Signed in to EspoCRM as {{ response.user.userName }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "list",
+    "paginate": {
+      "type": "offset",
+      "size": 200
+    }
+  },
+  "streams": [
+    {
+      "name": "accounts",
+      "request": {
+        "path": "/Account",
+        "query": {
+          "maxSize": 200,
+          "offset": "{{ page.offset }}",
+          "orderBy": "createdAt",
+          "order": "asc"
+        }
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "id"
+        },
+        "name": {
+          "type": "string",
+          "from": "name"
+        },
+        "type": {
+          "type": "string",
+          "from": "type"
+        },
+        "industry": {
+          "type": "string",
+          "from": "industry"
+        },
+        "website": {
+          "type": "string",
+          "from": "website"
+        },
+        "email_address": {
+          "type": "string",
+          "from": "emailAddress"
+        },
+        "phone_number": {
+          "type": "string",
+          "from": "phoneNumber"
+        },
+        "sic_code": {
+          "type": "string",
+          "from": "sicCode"
+        },
+        "billing_address_street": {
+          "type": "string",
+          "from": "billingAddressStreet"
+        },
+        "billing_address_city": {
+          "type": "string",
+          "from": "billingAddressCity"
+        },
+        "billing_address_state": {
+          "type": "string",
+          "from": "billingAddressState"
+        },
+        "billing_address_country": {
+          "type": "string",
+          "from": "billingAddressCountry"
+        },
+        "billing_address_postal_code": {
+          "type": "string",
+          "from": "billingAddressPostalCode"
+        },
+        "description": {
+          "type": "string",
+          "from": "description"
+        },
+        "assigned_user_id": {
+          "type": "string",
+          "from": "assignedUserId"
+        },
+        "assigned_user_name": {
+          "type": "string",
+          "from": "assignedUserName"
+        },
+        "created_by_id": {
+          "type": "string",
+          "from": "createdById"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "value": "{{ if(record.createdAt, (record.createdAt | replace(' ', 'T')) + 'Z', null) }}"
+        },
+        "modified_at": {
+          "type": "timestamp",
+          "value": "{{ if(record.modifiedAt, (record.modifiedAt | replace(' ', 'T')) + 'Z', null) }}"
+        }
+      }
+    },
+    {
+      "name": "contacts",
+      "request": {
+        "path": "/Contact",
+        "query": {
+          "maxSize": 200,
+          "offset": "{{ page.offset }}",
+          "orderBy": "createdAt",
+          "order": "asc"
+        }
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "id"
+        },
+        "name": {
+          "type": "string",
+          "from": "name"
+        },
+        "salutation_name": {
+          "type": "string",
+          "from": "salutationName"
+        },
+        "first_name": {
+          "type": "string",
+          "from": "firstName"
+        },
+        "last_name": {
+          "type": "string",
+          "from": "lastName"
+        },
+        "title": {
+          "type": "string",
+          "from": "title"
+        },
+        "email_address": {
+          "type": "string",
+          "from": "emailAddress"
+        },
+        "phone_number": {
+          "type": "string",
+          "from": "phoneNumber"
+        },
+        "do_not_call": {
+          "type": "boolean",
+          "from": "doNotCall"
+        },
+        "account_id": {
+          "type": "string",
+          "from": "accountId"
+        },
+        "account_name": {
+          "type": "string",
+          "from": "accountName"
+        },
+        "address_city": {
+          "type": "string",
+          "from": "addressCity"
+        },
+        "address_country": {
+          "type": "string",
+          "from": "addressCountry"
+        },
+        "description": {
+          "type": "string",
+          "from": "description"
+        },
+        "assigned_user_id": {
+          "type": "string",
+          "from": "assignedUserId"
+        },
+        "assigned_user_name": {
+          "type": "string",
+          "from": "assignedUserName"
+        },
+        "created_by_id": {
+          "type": "string",
+          "from": "createdById"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "value": "{{ if(record.createdAt, (record.createdAt | replace(' ', 'T')) + 'Z', null) }}"
+        },
+        "modified_at": {
+          "type": "timestamp",
+          "value": "{{ if(record.modifiedAt, (record.modifiedAt | replace(' ', 'T')) + 'Z', null) }}"
+        }
+      }
+    },
+    {
+      "name": "leads",
+      "request": {
+        "path": "/Lead",
+        "query": {
+          "maxSize": 200,
+          "offset": "{{ page.offset }}",
+          "orderBy": "createdAt",
+          "order": "asc"
+        }
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "id"
+        },
+        "name": {
+          "type": "string",
+          "from": "name"
+        },
+        "first_name": {
+          "type": "string",
+          "from": "firstName"
+        },
+        "last_name": {
+          "type": "string",
+          "from": "lastName"
+        },
+        "status": {
+          "type": "string",
+          "from": "status"
+        },
+        "source": {
+          "type": "string",
+          "from": "source"
+        },
+        "industry": {
+          "type": "string",
+          "from": "industry"
+        },
+        "account_name": {
+          "type": "string",
+          "from": "accountName"
+        },
+        "email_address": {
+          "type": "string",
+          "from": "emailAddress"
+        },
+        "phone_number": {
+          "type": "string",
+          "from": "phoneNumber"
+        },
+        "opportunity_amount": {
+          "type": "number",
+          "from": "opportunityAmount"
+        },
+        "opportunity_amount_currency": {
+          "type": "string",
+          "from": "opportunityAmountCurrency"
+        },
+        "description": {
+          "type": "string",
+          "from": "description"
+        },
+        "assigned_user_id": {
+          "type": "string",
+          "from": "assignedUserId"
+        },
+        "assigned_user_name": {
+          "type": "string",
+          "from": "assignedUserName"
+        },
+        "created_by_id": {
+          "type": "string",
+          "from": "createdById"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "value": "{{ if(record.createdAt, (record.createdAt | replace(' ', 'T')) + 'Z', null) }}"
+        },
+        "modified_at": {
+          "type": "timestamp",
+          "value": "{{ if(record.modifiedAt, (record.modifiedAt | replace(' ', 'T')) + 'Z', null) }}"
+        }
+      }
+    },
+    {
+      "name": "opportunities",
+      "request": {
+        "path": "/Opportunity",
+        "query": {
+          "maxSize": 200,
+          "offset": "{{ page.offset }}",
+          "orderBy": "createdAt",
+          "order": "asc"
+        }
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "id"
+        },
+        "name": {
+          "type": "string",
+          "from": "name"
+        },
+        "stage": {
+          "type": "string",
+          "from": "stage"
+        },
+        "probability": {
+          "type": "integer",
+          "from": "probability"
+        },
+        "amount": {
+          "type": "number",
+          "from": "amount"
+        },
+        "amount_currency": {
+          "type": "string",
+          "from": "amountCurrency"
+        },
+        "close_date": {
+          "type": "date",
+          "from": "closeDate"
+        },
+        "lead_source": {
+          "type": "string",
+          "from": "leadSource"
+        },
+        "account_id": {
+          "type": "string",
+          "from": "accountId"
+        },
+        "account_name": {
+          "type": "string",
+          "from": "accountName"
+        },
+        "description": {
+          "type": "string",
+          "from": "description"
+        },
+        "assigned_user_id": {
+          "type": "string",
+          "from": "assignedUserId"
+        },
+        "assigned_user_name": {
+          "type": "string",
+          "from": "assignedUserName"
+        },
+        "created_by_id": {
+          "type": "string",
+          "from": "createdById"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "value": "{{ if(record.createdAt, (record.createdAt | replace(' ', 'T')) + 'Z', null) }}"
+        },
+        "modified_at": {
+          "type": "timestamp",
+          "value": "{{ if(record.modifiedAt, (record.modifiedAt | replace(' ', 'T')) + 'Z', null) }}"
+        }
+      }
+    },
+    {
+      "name": "cases",
+      "request": {
+        "path": "/Case",
+        "query": {
+          "maxSize": 200,
+          "offset": "{{ page.offset }}",
+          "orderBy": "createdAt",
+          "order": "asc"
+        }
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "id"
+        },
+        "name": {
+          "type": "string",
+          "from": "name"
+        },
+        "number": {
+          "type": "integer",
+          "from": "number"
+        },
+        "status": {
+          "type": "string",
+          "from": "status"
+        },
+        "priority": {
+          "type": "string",
+          "from": "priority"
+        },
+        "type": {
+          "type": "string",
+          "from": "type"
+        },
+        "account_id": {
+          "type": "string",
+          "from": "accountId"
+        },
+        "account_name": {
+          "type": "string",
+          "from": "accountName"
+        },
+        "contact_id": {
+          "type": "string",
+          "from": "contactId"
+        },
+        "contact_name": {
+          "type": "string",
+          "from": "contactName"
+        },
+        "description": {
+          "type": "string",
+          "from": "description"
+        },
+        "assigned_user_id": {
+          "type": "string",
+          "from": "assignedUserId"
+        },
+        "assigned_user_name": {
+          "type": "string",
+          "from": "assignedUserName"
+        },
+        "created_by_id": {
+          "type": "string",
+          "from": "createdById"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "value": "{{ if(record.createdAt, (record.createdAt | replace(' ', 'T')) + 'Z', null) }}"
+        },
+        "modified_at": {
+          "type": "timestamp",
+          "value": "{{ if(record.modifiedAt, (record.modifiedAt | replace(' ', 'T')) + 'Z', null) }}"
+        }
+      }
+    }
+  ]
+}
