@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-flipt",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Flipt",
+  "description": "A Flipt source for Rosetta Inlet: reads the namespaces, feature flags and segments of a Flipt server through the Flipt REST API (v1).",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
