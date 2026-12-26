@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-printify",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Printify",
+  "description": "A Printify source for Rosetta Inlet: reads the shops, products and orders of a Printify account through the Printify API.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
