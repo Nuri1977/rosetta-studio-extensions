@@ -1,0 +1,168 @@
+{
+  "inlet": 1,
+  "type": "source-cachet",
+  "displayName": "Cachet",
+  "description": "Reads the components, component groups, incidents and metrics of a Cachet status page through the Cachet API (v1).",
+  "icon": {
+    "badge": "CA",
+    "color": "#7ed321"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-cachet",
+  "spec": {
+    "type": "object",
+    "title": "Cachet",
+    "required": [
+      "url"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Cachet URL",
+        "description": "The address of your Cachet status page, such as https://status.example.com.",
+        "order": 0
+      },
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "The API token of a Cachet user (Dashboard → your profile). Public lists can be read without it; with it, hidden incidents are read too.",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.api_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not ((config.url ?? '') | trim) }}",
+      "message": "Enter the address of your Cachet status page."
+    }
+  ],
+  "requester": {
+    "base": "{{ (config.url ?? '') | trim | match('^(https?://[^?#]+?)(/api/v1)?/*$', 1) }}/api/v1",
+    "headers": {
+      "X-Cachet-Token": "{{ vars.token or null }}"
+    },
+    "error": [
+      "{{ response.errors[0].detail }}",
+      "{{ response.errors[0].title }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/ping"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Cachet refused the API token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Cachet."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "dedupe": true,
+    "records": "data",
+    "paginate": {
+      "type": "next_url",
+      "url": "{{ response.meta.pagination.links.next_page }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "components",
+      "request": {
+        "path": "/components",
+        "query": {
+          "per_page": 100
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "description": "string",
+        "link": "string",
+        "status": "integer",
+        "status_name": "string",
+        "order": "integer",
+        "group_id": "integer",
+        "enabled": "boolean",
+        "tags": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "component_groups",
+      "request": {
+        "path": "/components/groups",
+        "query": {
+          "per_page": 100
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "order": "integer",
+        "collapsed": "integer",
+        "visible": "integer",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "incidents",
+      "request": {
+        "path": "/incidents",
+        "query": {
+          "per_page": 100
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "component_id": "integer",
+        "name": "string",
+        "status": "integer",
+        "human_status": "string",
+        "message": "string",
+        "visible": "integer",
+        "stickied": "boolean",
+        "occurred_at": "timestamp",
+        "scheduled_at": "timestamp",
+        "created_at": "timestamp",
+        "updated_at": "timestamp",
+        "deleted_at": "timestamp"
+      }
+    },
+    {
+      "name": "metrics",
+      "request": {
+        "path": "/metrics",
+        "query": {
+          "per_page": 100
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "suffix": "string",
+        "description": "string",
+        "default_value": "number",
+        "calc_type": "integer",
+        "display_chart": "integer",
+        "places": "integer",
+        "default_view": "integer",
+        "threshold": "integer",
+        "order": "integer",
+        "visible": "integer",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    }
+  ]
+}
