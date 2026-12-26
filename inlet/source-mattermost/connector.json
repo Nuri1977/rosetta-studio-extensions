@@ -1,0 +1,171 @@
+{
+  "inlet": 1,
+  "type": "source-mattermost",
+  "displayName": "Mattermost",
+  "description": "Reads the users, teams and public channels of a Mattermost server through the Mattermost REST API v4.",
+  "icon": {
+    "badge": "MM",
+    "color": "#1e325c"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-mattermost",
+  "spec": {
+    "type": "object",
+    "title": "Mattermost",
+    "required": [
+      "server_url",
+      "access_token"
+    ],
+    "properties": {
+      "server_url": {
+        "type": "string",
+        "title": "Server URL",
+        "description": "The address of the Mattermost server, such as https://chat.example.com.",
+        "order": 0
+      },
+      "access_token": {
+        "type": "string",
+        "title": "Personal access token",
+        "description": "In Mattermost, Profile → Security → Personal Access Tokens: create a token (an admin may have to allow tokens first).",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.access_token ?? '') | trim }}",
+    "base": "{{ (config.server_url ?? '') | trim | match('^(https?://[^/?#]+[^?#]*?)/*$', 1) | replace('/api/v4', '') }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Mattermost personal access token (Profile → Security → Personal Access Tokens)."
+    },
+    {
+      "when": "{{ not vars.base }}",
+      "message": "Type the Mattermost server address, starting with https://."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}/api/v4",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.key }}"
+    },
+    "error": "{{ response.message }}"
+  },
+  "check": {
+    "request": {
+      "path": "/users/me"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Mattermost refused the access token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to Mattermost as {{ response.username }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "dedupe": true,
+    "records": "",
+    "paginate": {
+      "type": "page_number",
+      "startAt": 0,
+      "size": 200
+    }
+  },
+  "streams": [
+    {
+      "name": "users",
+      "request": {
+        "path": "/users",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": 200
+        }
+      },
+      "columns": {
+        "id": "string",
+        "username": "string",
+        "first_name": "string",
+        "last_name": "string",
+        "nickname": "string",
+        "email": "string",
+        "auth_service": "string",
+        "roles": "string",
+        "locale": "string",
+        "position": "string",
+        "is_bot": "boolean",
+        "mfa_active": "boolean",
+        "timezone": "json",
+        "create_at": "timestamp",
+        "update_at": "timestamp",
+        "delete_at": {
+          "type": "timestamp",
+          "value": "{{ if(record.delete_at, record.delete_at, null) }}"
+        }
+      }
+    },
+    {
+      "name": "teams",
+      "request": {
+        "path": "/teams",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": 200
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "display_name": "string",
+        "description": "string",
+        "type": "string",
+        "allowed_domains": "string",
+        "allow_open_invite": "boolean",
+        "create_at": "timestamp",
+        "update_at": "timestamp",
+        "delete_at": {
+          "type": "timestamp",
+          "value": "{{ if(record.delete_at, record.delete_at, null) }}"
+        }
+      }
+    },
+    {
+      "name": "channels",
+      "request": {
+        "path": "/teams/{{ slice.parent.id }}/channels",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": 200
+        }
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "teams"
+      },
+      "columns": {
+        "id": "string",
+        "team_id": "string",
+        "name": "string",
+        "display_name": "string",
+        "type": "string",
+        "header": "string",
+        "purpose": "string",
+        "creator_id": "string",
+        "last_post_at": "timestamp",
+        "total_msg_count": "integer",
+        "create_at": "timestamp",
+        "update_at": "timestamp",
+        "delete_at": {
+          "type": "timestamp",
+          "value": "{{ if(record.delete_at, record.delete_at, null) }}"
+        }
+      }
+    }
+  ]
+}

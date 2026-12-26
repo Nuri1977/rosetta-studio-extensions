@@ -1,0 +1,131 @@
+{
+  "inlet": 1,
+  "type": "source-simplecast",
+  "displayName": "Simplecast",
+  "description": "Reads the podcasts and episodes of a Simplecast account through the Simplecast API.",
+  "icon": {
+    "badge": "SC",
+    "color": "#1a1a2e"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-simplecast",
+  "spec": {
+    "type": "object",
+    "title": "Simplecast",
+    "required": [
+      "api_token"
+    ],
+    "properties": {
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "In Simplecast, Account Settings → Private Apps: create an app and copy its token.",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Simplecast API token (Account Settings → Private Apps)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.simplecast.com",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.key }}"
+    }
+  },
+  "check": {
+    "request": {
+      "path": "/podcasts",
+      "query": {
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Simplecast refused the API token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to Simplecast."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "dedupe": true,
+    "records": "collection",
+    "paginate": {
+      "type": "next_url",
+      "url": "{{ response.pages.next.href }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "podcasts",
+      "request": {
+        "path": "/podcasts",
+        "query": {
+          "limit": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "title": "string",
+        "status": "string",
+        "account_id": {
+          "type": "string",
+          "from": "account.id"
+        },
+        "episodes": {
+          "type": "integer",
+          "from": "episodes.count"
+        },
+        "image_url": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "episodes",
+      "request": {
+        "path": "/podcasts/{{ slice.parent.id }}/episodes",
+        "query": {
+          "limit": 100
+        }
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "podcasts"
+      },
+      "columns": {
+        "id": "string",
+        "podcast_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "title": "string",
+        "number": "integer",
+        "season_number": {
+          "type": "integer",
+          "from": "season.number"
+        },
+        "type": "string",
+        "status": "string",
+        "description": "string",
+        "duration": "integer",
+        "published_at": "timestamp",
+        "scheduled_for": "timestamp",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    }
+  ]
+}

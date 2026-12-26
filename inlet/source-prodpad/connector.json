@@ -1,0 +1,160 @@
+{
+  "inlet": 1,
+  "type": "source-prodpad",
+  "displayName": "ProdPad",
+  "description": "Reads the ideas, contacts and companies of a ProdPad account through the ProdPad API.",
+  "icon": {
+    "badge": "PP",
+    "color": "#7056d4"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-prodpad",
+  "spec": {
+    "type": "object",
+    "title": "ProdPad",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "In ProdPad, Profile → API Keys: create a key.",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a ProdPad API key (Profile → API Keys)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.prodpad.com/v1",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.user_message }}",
+      "{{ response.developer_message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/ideas",
+      "query": {
+        "size": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "ProdPad refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to ProdPad."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "dedupe": true,
+    "paginate": {
+      "type": "page_number",
+      "startAt": 1,
+      "size": 100
+    }
+  },
+  "streams": [
+    {
+      "name": "ideas",
+      "records": "ideas",
+      "request": {
+        "path": "/ideas",
+        "query": {
+          "page": "{{ page.number }}",
+          "size": 100
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "project_id": "integer",
+        "title": "string",
+        "description": "string",
+        "state": "string",
+        "status": {
+          "type": "string",
+          "from": "status.status"
+        },
+        "impact": "number",
+        "effort": "number",
+        "creator_id": {
+          "type": "integer",
+          "from": "creator.id"
+        },
+        "products": "json",
+        "personas": "json",
+        "tags": "json",
+        "web_url": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "contacts",
+      "records": "contacts",
+      "request": {
+        "path": "/contacts",
+        "query": {
+          "page": "{{ page.number }}",
+          "size": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "email": "string",
+        "job_role": "string",
+        "company_id": {
+          "type": "string",
+          "from": "company.id"
+        },
+        "company_name": {
+          "type": "string",
+          "from": "company.name"
+        },
+        "personas": "json",
+        "tags": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "companies",
+      "records": "companies",
+      "request": {
+        "path": "/companies",
+        "query": {
+          "page": "{{ page.number }}",
+          "size": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "size": "string",
+        "value": "number",
+        "country": "string",
+        "tags": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    }
+  ]
+}

@@ -1,0 +1,185 @@
+{
+  "inlet": 1,
+  "type": "source-smartwaiver",
+  "displayName": "Smartwaiver",
+  "description": "Reads the signed waivers and waiver templates of a Smartwaiver account through the Smartwaiver API v4.",
+  "icon": {
+    "badge": "SW",
+    "color": "#1f8a4c"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-smartwaiver",
+  "spec": {
+    "type": "object",
+    "title": "Smartwaiver",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "In Smartwaiver, My Account → API Keys: create a key.",
+        "secret": true,
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "format": "date",
+        "title": "Start date",
+        "description": "Read waivers signed on or after this day (YYYY-MM-DD). Empty reads everything.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Smartwaiver API key (My Account → API Keys)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.smartwaiver.com/v4",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.key }}"
+    },
+    "error": "{{ response.message }}"
+  },
+  "check": {
+    "request": {
+      "path": "/templates"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Smartwaiver refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to Smartwaiver."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "waivers",
+      "primaryKey": "waiver_id",
+      "records": "waivers",
+      "request": {
+        "path": "/waivers",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}",
+          "fromDts": "{{ start | iso }}"
+        }
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "incremental": {
+        "cursor": "created_on",
+        "start": "{{ config.start_date or '2000-01-01' }}"
+      },
+      "columns": {
+        "waiver_id": {
+          "type": "string",
+          "from": "waiverId"
+        },
+        "template_id": {
+          "type": "string",
+          "from": "templateId"
+        },
+        "title": "string",
+        "created_on": {
+          "type": "timestamp",
+          "value": "{{ if(record.createdOn, concat(record.createdOn | replace(' ', 'T'), 'Z'), null) }}"
+        },
+        "expiration_date": {
+          "type": "string",
+          "from": "expirationDate"
+        },
+        "expired": "boolean",
+        "verified": "boolean",
+        "kiosk": "boolean",
+        "first_name": {
+          "type": "string",
+          "from": "firstName"
+        },
+        "middle_name": {
+          "type": "string",
+          "from": "middleName"
+        },
+        "last_name": {
+          "type": "string",
+          "from": "lastName"
+        },
+        "dob": "string",
+        "is_minor": {
+          "type": "boolean",
+          "from": "isMinor"
+        },
+        "auto_tag": {
+          "type": "string",
+          "from": "autoTag"
+        },
+        "tags": "json",
+        "flags": "json",
+        "prefill_id": {
+          "type": "string",
+          "from": "prefillId"
+        },
+        "external_id": {
+          "type": "string",
+          "from": "externalId"
+        }
+      }
+    },
+    {
+      "name": "templates",
+      "primaryKey": "template_id",
+      "records": "templates",
+      "request": {
+        "path": "/templates"
+      },
+      "paginate": {
+        "type": "none"
+      },
+      "columns": {
+        "template_id": {
+          "type": "string",
+          "from": "templateId"
+        },
+        "title": "string",
+        "published_version": {
+          "type": "integer",
+          "from": "publishedVersion"
+        },
+        "published_on": {
+          "type": "timestamp",
+          "value": "{{ if(record.publishedOn, concat(record.publishedOn | replace(' ', 'T'), 'Z'), null) }}"
+        },
+        "web_url": {
+          "type": "string",
+          "from": "webUrl"
+        },
+        "kiosk_url": {
+          "type": "string",
+          "from": "kioskUrl"
+        },
+        "vanity_urls": {
+          "type": "json",
+          "from": "vanityUrls"
+        },
+        "webhook": "json"
+      }
+    }
+  ]
+}

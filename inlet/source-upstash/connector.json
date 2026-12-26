@@ -1,0 +1,152 @@
+{
+  "inlet": 1,
+  "type": "source-upstash",
+  "displayName": "Upstash",
+  "description": "Reads the Redis databases, Vector indexes and teams of an Upstash account through the Upstash Developer API.",
+  "icon": {
+    "badge": "UP",
+    "color": "#00c98d"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-upstash",
+  "spec": {
+    "type": "object",
+    "title": "Upstash",
+    "required": [
+      "email",
+      "api_key"
+    ],
+    "properties": {
+      "email": {
+        "type": "string",
+        "title": "Email",
+        "description": "The email address you sign in to the Upstash console with.",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "In the Upstash console, Account → Developer API: create a Read Only key.",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "email": "{{ (config.email ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.email or not vars.key }}",
+      "message": "Type your Upstash email and paste a Developer API key (Account → Developer API)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.upstash.com/v2",
+    "auth": {
+      "type": "basic",
+      "username": "{{ vars.email }}",
+      "password": "{{ vars.key }}"
+    }
+  },
+  "check": {
+    "request": {
+      "path": "/teams"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Upstash refused the email or API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to Upstash."
+  },
+  "defaults": {
+    "dedupe": true,
+    "records": "",
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "redis_databases",
+      "primaryKey": "database_id",
+      "request": {
+        "path": "/redis/databases"
+      },
+      "columns": {
+        "database_id": "string",
+        "database_name": "string",
+        "database_type": "string",
+        "type": "string",
+        "region": "string",
+        "primary_region": "string",
+        "read_regions": "json",
+        "all_members": "json",
+        "state": "string",
+        "endpoint": "string",
+        "port": "integer",
+        "tls": "boolean",
+        "eviction": "boolean",
+        "auto_upgrade": "boolean",
+        "consistent": "boolean",
+        "budget": "number",
+        "db_max_clients": "integer",
+        "db_max_request_size": "integer",
+        "db_disk_threshold": "integer",
+        "db_memory_threshold": "integer",
+        "db_max_commands_per_second": "integer",
+        "daily_backup_enabled": "boolean",
+        "prod_pack_enabled": "boolean",
+        "creation_time": "timestamp",
+        "security_addons": {
+          "type": "json",
+          "from": "securityAddons"
+        }
+      }
+    },
+    {
+      "name": "vector_indexes",
+      "primaryKey": "id",
+      "request": {
+        "path": "/vector/index"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "similarity_function": "string",
+        "dimension_count": "integer",
+        "embedding_model": "string",
+        "sparse_embedding_model": "string",
+        "index_type": "string",
+        "region": "string",
+        "type": "string",
+        "endpoint": "string",
+        "max_vector_count": "integer",
+        "max_daily_updates": "integer",
+        "max_daily_queries": "integer",
+        "max_monthly_bandwidth": "integer",
+        "max_writes_per_second": "integer",
+        "max_query_per_second": "integer",
+        "reserved_price": "number",
+        "creation_time": "timestamp"
+      }
+    },
+    {
+      "name": "teams",
+      "primaryKey": "team_id",
+      "request": {
+        "path": "/teams"
+      },
+      "columns": {
+        "team_id": "string",
+        "team_name": "string",
+        "copy_cc": "boolean"
+      }
+    }
+  ]
+}
