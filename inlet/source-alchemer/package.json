@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-alchemer",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Alchemer",
+  "description": "An Alchemer source for Rosetta Inlet: reads the surveys, survey responses and contact lists of an Alchemer account through the Alchemer API (v5).",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
