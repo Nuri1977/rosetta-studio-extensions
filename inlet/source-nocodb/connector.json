@@ -1,0 +1,176 @@
+{
+  "inlet": 1,
+  "type": "source-nocodb",
+  "displayName": "NocoDB",
+  "description": "Reads the bases, tables and records of a NocoDB workspace.",
+  "icon": {
+    "badge": "NC",
+    "color": "#3366ff"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-nocodb",
+  "spec": {
+    "type": "object",
+    "title": "NocoDB",
+    "required": [
+      "token"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Server address",
+        "description": "https://app.nocodb.com for NocoDB cloud, or the address of your own NocoDB server.",
+        "default": "https://app.nocodb.com",
+        "order": 0
+      },
+      "token": {
+        "type": "string",
+        "title": "API token",
+        "description": "A NocoDB API token: in NocoDB, Account settings → Tokens, add a token. It reads what your user can see.",
+        "secret": true,
+        "order": 1
+      },
+      "base_ids": {
+        "type": "string",
+        "title": "Base IDs",
+        "description": "Only these bases, as a comma-separated list of base IDs (they start with p). Empty for every base.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "base": "{{ (config.url or 'https://app.nocodb.com') | trim | match('^(https?://[^/?#]+(/[^?#]*[^/?#])?)/*$', 1) }}",
+    "key": "{{ (config.token ?? '') | trim }}",
+    "ids": "{{ (config.base_ids ?? '') | replace(' ', '') | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.base }}",
+      "message": "The server address should look like https://app.nocodb.com."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a NocoDB API token (Account settings → Tokens)."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}/api/v2",
+    "auth": {
+      "type": "header",
+      "name": "xc-token",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.msg }}",
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/meta/bases/"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "NocoDB refused the API token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to NocoDB: {{ response.list | length }} bases."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "bases",
+      "records": {
+        "path": "list",
+        "where": "{{ not vars.ids or record.id in vars.ids }}"
+      },
+      "request": {
+        "path": "/meta/bases/"
+      },
+      "columns": {
+        "id": "string",
+        "title": "string",
+        "description": "string",
+        "type": "string",
+        "status": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "tables",
+      "records": "list",
+      "slices": {
+        "type": "parent",
+        "stream": "bases"
+      },
+      "request": {
+        "path": "/meta/bases/{{ slice.parent.id }}/tables"
+      },
+      "columns": {
+        "id": "string",
+        "base_id": "string",
+        "title": "string",
+        "table_name": "string",
+        "type": "string",
+        "enabled": "boolean",
+        "order": "number",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "records",
+      "records": "list",
+      "slices": {
+        "type": "parent",
+        "stream": "tables"
+      },
+      "primaryKey": [
+        "table_id",
+        "id"
+      ],
+      "paginate": {
+        "type": "offset",
+        "size": 100,
+        "stop": "{{ response.pageInfo.isLastPage }}"
+      },
+      "request": {
+        "path": "/tables/{{ slice.parent.id }}/records",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "table_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "id": {
+          "type": "string",
+          "value": "{{ (record.Id ?? record.id) | string }}"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "CreatedAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "UpdatedAt"
+        },
+        "data": {
+          "type": "json",
+          "value": "{{ record }}"
+        }
+      }
+    }
+  ]
+}
