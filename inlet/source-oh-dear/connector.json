@@ -1,0 +1,186 @@
+{
+  "inlet": 1,
+  "type": "source-oh-dear",
+  "displayName": "Oh Dear",
+  "description": "Reads the monitored sites with their checks, broken links and status pages of an Oh Dear team.",
+  "icon": {
+    "badge": "OD",
+    "color": "#d24d57"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-oh-dear",
+  "spec": {
+    "type": "object",
+    "title": "Oh Dear",
+    "required": [
+      "api_token"
+    ],
+    "properties": {
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "In Oh Dear, your profile → API tokens → Create token.",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.api_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste an Oh Dear API token (profile → API tokens)."
+    }
+  ],
+  "requester": {
+    "base": "https://ohdear.app/api",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": "{{ response.message }}"
+  },
+  "check": {
+    "request": {
+      "path": "/me"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Oh Dear refused the API token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to Oh Dear as {{ response.name }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "dedupe": true,
+    "records": "data"
+  },
+  "streams": [
+    {
+      "name": "sites",
+      "paginate": {
+        "type": "page_number",
+        "size": 50,
+        "startAt": 1,
+        "stop": "{{ (response.meta.current_page ?? 1) >= (response.meta.last_page ?? 1) }}"
+      },
+      "request": {
+        "path": "/sites",
+        "query": {
+          "page[number]": "{{ page.number }}",
+          "page[size]": 50
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "url": "string",
+        "sort_url": "string",
+        "label": "string",
+        "team_id": "integer",
+        "group_name": "string",
+        "uses_https": "boolean",
+        "summarized_check_result": "string",
+        "latest_run_date": "timestamp",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "checks",
+      "paginate": {
+        "type": "page_number",
+        "size": 50,
+        "startAt": 1,
+        "stop": "{{ (response.meta.current_page ?? 1) >= (response.meta.last_page ?? 1) }}"
+      },
+      "request": {
+        "path": "/sites",
+        "query": {
+          "page[number]": "{{ page.number }}",
+          "page[size]": 50
+        }
+      },
+      "records": {
+        "path": "data",
+        "each": "checks"
+      },
+      "columns": {
+        "id": "integer",
+        "site_id": {
+          "type": "integer",
+          "value": "{{ parent.id }}"
+        },
+        "type": "string",
+        "label": "string",
+        "enabled": "boolean",
+        "latest_run_result": "string",
+        "latest_run_ended_at": "timestamp",
+        "summary": "string"
+      }
+    },
+    {
+      "name": "broken_links",
+      "primaryKey": [
+        "site_id",
+        "crawled_url",
+        "found_on_url"
+      ],
+      "request": {
+        "path": "/broken-links/{{ slice.parent.id }}"
+      },
+      "paginate": {
+        "type": "none"
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "sites"
+      },
+      "columns": {
+        "site_id": {
+          "type": "integer",
+          "value": "{{ slice.parent.id }}"
+        },
+        "crawled_url": "string",
+        "found_on_url": "string",
+        "status_code": "integer",
+        "link_text": "string",
+        "internal": "boolean"
+      }
+    },
+    {
+      "name": "status_pages",
+      "paginate": {
+        "type": "page_number",
+        "size": 50,
+        "startAt": 1,
+        "stop": "{{ (response.meta.current_page ?? 1) >= (response.meta.last_page ?? 1) }}"
+      },
+      "request": {
+        "path": "/status-pages",
+        "query": {
+          "page[number]": "{{ page.number }}",
+          "page[size]": 50
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "title": "string",
+        "domain": "string",
+        "slug": "string",
+        "full_url": "string",
+        "timezone": "string",
+        "summarized_status": "string",
+        "team_id": "integer",
+        "sites": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    }
+  ]
+}
