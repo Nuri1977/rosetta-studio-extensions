@@ -1,0 +1,189 @@
+{
+  "inlet": 1,
+  "type": "source-ticket-tailor",
+  "displayName": "Ticket Tailor",
+  "description": "Reads the event series, events, orders and issued tickets of a Ticket Tailor box office.",
+  "icon": {
+    "badge": "TT",
+    "color": "#1d1d39"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-ticket-tailor",
+  "spec": {
+    "type": "object",
+    "title": "Ticket Tailor",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "In Ticket Tailor, Box office settings → API → Generate a new key, with read access. It starts with sk_. A key reads one box office.",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Ticket Tailor API key (Box office settings → API)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.tickettailor.com/v1",
+    "auth": {
+      "type": "basic",
+      "username": "{{ vars.key }}",
+      "password": ""
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error_code }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/overview"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Ticket Tailor refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to Ticket Tailor: {{ response.box_office_name ?? 'box office' }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "dedupe": true,
+    "records": "data",
+    "paginate": {
+      "type": "token",
+      "token": "{{ page.lastRecord.id }}",
+      "stop": "{{ not response.links.next }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "event_series",
+      "request": {
+        "path": "/event_series",
+        "query": {
+          "limit": 100,
+          "starting_after": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "status": "string",
+        "currency": "string",
+        "timezone": "string",
+        "total_issued_tickets": "integer",
+        "url": "string"
+      }
+    },
+    {
+      "name": "events",
+      "request": {
+        "path": "/events",
+        "query": {
+          "limit": 100,
+          "starting_after": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "event_series_id": "string",
+        "name": "string",
+        "status": "string",
+        "currency": "string",
+        "timezone": "string",
+        "start_at": {
+          "type": "timestamp",
+          "from": "start.iso"
+        },
+        "end_at": {
+          "type": "timestamp",
+          "from": "end.iso"
+        },
+        "total_issued_tickets": "integer",
+        "tickets_available": "string",
+        "url": "string",
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "name": "orders",
+      "request": {
+        "path": "/orders",
+        "query": {
+          "limit": 100,
+          "starting_after": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "status": "string",
+        "event_id": {
+          "type": "string",
+          "from": "event_summary.id"
+        },
+        "event_series_id": {
+          "type": "string",
+          "from": "event_summary.event_series_id"
+        },
+        "buyer_email": {
+          "type": "string",
+          "from": "buyer_details.email"
+        },
+        "buyer_name": {
+          "type": "string",
+          "from": "buyer_details.name"
+        },
+        "currency": {
+          "type": "string",
+          "from": "currency.code"
+        },
+        "subtotal": "integer",
+        "total": "integer",
+        "total_paid": "integer",
+        "refund_amount": "integer",
+        "payment_method": "json",
+        "line_items": "json",
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "name": "issued_tickets",
+      "request": {
+        "path": "/issued_tickets",
+        "query": {
+          "limit": 100,
+          "starting_after": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "order_id": "string",
+        "event_id": "string",
+        "event_series_id": "string",
+        "ticket_type_id": "string",
+        "status": "string",
+        "barcode": "string",
+        "full_name": "string",
+        "email": "string",
+        "checked_in": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    }
+  ]
+}

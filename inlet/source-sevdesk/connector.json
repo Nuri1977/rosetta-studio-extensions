@@ -1,0 +1,311 @@
+{
+  "inlet": 1,
+  "type": "source-sevdesk",
+  "displayName": "sevDesk",
+  "description": "Reads the contacts, invoices, orders, vouchers and parts of a sevDesk account.",
+  "icon": {
+    "badge": "SD",
+    "color": "#e8473f"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-sevdesk",
+  "spec": {
+    "type": "object",
+    "title": "sevDesk",
+    "required": [
+      "api_token"
+    ],
+    "properties": {
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "In sevDesk, Settings → Users → your user → API token (32 characters).",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.api_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a sevDesk API token (Settings → Users)."
+    }
+  ],
+  "requester": {
+    "base": "https://my.sevdesk.de/api/v1",
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.error.message }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/Contact",
+      "query": {
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "sevDesk refused the API token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to sevDesk."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "dedupe": true,
+    "records": "objects",
+    "paginate": {
+      "type": "offset",
+      "size": 100
+    }
+  },
+  "streams": [
+    {
+      "name": "contacts",
+      "request": {
+        "path": "/Contact",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "create": "timestamp",
+        "update": "timestamp",
+        "name": "string",
+        "surename": "string",
+        "familyname": "string",
+        "customer_number": {
+          "type": "string",
+          "from": "customerNumber"
+        },
+        "category_id": {
+          "type": "string",
+          "from": "category.id"
+        },
+        "parent_id": {
+          "type": "string",
+          "from": "parent.id"
+        },
+        "status": "integer",
+        "description": "string",
+        "default_time_to_pay": {
+          "type": "integer",
+          "from": "defaultTimeToPay"
+        }
+      }
+    },
+    {
+      "name": "invoices",
+      "request": {
+        "path": "/Invoice",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "create": "timestamp",
+        "update": "timestamp",
+        "invoice_number": {
+          "type": "string",
+          "from": "invoiceNumber"
+        },
+        "contact_id": {
+          "type": "string",
+          "from": "contact.id"
+        },
+        "invoice_date": {
+          "type": "timestamp",
+          "from": "invoiceDate"
+        },
+        "delivery_date": {
+          "type": "timestamp",
+          "from": "deliveryDate"
+        },
+        "pay_date": {
+          "type": "timestamp",
+          "from": "payDate"
+        },
+        "header": "string",
+        "status": "integer",
+        "invoice_type": {
+          "type": "string",
+          "from": "invoiceType"
+        },
+        "currency": "string",
+        "sum_net": {
+          "type": "number",
+          "from": "sumNet"
+        },
+        "sum_tax": {
+          "type": "number",
+          "from": "sumTax"
+        },
+        "sum_gross": {
+          "type": "number",
+          "from": "sumGross"
+        },
+        "sum_discounts": {
+          "type": "number",
+          "from": "sumDiscounts"
+        },
+        "time_to_pay": {
+          "type": "integer",
+          "from": "timeToPay"
+        }
+      }
+    },
+    {
+      "name": "orders",
+      "request": {
+        "path": "/Order",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "create": "timestamp",
+        "update": "timestamp",
+        "order_number": {
+          "type": "string",
+          "from": "orderNumber"
+        },
+        "contact_id": {
+          "type": "string",
+          "from": "contact.id"
+        },
+        "order_date": {
+          "type": "timestamp",
+          "from": "orderDate"
+        },
+        "header": "string",
+        "status": "integer",
+        "order_type": {
+          "type": "string",
+          "from": "orderType"
+        },
+        "currency": "string",
+        "sum_net": {
+          "type": "number",
+          "from": "sumNet"
+        },
+        "sum_tax": {
+          "type": "number",
+          "from": "sumTax"
+        },
+        "sum_gross": {
+          "type": "number",
+          "from": "sumGross"
+        }
+      }
+    },
+    {
+      "name": "vouchers",
+      "request": {
+        "path": "/Voucher",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "create": "timestamp",
+        "update": "timestamp",
+        "voucher_date": {
+          "type": "timestamp",
+          "from": "voucherDate"
+        },
+        "supplier_id": {
+          "type": "string",
+          "from": "supplier.id"
+        },
+        "supplier_name": {
+          "type": "string",
+          "from": "supplierName"
+        },
+        "description": "string",
+        "status": "integer",
+        "credit_debit": {
+          "type": "string",
+          "from": "creditDebit"
+        },
+        "voucher_type": {
+          "type": "string",
+          "from": "voucherType"
+        },
+        "currency": "string",
+        "sum_net": {
+          "type": "number",
+          "from": "sumNet"
+        },
+        "sum_tax": {
+          "type": "number",
+          "from": "sumTax"
+        },
+        "sum_gross": {
+          "type": "number",
+          "from": "sumGross"
+        },
+        "pay_date": {
+          "type": "timestamp",
+          "from": "payDate"
+        }
+      }
+    },
+    {
+      "name": "parts",
+      "request": {
+        "path": "/Part",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "create": "timestamp",
+        "update": "timestamp",
+        "name": "string",
+        "part_number": {
+          "type": "string",
+          "from": "partNumber"
+        },
+        "text": "string",
+        "stock": "number",
+        "price": "number",
+        "price_net": {
+          "type": "number",
+          "from": "priceNet"
+        },
+        "price_gross": {
+          "type": "number",
+          "from": "priceGross"
+        },
+        "tax_rate": {
+          "type": "number",
+          "from": "taxRate"
+        },
+        "status": "integer"
+      }
+    }
+  ]
+}

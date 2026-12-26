@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-oh-dear",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Oh Dear",
+  "description": "An Oh Dear source for Rosetta Inlet: reads the monitored sites with their checks, broken links and status pages of an Oh Dear team.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
