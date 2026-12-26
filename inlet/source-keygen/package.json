@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-keygen",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Keygen",
+  "description": "A Keygen source for Rosetta Inlet: reads the products, policies, licenses, machines and users of a Keygen licensing account.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

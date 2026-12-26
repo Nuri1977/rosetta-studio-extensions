@@ -1,0 +1,437 @@
+{
+  "inlet": 1,
+  "type": "source-keygen",
+  "displayName": "Keygen",
+  "description": "Reads the products, policies, licenses, machines and users of a Keygen licensing account.",
+  "icon": {
+    "badge": "KG",
+    "color": "#1e40af"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-keygen",
+  "spec": {
+    "type": "object",
+    "title": "Keygen",
+    "required": [
+      "account_id",
+      "api_token"
+    ],
+    "properties": {
+      "account_id": {
+        "type": "string",
+        "title": "Account ID",
+        "description": "In Keygen, Settings → Account ID (a UUID), or your account's slug.",
+        "order": 0
+      },
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "An admin or read-only token: Settings → Tokens → New token. A product token reads that product only.",
+        "secret": true,
+        "order": 1
+      },
+      "base_url": {
+        "type": "string",
+        "title": "API address",
+        "description": "https://api.keygen.sh for Keygen Cloud, or the address of your own Keygen server.",
+        "default": "https://api.keygen.sh",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "base": "{{ (config.base_url or 'https://api.keygen.sh') | trim | match('^(https?://.*?)(/v1)?/*$', 1) }}",
+    "account": "{{ (config.account_id ?? '') | trim }}",
+    "token": "{{ (config.api_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.account }}",
+      "message": "Give the Keygen account ID (Settings → Account ID)."
+    },
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a Keygen API token (Settings → Tokens)."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}/v1/accounts/{{ vars.account | urlencode }}",
+    "headers": {
+      "accept": "application/vnd.api+json"
+    },
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.errors[0].detail }}",
+      "{{ response.errors[0].title }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/me"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Keygen refused the token ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 404,
+        "message": "Keygen has no account {{ vars.account }}."
+      }
+    ],
+    "success": "Signed in to Keygen as {{ response.data.attributes.email ?? response.data.attributes.name ?? response.data.type }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "data",
+    "paginate": {
+      "type": "next_url",
+      "url": "{{ response.links.next }}"
+    },
+    "request": {
+      "query": {
+        "page[size]": 100,
+        "page[number]": 1
+      }
+    }
+  },
+  "streams": [
+    {
+      "name": "products",
+      "request": {
+        "path": "/products"
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "id"
+        },
+        "name": {
+          "type": "string",
+          "from": "attributes.name"
+        },
+        "code": {
+          "type": "string",
+          "from": "attributes.code"
+        },
+        "url": {
+          "type": "string",
+          "from": "attributes.url"
+        },
+        "distribution_strategy": {
+          "type": "string",
+          "from": "attributes.distributionStrategy"
+        },
+        "platforms": {
+          "type": "json",
+          "from": "attributes.platforms"
+        },
+        "metadata": {
+          "type": "json",
+          "from": "attributes.metadata"
+        },
+        "created": {
+          "type": "timestamp",
+          "from": "attributes.created"
+        },
+        "updated": {
+          "type": "timestamp",
+          "from": "attributes.updated"
+        }
+      }
+    },
+    {
+      "name": "policies",
+      "request": {
+        "path": "/policies"
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "id"
+        },
+        "name": {
+          "type": "string",
+          "from": "attributes.name"
+        },
+        "duration": {
+          "type": "integer",
+          "from": "attributes.duration"
+        },
+        "strict": {
+          "type": "boolean",
+          "from": "attributes.strict"
+        },
+        "floating": {
+          "type": "boolean",
+          "from": "attributes.floating"
+        },
+        "protected": {
+          "type": "boolean",
+          "from": "attributes.protected"
+        },
+        "max_machines": {
+          "type": "integer",
+          "from": "attributes.maxMachines"
+        },
+        "max_cores": {
+          "type": "integer",
+          "from": "attributes.maxCores"
+        },
+        "max_uses": {
+          "type": "integer",
+          "from": "attributes.maxUses"
+        },
+        "require_heartbeat": {
+          "type": "boolean",
+          "from": "attributes.requireHeartbeat"
+        },
+        "expiration_strategy": {
+          "type": "string",
+          "from": "attributes.expirationStrategy"
+        },
+        "authentication_strategy": {
+          "type": "string",
+          "from": "attributes.authenticationStrategy"
+        },
+        "metadata": {
+          "type": "json",
+          "from": "attributes.metadata"
+        },
+        "created": {
+          "type": "timestamp",
+          "from": "attributes.created"
+        },
+        "updated": {
+          "type": "timestamp",
+          "from": "attributes.updated"
+        },
+        "product_id": {
+          "type": "string",
+          "from": "relationships.product.data.id"
+        }
+      }
+    },
+    {
+      "name": "licenses",
+      "request": {
+        "path": "/licenses"
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "id"
+        },
+        "name": {
+          "type": "string",
+          "from": "attributes.name"
+        },
+        "key": {
+          "type": "string",
+          "from": "attributes.key"
+        },
+        "expiry": {
+          "type": "timestamp",
+          "from": "attributes.expiry"
+        },
+        "status": {
+          "type": "string",
+          "from": "attributes.status"
+        },
+        "uses": {
+          "type": "integer",
+          "from": "attributes.uses"
+        },
+        "suspended": {
+          "type": "boolean",
+          "from": "attributes.suspended"
+        },
+        "protected": {
+          "type": "boolean",
+          "from": "attributes.protected"
+        },
+        "max_machines": {
+          "type": "integer",
+          "from": "attributes.maxMachines"
+        },
+        "max_cores": {
+          "type": "integer",
+          "from": "attributes.maxCores"
+        },
+        "max_uses": {
+          "type": "integer",
+          "from": "attributes.maxUses"
+        },
+        "require_heartbeat": {
+          "type": "boolean",
+          "from": "attributes.requireHeartbeat"
+        },
+        "last_validated": {
+          "type": "timestamp",
+          "from": "attributes.lastValidated"
+        },
+        "last_check_out": {
+          "type": "timestamp",
+          "from": "attributes.lastCheckOut"
+        },
+        "metadata": {
+          "type": "json",
+          "from": "attributes.metadata"
+        },
+        "created": {
+          "type": "timestamp",
+          "from": "attributes.created"
+        },
+        "updated": {
+          "type": "timestamp",
+          "from": "attributes.updated"
+        },
+        "product_id": {
+          "type": "string",
+          "from": "relationships.product.data.id"
+        },
+        "policy_id": {
+          "type": "string",
+          "from": "relationships.policy.data.id"
+        },
+        "owner_id": {
+          "type": "string",
+          "from": "relationships.owner.data.id"
+        },
+        "group_id": {
+          "type": "string",
+          "from": "relationships.group.data.id"
+        }
+      }
+    },
+    {
+      "name": "machines",
+      "request": {
+        "path": "/machines"
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "id"
+        },
+        "fingerprint": {
+          "type": "string",
+          "from": "attributes.fingerprint"
+        },
+        "name": {
+          "type": "string",
+          "from": "attributes.name"
+        },
+        "ip": {
+          "type": "string",
+          "from": "attributes.ip"
+        },
+        "hostname": {
+          "type": "string",
+          "from": "attributes.hostname"
+        },
+        "platform": {
+          "type": "string",
+          "from": "attributes.platform"
+        },
+        "cores": {
+          "type": "integer",
+          "from": "attributes.cores"
+        },
+        "require_heartbeat": {
+          "type": "boolean",
+          "from": "attributes.requireHeartbeat"
+        },
+        "heartbeat_status": {
+          "type": "string",
+          "from": "attributes.heartbeatStatus"
+        },
+        "last_heartbeat": {
+          "type": "timestamp",
+          "from": "attributes.lastHeartbeat"
+        },
+        "metadata": {
+          "type": "json",
+          "from": "attributes.metadata"
+        },
+        "created": {
+          "type": "timestamp",
+          "from": "attributes.created"
+        },
+        "updated": {
+          "type": "timestamp",
+          "from": "attributes.updated"
+        },
+        "product_id": {
+          "type": "string",
+          "from": "relationships.product.data.id"
+        },
+        "license_id": {
+          "type": "string",
+          "from": "relationships.license.data.id"
+        },
+        "owner_id": {
+          "type": "string",
+          "from": "relationships.owner.data.id"
+        }
+      }
+    },
+    {
+      "name": "users",
+      "request": {
+        "path": "/users"
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "id"
+        },
+        "email": {
+          "type": "string",
+          "from": "attributes.email"
+        },
+        "first_name": {
+          "type": "string",
+          "from": "attributes.firstName"
+        },
+        "last_name": {
+          "type": "string",
+          "from": "attributes.lastName"
+        },
+        "full_name": {
+          "type": "string",
+          "from": "attributes.fullName"
+        },
+        "status": {
+          "type": "string",
+          "from": "attributes.status"
+        },
+        "role": {
+          "type": "string",
+          "from": "attributes.role"
+        },
+        "metadata": {
+          "type": "json",
+          "from": "attributes.metadata"
+        },
+        "created": {
+          "type": "timestamp",
+          "from": "attributes.created"
+        },
+        "updated": {
+          "type": "timestamp",
+          "from": "attributes.updated"
+        },
+        "group_id": {
+          "type": "string",
+          "from": "relationships.group.data.id"
+        }
+      }
+    }
+  ]
+}
