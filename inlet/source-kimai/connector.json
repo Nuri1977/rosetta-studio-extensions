@@ -1,0 +1,259 @@
+{
+  "inlet": 1,
+  "type": "source-kimai",
+  "displayName": "Kimai",
+  "description": "Reads the timesheets, customers, projects, activities and users of a Kimai time tracker.",
+  "icon": {
+    "badge": "KI",
+    "color": "#206bc4"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-kimai",
+  "spec": {
+    "type": "object",
+    "title": "Kimai",
+    "required": [
+      "base_url",
+      "api_token"
+    ],
+    "properties": {
+      "base_url": {
+        "type": "string",
+        "title": "Kimai address",
+        "description": "The address you open Kimai at, such as https://acme.kimai.cloud or https://time.example.com.",
+        "order": 0
+      },
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "In Kimai, your profile → API access → Create (Kimai 2.x). Read timesheets of all users needs a role that may see them.",
+        "secret": true,
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "The first sync reads timesheets that begin on or after this day. Leave empty to read them all.",
+        "format": "date",
+        "order": 2
+      },
+      "lookback_days": {
+        "type": "integer",
+        "title": "Look back (days)",
+        "description": "Each later sync reads again the timesheets that began this many days before the last one read, to catch edits.",
+        "default": 7,
+        "minimum": 0,
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "base": "{{ (config.base_url ?? '') | trim | match('^(.*?)(/api)?/*$', 1) }}",
+    "token": "{{ (config.api_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.base | matches('^https?://')) }}",
+      "message": "Fill in the Kimai address, starting with https:// (such as https://time.example.com)."
+    },
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a Kimai API token (profile → API access)."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}/api",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/users/me"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Kimai refused the API token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to Kimai as {{ response.alias ?? response.username }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "",
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "timesheets",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "stop": "{{ page.number >= (headers['x-total-pages'] | int ?? 1) }}"
+      },
+      "request": {
+        "path": "/timesheets",
+        "query": {
+          "user": "all",
+          "size": 100,
+          "page": "{{ page.number }}",
+          "order": "ASC",
+          "orderBy": "begin",
+          "begin": "{{ start | iso | match('^(\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2})', 1) }}"
+        }
+      },
+      "incremental": {
+        "cursor": "begin",
+        "start": "{{ config.start_date or '2000-01-01' }}",
+        "lookback": "{{ config.lookback_days ?? 7 }}d"
+      },
+      "columns": {
+        "id": "integer",
+        "begin": "timestamp",
+        "end": "timestamp",
+        "duration": "integer",
+        "description": "string",
+        "user_id": {
+          "type": "integer",
+          "from": "user"
+        },
+        "project_id": {
+          "type": "integer",
+          "from": "project"
+        },
+        "activity_id": {
+          "type": "integer",
+          "from": "activity"
+        },
+        "rate": "number",
+        "internal_rate": {
+          "type": "number",
+          "from": "internalRate"
+        },
+        "fixed_rate": {
+          "type": "number",
+          "from": "fixedRate"
+        },
+        "hourly_rate": {
+          "type": "number",
+          "from": "hourlyRate"
+        },
+        "exported": "boolean",
+        "billable": "boolean",
+        "tags": {
+          "type": "json",
+          "from": "tags"
+        }
+      }
+    },
+    {
+      "name": "customers",
+      "request": {
+        "path": "/customers",
+        "query": {
+          "visible": 3
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "number": "string",
+        "comment": "string",
+        "visible": "boolean",
+        "billable": "boolean",
+        "currency": "string",
+        "color": "string"
+      }
+    },
+    {
+      "name": "projects",
+      "request": {
+        "path": "/projects",
+        "query": {
+          "visible": 3
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "number": "string",
+        "customer_id": {
+          "type": "integer",
+          "from": "customer"
+        },
+        "parent_title": {
+          "type": "string",
+          "from": "parentTitle"
+        },
+        "comment": "string",
+        "visible": "boolean",
+        "billable": "boolean",
+        "global_activities": {
+          "type": "boolean",
+          "from": "globalActivities"
+        },
+        "start": "date",
+        "end": "date",
+        "color": "string"
+      }
+    },
+    {
+      "name": "activities",
+      "request": {
+        "path": "/activities",
+        "query": {
+          "visible": 3
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "project_id": {
+          "type": "integer",
+          "from": "project"
+        },
+        "parent_title": {
+          "type": "string",
+          "from": "parentTitle"
+        },
+        "number": "string",
+        "comment": "string",
+        "visible": "boolean",
+        "billable": "boolean",
+        "color": "string"
+      }
+    },
+    {
+      "name": "users",
+      "request": {
+        "path": "/users",
+        "query": {
+          "visible": 3
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "username": "string",
+        "alias": "string",
+        "title": "string",
+        "account_number": {
+          "type": "string",
+          "from": "accountNumber"
+        },
+        "initials": "string",
+        "enabled": "boolean",
+        "color": "string"
+      }
+    }
+  ]
+}
