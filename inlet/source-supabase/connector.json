@@ -1,0 +1,159 @@
+{
+  "inlet": 1,
+  "type": "source-supabase",
+  "displayName": "Supabase",
+  "description": "Reads the organizations, projects, Edge Functions and storage buckets of a Supabase account through the Management API.",
+  "icon": {
+    "badge": "SB",
+    "color": "#3ecf8e"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-supabase",
+  "spec": {
+    "type": "object",
+    "title": "Supabase",
+    "required": [
+      "token"
+    ],
+    "properties": {
+      "token": {
+        "type": "string",
+        "title": "Personal access token",
+        "description": "In the Supabase dashboard, Account → Access Tokens: generate a token (it starts with sbp_).",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Supabase personal access token (Account → Access Tokens)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.supabase.com/v1",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/organizations"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Supabase refused the personal access token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to Supabase."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "dedupe": true,
+    "records": ""
+  },
+  "streams": [
+    {
+      "name": "organizations",
+      "request": {
+        "path": "/organizations"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string"
+      }
+    },
+    {
+      "name": "projects",
+      "request": {
+        "path": "/projects"
+      },
+      "columns": {
+        "id": "string",
+        "ref": {
+          "type": "string",
+          "value": "{{ record.ref ?? record.id }}"
+        },
+        "name": "string",
+        "organization_id": "string",
+        "region": "string",
+        "status": "string",
+        "created_at": "timestamp",
+        "database_host": {
+          "type": "string",
+          "from": "database.host"
+        },
+        "database_version": {
+          "type": "string",
+          "from": "database.version"
+        }
+      }
+    },
+    {
+      "name": "functions",
+      "primaryKey": [
+        "project_ref",
+        "id"
+      ],
+      "slices": {
+        "type": "parent",
+        "stream": "projects"
+      },
+      "request": {
+        "path": "/projects/{{ slice.parent.ref }}/functions"
+      },
+      "columns": {
+        "project_ref": {
+          "type": "string",
+          "value": "{{ slice.parent.ref }}"
+        },
+        "id": "string",
+        "slug": "string",
+        "name": "string",
+        "status": "string",
+        "version": "integer",
+        "verify_jwt": "boolean",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "storage_buckets",
+      "primaryKey": [
+        "project_ref",
+        "id"
+      ],
+      "slices": {
+        "type": "parent",
+        "stream": "projects",
+        "where": "{{ record.status == 'ACTIVE_HEALTHY' }}"
+      },
+      "request": {
+        "path": "/projects/{{ slice.parent.ref }}/storage/buckets"
+      },
+      "columns": {
+        "project_ref": {
+          "type": "string",
+          "value": "{{ slice.parent.ref }}"
+        },
+        "id": "string",
+        "name": "string",
+        "owner": "string",
+        "public": "boolean",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    }
+  ]
+}
