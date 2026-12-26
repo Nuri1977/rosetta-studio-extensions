@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-api-video",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: api.video",
+  "description": "An api.video source for Rosetta Inlet: reads the videos, live streams, players and webhooks of an api.video project through the api.video API.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
