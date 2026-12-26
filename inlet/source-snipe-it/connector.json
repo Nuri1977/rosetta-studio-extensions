@@ -1,0 +1,314 @@
+{
+  "inlet": 1,
+  "type": "source-snipe-it",
+  "displayName": "Snipe-IT",
+  "description": "Reads the assets, licenses, users, locations and models of a Snipe-IT server.",
+  "icon": {
+    "badge": "SI",
+    "color": "#3c8dbc"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-snipe-it",
+  "spec": {
+    "type": "object",
+    "title": "Snipe-IT",
+    "required": [
+      "url",
+      "api_key"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Server address",
+        "description": "The address of your Snipe-IT server, such as https://assets.example.com (a hosted Snipe-IT too).",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "A Snipe-IT personal access token: in Snipe-IT, your user menu → Manage API keys, create a token. It reads what your user can see.",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "base": "{{ (config.url ?? '') | trim | replace('/api/v1', '') | match('^(https?://[^/?#]+(/[^?#]*[^/?#])?)/*$', 1) }}",
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.base }}",
+      "message": "Fill in the address of your Snipe-IT server, starting with https://."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Snipe-IT API key (your user menu → Manage API keys)."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}/api/v1",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.messages }}",
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/users/me"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Snipe-IT refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to Snipe-IT as {{ response.username }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "hardware",
+      "records": "rows",
+      "paginate": {
+        "type": "offset",
+        "size": 500
+      },
+      "request": {
+        "path": "/hardware",
+        "query": {
+          "limit": 500,
+          "offset": "{{ page.offset }}",
+          "sort": "id",
+          "order": "asc"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "asset_tag": "string",
+        "serial": "string",
+        "model": {
+          "type": "string",
+          "from": "model.name"
+        },
+        "model_number": "string",
+        "status": {
+          "type": "string",
+          "from": "status_label.name"
+        },
+        "status_type": {
+          "type": "string",
+          "from": "status_label.status_meta"
+        },
+        "category": {
+          "type": "string",
+          "from": "category.name"
+        },
+        "manufacturer": {
+          "type": "string",
+          "from": "manufacturer.name"
+        },
+        "location": {
+          "type": "string",
+          "from": "location.name"
+        },
+        "company": {
+          "type": "string",
+          "from": "company.name"
+        },
+        "assigned_to": "json",
+        "purchase_cost": "string",
+        "purchase_date": {
+          "type": "date",
+          "from": "purchase_date.date"
+        },
+        "warranty_months": "string",
+        "custom_fields": "json",
+        "created_at": {
+          "type": "string",
+          "from": "created_at.datetime"
+        },
+        "updated_at": {
+          "type": "string",
+          "from": "updated_at.datetime"
+        }
+      }
+    },
+    {
+      "name": "licenses",
+      "records": "rows",
+      "paginate": {
+        "type": "offset",
+        "size": 500
+      },
+      "request": {
+        "path": "/licenses",
+        "query": {
+          "limit": 500,
+          "offset": "{{ page.offset }}",
+          "sort": "id",
+          "order": "asc"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "manufacturer": {
+          "type": "string",
+          "from": "manufacturer.name"
+        },
+        "product_key": "string",
+        "seats": "integer",
+        "free_seats_count": "integer",
+        "expiration_date": {
+          "type": "date",
+          "from": "expiration_date.date"
+        },
+        "purchase_cost": "string",
+        "category": {
+          "type": "string",
+          "from": "category.name"
+        },
+        "created_at": {
+          "type": "string",
+          "from": "created_at.datetime"
+        },
+        "updated_at": {
+          "type": "string",
+          "from": "updated_at.datetime"
+        }
+      }
+    },
+    {
+      "name": "users",
+      "records": "rows",
+      "paginate": {
+        "type": "offset",
+        "size": 500
+      },
+      "request": {
+        "path": "/users",
+        "query": {
+          "limit": 500,
+          "offset": "{{ page.offset }}",
+          "sort": "id",
+          "order": "asc"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "username": "string",
+        "name": "string",
+        "email": "string",
+        "employee_num": "string",
+        "jobtitle": "string",
+        "department": {
+          "type": "string",
+          "from": "department.name"
+        },
+        "location": {
+          "type": "string",
+          "from": "location.name"
+        },
+        "activated": "boolean",
+        "assets_count": "integer",
+        "licenses_count": "integer",
+        "created_at": {
+          "type": "string",
+          "from": "created_at.datetime"
+        },
+        "updated_at": {
+          "type": "string",
+          "from": "updated_at.datetime"
+        }
+      }
+    },
+    {
+      "name": "locations",
+      "records": "rows",
+      "paginate": {
+        "type": "offset",
+        "size": 500
+      },
+      "request": {
+        "path": "/locations",
+        "query": {
+          "limit": 500,
+          "offset": "{{ page.offset }}",
+          "sort": "id",
+          "order": "asc"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "city": "string",
+        "state": "string",
+        "country": "string",
+        "assets_count": "integer",
+        "parent": {
+          "type": "string",
+          "from": "parent.name"
+        },
+        "created_at": {
+          "type": "string",
+          "from": "created_at.datetime"
+        },
+        "updated_at": {
+          "type": "string",
+          "from": "updated_at.datetime"
+        }
+      }
+    },
+    {
+      "name": "models",
+      "records": "rows",
+      "paginate": {
+        "type": "offset",
+        "size": 500
+      },
+      "request": {
+        "path": "/models",
+        "query": {
+          "limit": 500,
+          "offset": "{{ page.offset }}",
+          "sort": "id",
+          "order": "asc"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "model_number": "string",
+        "manufacturer": {
+          "type": "string",
+          "from": "manufacturer.name"
+        },
+        "category": {
+          "type": "string",
+          "from": "category.name"
+        },
+        "assets_count": "integer",
+        "created_at": {
+          "type": "string",
+          "from": "created_at.datetime"
+        },
+        "updated_at": {
+          "type": "string",
+          "from": "updated_at.datetime"
+        }
+      }
+    }
+  ]
+}
