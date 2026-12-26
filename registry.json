@@ -1625,6 +1625,20 @@
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
     },
     {
+      "id": "rosetta-studio.inlet-source-agile-crm",
+      "name": "inlet-source-agile-crm",
+      "displayName": "Inlet source: Agile CRM",
+      "description": "An Agile CRM source for Rosetta Inlet: reads the contacts, companies, deals and users of an Agile CRM account through its REST API.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-agile-crm",
+      "download": "dist/rosetta-studio.inlet-source-agile-crm-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
       "id": "rosetta-studio.inlet-source-aha",
       "name": "inlet-source-aha",
       "displayName": "Inlet source: Aha!",
@@ -2577,6 +2591,20 @@
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
     },
     {
+      "id": "rosetta-studio.inlet-source-contentstack",
+      "name": "inlet-source-contentstack",
+      "displayName": "Inlet source: Contentstack",
+      "description": "A Contentstack source for Rosetta Inlet: reads the content types, published entries and assets of a stack through the Content Delivery API.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-contentstack",
+      "download": "dist/rosetta-studio.inlet-source-contentstack-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
       "id": "rosetta-studio.inlet-source-copper",
       "name": "inlet-source-copper",
       "displayName": "Inlet source: Copper",
@@ -2726,6 +2754,20 @@
       "category": "ingestion",
       "path": "inlet/source-digitalocean",
       "download": "dist/rosetta-studio.inlet-source-digitalocean-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
+      "id": "rosetta-studio.inlet-source-directus",
+      "name": "inlet-source-directus",
+      "displayName": "Inlet source: Directus",
+      "description": "A Directus source for Rosetta Inlet: reads the collections, fields and items of a Directus project that a static token can see.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-directus",
+      "download": "dist/rosetta-studio.inlet-source-directus-0.1.0.zip",
       "studio": ">=2.0.0",
       "author": "Rosetta Studio core team",
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
@@ -3062,6 +3104,20 @@
       "category": "ingestion",
       "path": "inlet/source-flutterwave",
       "download": "dist/rosetta-studio.inlet-source-flutterwave-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
+      "id": "rosetta-studio.inlet-source-fly-io",
+      "name": "inlet-source-fly-io",
+      "displayName": "Inlet source: Fly.io",
+      "description": "A Fly.io source for Rosetta Inlet: reads the apps, Machines and volumes of a Fly.io organization through the Machines API.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-fly-io",
+      "download": "dist/rosetta-studio.inlet-source-fly-io-0.1.0.zip",
       "studio": ">=2.0.0",
       "author": "Rosetta Studio core team",
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
@@ -4957,6 +5013,34 @@
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
     },
     {
+      "id": "rosetta-studio.inlet-source-plivo",
+      "name": "inlet-source-plivo",
+      "displayName": "Inlet source: Plivo",
+      "description": "A Plivo source for Rosetta Inlet: reads the messages, calls, phone numbers and applications of a Plivo account through the Plivo API.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-plivo",
+      "download": "dist/rosetta-studio.inlet-source-plivo-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
+      "id": "rosetta-studio.inlet-source-pocketbase",
+      "name": "inlet-source-pocketbase",
+      "displayName": "Inlet source: PocketBase",
+      "description": "A PocketBase source for Rosetta Inlet: reads the collections and records of a PocketBase server, with a superuser token.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-pocketbase",
+      "download": "dist/rosetta-studio.inlet-source-pocketbase-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
       "id": "rosetta-studio.inlet-source-podium",
       "name": "inlet-source-podium",
       "displayName": "Inlet source: Podium",
@@ -5050,6 +5134,20 @@
       "category": "ingestion",
       "path": "inlet/source-printful",
       "download": "dist/rosetta-studio.inlet-source-printful-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
+      "id": "rosetta-studio.inlet-source-printify",
+      "name": "inlet-source-printify",
+      "displayName": "Inlet source: Printify",
+      "description": "A Printify source for Rosetta Inlet: reads the shops, products and orders of a Printify account through the Printify API.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-printify",
+      "download": "dist/rosetta-studio.inlet-source-printify-0.1.0.zip",
       "studio": ">=2.0.0",
       "author": "Rosetta Studio core team",
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
@@ -5881,6 +5979,20 @@
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
     },
     {
+      "id": "rosetta-studio.inlet-source-strapi",
+      "name": "inlet-source-strapi",
+      "displayName": "Inlet source: Strapi",
+      "description": "A Strapi source for Rosetta Inlet: reads the entries of the Strapi collection types picked, through the REST API, with an API token.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-strapi",
+      "download": "dist/rosetta-studio.inlet-source-strapi-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
       "id": "rosetta-studio.inlet-source-stripe",
       "name": "inlet-source-stripe",
       "displayName": "Inlet source: Stripe",
@@ -5904,6 +6016,20 @@
       "category": "ingestion",
       "path": "inlet/source-sumup",
       "download": "dist/rosetta-studio.inlet-source-sumup-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
+      "id": "rosetta-studio.inlet-source-supabase",
+      "name": "inlet-source-supabase",
+      "displayName": "Inlet source: Supabase",
+      "description": "A Supabase source for Rosetta Inlet: reads the organizations, projects, Edge Functions and storage buckets of a Supabase account through the Management API.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-supabase",
+      "download": "dist/rosetta-studio.inlet-source-supabase-0.1.0.zip",
       "studio": ">=2.0.0",
       "author": "Rosetta Studio core team",
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
@@ -6002,6 +6128,20 @@
       "category": "ingestion",
       "path": "inlet/source-teamwork",
       "download": "dist/rosetta-studio.inlet-source-teamwork-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
+      "id": "rosetta-studio.inlet-source-telnyx",
+      "name": "inlet-source-telnyx",
+      "displayName": "Inlet source: Telnyx",
+      "description": "A Telnyx source for Rosetta Inlet: reads the phone numbers, messaging profiles, connections and number orders of a Telnyx account through the API v2.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-telnyx",
+      "download": "dist/rosetta-studio.inlet-source-telnyx-0.1.0.zip",
       "studio": ">=2.0.0",
       "author": "Rosetta Studio core team",
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
