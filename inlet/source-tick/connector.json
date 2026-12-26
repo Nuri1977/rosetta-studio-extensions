@@ -1,0 +1,233 @@
+{
+  "inlet": 1,
+  "type": "source-tick",
+  "displayName": "Tick",
+  "description": "Reads the clients, projects, tasks, users and time entries of a Tick (tickspot.com) subscription.",
+  "icon": {
+    "badge": "TI",
+    "color": "#3e9d3e"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-tick",
+  "spec": {
+    "type": "object",
+    "title": "Tick",
+    "required": [
+      "subscription_id",
+      "api_token",
+      "email"
+    ],
+    "properties": {
+      "subscription_id": {
+        "type": "string",
+        "title": "Subscription ID",
+        "description": "The number in your Tick address: 12345 for www.tickspot.com/12345/.",
+        "order": 0
+      },
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "In Tick, your profile (My Profile) → API Token for this subscription.",
+        "secret": true,
+        "order": 1
+      },
+      "email": {
+        "type": "string",
+        "title": "Contact email",
+        "description": "Tick asks every API client to name an email it can write to if something goes wrong; it is sent in the User-Agent header.",
+        "order": 2
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "The first sync reads time entries changed on or after this day. Leave empty to read them all.",
+        "format": "date",
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.api_token ?? '') | trim }}",
+    "sub": "{{ (config.subscription_id ?? '') | trim | match('(\\d+)', 1) }}",
+    "email": "{{ (config.email ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.sub }}",
+      "message": "Give the Tick subscription ID, the number in www.tickspot.com/12345/."
+    },
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a Tick API token (My Profile → API Token)."
+    },
+    {
+      "when": "{{ not (vars.email | matches('@')) }}",
+      "message": "Give a contact email; Tick asks API clients to send one."
+    }
+  ],
+  "requester": {
+    "base": "https://www.tickspot.com/{{ vars.sub }}/api/v2",
+    "headers": {
+      "User-Agent": "Rosetta Inlet ({{ vars.email }})"
+    },
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "Token token={{ vars.token }}"
+    },
+    "error": [
+      "{{ response.errors }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/me.json"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Tick refused the API token ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 404,
+        "message": "Tick has no subscription {{ vars.sub }} for this token."
+      }
+    ],
+    "success": "Signed in to Tick as {{ response.first_name }} {{ response.last_name }} ({{ response.company }})."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "",
+    "paginate": {
+      "type": "page_number",
+      "size": 100
+    },
+    "request": {
+      "query": {
+        "page": "{{ page.number }}"
+      }
+    }
+  },
+  "streams": [
+    {
+      "name": "clients",
+      "request": {
+        "path": "/clients/all.json"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "archive": "boolean",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "projects",
+      "slices": {
+        "type": "list",
+        "values": [
+          "open",
+          "closed"
+        ]
+      },
+      "request": {
+        "path": "{{ if(slice.value == 'closed', '/projects/closed.json', '/projects.json') }}"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "external_id": "string",
+        "client_id": "integer",
+        "owner_id": "integer",
+        "budget": "number",
+        "billable": "boolean",
+        "recurring": "boolean",
+        "notifications": "boolean",
+        "date_closed": "date",
+        "state": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "tasks",
+      "slices": {
+        "type": "list",
+        "values": [
+          "open",
+          "closed"
+        ]
+      },
+      "request": {
+        "path": "{{ if(slice.value == 'closed', '/tasks/closed.json', '/tasks.json') }}"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "external_id": "string",
+        "project_id": "integer",
+        "budget": "number",
+        "position": "integer",
+        "billable": "boolean",
+        "date_closed": "date",
+        "state": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "users",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "maxPages": 1
+      },
+      "request": {
+        "path": "/users.json"
+      },
+      "columns": {
+        "id": "integer",
+        "first_name": "string",
+        "last_name": "string",
+        "email": "string",
+        "timezone": "string",
+        "billable_rate": "number",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "entries",
+      "request": {
+        "path": "/entries.json",
+        "query": {
+          "updated_at": "{{ start | iso }}"
+        }
+      },
+      "incremental": {
+        "cursor": "updated_at",
+        "start": "{{ config.start_date or '2000-01-01' }}"
+      },
+      "columns": {
+        "id": "integer",
+        "date": "date",
+        "hours": "number",
+        "notes": "string",
+        "task_id": "integer",
+        "user_id": "integer",
+        "billed": "boolean",
+        "billable": "boolean",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    }
+  ]
+}
