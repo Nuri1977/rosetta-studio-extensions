@@ -1,0 +1,159 @@
+{
+  "inlet": 1,
+  "type": "source-baserow",
+  "displayName": "Baserow",
+  "description": "Reads the tables, fields and rows of a Baserow workspace that a database token can see.",
+  "icon": {
+    "badge": "BR",
+    "color": "#5190ef"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-baserow",
+  "spec": {
+    "type": "object",
+    "title": "Baserow",
+    "required": [
+      "token"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Server address",
+        "description": "https://api.baserow.io for Baserow cloud, or the address of your own Baserow server.",
+        "default": "https://api.baserow.io",
+        "order": 0
+      },
+      "token": {
+        "type": "string",
+        "title": "Database token",
+        "description": "A Baserow database token: in Baserow, Settings → Database tokens, create a token with read access to the databases to load.",
+        "secret": true,
+        "order": 1
+      },
+      "table_ids": {
+        "type": "string",
+        "title": "Table IDs",
+        "description": "Only these tables, as a comma-separated list of table IDs (the number in a table's address). Empty for every table the token can read.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "base": "{{ (config.url or 'https://api.baserow.io') | trim | match('^(https?://[^/?#]+)(/api)?/*$', 1) }}",
+    "key": "{{ (config.token ?? '') | trim }}",
+    "ids": "{{ (config.table_ids ?? '') | replace(' ', '') | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.base }}",
+      "message": "The server address should look like https://api.baserow.io."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Baserow database token (Settings → Database tokens)."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}/api",
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "Token {{ vars.key }}"
+    },
+    "error": [
+      "{{ response.detail }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/database/tokens/check/"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Baserow refused the database token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to Baserow with the database token."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "tables",
+      "records": {
+        "path": "",
+        "where": "{{ not vars.ids or (record.id | string) in vars.ids }}"
+      },
+      "request": {
+        "path": "/database/tables/all-tables/"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "order": "integer",
+        "database_id": "integer"
+      }
+    },
+    {
+      "name": "fields",
+      "records": "",
+      "slices": {
+        "type": "parent",
+        "stream": "tables"
+      },
+      "request": {
+        "path": "/database/fields/table/{{ slice.parent.id }}/"
+      },
+      "columns": {
+        "id": "integer",
+        "table_id": "integer",
+        "name": "string",
+        "order": "integer",
+        "type": "string",
+        "primary": "boolean",
+        "read_only": "boolean"
+      }
+    },
+    {
+      "name": "rows",
+      "records": "results",
+      "slices": {
+        "type": "parent",
+        "stream": "tables"
+      },
+      "primaryKey": [
+        "table_id",
+        "id"
+      ],
+      "request": {
+        "path": "/database/rows/table/{{ slice.parent.id }}/",
+        "query": {
+          "user_field_names": "true",
+          "size": 200
+        }
+      },
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response.next }}"
+      },
+      "columns": {
+        "table_id": {
+          "type": "integer",
+          "value": "{{ slice.parent.id }}"
+        },
+        "id": "integer",
+        "order": "string",
+        "data": {
+          "type": "json",
+          "value": "{{ record }}"
+        }
+      }
+    }
+  ]
+}

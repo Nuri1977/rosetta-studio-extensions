@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-baserow",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Baserow",
+  "description": "A Baserow source for Rosetta Inlet: reads the tables, fields and rows of a Baserow workspace that a database token can see.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
