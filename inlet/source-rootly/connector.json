@@ -1,0 +1,333 @@
+{
+  "inlet": 1,
+  "type": "source-rootly",
+  "displayName": "Rootly",
+  "description": "Reads the incidents, services, teams, severities and users of a Rootly organization.",
+  "icon": {
+    "badge": "RT",
+    "color": "#6c3df4"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-rootly",
+  "spec": {
+    "type": "object",
+    "title": "Rootly",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "A Rootly API key: in Rootly, Organization settings → API keys, generate a key (a global key reads every team).",
+        "secret": true,
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read incidents changed on or after this day (YYYY-MM-DD). Empty for everything.",
+        "format": "date",
+        "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Rootly API key (Organization settings → API keys)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.rootly.com/v1",
+    "headers": {
+      "accept": "application/vnd.api+json"
+    },
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.errors[0].detail }}",
+      "{{ response.errors[0].title }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/users/me"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Rootly refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to Rootly as {{ response.data.attributes.full_name ?? response.data.attributes.email }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "incidents",
+      "records": "data",
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response.links.next }}"
+      },
+      "request": {
+        "path": "/incidents",
+        "query": {
+          "page[size]": 100,
+          "page[number]": 1,
+          "sort": "updated_at",
+          "filter[updated_at][gt]": "{{ start | iso }}"
+        }
+      },
+      "incremental": {
+        "cursor": "updated_at",
+        "start": "{{ config.start_date or '2000-01-01' }}",
+        "lookback": "1h",
+        "filter": true
+      },
+      "columns": {
+        "id": "string",
+        "sequential_id": {
+          "type": "integer",
+          "from": "attributes.sequential_id"
+        },
+        "title": {
+          "type": "string",
+          "from": "attributes.title"
+        },
+        "slug": {
+          "type": "string",
+          "from": "attributes.slug"
+        },
+        "summary": {
+          "type": "string",
+          "from": "attributes.summary"
+        },
+        "status": {
+          "type": "string",
+          "from": "attributes.status"
+        },
+        "kind": {
+          "type": "string",
+          "from": "attributes.kind"
+        },
+        "severity": {
+          "type": "string",
+          "from": "attributes.severity.data.attributes.name"
+        },
+        "url": {
+          "type": "string",
+          "from": "attributes.url"
+        },
+        "private": {
+          "type": "boolean",
+          "from": "attributes.private"
+        },
+        "labels": {
+          "type": "json",
+          "from": "attributes.labels"
+        },
+        "services": {
+          "type": "json",
+          "from": "attributes.services"
+        },
+        "started_at": {
+          "type": "timestamp",
+          "from": "attributes.started_at"
+        },
+        "mitigated_at": {
+          "type": "timestamp",
+          "from": "attributes.mitigated_at"
+        },
+        "resolved_at": {
+          "type": "timestamp",
+          "from": "attributes.resolved_at"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "attributes.created_at"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "attributes.updated_at"
+        }
+      }
+    },
+    {
+      "name": "services",
+      "records": "data",
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response.links.next }}"
+      },
+      "request": {
+        "path": "/services",
+        "query": {
+          "page[size]": 100,
+          "page[number]": 1
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": {
+          "type": "string",
+          "from": "attributes.name"
+        },
+        "slug": {
+          "type": "string",
+          "from": "attributes.slug"
+        },
+        "description": {
+          "type": "string",
+          "from": "attributes.description"
+        },
+        "color": {
+          "type": "string",
+          "from": "attributes.color"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "attributes.created_at"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "attributes.updated_at"
+        }
+      }
+    },
+    {
+      "name": "teams",
+      "records": "data",
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response.links.next }}"
+      },
+      "request": {
+        "path": "/teams",
+        "query": {
+          "page[size]": 100,
+          "page[number]": 1
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": {
+          "type": "string",
+          "from": "attributes.name"
+        },
+        "slug": {
+          "type": "string",
+          "from": "attributes.slug"
+        },
+        "description": {
+          "type": "string",
+          "from": "attributes.description"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "attributes.created_at"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "attributes.updated_at"
+        }
+      }
+    },
+    {
+      "name": "severities",
+      "records": "data",
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response.links.next }}"
+      },
+      "request": {
+        "path": "/severities",
+        "query": {
+          "page[size]": 100,
+          "page[number]": 1
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": {
+          "type": "string",
+          "from": "attributes.name"
+        },
+        "slug": {
+          "type": "string",
+          "from": "attributes.slug"
+        },
+        "severity": {
+          "type": "string",
+          "from": "attributes.severity"
+        },
+        "description": {
+          "type": "string",
+          "from": "attributes.description"
+        },
+        "color": {
+          "type": "string",
+          "from": "attributes.color"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "attributes.created_at"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "attributes.updated_at"
+        }
+      }
+    },
+    {
+      "name": "users",
+      "records": "data",
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response.links.next }}"
+      },
+      "request": {
+        "path": "/users",
+        "query": {
+          "page[size]": 100,
+          "page[number]": 1
+        }
+      },
+      "columns": {
+        "id": "string",
+        "email": {
+          "type": "string",
+          "from": "attributes.email"
+        },
+        "full_name": {
+          "type": "string",
+          "from": "attributes.full_name"
+        },
+        "time_zone": {
+          "type": "string",
+          "from": "attributes.time_zone"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "attributes.created_at"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "attributes.updated_at"
+        }
+      }
+    }
+  ]
+}

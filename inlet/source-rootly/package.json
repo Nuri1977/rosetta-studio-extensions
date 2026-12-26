@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-rootly",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Rootly",
+  "description": "A Rootly source for Rosetta Inlet: reads the incidents, services, teams, severities and users of a Rootly organization.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
