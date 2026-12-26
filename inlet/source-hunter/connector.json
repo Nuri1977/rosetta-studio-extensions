@@ -1,0 +1,192 @@
+{
+  "inlet": 1,
+  "type": "source-hunter",
+  "displayName": "Hunter",
+  "description": "Reads the leads, lead lists, campaigns and campaign recipients of a Hunter account.",
+  "icon": {
+    "badge": "HU",
+    "color": "#fa5320"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-hunter",
+  "spec": {
+    "type": "object",
+    "title": "Hunter",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "In Hunter, API → API keys. Copy a key.",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Hunter API key (API → API keys)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.hunter.io/v2",
+    "auth": {
+      "type": "query",
+      "name": "api_key",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.errors[0].details }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/account"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Hunter refused the API key ({{ error ?? 'forbidden' }})."
+      }
+    ],
+    "success": "Signed in to Hunter as {{ response.data.email }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "paginate": {
+      "type": "offset",
+      "size": 100
+    }
+  },
+  "streams": [
+    {
+      "name": "leads",
+      "request": {
+        "path": "/leads",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "records": "data.leads",
+      "columns": {
+        "id": "integer",
+        "email": "string",
+        "first_name": "string",
+        "last_name": "string",
+        "position": "string",
+        "company": "string",
+        "company_industry": "string",
+        "company_size": "string",
+        "confidence_score": "integer",
+        "website": "string",
+        "country_code": "string",
+        "linkedin_url": "string",
+        "phone_number": "string",
+        "twitter": "string",
+        "source": "string",
+        "sync_status": "string",
+        "notes": "string",
+        "sending_status": "string",
+        "verification_status": {
+          "type": "string",
+          "from": "verification.status"
+        },
+        "verification_date": {
+          "type": "timestamp",
+          "from": "verification.date"
+        },
+        "leads_list_id": {
+          "type": "integer",
+          "from": "leads_list.id"
+        },
+        "leads_list_name": {
+          "type": "string",
+          "from": "leads_list.name"
+        },
+        "last_activity_at": "timestamp",
+        "last_contacted_at": "timestamp",
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "name": "leads_lists",
+      "request": {
+        "path": "/leads_lists",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "records": "data.leads_lists",
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "leads_count": "integer",
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "name": "campaigns",
+      "request": {
+        "path": "/campaigns",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "records": "data.campaigns",
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "recipients_count": "integer",
+        "editable": "boolean",
+        "started": "boolean",
+        "archived": "boolean",
+        "paused": "boolean",
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "name": "campaign_recipients",
+      "primaryKey": [
+        "campaign_id",
+        "email"
+      ],
+      "slices": {
+        "type": "parent",
+        "stream": "campaigns"
+      },
+      "request": {
+        "path": "/campaigns/{{ slice.parent.id }}/recipients",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "records": "data.recipients",
+      "columns": {
+        "campaign_id": {
+          "type": "integer",
+          "value": "{{ slice.parent.id }}"
+        },
+        "email": "string",
+        "first_name": "string",
+        "last_name": "string",
+        "position": "string",
+        "company": "string",
+        "website": "string",
+        "sending_status": "string",
+        "lead_id": "integer"
+      }
+    }
+  ]
+}
