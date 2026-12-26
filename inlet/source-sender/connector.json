@@ -1,0 +1,155 @@
+{
+  "inlet": 1,
+  "type": "source-sender",
+  "displayName": "Sender",
+  "description": "Reads the subscribers, groups and campaigns of a Sender (sender.net) account through the Sender API v2.",
+  "icon": {
+    "badge": "SN",
+    "color": "#ff6b35"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-sender",
+  "spec": {
+    "type": "object",
+    "title": "Sender",
+    "required": [
+      "api_token"
+    ],
+    "properties": {
+      "api_token": {
+        "type": "string",
+        "title": "API access token",
+        "description": "In Sender, Settings → API access tokens: create a token.",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Sender API access token (Settings → API access tokens)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.sender.net/v2",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.key }}"
+    },
+    "error": "{{ response.message }}"
+  },
+  "check": {
+    "request": {
+      "path": "/groups"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Sender refused the API token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to Sender."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "dedupe": true,
+    "records": "data",
+    "paginate": {
+      "type": "page_number",
+      "startAt": 1,
+      "size": 100,
+      "stop": "{{ not response.links.next }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "subscribers",
+      "request": {
+        "path": "/subscribers",
+        "query": {
+          "page": "{{ page.number }}",
+          "limit": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "email": "string",
+        "firstname": "string",
+        "lastname": "string",
+        "phone": "string",
+        "email_status": {
+          "type": "string",
+          "from": "status.email"
+        },
+        "created": "timestamp",
+        "bounced_at": "timestamp",
+        "unsubscribed_at": "timestamp",
+        "location": "string",
+        "subscriber_tags": "json",
+        "columns": "json"
+      }
+    },
+    {
+      "name": "groups",
+      "request": {
+        "path": "/groups",
+        "query": {
+          "page": "{{ page.number }}",
+          "limit": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "title": "string",
+        "recipient_count": "integer",
+        "active_subscribers": "integer",
+        "unsubscribed_count": "integer",
+        "bounced_count": "integer",
+        "phone_count": "integer",
+        "active_phone_count": "integer",
+        "created": "timestamp",
+        "modified": "timestamp"
+      }
+    },
+    {
+      "name": "campaigns",
+      "request": {
+        "path": "/campaigns",
+        "query": {
+          "page": "{{ page.number }}",
+          "limit": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "subject": "string",
+        "title": "string",
+        "preheader": "string",
+        "reply_to": "string",
+        "from": "string",
+        "language": "string",
+        "status": "string",
+        "last_action": "string",
+        "editor": "string",
+        "created": "timestamp",
+        "modified": "timestamp",
+        "schedule_time": "timestamp",
+        "sent_time": "timestamp",
+        "recipient_count": "integer",
+        "sent_count": "integer",
+        "send_to_all": "boolean",
+        "opens": "integer",
+        "clicks": "integer",
+        "bounces_count": "integer",
+        "campaign_groups": "json",
+        "segments": "json"
+      }
+    }
+  ]
+}
