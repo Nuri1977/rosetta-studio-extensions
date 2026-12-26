@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-buzzsprout",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Buzzsprout",
+  "description": "A Buzzsprout source for Rosetta Inlet: reads the podcasts and episodes, with play counts, of a Buzzsprout account.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
