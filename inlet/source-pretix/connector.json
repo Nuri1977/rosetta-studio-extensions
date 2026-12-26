@@ -1,0 +1,217 @@
+{
+  "inlet": 1,
+  "type": "source-pretix",
+  "displayName": "pretix",
+  "description": "Reads the events, orders and order positions (tickets) of a pretix organizer.",
+  "icon": {
+    "badge": "PX",
+    "color": "#3b1c4a"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-pretix",
+  "spec": {
+    "type": "object",
+    "title": "pretix",
+    "required": [
+      "organizer",
+      "api_token"
+    ],
+    "properties": {
+      "organizer": {
+        "type": "string",
+        "title": "Organizer",
+        "description": "The organizer short form, as in pretix.eu/control/organizer/<organizer>/.",
+        "order": 0
+      },
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "In pretix, Organizer → Teams → a team with access to the events → API tokens → Add.",
+        "secret": true,
+        "order": 1
+      },
+      "server_url": {
+        "type": "string",
+        "title": "Server",
+        "description": "https://pretix.eu for pretix Hosted, or the address of your own pretix.",
+        "default": "https://pretix.eu",
+        "order": 2
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "The first sync reads orders changed on or after this day. Leave empty to read them all.",
+        "format": "date",
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.api_token ?? '') | trim }}",
+    "org": "{{ (config.organizer ?? '') | trim }}",
+    "server": "{{ ((config.server_url ?? '') | trim | default('https://pretix.eu')) | replace('/api/v1', '') | match('^(.*?)/*$', 1) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.org }}",
+      "message": "Give the pretix organizer short form."
+    },
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a pretix API token (Organizer → Teams → API tokens)."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.server }}/api/v1",
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "Token {{ vars.token }}"
+    },
+    "error": [
+      "{{ response.detail }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/organizers/{{ vars.org }}/"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "pretix refused the API token ({{ error ?? 'forbidden' }})."
+      },
+      {
+        "status": 404,
+        "message": "pretix has no organizer {{ vars.org }} that this token can see."
+      }
+    ],
+    "success": "Connected to the pretix organizer {{ response.name }}."
+  },
+  "defaults": {
+    "records": "results",
+    "paginate": {
+      "type": "next_url",
+      "url": "{{ response.next }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "events",
+      "primaryKey": "slug",
+      "request": {
+        "path": "/organizers/{{ vars.org }}/events/"
+      },
+      "columns": {
+        "slug": "string",
+        "name": "json",
+        "live": "boolean",
+        "testmode": "boolean",
+        "currency": "string",
+        "date_from": "timestamp",
+        "date_to": "timestamp",
+        "date_admission": "timestamp",
+        "is_public": "boolean",
+        "presale_start": "timestamp",
+        "presale_end": "timestamp",
+        "location": "json",
+        "geo_lat": "number",
+        "geo_lon": "number",
+        "has_subevents": "boolean",
+        "timezone": "string",
+        "public_url": "string",
+        "meta_data": "json"
+      }
+    },
+    {
+      "name": "orders",
+      "primaryKey": [
+        "event",
+        "code"
+      ],
+      "request": {
+        "path": "/organizers/{{ vars.org }}/orders/",
+        "query": {
+          "ordering": "last_modified",
+          "modified_since": "{{ start | iso }}"
+        }
+      },
+      "incremental": {
+        "cursor": "last_modified",
+        "start": "{{ config.start_date ?? null }}"
+      },
+      "columns": {
+        "code": "string",
+        "event": "string",
+        "status": "string",
+        "testmode": "boolean",
+        "email": "string",
+        "phone": "string",
+        "locale": "string",
+        "sales_channel": "string",
+        "datetime": "timestamp",
+        "expires": "timestamp",
+        "last_modified": "timestamp",
+        "cancellation_date": "timestamp",
+        "total": "number",
+        "comment": "string",
+        "require_approval": "boolean",
+        "valid_if_pending": "boolean",
+        "checkin_attention": "boolean",
+        "customer": "string",
+        "invoice_address": "json",
+        "fees": "json",
+        "payments": "json",
+        "refunds": "json"
+      }
+    },
+    {
+      "name": "order_positions",
+      "primaryKey": "id",
+      "request": {
+        "path": "/organizers/{{ vars.org }}/orders/",
+        "query": {
+          "ordering": "last_modified",
+          "modified_since": "{{ start | iso }}"
+        }
+      },
+      "records": {
+        "path": "results",
+        "each": "positions"
+      },
+      "incremental": {
+        "cursor": "order_last_modified",
+        "start": "{{ config.start_date ?? null }}"
+      },
+      "columns": {
+        "id": "integer",
+        "order": "string",
+        "event": {
+          "type": "string",
+          "value": "{{ parent.event }}"
+        },
+        "positionid": "integer",
+        "item": "integer",
+        "variation": "integer",
+        "price": "number",
+        "attendee_name": "string",
+        "attendee_email": "string",
+        "company": "string",
+        "city": "string",
+        "country": "string",
+        "subevent": "integer",
+        "valid_from": "timestamp",
+        "valid_until": "timestamp",
+        "canceled": "boolean",
+        "checkins": "json",
+        "answers": "json",
+        "order_last_modified": {
+          "type": "timestamp",
+          "value": "{{ parent.last_modified }}"
+        }
+      }
+    }
+  ]
+}
