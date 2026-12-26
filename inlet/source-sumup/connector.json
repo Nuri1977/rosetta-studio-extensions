@@ -1,0 +1,202 @@
+{
+  "inlet": 1,
+  "type": "source-sumup",
+  "displayName": "SumUp",
+  "description": "Reads the transactions, payouts, card readers and online checkouts of a SumUp merchant account.",
+  "icon": {
+    "badge": "SU",
+    "color": "#1a1a1a"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-sumup",
+  "spec": {
+    "type": "object",
+    "title": "SumUp",
+    "required": [
+      "api_key",
+      "merchant_code"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "In the SumUp dashboard, Settings → For developers → Toolkit → API keys → Create. It starts with sup_sk_.",
+        "secret": true,
+        "order": 0
+      },
+      "merchant_code": {
+        "type": "string",
+        "title": "Merchant code",
+        "description": "Your merchant code, shown in the dashboard under your profile (such as MH4H92C7).",
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read transactions and payouts from this day (YYYY-MM-DD). Empty for everything.",
+        "format": "date",
+        "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "code": "{{ (config.merchant_code ?? '') | trim | upper }}",
+    "from": "{{ config.start_date or '2000-01-01' }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a SumUp API key (Settings → For developers → API keys)."
+    },
+    {
+      "when": "{{ not vars.code }}",
+      "message": "Fill in your SumUp merchant code (shown under your profile)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.sumup.com",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error_message }}",
+      "{{ response.error_code }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/v0.1/me"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "SumUp refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to SumUp as {{ response.merchant_profile.company_name }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "dedupe": true,
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "transactions",
+      "records": "items",
+      "paginate": {
+        "type": "token",
+        "token": "{{ page.lastRecord.id }}"
+      },
+      "incremental": {
+        "cursor": "timestamp",
+        "start": "{{ vars.from }}",
+        "lookback": "1h"
+      },
+      "request": {
+        "path": "/v2.1/merchants/{{ vars.code }}/transactions/history",
+        "query": {
+          "limit": 100,
+          "order": "ascending",
+          "oldest_time": "{{ start | iso }}",
+          "oldest_ref": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "transaction_code": "string",
+        "transaction_id": "string",
+        "type": "string",
+        "status": "string",
+        "amount": "number",
+        "currency": "string",
+        "payment_type": "string",
+        "card_type": "string",
+        "entry_mode": "string",
+        "installments_count": "integer",
+        "product_summary": "string",
+        "payouts_total": "integer",
+        "payouts_received": "integer",
+        "payout_plan": "string",
+        "refunded_amount": "number",
+        "user": "string",
+        "client_transaction_id": "string",
+        "timestamp": "timestamp"
+      }
+    },
+    {
+      "name": "payouts",
+      "records": "",
+      "request": {
+        "path": "/v1.0/merchants/{{ vars.code }}/payouts",
+        "query": {
+          "start_date": "{{ vars.from | date }}",
+          "end_date": "{{ now | date }}",
+          "limit": 1000,
+          "order": "asc"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "type": "string",
+        "status": "string",
+        "amount": "number",
+        "fee": "number",
+        "currency": "string",
+        "date": "date",
+        "reference": "string",
+        "transaction_code": "string"
+      }
+    },
+    {
+      "name": "readers",
+      "records": "items",
+      "request": {
+        "path": "/v0.1/merchants/{{ vars.code }}/readers"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "status": "string",
+        "device_identifier": {
+          "type": "string",
+          "from": "device.identifier"
+        },
+        "device_model": {
+          "type": "string",
+          "from": "device.model"
+        },
+        "metadata": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "checkouts",
+      "records": "",
+      "request": {
+        "path": "/v0.1/checkouts"
+      },
+      "columns": {
+        "id": "string",
+        "checkout_reference": "string",
+        "merchant_code": "string",
+        "description": "string",
+        "amount": "number",
+        "currency": "string",
+        "status": "string",
+        "date": "timestamp",
+        "valid_until": "timestamp",
+        "transactions": "json"
+      }
+    }
+  ]
+}
