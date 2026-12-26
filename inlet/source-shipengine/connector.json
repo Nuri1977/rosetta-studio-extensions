@@ -1,0 +1,233 @@
+{
+  "inlet": 1,
+  "type": "source-shipengine",
+  "displayName": "ShipEngine",
+  "description": "Reads the shipments, labels, carriers and warehouses of a ShipEngine account.",
+  "icon": {
+    "badge": "SE",
+    "color": "#1d6fdc"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-shipengine",
+  "spec": {
+    "type": "object",
+    "title": "ShipEngine",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "A ShipEngine API key: in the ShipEngine dashboard, API Management, copy a production key (or a sandbox key, which starts with TEST_).",
+        "secret": true,
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read shipments changed and labels made on or after this day (YYYY-MM-DD). Empty for everything.",
+        "format": "date",
+        "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a ShipEngine API key (dashboard, API Management)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.shipengine.com/v1",
+    "auth": {
+      "type": "header",
+      "name": "API-Key",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.errors[0].message }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/carriers"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "ShipEngine refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to ShipEngine: {{ response.carriers | length }} carrier accounts."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "shipments",
+      "records": "shipments",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "startAt": 1,
+        "stop": "{{ response.page >= response.pages }}"
+      },
+      "request": {
+        "path": "/shipments",
+        "query": {
+          "page": "{{ page.number }}",
+          "page_size": 100,
+          "sort_dir": "asc",
+          "sort_by": "modified_at",
+          "modified_at_start": "{{ start | iso }}"
+        }
+      },
+      "incremental": {
+        "cursor": "modified_at",
+        "start": "{{ config.start_date or '2000-01-01' }}",
+        "lookback": "1h"
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "shipment_id"
+        },
+        "carrier_id": "string",
+        "service_code": "string",
+        "status": {
+          "type": "string",
+          "from": "shipment_status"
+        },
+        "external_order_id": "string",
+        "external_shipment_id": "string",
+        "ship_date": "date",
+        "warehouse_id": "string",
+        "ship_to_name": {
+          "type": "string",
+          "from": "ship_to.name"
+        },
+        "ship_to_city": {
+          "type": "string",
+          "from": "ship_to.city_locality"
+        },
+        "ship_to_country": {
+          "type": "string",
+          "from": "ship_to.country_code"
+        },
+        "packages": "json",
+        "tags": "json",
+        "created_at": "timestamp",
+        "modified_at": "timestamp"
+      }
+    },
+    {
+      "name": "labels",
+      "records": "labels",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "startAt": 1,
+        "stop": "{{ response.page >= response.pages }}"
+      },
+      "request": {
+        "path": "/labels",
+        "query": {
+          "page": "{{ page.number }}",
+          "page_size": 100,
+          "sort_dir": "asc",
+          "sort_by": "created_at",
+          "created_at_start": "{{ start | iso }}"
+        }
+      },
+      "incremental": {
+        "cursor": "created_at",
+        "start": "{{ config.start_date or '2000-01-01' }}",
+        "lookback": "1h"
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "label_id"
+        },
+        "status": "string",
+        "shipment_id": "string",
+        "ship_date": "date",
+        "carrier_id": "string",
+        "carrier_code": "string",
+        "service_code": "string",
+        "tracking_number": "string",
+        "tracking_status": "string",
+        "voided": "boolean",
+        "is_return_label": "boolean",
+        "cost": {
+          "type": "number",
+          "from": "shipment_cost.amount"
+        },
+        "currency": {
+          "type": "string",
+          "from": "shipment_cost.currency"
+        },
+        "insurance_cost": {
+          "type": "number",
+          "from": "insurance_cost.amount"
+        },
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "name": "carriers",
+      "records": "carriers",
+      "request": {
+        "path": "/carriers"
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "carrier_id"
+        },
+        "carrier_code": "string",
+        "account_number": "string",
+        "friendly_name": "string",
+        "nickname": "string",
+        "primary": "boolean",
+        "requires_funded_amount": "boolean",
+        "balance": "number",
+        "services": "json"
+      }
+    },
+    {
+      "name": "warehouses",
+      "records": "warehouses",
+      "request": {
+        "path": "/warehouses"
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "warehouse_id"
+        },
+        "name": "string",
+        "is_default": "boolean",
+        "origin_city": {
+          "type": "string",
+          "from": "origin_address.city_locality"
+        },
+        "origin_country": {
+          "type": "string",
+          "from": "origin_address.country_code"
+        },
+        "created_at": "timestamp"
+      }
+    }
+  ]
+}
