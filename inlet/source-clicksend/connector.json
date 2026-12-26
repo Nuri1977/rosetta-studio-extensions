@@ -1,0 +1,211 @@
+{
+  "inlet": 1,
+  "type": "source-clicksend",
+  "displayName": "ClickSend",
+  "description": "Reads the SMS history, inbound SMS, contact lists and contacts of a ClickSend account.",
+  "icon": {
+    "badge": "CS",
+    "color": "#1e88e5"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-clicksend",
+  "spec": {
+    "type": "object",
+    "title": "ClickSend",
+    "required": [
+      "username",
+      "api_key"
+    ],
+    "properties": {
+      "username": {
+        "type": "string",
+        "title": "API username",
+        "description": "In the ClickSend dashboard, Developers → API Credentials: the username shown there.",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "On the same API Credentials page.",
+        "secret": true,
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "SMS history from this day (YYYY-MM-DD). Empty reads all of it.",
+        "format": "date",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "user": "{{ (config.username ?? '') | trim }}",
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.user }}",
+      "message": "Give your ClickSend API username (Developers → API Credentials)."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste your ClickSend API key (Developers → API Credentials)."
+    }
+  ],
+  "requester": {
+    "base": "https://rest.clicksend.com/v3",
+    "auth": {
+      "type": "basic",
+      "username": "{{ vars.user }}",
+      "password": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.response_msg }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/account"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "ClickSend refused the username or API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to ClickSend as {{ response.data.username }}."
+  },
+  "defaults": {
+    "primaryKey": "message_id",
+    "records": "data.data",
+    "paginate": {
+      "type": "page_number",
+      "size": 100,
+      "stop": "{{ response.data.current_page >= response.data.last_page }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "sms_history",
+      "request": {
+        "path": "/sms/history",
+        "query": {
+          "page": "{{ page.number }}",
+          "limit": 100,
+          "date_from": "{{ start | unix }}"
+        }
+      },
+      "incremental": {
+        "cursor": "date",
+        "start": "{{ config.start_date }}"
+      },
+      "columns": {
+        "message_id": "string",
+        "date": {
+          "type": "timestamp",
+          "value": "{{ record.date | int }}"
+        },
+        "status": "string",
+        "status_code": "string",
+        "status_text": "string",
+        "from": "string",
+        "to": "string",
+        "body": "string",
+        "message_parts": "number",
+        "message_price": "number",
+        "country": "string",
+        "carrier": "string",
+        "custom_string": "string",
+        "list_id": "integer",
+        "user_id": "integer",
+        "subaccount_id": "integer",
+        "schedule": "integer"
+      }
+    },
+    {
+      "name": "sms_inbound",
+      "request": {
+        "path": "/sms/inbound",
+        "query": {
+          "page": "{{ page.number }}",
+          "limit": 100
+        }
+      },
+      "columns": {
+        "message_id": "string",
+        "timestamp": {
+          "type": "timestamp",
+          "value": "{{ record.timestamp | int }}"
+        },
+        "from": "string",
+        "to": "string",
+        "body": "string",
+        "original_body": "string",
+        "original_message_id": "string",
+        "custom_string": "string",
+        "user_id": "integer"
+      }
+    },
+    {
+      "name": "contact_lists",
+      "primaryKey": "list_id",
+      "request": {
+        "path": "/lists",
+        "query": {
+          "page": "{{ page.number }}",
+          "limit": 100
+        }
+      },
+      "columns": {
+        "list_id": "integer",
+        "list_name": "string",
+        "list_email_id": "string",
+        "contacts_count": {
+          "type": "integer",
+          "from": "_contacts_count"
+        }
+      }
+    },
+    {
+      "name": "contacts",
+      "primaryKey": "contact_id",
+      "slices": {
+        "type": "parent",
+        "stream": "contact_lists"
+      },
+      "request": {
+        "path": "/lists/{{ slice.parent.list_id }}/contacts",
+        "query": {
+          "page": "{{ page.number }}",
+          "limit": 100
+        }
+      },
+      "columns": {
+        "contact_id": "integer",
+        "list_id": "integer",
+        "phone_number": "string",
+        "email": "string",
+        "first_name": "string",
+        "last_name": "string",
+        "organization_name": "string",
+        "address_city": "string",
+        "address_country": "string",
+        "custom_1": "string",
+        "custom_2": "string",
+        "custom_3": "string",
+        "custom_4": "string",
+        "date_added": {
+          "type": "timestamp",
+          "value": "{{ record.date_added | int }}"
+        },
+        "date_updated": {
+          "type": "timestamp",
+          "value": "{{ record.date_updated | int }}"
+        }
+      }
+    }
+  ]
+}
