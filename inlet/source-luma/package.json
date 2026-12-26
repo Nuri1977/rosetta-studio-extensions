@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-luma",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Luma",
+  "description": "A Luma source for Rosetta Inlet: reads the events, guests, people and person tags of a Luma calendar.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
