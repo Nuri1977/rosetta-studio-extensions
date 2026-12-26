@@ -1,0 +1,177 @@
+{
+  "inlet": 1,
+  "type": "source-bannerbear",
+  "displayName": "Bannerbear",
+  "description": "Reads the templates, images, videos, animated GIFs and collections of a Bannerbear project.",
+  "icon": {
+    "badge": "BB",
+    "color": "#ffb400"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-bannerbear",
+  "spec": {
+    "type": "object",
+    "title": "Bannerbear",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "Project API key",
+        "description": "In Bannerbear, open the project, Settings → API Key. Each key belongs to one project.",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Bannerbear project API key (project Settings → API Key)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.bannerbear.com/v2",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/auth"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Bannerbear refused the API key ({{ error ?? 'forbidden' }})."
+      }
+    ],
+    "success": "Connected to the Bannerbear project {{ response.project }}."
+  },
+  "defaults": {
+    "primaryKey": "uid",
+    "records": "",
+    "paginate": {
+      "type": "page_number",
+      "size": 100
+    }
+  },
+  "streams": [
+    {
+      "name": "templates",
+      "request": {
+        "path": "/templates",
+        "query": {
+          "page": "{{ page.number }}",
+          "limit": 100
+        }
+      },
+      "columns": {
+        "uid": "string",
+        "name": "string",
+        "width": "integer",
+        "height": "integer",
+        "preview_url": "string",
+        "tags": "json",
+        "available_modifications": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "images",
+      "request": {
+        "path": "/images",
+        "query": {
+          "page": "{{ page.number }}",
+          "limit": 100
+        }
+      },
+      "columns": {
+        "uid": "string",
+        "status": "string",
+        "template": "string",
+        "image_url": "string",
+        "image_url_png": "string",
+        "image_url_jpg": "string",
+        "pdf_url": "string",
+        "render_pdf": "boolean",
+        "webhook_url": "string",
+        "metadata": "string",
+        "modifications": "json",
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "name": "videos",
+      "request": {
+        "path": "/videos",
+        "query": {
+          "page": "{{ page.number }}",
+          "limit": 100
+        }
+      },
+      "columns": {
+        "uid": "string",
+        "status": "string",
+        "video_template": "string",
+        "input_media_url": "string",
+        "video_url": "string",
+        "length_in_seconds": "number",
+        "percent_rendered": "integer",
+        "metadata": "string",
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "name": "animated_gifs",
+      "request": {
+        "path": "/animated_gifs",
+        "query": {
+          "page": "{{ page.number }}",
+          "limit": 100
+        }
+      },
+      "columns": {
+        "uid": "string",
+        "status": "string",
+        "template": "string",
+        "image_url": "string",
+        "fps": "integer",
+        "loop": "boolean",
+        "frames": "json",
+        "metadata": "string",
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "name": "collections",
+      "request": {
+        "path": "/collections",
+        "query": {
+          "page": "{{ page.number }}",
+          "limit": 100
+        }
+      },
+      "columns": {
+        "uid": "string",
+        "status": "string",
+        "template_set": "string",
+        "image_urls": "json",
+        "metadata": "string",
+        "created_at": "timestamp"
+      }
+    }
+  ]
+}

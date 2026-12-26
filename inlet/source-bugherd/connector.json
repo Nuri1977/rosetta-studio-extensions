@@ -1,0 +1,183 @@
+{
+  "inlet": 1,
+  "type": "source-bugherd",
+  "displayName": "BugHerd",
+  "description": "Reads the projects, tasks, task columns and users of a BugHerd organization.",
+  "icon": {
+    "badge": "BH",
+    "color": "#33b27b"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-bugherd",
+  "spec": {
+    "type": "object",
+    "title": "BugHerd",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "In BugHerd, Settings → General Settings → API key (organization owners and managers).",
+        "secret": true,
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Tasks changed since",
+        "description": "Optional. On the first sync, read only tasks changed on or after this day (YYYY-MM-DD). Empty reads every task.",
+        "format": "date",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a BugHerd API key (Settings → General Settings)."
+    }
+  ],
+  "requester": {
+    "base": "https://www.bugherd.com/api_v2",
+    "auth": {
+      "type": "basic",
+      "username": "{{ vars.key }}",
+      "password": "x"
+    },
+    "error": [
+      "{{ response.error }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/organization.json"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "BugHerd refused the API key ({{ error ?? 'forbidden' }})."
+      }
+    ],
+    "success": "Connected to the BugHerd organization {{ response.organization.name }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "projects",
+      "request": {
+        "path": "/projects.json",
+        "query": {
+          "page": "{{ page.number }}"
+        }
+      },
+      "records": "projects",
+      "paginate": {
+        "type": "page_number",
+        "size": 100
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "devurl": "string",
+        "is_active": "boolean",
+        "is_public": "boolean",
+        "guests_see_guests": "boolean",
+        "has_custom_columns": "boolean",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "tasks",
+      "slices": {
+        "type": "parent",
+        "stream": "projects"
+      },
+      "request": {
+        "path": "/projects/{{ slice.parent.id }}/tasks.json",
+        "query": {
+          "page": "{{ page.number }}",
+          "updated_since": "{{ start or null }}"
+        }
+      },
+      "records": "tasks",
+      "paginate": {
+        "type": "page_number",
+        "size": 100
+      },
+      "incremental": {
+        "cursor": "updated_at",
+        "start": "{{ config.start_date or null }}"
+      },
+      "columns": {
+        "id": "integer",
+        "local_task_id": "integer",
+        "project_id": "integer",
+        "priority_id": "integer",
+        "priority": "string",
+        "status_id": "integer",
+        "status": "string",
+        "column_id": "integer",
+        "description": "string",
+        "tag_names": "json",
+        "external_id": "string",
+        "requester_id": "integer",
+        "requester_email": "string",
+        "assigned_to_id": "integer",
+        "admin_link": "string",
+        "screenshot_url": "string",
+        "site": "string",
+        "url": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp",
+        "deleted_at": "timestamp",
+        "closed_at": "timestamp"
+      }
+    },
+    {
+      "name": "columns",
+      "slices": {
+        "type": "parent",
+        "stream": "projects"
+      },
+      "request": {
+        "path": "/projects/{{ slice.parent.id }}/columns.json"
+      },
+      "records": "columns",
+      "columns": {
+        "id": "integer",
+        "project_id": {
+          "type": "integer",
+          "value": "{{ slice.parent.id }}"
+        },
+        "name": "string",
+        "position": "integer"
+      }
+    },
+    {
+      "name": "users",
+      "request": {
+        "path": "/users.json"
+      },
+      "records": "users",
+      "columns": {
+        "id": "integer",
+        "email": "string",
+        "display_name": "string",
+        "avatar_url": "string"
+      }
+    }
+  ]
+}

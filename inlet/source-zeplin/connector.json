@@ -1,0 +1,283 @@
+{
+  "inlet": 1,
+  "type": "source-zeplin",
+  "displayName": "Zeplin",
+  "description": "Reads the projects, screens, components, colors and members of Zeplin, and its styleguides.",
+  "icon": {
+    "badge": "ZE",
+    "color": "#ee6723"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-zeplin",
+  "spec": {
+    "type": "object",
+    "title": "Zeplin",
+    "required": [
+      "access_token"
+    ],
+    "properties": {
+      "access_token": {
+        "type": "string",
+        "title": "Personal access token",
+        "description": "In Zeplin, Profile → Developer → Personal access tokens → Create new token, with read access.",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.access_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a Zeplin personal access token (Profile → Developer)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.zeplin.dev/v1",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.detail }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/users/me"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Zeplin refused the token ({{ error ?? 'forbidden' }})."
+      }
+    ],
+    "success": "Signed in to Zeplin as {{ response.username }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "",
+    "paginate": {
+      "type": "offset",
+      "size": 100
+    }
+  },
+  "streams": [
+    {
+      "name": "projects",
+      "request": {
+        "path": "/projects",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "description": "string",
+        "platform": "string",
+        "status": "string",
+        "created": "timestamp",
+        "updated": "timestamp",
+        "number_of_members": "integer",
+        "number_of_screens": "integer",
+        "number_of_components": "integer",
+        "number_of_connected_components": "integer",
+        "number_of_text_styles": "integer",
+        "number_of_colors": "integer",
+        "number_of_spacing_tokens": "integer",
+        "organization_id": {
+          "type": "string",
+          "from": "organization.id"
+        },
+        "organization_name": {
+          "type": "string",
+          "from": "organization.name"
+        },
+        "linked_styleguide_id": {
+          "type": "string",
+          "from": "linked_styleguide.id"
+        }
+      }
+    },
+    {
+      "name": "screens",
+      "slices": {
+        "type": "parent",
+        "stream": "projects"
+      },
+      "request": {
+        "path": "/projects/{{ slice.parent.id }}/screens",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "project_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "name": "string",
+        "description": "string",
+        "tags": "json",
+        "created": "timestamp",
+        "updated": "timestamp",
+        "number_of_versions": "integer",
+        "number_of_notes": "integer",
+        "section_id": {
+          "type": "string",
+          "from": "section.id"
+        },
+        "image_url": {
+          "type": "string",
+          "from": "image.original_url"
+        },
+        "image_width": {
+          "type": "integer",
+          "from": "image.width"
+        },
+        "image_height": {
+          "type": "integer",
+          "from": "image.height"
+        }
+      }
+    },
+    {
+      "name": "components",
+      "slices": {
+        "type": "parent",
+        "stream": "projects"
+      },
+      "request": {
+        "path": "/projects/{{ slice.parent.id }}/components",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "project_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "name": "string",
+        "description": "string",
+        "created": "timestamp",
+        "updated": "timestamp",
+        "section_id": {
+          "type": "string",
+          "from": "section.id"
+        },
+        "image_url": {
+          "type": "string",
+          "from": "image.original_url"
+        }
+      }
+    },
+    {
+      "name": "colors",
+      "slices": {
+        "type": "parent",
+        "stream": "projects"
+      },
+      "request": {
+        "path": "/projects/{{ slice.parent.id }}/colors",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "project_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "name": "string",
+        "created": "timestamp",
+        "r": "integer",
+        "g": "integer",
+        "b": "integer",
+        "a": "number",
+        "source_id": "string"
+      }
+    },
+    {
+      "name": "project_members",
+      "primaryKey": [
+        "project_id",
+        "user_id"
+      ],
+      "slices": {
+        "type": "parent",
+        "stream": "projects"
+      },
+      "request": {
+        "path": "/projects/{{ slice.parent.id }}/members",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "project_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "user_id": {
+          "type": "string",
+          "from": "user.id"
+        },
+        "username": {
+          "type": "string",
+          "from": "user.username"
+        },
+        "email": {
+          "type": "string",
+          "from": "user.email"
+        },
+        "role": "string"
+      }
+    },
+    {
+      "name": "styleguides",
+      "request": {
+        "path": "/styleguides",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "description": "string",
+        "platform": "string",
+        "status": "string",
+        "created": "timestamp",
+        "updated": "timestamp",
+        "number_of_members": "integer",
+        "number_of_components": "integer",
+        "number_of_text_styles": "integer",
+        "number_of_colors": "integer",
+        "organization_id": {
+          "type": "string",
+          "from": "organization.id"
+        },
+        "parent_id": {
+          "type": "string",
+          "from": "parent.id"
+        }
+      }
+    }
+  ]
+}

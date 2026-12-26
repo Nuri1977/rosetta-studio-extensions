@@ -1,0 +1,128 @@
+{
+  "inlet": 1,
+  "type": "source-buzzsprout",
+  "displayName": "Buzzsprout",
+  "description": "Reads the podcasts and episodes, with play counts, of a Buzzsprout account.",
+  "icon": {
+    "badge": "BZ",
+    "color": "#f8b018"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-buzzsprout",
+  "spec": {
+    "type": "object",
+    "title": "Buzzsprout",
+    "required": [
+      "api_token"
+    ],
+    "properties": {
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "In Buzzsprout, My Profile → API Access. Copy the token.",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.api_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a Buzzsprout API token (My Profile → API Access)."
+    }
+  ],
+  "requester": {
+    "base": "https://www.buzzsprout.com/api",
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "Token token={{ vars.token }}"
+    },
+    "error": [
+      "{{ response.error }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/podcasts.json"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Buzzsprout refused the API token ({{ error ?? 'forbidden' }})."
+      }
+    ],
+    "success": "Connected to Buzzsprout ({{ response | length }} podcasts)."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "",
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "podcasts",
+      "request": {
+        "path": "/podcasts.json"
+      },
+      "columns": {
+        "id": "integer",
+        "title": "string",
+        "author": "string",
+        "description": "string",
+        "website_address": "string",
+        "contact_email": "string",
+        "explicit": "boolean",
+        "main_category": "string",
+        "sub_category": "string",
+        "language": "string",
+        "time_zone": "string",
+        "image_url": "string"
+      }
+    },
+    {
+      "name": "episodes",
+      "slices": {
+        "type": "parent",
+        "stream": "podcasts"
+      },
+      "request": {
+        "path": "/{{ slice.parent.id }}/episodes.json"
+      },
+      "columns": {
+        "id": "integer",
+        "podcast_id": {
+          "type": "integer",
+          "value": "{{ slice.parent.id }}"
+        },
+        "title": "string",
+        "description": "string",
+        "summary": "string",
+        "artist": "string",
+        "tags": "string",
+        "audio_url": "string",
+        "artwork_url": "string",
+        "guid": "string",
+        "duration": "integer",
+        "episode_number": "integer",
+        "season_number": "integer",
+        "episode_type": "string",
+        "explicit": "boolean",
+        "private": "boolean",
+        "hq": "boolean",
+        "magic_mastering": "boolean",
+        "total_plays": "integer",
+        "published_at": "timestamp",
+        "inactive_at": "timestamp"
+      }
+    }
+  ]
+}

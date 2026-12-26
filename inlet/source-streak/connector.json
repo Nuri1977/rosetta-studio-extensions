@@ -1,0 +1,233 @@
+{
+  "inlet": 1,
+  "type": "source-streak",
+  "displayName": "Streak",
+  "description": "Reads the pipelines, boxes, box tasks and teams of a Streak CRM account.",
+  "icon": {
+    "badge": "ST",
+    "color": "#e8473c"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-streak",
+  "spec": {
+    "type": "object",
+    "title": "Streak",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "In Gmail with Streak, Streak menu → Integrations → Streak API → Create new key.",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Streak API key (Streak menu → Integrations → Streak API)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.streak.com/api",
+    "auth": {
+      "type": "basic",
+      "username": "{{ vars.key }}",
+      "password": ""
+    },
+    "error": [
+      "{{ response.error }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/v1/users/me"
+    },
+    "errors": [
+      {
+        "status": [
+          400,
+          401,
+          403
+        ],
+        "message": "Streak refused the API key ({{ error ?? 'forbidden' }})."
+      }
+    ],
+    "success": "Signed in to Streak as {{ response.email }}."
+  },
+  "defaults": {
+    "primaryKey": "key",
+    "records": "",
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "pipelines",
+      "request": {
+        "path": "/v1/pipelines"
+      },
+      "columns": {
+        "key": {
+          "type": "string",
+          "from": "pipelineKey"
+        },
+        "name": "string",
+        "description": "string",
+        "creator_key": {
+          "type": "string",
+          "from": "creatorKey"
+        },
+        "team_key": {
+          "type": "string",
+          "from": "teamKey"
+        },
+        "org_wide": {
+          "type": "boolean",
+          "from": "orgWide"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "creationTimestamp"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "lastUpdatedTimestamp"
+        },
+        "stage_order": {
+          "type": "json",
+          "from": "stageOrder"
+        },
+        "stages": "json",
+        "fields": "json"
+      }
+    },
+    {
+      "name": "boxes",
+      "slices": {
+        "type": "parent",
+        "stream": "pipelines"
+      },
+      "request": {
+        "path": "/v1/pipelines/{{ slice.parent.key }}/boxes",
+        "query": {
+          "page": "{{ page.number }}",
+          "limit": 100
+        }
+      },
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "startAt": 0
+      },
+      "columns": {
+        "key": {
+          "type": "string",
+          "from": "boxKey"
+        },
+        "pipeline_key": {
+          "type": "string",
+          "from": "pipelineKey"
+        },
+        "name": "string",
+        "notes": "string",
+        "stage_key": {
+          "type": "string",
+          "from": "stageKey"
+        },
+        "creator_key": {
+          "type": "string",
+          "from": "creatorKey"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "creationTimestamp"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "lastUpdatedTimestamp"
+        },
+        "stage_changed_at": {
+          "type": "timestamp",
+          "from": "lastStageChangeTimestamp"
+        },
+        "email_count": {
+          "type": "integer",
+          "from": "totalNumberOfEmails"
+        },
+        "sent_email_count": {
+          "type": "integer",
+          "from": "totalNumberOfSentEmails"
+        },
+        "follower_count": {
+          "type": "integer",
+          "from": "followerCount"
+        },
+        "assigned_to_sharing_entries": {
+          "type": "json",
+          "from": "assignedToSharingEntries"
+        },
+        "fields": "json"
+      }
+    },
+    {
+      "name": "tasks",
+      "slices": {
+        "type": "parent",
+        "stream": "boxes"
+      },
+      "request": {
+        "path": "/v2/boxes/{{ slice.parent.key }}/tasks"
+      },
+      "records": "results",
+      "columns": {
+        "key": "string",
+        "box_key": {
+          "type": "string",
+          "value": "{{ slice.parent.key }}"
+        },
+        "text": "string",
+        "status": "string",
+        "creator_key": {
+          "type": "string",
+          "from": "creatorKey"
+        },
+        "due_at": {
+          "type": "timestamp",
+          "from": "dueDate"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "creationDate"
+        },
+        "assigned_to_sharing_entries": {
+          "type": "json",
+          "from": "assignedToSharingEntries"
+        }
+      }
+    },
+    {
+      "name": "teams",
+      "request": {
+        "path": "/v2/users/me/teams"
+      },
+      "records": "results",
+      "columns": {
+        "key": "string",
+        "name": "string",
+        "created_at": {
+          "type": "timestamp",
+          "from": "creationDate"
+        },
+        "members": "json"
+      }
+    }
+  ]
+}

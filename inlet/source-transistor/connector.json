@@ -1,0 +1,311 @@
+{
+  "inlet": 1,
+  "type": "source-transistor",
+  "displayName": "Transistor",
+  "description": "Reads the shows, episodes, private podcast subscribers and download analytics of a Transistor.fm account.",
+  "icon": {
+    "badge": "TF",
+    "color": "#2d6ee8"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-transistor",
+  "spec": {
+    "type": "object",
+    "title": "Transistor",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "In Transistor, Your Account → API Access → API key.",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Transistor API key (Your Account → API Access)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.transistor.fm/v1",
+    "auth": {
+      "type": "header",
+      "name": "x-api-key",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.errors[0].title }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "url": "https://api.transistor.fm/v1"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Transistor refused the API key ({{ error ?? 'forbidden' }})."
+      }
+    ],
+    "success": "Signed in to Transistor as {{ response.data.attributes.name }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "data",
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "shows",
+      "request": {
+        "path": "/shows",
+        "query": {
+          "pagination[page]": "{{ page.number }}",
+          "pagination[per]": 50
+        }
+      },
+      "paginate": {
+        "type": "page_number",
+        "size": 50,
+        "stop": "{{ response.meta.currentPage >= response.meta.totalPages }}"
+      },
+      "columns": {
+        "id": "string",
+        "title": {
+          "type": "string",
+          "from": "attributes.title"
+        },
+        "description": {
+          "type": "string",
+          "from": "attributes.description"
+        },
+        "author": {
+          "type": "string",
+          "from": "attributes.author"
+        },
+        "category": {
+          "type": "string",
+          "from": "attributes.category"
+        },
+        "secondary_category": {
+          "type": "string",
+          "from": "attributes.secondary_category"
+        },
+        "explicit": {
+          "type": "boolean",
+          "from": "attributes.explicit"
+        },
+        "language": {
+          "type": "string",
+          "from": "attributes.language"
+        },
+        "website": {
+          "type": "string",
+          "from": "attributes.website"
+        },
+        "feed_url": {
+          "type": "string",
+          "from": "attributes.feed_url"
+        },
+        "image_url": {
+          "type": "string",
+          "from": "attributes.image_url"
+        },
+        "private": {
+          "type": "boolean",
+          "from": "attributes.private"
+        },
+        "show_type": {
+          "type": "string",
+          "from": "attributes.show_type"
+        },
+        "keywords": {
+          "type": "string",
+          "from": "attributes.keywords"
+        },
+        "copyright": {
+          "type": "string",
+          "from": "attributes.copyright"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "attributes.created_at"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "attributes.updated_at"
+        }
+      }
+    },
+    {
+      "name": "episodes",
+      "request": {
+        "path": "/episodes",
+        "query": {
+          "pagination[page]": "{{ page.number }}",
+          "pagination[per]": 50
+        }
+      },
+      "paginate": {
+        "type": "page_number",
+        "size": 50,
+        "stop": "{{ response.meta.currentPage >= response.meta.totalPages }}"
+      },
+      "columns": {
+        "id": "string",
+        "show_id": {
+          "type": "string",
+          "from": "relationships.show.data.id"
+        },
+        "title": {
+          "type": "string",
+          "from": "attributes.title"
+        },
+        "number": {
+          "type": "integer",
+          "from": "attributes.number"
+        },
+        "season": {
+          "type": "integer",
+          "from": "attributes.season"
+        },
+        "episode_type": {
+          "type": "string",
+          "from": "attributes.type"
+        },
+        "status": {
+          "type": "string",
+          "from": "attributes.status"
+        },
+        "summary": {
+          "type": "string",
+          "from": "attributes.summary"
+        },
+        "duration": {
+          "type": "integer",
+          "from": "attributes.duration"
+        },
+        "explicit": {
+          "type": "boolean",
+          "from": "attributes.explicit"
+        },
+        "keywords": {
+          "type": "string",
+          "from": "attributes.keywords"
+        },
+        "alternate_url": {
+          "type": "string",
+          "from": "attributes.alternate_url"
+        },
+        "media_url": {
+          "type": "string",
+          "from": "attributes.media_url"
+        },
+        "image_url": {
+          "type": "string",
+          "from": "attributes.image_url"
+        },
+        "share_url": {
+          "type": "string",
+          "from": "attributes.share_url"
+        },
+        "published_at": {
+          "type": "timestamp",
+          "from": "attributes.published_at"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "attributes.created_at"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "attributes.updated_at"
+        }
+      }
+    },
+    {
+      "name": "subscribers",
+      "slices": {
+        "type": "parent",
+        "stream": "shows",
+        "where": "{{ record.private }}"
+      },
+      "request": {
+        "path": "/subscribers",
+        "query": {
+          "pagination[page]": "{{ page.number }}",
+          "pagination[per]": 50,
+          "show_id": "{{ slice.parent.id }}"
+        }
+      },
+      "paginate": {
+        "type": "page_number",
+        "size": 50,
+        "stop": "{{ response.meta.currentPage >= response.meta.totalPages }}"
+      },
+      "columns": {
+        "id": "string",
+        "show_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "email": {
+          "type": "string",
+          "from": "attributes.email"
+        },
+        "status": {
+          "type": "string",
+          "from": "attributes.status"
+        },
+        "last_notified_at": {
+          "type": "timestamp",
+          "from": "attributes.last_notified_at"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "attributes.created_at"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "attributes.updated_at"
+        }
+      }
+    },
+    {
+      "name": "show_downloads",
+      "primaryKey": [
+        "show_id",
+        "date"
+      ],
+      "slices": {
+        "type": "parent",
+        "stream": "shows"
+      },
+      "request": {
+        "path": "/analytics/{{ slice.parent.id }}"
+      },
+      "records": "data.attributes.downloads",
+      "columns": {
+        "show_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "date": "string",
+        "downloads": "integer"
+      }
+    }
+  ]
+}
