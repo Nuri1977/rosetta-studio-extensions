@@ -1,0 +1,384 @@
+{
+  "inlet": 1,
+  "type": "source-clever",
+  "displayName": "Clever",
+  "description": "Reads the districts, schools, users, sections, courses and terms that a Clever district shares.",
+  "icon": {
+    "badge": "CL",
+    "color": "#1464ff"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-clever",
+  "spec": {
+    "type": "object",
+    "title": "Clever",
+    "required": [
+      "district_token"
+    ],
+    "properties": {
+      "district_token": {
+        "type": "string",
+        "title": "District token",
+        "description": "A Clever district bearer token (Secure Sync), from the app's district page in the Clever dashboard.",
+        "secret": true,
+        "order": 0
+      },
+      "page_size": {
+        "type": "integer",
+        "title": "Page size",
+        "description": "Records per page (limit, at most 10000).",
+        "default": 1000,
+        "minimum": 1,
+        "maximum": 10000,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.district_token ?? '') | trim }}",
+    "size": "{{ config.page_size ?? 1000 }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a Clever district token."
+    }
+  ],
+  "requester": {
+    "base": "https://api.clever.com/v3.0",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.error }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/districts"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Clever refused the district token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Clever: {{ response.data[0].data.name }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "data",
+    "paginate": {
+      "type": "token",
+      "token": "{{ page.lastRecord.data.id }}",
+      "stop": "{{ (response.data | length) < vars.size }}"
+    },
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "districts",
+      "request": {
+        "path": "/districts",
+        "query": {
+          "limit": "{{ vars.size }}",
+          "starting_after": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "data.id"
+        },
+        "name": {
+          "type": "string",
+          "from": "data.name"
+        },
+        "state": {
+          "type": "string",
+          "from": "data.state"
+        },
+        "sis_type": {
+          "type": "string",
+          "from": "data.sis_type"
+        },
+        "last_sync": {
+          "type": "timestamp",
+          "from": "data.last_sync"
+        },
+        "launch_date": {
+          "type": "date",
+          "from": "data.launch_date"
+        },
+        "portal_url": {
+          "type": "string",
+          "from": "data.portal_url"
+        },
+        "login_methods": {
+          "type": "json",
+          "from": "data.login_methods"
+        },
+        "district_contact": {
+          "type": "json",
+          "from": "data.district_contact"
+        }
+      }
+    },
+    {
+      "name": "schools",
+      "request": {
+        "path": "/schools",
+        "query": {
+          "limit": "{{ vars.size }}",
+          "starting_after": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "data.id"
+        },
+        "district": {
+          "type": "string",
+          "from": "data.district"
+        },
+        "name": {
+          "type": "string",
+          "from": "data.name"
+        },
+        "sis_id": {
+          "type": "string",
+          "from": "data.sis_id"
+        },
+        "state_id": {
+          "type": "string",
+          "from": "data.state_id"
+        },
+        "nces_id": {
+          "type": "string",
+          "from": "data.nces_id"
+        },
+        "school_number": {
+          "type": "string",
+          "from": "data.school_number"
+        },
+        "low_grade": {
+          "type": "string",
+          "from": "data.low_grade"
+        },
+        "high_grade": {
+          "type": "string",
+          "from": "data.high_grade"
+        },
+        "phone": {
+          "type": "string",
+          "from": "data.phone"
+        },
+        "location": {
+          "type": "json",
+          "from": "data.location"
+        },
+        "principal": {
+          "type": "json",
+          "from": "data.principal"
+        },
+        "created": {
+          "type": "timestamp",
+          "from": "data.created"
+        },
+        "last_modified": {
+          "type": "timestamp",
+          "from": "data.last_modified"
+        }
+      }
+    },
+    {
+      "name": "users",
+      "request": {
+        "path": "/users",
+        "query": {
+          "limit": "{{ vars.size }}",
+          "starting_after": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "data.id"
+        },
+        "district": {
+          "type": "string",
+          "from": "data.district"
+        },
+        "email": {
+          "type": "string",
+          "from": "data.email"
+        },
+        "first_name": {
+          "type": "string",
+          "from": "data.name.first"
+        },
+        "middle_name": {
+          "type": "string",
+          "from": "data.name.middle"
+        },
+        "last_name": {
+          "type": "string",
+          "from": "data.name.last"
+        },
+        "roles": {
+          "type": "json",
+          "from": "data.roles"
+        },
+        "legacy_id": {
+          "type": "string",
+          "from": "data.legacy_id"
+        },
+        "created": {
+          "type": "timestamp",
+          "from": "data.created"
+        },
+        "last_modified": {
+          "type": "timestamp",
+          "from": "data.last_modified"
+        }
+      }
+    },
+    {
+      "name": "sections",
+      "request": {
+        "path": "/sections",
+        "query": {
+          "limit": "{{ vars.size }}",
+          "starting_after": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "data.id"
+        },
+        "district": {
+          "type": "string",
+          "from": "data.district"
+        },
+        "school": {
+          "type": "string",
+          "from": "data.school"
+        },
+        "name": {
+          "type": "string",
+          "from": "data.name"
+        },
+        "subject": {
+          "type": "string",
+          "from": "data.subject"
+        },
+        "grade": {
+          "type": "string",
+          "from": "data.grade"
+        },
+        "period": {
+          "type": "string",
+          "from": "data.period"
+        },
+        "course": {
+          "type": "string",
+          "from": "data.course"
+        },
+        "term_id": {
+          "type": "string",
+          "from": "data.term_id"
+        },
+        "sis_id": {
+          "type": "string",
+          "from": "data.sis_id"
+        },
+        "teacher": {
+          "type": "string",
+          "from": "data.teacher"
+        },
+        "teachers": {
+          "type": "json",
+          "from": "data.teachers"
+        },
+        "students": {
+          "type": "json",
+          "from": "data.students"
+        },
+        "created": {
+          "type": "timestamp",
+          "from": "data.created"
+        },
+        "last_modified": {
+          "type": "timestamp",
+          "from": "data.last_modified"
+        }
+      }
+    },
+    {
+      "name": "courses",
+      "request": {
+        "path": "/courses",
+        "query": {
+          "limit": "{{ vars.size }}",
+          "starting_after": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "data.id"
+        },
+        "district": {
+          "type": "string",
+          "from": "data.district"
+        },
+        "name": {
+          "type": "string",
+          "from": "data.name"
+        },
+        "number": {
+          "type": "string",
+          "from": "data.number"
+        }
+      }
+    },
+    {
+      "name": "terms",
+      "request": {
+        "path": "/terms",
+        "query": {
+          "limit": "{{ vars.size }}",
+          "starting_after": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "data.id"
+        },
+        "district": {
+          "type": "string",
+          "from": "data.district"
+        },
+        "name": {
+          "type": "string",
+          "from": "data.name"
+        },
+        "start_date": {
+          "type": "date",
+          "from": "data.start_date"
+        },
+        "end_date": {
+          "type": "date",
+          "from": "data.end_date"
+        }
+      }
+    }
+  ]
+}
