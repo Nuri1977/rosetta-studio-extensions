@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-monica",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Monica",
+  "description": "A Monica source for Rosetta Inlet: reads the contacts, activities, notes, reminders, tasks, calls and tags of a Monica personal CRM.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

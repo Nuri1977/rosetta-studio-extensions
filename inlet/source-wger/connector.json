@@ -1,0 +1,251 @@
+{
+  "inlet": 1,
+  "type": "source-wger",
+  "displayName": "wger",
+  "description": "Reads the weight entries, workout sessions and logs, nutrition plans, nutrition diary and body measurements of a wger fitness account.",
+  "icon": {
+    "badge": "WG",
+    "color": "#2a4c7d"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-wger",
+  "spec": {
+    "type": "object",
+    "title": "wger",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Address",
+        "description": "https://wger.de for the public server, or the address of your own wger server.",
+        "default": "https://wger.de",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "In wger, the user menu → API key → Generate new key.",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "url": "{{ (config.url ?? 'https://wger.de') | trim | match('^(https?://.*?)/*$', 1) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the wger address, starting with http:// or https://."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste your wger API key."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/api/v2",
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "Token {{ vars.key }}"
+    },
+    "error": [
+      "{{ response.detail }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/weightentry/",
+      "query": {
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "wger refused the API key ({{ error ?? 'not allowed' }})."
+      },
+      {
+        "status": 404,
+        "message": "No wger API at that address."
+      }
+    ],
+    "success": "Connected to wger ({{ response.count }} weight entries)."
+  },
+  "defaults": {
+    "primaryKey": "id"
+  },
+  "streams": [
+    {
+      "name": "weight_entries",
+      "request": {
+        "path": "/weightentry/",
+        "query": {
+          "limit": 100,
+          "ordering": "id"
+        }
+      },
+      "records": "results",
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response.next }}"
+      },
+      "columns": {
+        "id": "integer",
+        "date": "timestamp",
+        "weight": "number"
+      }
+    },
+    {
+      "name": "workout_sessions",
+      "request": {
+        "path": "/workoutsession/",
+        "query": {
+          "limit": 100,
+          "ordering": "id"
+        }
+      },
+      "records": "results",
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response.next }}"
+      },
+      "columns": {
+        "id": "integer",
+        "routine": "integer",
+        "day": "integer",
+        "date": "date",
+        "notes": "string",
+        "impression": "string",
+        "time_start": "string",
+        "time_end": "string"
+      }
+    },
+    {
+      "name": "workout_logs",
+      "request": {
+        "path": "/workoutlog/",
+        "query": {
+          "limit": 100,
+          "ordering": "id"
+        }
+      },
+      "records": "results",
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response.next }}"
+      },
+      "columns": {
+        "id": "integer",
+        "date": "timestamp",
+        "session": "integer",
+        "routine": "integer",
+        "exercise": "integer",
+        "repetitions": "number",
+        "repetitions_unit": "integer",
+        "weight": "number",
+        "weight_unit": "integer",
+        "rir": "string",
+        "rest": "integer"
+      }
+    },
+    {
+      "name": "nutrition_plans",
+      "request": {
+        "path": "/nutritionplan/",
+        "query": {
+          "limit": 100,
+          "ordering": "id"
+        }
+      },
+      "records": "results",
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response.next }}"
+      },
+      "columns": {
+        "id": "integer",
+        "creation_date": "date",
+        "description": "string",
+        "only_logging": "boolean",
+        "goal_energy": "number",
+        "goal_protein": "number",
+        "goal_carbohydrates": "number",
+        "goal_fat": "number",
+        "goal_fiber": "number"
+      }
+    },
+    {
+      "name": "nutrition_diary",
+      "request": {
+        "path": "/nutritiondiary/",
+        "query": {
+          "limit": 100,
+          "ordering": "id"
+        }
+      },
+      "records": "results",
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response.next }}"
+      },
+      "columns": {
+        "id": "integer",
+        "plan": "integer",
+        "meal": "integer",
+        "ingredient": "integer",
+        "weight_unit": "integer",
+        "amount": "number",
+        "datetime": "timestamp"
+      }
+    },
+    {
+      "name": "measurement_categories",
+      "request": {
+        "path": "/measurement-category/",
+        "query": {
+          "limit": 100,
+          "ordering": "id"
+        }
+      },
+      "records": "results",
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response.next }}"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "unit": "string"
+      }
+    },
+    {
+      "name": "measurements",
+      "request": {
+        "path": "/measurement/",
+        "query": {
+          "limit": 100,
+          "ordering": "id"
+        }
+      },
+      "records": "results",
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response.next }}"
+      },
+      "columns": {
+        "id": "integer",
+        "category": "integer",
+        "date": "date",
+        "value": "number",
+        "notes": "string"
+      }
+    }
+  ]
+}
