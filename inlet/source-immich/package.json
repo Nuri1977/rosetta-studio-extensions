@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-immich",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Immich",
+  "description": "An Immich source for Rosetta Inlet: reads the assets (photos and videos), albums, people, tags and users of an Immich server.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
