@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-n8n",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: n8n",
+  "description": "An n8n source for Rosetta Inlet: reads the workflows, executions, tags and users of an n8n instance.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
