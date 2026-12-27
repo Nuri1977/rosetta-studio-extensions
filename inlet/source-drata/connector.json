@@ -1,0 +1,288 @@
+{
+  "inlet": 1,
+  "type": "source-drata",
+  "displayName": "Drata",
+  "description": "Reads the users, personnel, workspaces and controls of a Drata account.",
+  "icon": {
+    "badge": "DR",
+    "color": "#2a43ff"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-drata",
+  "spec": {
+    "type": "object",
+    "title": "Drata",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "A Drata API key: Settings → API keys → Create API key, with read permissions for users, personnel, workspaces and controls.",
+        "secret": true,
+        "order": 0
+      },
+      "region": {
+        "type": "string",
+        "title": "Region",
+        "description": "Where the account lives: us (public-api.drata.com), eu (public-api.eu.drata.com) or apac (public-api.apac.drata.com).",
+        "default": "us",
+        "enum": [
+          "us",
+          "eu",
+          "apac"
+        ],
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "host": "{{ if(config.region == 'eu', 'public-api.eu.drata.com', if(config.region == 'apac', 'public-api.apac.drata.com', 'public-api.drata.com')) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Drata API key (Settings → API keys)."
+    }
+  ],
+  "requester": {
+    "base": "https://{{ vars.host }}/public/v2",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/workspaces",
+      "query": {
+        "size": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Drata refused the API key ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 412,
+        "message": "Drata asks for its terms to be accepted in the app first ({{ error ?? 'precondition failed' }})."
+      }
+    ],
+    "success": "Connected to Drata ({{ config.region ?? 'us' }})."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "paginate": {
+      "type": "token",
+      "token": "{{ response.pagination.cursor }}"
+    },
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "users",
+      "records": "data",
+      "request": {
+        "path": "/users",
+        "query": {
+          "size": 500,
+          "cursor": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "email": "string",
+        "first_name": {
+          "type": "string",
+          "from": "firstName"
+        },
+        "last_name": {
+          "type": "string",
+          "from": "lastName"
+        },
+        "job_title": {
+          "type": "string",
+          "from": "jobTitle"
+        },
+        "roles": "json",
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "personnel",
+      "records": "data",
+      "request": {
+        "path": "/personnel",
+        "query": {
+          "size": 500,
+          "cursor": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "user_id": {
+          "type": "integer",
+          "from": "user.id"
+        },
+        "user_email": {
+          "type": "string",
+          "from": "user.email"
+        },
+        "user_first_name": {
+          "type": "string",
+          "from": "user.firstName"
+        },
+        "user_last_name": {
+          "type": "string",
+          "from": "user.lastName"
+        },
+        "employment_status": {
+          "type": "string",
+          "from": "employmentStatus"
+        },
+        "not_human_reason": {
+          "type": "string",
+          "from": "notHumanReason"
+        },
+        "reason_provider": {
+          "type": "string",
+          "from": "reasonProvider"
+        },
+        "compliance_checks": {
+          "type": "json",
+          "from": "complianceChecks"
+        },
+        "custom_fields": {
+          "type": "json",
+          "from": "customFields"
+        },
+        "started_at": {
+          "type": "timestamp",
+          "from": "startedAt"
+        },
+        "separated_at": {
+          "type": "timestamp",
+          "from": "separatedAt"
+        },
+        "status_updated_at": {
+          "type": "timestamp",
+          "from": "statusUpdatedAt"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "workspaces",
+      "records": "data",
+      "request": {
+        "path": "/workspaces",
+        "query": {
+          "size": 500,
+          "cursor": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "description": "string",
+        "how_it_works": {
+          "type": "string",
+          "from": "howItWorks"
+        },
+        "url": "string",
+        "primary": "boolean",
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "controls",
+      "records": "data",
+      "request": {
+        "path": "/workspaces/{{ slice.parent.id }}/controls",
+        "query": {
+          "size": 500,
+          "cursor": "{{ page.token }}",
+          "expand[]": [
+            "flags",
+            "frameworkTags",
+            "topics"
+          ]
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "workspace_id": {
+          "type": "integer",
+          "value": "{{ slice.parent.id }}"
+        },
+        "name": "string",
+        "code": "string",
+        "slug": "string",
+        "description": "string",
+        "question": "string",
+        "activity": "string",
+        "rationale": "string",
+        "control_template_id": {
+          "type": "integer",
+          "from": "controlTemplateId"
+        },
+        "framework_tags": {
+          "type": "json",
+          "from": "frameworkTags"
+        },
+        "topics": "json",
+        "flags": "json",
+        "archived_at": {
+          "type": "timestamp",
+          "from": "archivedAt"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      },
+      "primaryKey": [
+        "workspace_id",
+        "id"
+      ],
+      "slices": {
+        "type": "parent",
+        "stream": "workspaces"
+      }
+    }
+  ]
+}

@@ -1,0 +1,166 @@
+{
+  "inlet": 1,
+  "type": "source-ploi",
+  "displayName": "Ploi",
+  "description": "Reads the servers, sites and databases of a Ploi account.",
+  "icon": {
+    "badge": "PL",
+    "color": "#5145cd"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-ploi",
+  "spec": {
+    "type": "object",
+    "title": "Ploi",
+    "required": [
+      "api_token"
+    ],
+    "properties": {
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "A Ploi API token: Profile → API keys → New token, with the read scopes for servers, sites and databases.",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Ploi API token (Profile → API keys)."
+    }
+  ],
+  "requester": {
+    "base": "https://ploi.io/api",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/servers",
+      "query": {
+        "per_page": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Ploi refused the API token ({{ error ?? 'unauthenticated' }})."
+      }
+    ],
+    "success": "Connected to Ploi: {{ response.meta.total ?? 0 }} servers."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "paginate": {
+      "type": "page_number",
+      "startAt": 1,
+      "stop": "{{ not response.meta or response.meta.current_page >= response.meta.last_page }}"
+    },
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "servers",
+      "records": "data",
+      "request": {
+        "path": "/servers",
+        "query": {
+          "per_page": 50,
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "type": "string",
+        "name": "string",
+        "ip_address": "string",
+        "php_version": "string",
+        "php_cli_version": "string",
+        "installed_php_versions": "json",
+        "php_full_versions": "json",
+        "mysql_version": "string",
+        "sites_count": "integer",
+        "status": "string",
+        "status_id": "integer",
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "name": "sites",
+      "records": "data",
+      "slices": {
+        "type": "parent",
+        "stream": "servers"
+      },
+      "request": {
+        "path": "/servers/{{ slice.parent.id }}/sites",
+        "query": {
+          "per_page": 50,
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "server_id": "integer",
+        "status": "string",
+        "domain": "string",
+        "deploy_script": "boolean",
+        "web_directory": "string",
+        "project_type": "string",
+        "project_root": "string",
+        "system_user": "string",
+        "php_version": "string",
+        "health_url": "string",
+        "notification_urls": "json",
+        "has_repository": "boolean",
+        "deployment_type": "string",
+        "quick_deploy": "boolean",
+        "disk_usage_bytes": {
+          "type": "integer",
+          "from": "disk_usage.bytes"
+        },
+        "last_deploy_at": "timestamp",
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "name": "databases",
+      "records": "data",
+      "slices": {
+        "type": "parent",
+        "stream": "servers"
+      },
+      "request": {
+        "path": "/servers/{{ slice.parent.id }}/databases",
+        "query": {
+          "per_page": 50,
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "server_id": {
+          "type": "integer",
+          "value": "{{ record.server_id ?? slice.parent.id }}"
+        },
+        "type": "string",
+        "name": "string",
+        "status": "string",
+        "created_at": "timestamp"
+      }
+    }
+  ]
+}

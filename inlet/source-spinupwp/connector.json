@@ -1,0 +1,169 @@
+{
+  "inlet": 1,
+  "type": "source-spinupwp",
+  "displayName": "SpinupWP",
+  "description": "Reads the servers, sites and events of a SpinupWP account.",
+  "icon": {
+    "badge": "SW",
+    "color": "#3f2b96"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-spinupwp",
+  "spec": {
+    "type": "object",
+    "title": "SpinupWP",
+    "required": [
+      "api_token"
+    ],
+    "properties": {
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "A SpinupWP API token: Account Settings → API Tokens → New token (or a team token under the team settings). A read-only token is enough.",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a SpinupWP API token (Account Settings → API Tokens)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.spinupwp.app/v1",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/servers",
+      "query": {
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "SpinupWP refused the API token ({{ error ?? 'unauthenticated' }})."
+      }
+    ],
+    "success": "Connected to SpinupWP: {{ response.pagination.count ?? 0 }} servers."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "paginate": {
+      "type": "next_url",
+      "url": "{{ response.pagination.next }}"
+    },
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "servers",
+      "records": "data",
+      "request": {
+        "path": "/servers",
+        "query": {
+          "limit": 100
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "provider_name": "string",
+        "ubuntu_version": "string",
+        "ip_address": "string",
+        "ssh_port": "integer",
+        "timezone": "string",
+        "region": "string",
+        "size": "string",
+        "disk_space_total": {
+          "type": "integer",
+          "from": "disk_space.total"
+        },
+        "disk_space_used": {
+          "type": "integer",
+          "from": "disk_space.used"
+        },
+        "disk_space_available": {
+          "type": "integer",
+          "from": "disk_space.available"
+        },
+        "database": "json",
+        "connection_status": "string",
+        "reboot_required": "boolean",
+        "upgrade_required": "boolean",
+        "install_notes": "string",
+        "status": "string",
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "name": "sites",
+      "records": "data",
+      "request": {
+        "path": "/sites",
+        "query": {
+          "limit": 100
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "server_id": "integer",
+        "domain": "string",
+        "additional_domains": "json",
+        "site_user": "string",
+        "php_version": "string",
+        "public_folder": "string",
+        "is_wordpress": "boolean",
+        "page_cache": "json",
+        "https": "json",
+        "nginx": "json",
+        "database": "json",
+        "backups": "json",
+        "wp_core_update": "boolean",
+        "wp_theme_updates": "integer",
+        "wp_plugin_updates": "integer",
+        "git": "json",
+        "basic_auth": "json",
+        "subdomain": "string",
+        "status": "string",
+        "created_at": "timestamp",
+        "disabled_at": "timestamp"
+      }
+    },
+    {
+      "name": "events",
+      "records": "data",
+      "request": {
+        "path": "/events",
+        "query": {
+          "limit": 100
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "initiated_by": "string",
+        "server_id": "integer",
+        "name": "string",
+        "status": "string",
+        "output": "string",
+        "created_at": "timestamp",
+        "started_at": "timestamp",
+        "finished_at": "timestamp"
+      }
+    }
+  ]
+}

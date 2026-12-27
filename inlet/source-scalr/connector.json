@@ -1,0 +1,269 @@
+{
+  "inlet": 1,
+  "type": "source-scalr",
+  "displayName": "Scalr",
+  "description": "Reads the environments, workspaces, runs and tags of a Scalr account.",
+  "icon": {
+    "badge": "SC",
+    "color": "#0e65f2"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-scalr",
+  "spec": {
+    "type": "object",
+    "title": "Scalr",
+    "required": [
+      "account",
+      "api_token"
+    ],
+    "properties": {
+      "account": {
+        "type": "string",
+        "title": "Account",
+        "description": "The first part of your Scalr address: acme for acme.scalr.io (the whole address works too).",
+        "order": 0
+      },
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "A Scalr API token: your profile → Personal access tokens, or a service account token with read access to environments, workspaces and runs.",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "account": "{{ (config.account ?? '') | trim | lower | replace('https://', '') | match('^([a-z0-9][a-z0-9-]*)(\\.scalr\\.io)?/*$', 1) }}",
+    "key": "{{ (config.api_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.account }}",
+      "message": "Fill in your Scalr account: acme for acme.scalr.io."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Scalr API token."
+    }
+  ],
+  "requester": {
+    "base": "https://{{ vars.account }}.scalr.io/api/iacp/v3",
+    "headers": {
+      "accept": "application/vnd.api+json"
+    },
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.errors[0].detail }}",
+      "{{ response.errors[0].title }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/environments",
+      "query": {
+        "page[size]": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Scalr refused the API token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Scalr account {{ vars.account }}: {{ response.meta.pagination['total-count'] ?? 0 }} environments."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "paginate": {
+      "type": "page_number",
+      "startAt": 1,
+      "stop": "{{ not (response.meta.pagination['next-page'] ?? null) }}"
+    },
+    "dedupe": true,
+    "records": "data"
+  },
+  "streams": [
+    {
+      "name": "environments",
+      "request": {
+        "path": "/environments",
+        "query": {
+          "page[number]": "{{ page.number }}",
+          "page[size]": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": {
+          "type": "string",
+          "from": "attributes.name"
+        },
+        "status": {
+          "type": "string",
+          "from": "attributes.status"
+        },
+        "cost_estimation_enabled": {
+          "type": "boolean",
+          "from": "attributes.cost-estimation-enabled"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "attributes.created-at"
+        }
+      }
+    },
+    {
+      "name": "workspaces",
+      "request": {
+        "path": "/workspaces",
+        "query": {
+          "page[number]": "{{ page.number }}",
+          "page[size]": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": {
+          "type": "string",
+          "from": "attributes.name"
+        },
+        "iac_platform": {
+          "type": "string",
+          "from": "attributes.iac-platform"
+        },
+        "terraform_version": {
+          "type": "string",
+          "from": "attributes.terraform-version"
+        },
+        "execution_mode": {
+          "type": "string",
+          "from": "attributes.execution-mode"
+        },
+        "working_directory": {
+          "type": "string",
+          "from": "attributes.working-directory"
+        },
+        "auto_apply": {
+          "type": "boolean",
+          "from": "attributes.auto-apply"
+        },
+        "deletion_protection_enabled": {
+          "type": "boolean",
+          "from": "attributes.deletion-protection-enabled"
+        },
+        "has_resources": {
+          "type": "boolean",
+          "from": "attributes.has-resources"
+        },
+        "type": {
+          "type": "string",
+          "from": "attributes.type"
+        },
+        "vcs_repo": {
+          "type": "json",
+          "from": "attributes.vcs-repo"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "attributes.created-at"
+        },
+        "environment_id": {
+          "type": "string",
+          "from": "relationships.environment.data.id"
+        },
+        "current_run_id": {
+          "type": "string",
+          "from": "relationships.current-run.data.id"
+        },
+        "vcs_provider_id": {
+          "type": "string",
+          "from": "relationships.vcs-provider.data.id"
+        },
+        "agent_pool_id": {
+          "type": "string",
+          "from": "relationships.agent-pool.data.id"
+        }
+      }
+    },
+    {
+      "name": "runs",
+      "slices": {
+        "type": "parent",
+        "stream": "workspaces"
+      },
+      "request": {
+        "path": "/runs",
+        "query": {
+          "page[number]": "{{ page.number }}",
+          "page[size]": 100,
+          "filter[workspace]": "{{ slice.parent.id }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "status": {
+          "type": "string",
+          "from": "attributes.status"
+        },
+        "source": {
+          "type": "string",
+          "from": "attributes.source"
+        },
+        "message": {
+          "type": "string",
+          "from": "attributes.message"
+        },
+        "is_destroy": {
+          "type": "boolean",
+          "from": "attributes.is-destroy"
+        },
+        "is_dry": {
+          "type": "boolean",
+          "from": "attributes.is-dry"
+        },
+        "error_message": {
+          "type": "string",
+          "from": "attributes.error-message"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "attributes.created-at"
+        },
+        "workspace_id": {
+          "type": "string",
+          "value": "{{ record.relationships.workspace.data.id ?? slice.parent.id }}"
+        },
+        "environment_id": {
+          "type": "string",
+          "from": "relationships.environment.data.id"
+        },
+        "created_by_id": {
+          "type": "string",
+          "from": "relationships.created-by.data.id"
+        }
+      }
+    },
+    {
+      "name": "tags",
+      "request": {
+        "path": "/tags",
+        "query": {
+          "page[number]": "{{ page.number }}",
+          "page[size]": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": {
+          "type": "string",
+          "from": "attributes.name"
+        }
+      }
+    }
+  ]
+}

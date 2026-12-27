@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-loyaltylion",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: LoyaltyLion",
+  "description": "A LoyaltyLion source for Rosetta Inlet: reads the customers, point activities and point transactions of a LoyaltyLion loyalty program.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

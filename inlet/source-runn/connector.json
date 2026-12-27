@@ -1,0 +1,340 @@
+{
+  "inlet": 1,
+  "type": "source-runn",
+  "displayName": "Runn",
+  "description": "Reads the people, projects, clients, roles and assignments of a Runn account.",
+  "icon": {
+    "badge": "RU",
+    "color": "#5b4cdb"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-runn",
+  "spec": {
+    "type": "object",
+    "title": "Runn",
+    "required": [
+      "api_token"
+    ],
+    "properties": {
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "A Runn API token: Settings → API → Create token. A read-only token is enough.",
+        "secret": true,
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read people, projects and assignments changed on or after this day (YYYY-MM-DD). Empty for everything.",
+        "format": "date",
+        "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Runn API token (Settings → API)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.runn.io",
+    "headers": {
+      "accept-version": "1.0.0"
+    },
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/clients",
+      "query": {
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Runn refused the API token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Runn."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "paginate": {
+      "type": "token",
+      "token": "{{ response.nextCursor }}"
+    },
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "people",
+      "records": "values",
+      "request": {
+        "path": "/people",
+        "query": {
+          "limit": 200,
+          "cursor": "{{ page.token }}",
+          "modifiedAfter": "{{ start | iso | match('^(.{19})', 1) }}Z"
+        }
+      },
+      "incremental": {
+        "cursor": "updated_at",
+        "start": "{{ config.start_date or '2000-01-01' }}",
+        "lookback": "1h"
+      },
+      "columns": {
+        "id": "integer",
+        "first_name": {
+          "type": "string",
+          "from": "firstName"
+        },
+        "last_name": {
+          "type": "string",
+          "from": "lastName"
+        },
+        "email": "string",
+        "team_id": {
+          "type": "integer",
+          "from": "teamId"
+        },
+        "is_archived": {
+          "type": "boolean",
+          "from": "isArchived"
+        },
+        "tags": "json",
+        "references": "json",
+        "holidays_group_id": {
+          "type": "integer",
+          "from": "holidaysGroupId"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "projects",
+      "records": "values",
+      "request": {
+        "path": "/projects",
+        "query": {
+          "limit": 200,
+          "cursor": "{{ page.token }}",
+          "modifiedAfter": "{{ start | iso | match('^(.{19})', 1) }}Z"
+        }
+      },
+      "incremental": {
+        "cursor": "updated_at",
+        "start": "{{ config.start_date or '2000-01-01' }}",
+        "lookback": "1h"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "client_id": {
+          "type": "integer",
+          "from": "clientId"
+        },
+        "team_id": {
+          "type": "integer",
+          "from": "teamId"
+        },
+        "rate_card_id": {
+          "type": "integer",
+          "from": "rateCardId"
+        },
+        "is_template": {
+          "type": "boolean",
+          "from": "isTemplate"
+        },
+        "is_archived": {
+          "type": "boolean",
+          "from": "isArchived"
+        },
+        "is_confirmed": {
+          "type": "boolean",
+          "from": "isConfirmed"
+        },
+        "pricing_model": {
+          "type": "string",
+          "from": "pricingModel"
+        },
+        "budget": "number",
+        "expenses_budget": {
+          "type": "number",
+          "from": "expensesBudget"
+        },
+        "tags": "json",
+        "references": "json",
+        "emoji": "string",
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "assignments",
+      "records": "values",
+      "request": {
+        "path": "/assignments",
+        "query": {
+          "limit": 200,
+          "cursor": "{{ page.token }}",
+          "modifiedAfter": "{{ start | iso | match('^(.{19})', 1) }}Z"
+        }
+      },
+      "incremental": {
+        "cursor": "updated_at",
+        "start": "{{ config.start_date or '2000-01-01' }}",
+        "lookback": "1h"
+      },
+      "columns": {
+        "id": "integer",
+        "person_id": {
+          "type": "integer",
+          "from": "personId"
+        },
+        "project_id": {
+          "type": "integer",
+          "from": "projectId"
+        },
+        "role_id": {
+          "type": "integer",
+          "from": "roleId"
+        },
+        "workstream_id": {
+          "type": "integer",
+          "from": "workstreamId"
+        },
+        "start_date": {
+          "type": "date",
+          "from": "startDate"
+        },
+        "end_date": {
+          "type": "date",
+          "from": "endDate"
+        },
+        "minutes_per_day": {
+          "type": "integer",
+          "from": "minutesPerDay"
+        },
+        "is_billable": {
+          "type": "boolean",
+          "from": "isBillable"
+        },
+        "is_non_working_day": {
+          "type": "boolean",
+          "from": "isNonWorkingDay"
+        },
+        "is_template": {
+          "type": "boolean",
+          "from": "isTemplate"
+        },
+        "is_placeholder": {
+          "type": "boolean",
+          "from": "isPlaceholder"
+        },
+        "note": "string",
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "clients",
+      "records": "values",
+      "request": {
+        "path": "/clients",
+        "query": {
+          "limit": 200,
+          "cursor": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "website": "string",
+        "is_archived": {
+          "type": "boolean",
+          "from": "isArchived"
+        },
+        "references": "json",
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "roles",
+      "records": "values",
+      "request": {
+        "path": "/roles",
+        "query": {
+          "limit": 200,
+          "cursor": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "is_archived": {
+          "type": "boolean",
+          "from": "isArchived"
+        },
+        "default_hour_cost": {
+          "type": "number",
+          "from": "defaultHourCost"
+        },
+        "standard_rate": {
+          "type": "number",
+          "from": "standardRate"
+        },
+        "references": "json",
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    }
+  ]
+}

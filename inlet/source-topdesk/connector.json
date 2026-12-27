@@ -1,0 +1,442 @@
+{
+  "inlet": 1,
+  "type": "source-topdesk",
+  "displayName": "TOPdesk",
+  "description": "Reads the incidents, persons, operators and branches of a TOPdesk environment.",
+  "icon": {
+    "badge": "TD",
+    "color": "#00a3a0"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-topdesk",
+  "spec": {
+    "type": "object",
+    "title": "TOPdesk",
+    "required": [
+      "url",
+      "login_name",
+      "app_password"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "TOPdesk address",
+        "description": "The address of your TOPdesk environment, such as https://acme.topdesk.net.",
+        "order": 0
+      },
+      "login_name": {
+        "type": "string",
+        "title": "Login name",
+        "description": "The login name of the operator the source reads as. Its permissions decide what is read (incidents, persons, operators, branches).",
+        "order": 1
+      },
+      "app_password": {
+        "type": "string",
+        "title": "Application password",
+        "description": "An application password for that operator: in TOPdesk, My settings → Application passwords → Add. (Not the operator's own password.)",
+        "secret": true,
+        "order": 2
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read incidents changed on or after this day (YYYY-MM-DD). Empty for everything.",
+        "format": "date",
+        "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$",
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "base": "{{ (config.url ?? '') | trim | replace('/tas/api', '') | match('^(https?://[^/?#]+)/*$', 1) }}",
+    "user": "{{ (config.login_name ?? '') | trim }}",
+    "key": "{{ (config.app_password ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.base }}",
+      "message": "Fill in the address of your TOPdesk environment, starting with https://."
+    },
+    {
+      "when": "{{ not vars.user or not vars.key }}",
+      "message": "Fill in an operator login name and an application password (My settings → Application passwords)."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}/tas/api",
+    "auth": {
+      "type": "basic",
+      "username": "{{ vars.user }}",
+      "password": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response[0].message }}",
+      "{{ response.errors[0].message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/version"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "TOPdesk refused the login name or application password ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 404,
+        "message": "No TOPdesk API at that address."
+      }
+    ],
+    "success": "Connected to TOPdesk {{ response.version ?? '' }} at {{ vars.base }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "incidents",
+      "records": {
+        "path": "",
+        "where": "{{ record.id }}"
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 1000
+      },
+      "incremental": {
+        "cursor": "modification_date",
+        "start": "{{ config.start_date or '2000-01-01' }}",
+        "lookback": "1h"
+      },
+      "request": {
+        "path": "/incidents",
+        "query": {
+          "pageStart": "{{ page.offset }}",
+          "pageSize": 1000,
+          "sort": "modificationDate:asc",
+          "query": "modificationDate=ge={{ start | iso | match('^(.{19})', 1) }}Z"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "number": "string",
+        "brief_description": {
+          "type": "string",
+          "from": "briefDescription"
+        },
+        "request": "string",
+        "status": "string",
+        "caller_id": {
+          "type": "string",
+          "from": "caller.id"
+        },
+        "caller_name": {
+          "type": "string",
+          "from": "caller.dynamicName"
+        },
+        "caller_branch_id": {
+          "type": "string",
+          "from": "callerBranch.id"
+        },
+        "caller_branch_name": {
+          "type": "string",
+          "from": "callerBranch.name"
+        },
+        "category_id": {
+          "type": "string",
+          "from": "category.id"
+        },
+        "category_name": {
+          "type": "string",
+          "from": "category.name"
+        },
+        "subcategory_id": {
+          "type": "string",
+          "from": "subcategory.id"
+        },
+        "subcategory_name": {
+          "type": "string",
+          "from": "subcategory.name"
+        },
+        "call_type_id": {
+          "type": "string",
+          "from": "callType.id"
+        },
+        "call_type_name": {
+          "type": "string",
+          "from": "callType.name"
+        },
+        "entry_type_id": {
+          "type": "string",
+          "from": "entryType.id"
+        },
+        "entry_type_name": {
+          "type": "string",
+          "from": "entryType.name"
+        },
+        "impact_id": {
+          "type": "string",
+          "from": "impact.id"
+        },
+        "impact_name": {
+          "type": "string",
+          "from": "impact.name"
+        },
+        "urgency_id": {
+          "type": "string",
+          "from": "urgency.id"
+        },
+        "urgency_name": {
+          "type": "string",
+          "from": "urgency.name"
+        },
+        "priority_id": {
+          "type": "string",
+          "from": "priority.id"
+        },
+        "priority_name": {
+          "type": "string",
+          "from": "priority.name"
+        },
+        "processing_status_id": {
+          "type": "string",
+          "from": "processingStatus.id"
+        },
+        "processing_status_name": {
+          "type": "string",
+          "from": "processingStatus.name"
+        },
+        "operator_id": {
+          "type": "string",
+          "from": "operator.id"
+        },
+        "operator_name": {
+          "type": "string",
+          "from": "operator.name"
+        },
+        "operator_group_id": {
+          "type": "string",
+          "from": "operatorGroup.id"
+        },
+        "operator_group_name": {
+          "type": "string",
+          "from": "operatorGroup.name"
+        },
+        "on_hold": {
+          "type": "boolean",
+          "from": "onHold"
+        },
+        "completed": "boolean",
+        "closed": "boolean",
+        "call_date": {
+          "type": "timestamp",
+          "from": "callDate"
+        },
+        "target_date": {
+          "type": "timestamp",
+          "from": "targetDate"
+        },
+        "completed_date": {
+          "type": "timestamp",
+          "from": "completedDate"
+        },
+        "closed_date": {
+          "type": "timestamp",
+          "from": "closedDate"
+        },
+        "creation_date": {
+          "type": "timestamp",
+          "from": "creationDate"
+        },
+        "modification_date": {
+          "type": "timestamp",
+          "from": "modificationDate"
+        }
+      }
+    },
+    {
+      "name": "persons",
+      "records": {
+        "path": "",
+        "where": "{{ record.id }}"
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "request": {
+        "path": "/persons",
+        "query": {
+          "start": "{{ page.offset }}",
+          "page_size": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "dynamic_name": {
+          "type": "string",
+          "from": "dynamicName"
+        },
+        "first_name": {
+          "type": "string",
+          "from": "firstName"
+        },
+        "sur_name": {
+          "type": "string",
+          "from": "surName"
+        },
+        "email": "string",
+        "login_name": {
+          "type": "string",
+          "from": "loginName"
+        },
+        "network_login_name": {
+          "type": "string",
+          "from": "networkLoginName"
+        },
+        "employee_number": {
+          "type": "string",
+          "from": "employeeNumber"
+        },
+        "job_title": {
+          "type": "string",
+          "from": "jobTitle"
+        },
+        "branch_id": {
+          "type": "string",
+          "from": "branch.id"
+        },
+        "branch_name": {
+          "type": "string",
+          "from": "branch.name"
+        },
+        "department_id": {
+          "type": "string",
+          "from": "department.id"
+        },
+        "department_name": {
+          "type": "string",
+          "from": "department.name"
+        },
+        "status": "string"
+      }
+    },
+    {
+      "name": "operators",
+      "records": {
+        "path": "",
+        "where": "{{ record.id }}"
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "request": {
+        "path": "/operators",
+        "query": {
+          "start": "{{ page.offset }}",
+          "page_size": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "dynamic_name": {
+          "type": "string",
+          "from": "dynamicName"
+        },
+        "first_name": {
+          "type": "string",
+          "from": "firstName"
+        },
+        "sur_name": {
+          "type": "string",
+          "from": "surName"
+        },
+        "email": "string",
+        "login_name": {
+          "type": "string",
+          "from": "loginName"
+        },
+        "network_login_name": {
+          "type": "string",
+          "from": "networkLoginName"
+        },
+        "employee_number": {
+          "type": "string",
+          "from": "employeeNumber"
+        },
+        "job_title": {
+          "type": "string",
+          "from": "jobTitle"
+        },
+        "branch_id": {
+          "type": "string",
+          "from": "branch.id"
+        },
+        "branch_name": {
+          "type": "string",
+          "from": "branch.name"
+        },
+        "department_id": {
+          "type": "string",
+          "from": "department.id"
+        },
+        "department_name": {
+          "type": "string",
+          "from": "department.name"
+        },
+        "status": "string"
+      }
+    },
+    {
+      "name": "branches",
+      "records": {
+        "path": "",
+        "where": "{{ record.id }}"
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "request": {
+        "path": "/branches",
+        "query": {
+          "start": "{{ page.offset }}",
+          "page_size": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "client_reference_number": {
+          "type": "string",
+          "from": "clientReferenceNumber"
+        },
+        "branch_type": {
+          "type": "string",
+          "from": "branchType"
+        },
+        "phone": "string",
+        "email": "string",
+        "website": "string",
+        "postal_address": {
+          "type": "json",
+          "from": "postalAddress"
+        },
+        "visiting_address": {
+          "type": "json",
+          "from": "visitingAddress"
+        },
+        "host_branch_id": {
+          "type": "string",
+          "from": "hostBranch.id"
+        }
+      }
+    }
+  ]
+}
