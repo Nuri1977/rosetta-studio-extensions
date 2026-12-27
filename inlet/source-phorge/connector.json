@@ -1,0 +1,416 @@
+{
+  "inlet": 1,
+  "type": "source-phorge",
+  "displayName": "Phorge",
+  "description": "Reads the tasks, revisions, projects, users and repositories of a Phorge (or Phabricator) server through its Conduit API.",
+  "icon": {
+    "badge": "PH",
+    "color": "#4a5f88"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-phorge",
+  "spec": {
+    "type": "object",
+    "title": "Phorge",
+    "required": [
+      "url",
+      "token"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Phorge address",
+        "description": "The address of your Phorge or Phabricator server, such as https://phorge.example.com.",
+        "order": 0
+      },
+      "token": {
+        "type": "string",
+        "title": "Conduit API token",
+        "description": "A token from Settings → Conduit API Tokens, starting with api-.",
+        "secret": true,
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read tasks and revisions changed since this date on the first sync, such as 2026-01-01. Leave empty for all of them.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)(/api)?/*$', 1) }}",
+    "token": "{{ (config.token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the Phorge address, starting with http:// or https://."
+    },
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Enter a Conduit API token."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}"
+  },
+  "check": {
+    "request": {
+      "method": "POST",
+      "path": "/api/user.whoami",
+      "form": {
+        "api.token": "{{ vars.token }}"
+      }
+    },
+    "errors": [
+      {
+        "status": 404,
+        "message": "No Conduit API at that address."
+      }
+    ],
+    "fail": [
+      {
+        "when": "{{ response.error_code == 'ERR-INVALID-AUTH' }}",
+        "message": "Phorge refused the Conduit API token ({{ response.error_info ?? \"invalid\" }}); make a new one in Settings → Conduit API Tokens."
+      },
+      {
+        "when": "{{ response.error_code }}",
+        "message": "Phorge answered with an error: {{ response.error_info ?? response.error_code }}."
+      }
+    ],
+    "success": "Signed in to Phorge as {{ response.result.userName ?? \"\" }}."
+  },
+  "defaults": {
+    "primaryKey": "id"
+  },
+  "streams": [
+    {
+      "name": "tasks",
+      "request": {
+        "method": "POST",
+        "path": "/api/maniphest.search",
+        "form": {
+          "api.token": "{{ vars.token }}",
+          "limit": 100,
+          "after": "{{ page.token }}",
+          "constraints[modifiedStart]": "{{ if(start, start | unix, null) }}",
+          "attachments[projects]": 1
+        }
+      },
+      "records": "{{ conduit(response) }}",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.result.cursor.after }}"
+      },
+      "incremental": {
+        "cursor": "date_modified",
+        "start": "{{ config.start_date }}",
+        "lookback": "1d",
+        "filter": true
+      },
+      "columns": {
+        "id": "integer",
+        "phid": "string",
+        "date_created": {
+          "type": "timestamp",
+          "from": "fields.dateCreated"
+        },
+        "date_modified": {
+          "type": "timestamp",
+          "from": "fields.dateModified"
+        },
+        "name": {
+          "type": "string",
+          "from": "fields.name"
+        },
+        "description": {
+          "type": "string",
+          "from": "fields.description.raw"
+        },
+        "author_phid": {
+          "type": "string",
+          "from": "fields.authorPHID"
+        },
+        "owner_phid": {
+          "type": "string",
+          "from": "fields.ownerPHID"
+        },
+        "closer_phid": {
+          "type": "string",
+          "from": "fields.closerPHID"
+        },
+        "status": {
+          "type": "string",
+          "from": "fields.status.value"
+        },
+        "priority": {
+          "type": "integer",
+          "from": "fields.priority.value"
+        },
+        "priority_name": {
+          "type": "string",
+          "from": "fields.priority.name"
+        },
+        "points": {
+          "type": "number",
+          "from": "fields.points"
+        },
+        "subtype": {
+          "type": "string",
+          "from": "fields.subtype"
+        },
+        "space_phid": {
+          "type": "string",
+          "from": "fields.spacePHID"
+        },
+        "date_closed": {
+          "type": "timestamp",
+          "from": "fields.dateClosed"
+        },
+        "project_phids": {
+          "type": "json",
+          "from": "attachments.projects.projectPHIDs"
+        }
+      }
+    },
+    {
+      "name": "revisions",
+      "request": {
+        "method": "POST",
+        "path": "/api/differential.revision.search",
+        "form": {
+          "api.token": "{{ vars.token }}",
+          "limit": 100,
+          "after": "{{ page.token }}",
+          "constraints[modifiedStart]": "{{ if(start, start | unix, null) }}"
+        }
+      },
+      "records": "{{ conduit(response) }}",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.result.cursor.after }}"
+      },
+      "incremental": {
+        "cursor": "date_modified",
+        "start": "{{ config.start_date }}",
+        "lookback": "1d",
+        "filter": true
+      },
+      "columns": {
+        "id": "integer",
+        "phid": "string",
+        "date_created": {
+          "type": "timestamp",
+          "from": "fields.dateCreated"
+        },
+        "date_modified": {
+          "type": "timestamp",
+          "from": "fields.dateModified"
+        },
+        "title": {
+          "type": "string",
+          "from": "fields.title"
+        },
+        "uri": {
+          "type": "string",
+          "from": "fields.uri"
+        },
+        "author_phid": {
+          "type": "string",
+          "from": "fields.authorPHID"
+        },
+        "status": {
+          "type": "string",
+          "from": "fields.status.value"
+        },
+        "closed": {
+          "type": "boolean",
+          "from": "fields.status.closed"
+        },
+        "repository_phid": {
+          "type": "string",
+          "from": "fields.repositoryPHID"
+        },
+        "diff_phid": {
+          "type": "string",
+          "from": "fields.diffPHID"
+        },
+        "summary": {
+          "type": "string",
+          "from": "fields.summary"
+        },
+        "test_plan": {
+          "type": "string",
+          "from": "fields.testPlan"
+        },
+        "is_draft": {
+          "type": "boolean",
+          "from": "fields.isDraft"
+        }
+      }
+    },
+    {
+      "name": "projects",
+      "request": {
+        "method": "POST",
+        "path": "/api/project.search",
+        "form": {
+          "api.token": "{{ vars.token }}",
+          "limit": 100,
+          "after": "{{ page.token }}"
+        }
+      },
+      "records": "{{ conduit(response) }}",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.result.cursor.after }}"
+      },
+      "columns": {
+        "id": "integer",
+        "phid": "string",
+        "date_created": {
+          "type": "timestamp",
+          "from": "fields.dateCreated"
+        },
+        "date_modified": {
+          "type": "timestamp",
+          "from": "fields.dateModified"
+        },
+        "name": {
+          "type": "string",
+          "from": "fields.name"
+        },
+        "slug": {
+          "type": "string",
+          "from": "fields.slug"
+        },
+        "description": {
+          "type": "string",
+          "from": "fields.description"
+        },
+        "milestone": {
+          "type": "integer",
+          "from": "fields.milestone"
+        },
+        "depth": {
+          "type": "integer",
+          "from": "fields.depth"
+        },
+        "parent_phid": {
+          "type": "string",
+          "from": "fields.parent.phid"
+        },
+        "icon": {
+          "type": "string",
+          "from": "fields.icon.key"
+        },
+        "color": {
+          "type": "string",
+          "from": "fields.color.key"
+        }
+      }
+    },
+    {
+      "name": "users",
+      "request": {
+        "method": "POST",
+        "path": "/api/user.search",
+        "form": {
+          "api.token": "{{ vars.token }}",
+          "limit": 100,
+          "after": "{{ page.token }}"
+        }
+      },
+      "records": "{{ conduit(response) }}",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.result.cursor.after }}"
+      },
+      "columns": {
+        "id": "integer",
+        "phid": "string",
+        "date_created": {
+          "type": "timestamp",
+          "from": "fields.dateCreated"
+        },
+        "date_modified": {
+          "type": "timestamp",
+          "from": "fields.dateModified"
+        },
+        "username": {
+          "type": "string",
+          "from": "fields.username"
+        },
+        "real_name": {
+          "type": "string",
+          "from": "fields.realName"
+        },
+        "roles": {
+          "type": "json",
+          "from": "fields.roles"
+        }
+      }
+    },
+    {
+      "name": "repositories",
+      "request": {
+        "method": "POST",
+        "path": "/api/diffusion.repository.search",
+        "form": {
+          "api.token": "{{ vars.token }}",
+          "limit": 100,
+          "after": "{{ page.token }}"
+        }
+      },
+      "records": "{{ conduit(response) }}",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.result.cursor.after }}"
+      },
+      "columns": {
+        "id": "integer",
+        "phid": "string",
+        "date_created": {
+          "type": "timestamp",
+          "from": "fields.dateCreated"
+        },
+        "date_modified": {
+          "type": "timestamp",
+          "from": "fields.dateModified"
+        },
+        "name": {
+          "type": "string",
+          "from": "fields.name"
+        },
+        "vcs": {
+          "type": "string",
+          "from": "fields.vcs"
+        },
+        "callsign": {
+          "type": "string",
+          "from": "fields.callsign"
+        },
+        "short_name": {
+          "type": "string",
+          "from": "fields.shortName"
+        },
+        "status": {
+          "type": "string",
+          "from": "fields.status"
+        },
+        "is_importing": {
+          "type": "boolean",
+          "from": "fields.isImporting"
+        },
+        "default_branch": {
+          "type": "string",
+          "from": "fields.defaultBranch"
+        },
+        "description": {
+          "type": "string",
+          "from": "fields.description.raw"
+        }
+      }
+    }
+  ]
+}

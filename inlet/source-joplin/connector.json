@@ -1,0 +1,254 @@
+{
+  "inlet": 1,
+  "type": "source-joplin",
+  "displayName": "Joplin",
+  "description": "Reads the notes, notebooks, tags, note tags and attachments of a Joplin desktop app through its Data API.",
+  "icon": {
+    "badge": "JO",
+    "color": "#1071d3"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-joplin",
+  "spec": {
+    "type": "object",
+    "title": "Joplin",
+    "required": [
+      "token"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Data API address",
+        "description": "The address of the Joplin Web Clipper service, http://127.0.0.1:41184 unless you changed it.",
+        "default": "http://127.0.0.1:41184",
+        "order": 0
+      },
+      "token": {
+        "type": "string",
+        "title": "Authorization token",
+        "description": "The token from Tools → Options → Web Clipper → Advanced options in Joplin.",
+        "secret": true,
+        "order": 1
+      },
+      "include_body": {
+        "type": "boolean",
+        "title": "Include note text",
+        "description": "Read the Markdown text of each note into the body column. Switch off to read only titles and dates.",
+        "default": true,
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ ((config.url ?? '') | trim | match('^(https?://.*?)/*$', 1)) or 'http://127.0.0.1:41184' }}",
+    "token": "{{ (config.token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Enter the Joplin authorization token."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}",
+    "auth": {
+      "type": "query",
+      "name": "token",
+      "value": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/folders",
+      "query": {
+        "fields": "id",
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Joplin refused the token; copy it again from Tools → Options → Web Clipper."
+      },
+      {
+        "status": 404,
+        "message": "No Joplin Data API at that address."
+      }
+    ],
+    "success": "Connected to Joplin."
+  },
+  "defaults": {
+    "primaryKey": "id"
+  },
+  "streams": [
+    {
+      "name": "notes",
+      "request": {
+        "path": "/notes",
+        "query": {
+          "fields": "{{ if(config.include_body == false, 'id,parent_id,title,created_time,updated_time,user_created_time,user_updated_time,is_conflict,author,source_url,is_todo,todo_due,todo_completed,markup_language,is_shared,encryption_applied', 'id,parent_id,title,body,created_time,updated_time,user_created_time,user_updated_time,is_conflict,author,source_url,is_todo,todo_due,todo_completed,markup_language,is_shared,encryption_applied') }}",
+          "limit": 100,
+          "page": "{{ page.number }}",
+          "order_by": "updated_time",
+          "order_dir": "ASC"
+        }
+      },
+      "records": "items",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "stop": "{{ not response.has_more }}"
+      },
+      "columns": {
+        "id": "string",
+        "parent_id": "string",
+        "title": "string",
+        "body": "string",
+        "created_time": "timestamp",
+        "updated_time": "timestamp",
+        "user_created_time": "timestamp",
+        "user_updated_time": "timestamp",
+        "is_conflict": "boolean",
+        "author": "string",
+        "source_url": "string",
+        "is_todo": "boolean",
+        "todo_due": {
+          "type": "timestamp",
+          "value": "{{ record.todo_due or null }}"
+        },
+        "todo_completed": {
+          "type": "timestamp",
+          "value": "{{ record.todo_completed or null }}"
+        },
+        "markup_language": "integer",
+        "is_shared": "boolean",
+        "encryption_applied": "boolean"
+      }
+    },
+    {
+      "name": "folders",
+      "request": {
+        "path": "/folders",
+        "query": {
+          "fields": "id,parent_id,title,icon,share_id,created_time,updated_time",
+          "limit": 100,
+          "page": "{{ page.number }}",
+          "order_by": "updated_time",
+          "order_dir": "ASC"
+        }
+      },
+      "records": "items",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "stop": "{{ not response.has_more }}"
+      },
+      "columns": {
+        "id": "string",
+        "parent_id": "string",
+        "title": "string",
+        "icon": "string",
+        "share_id": "string",
+        "created_time": "timestamp",
+        "updated_time": "timestamp"
+      }
+    },
+    {
+      "name": "tags",
+      "request": {
+        "path": "/tags",
+        "query": {
+          "fields": "id,parent_id,title,created_time,updated_time",
+          "limit": 100,
+          "page": "{{ page.number }}",
+          "order_by": "updated_time",
+          "order_dir": "ASC"
+        }
+      },
+      "records": "items",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "stop": "{{ not response.has_more }}"
+      },
+      "columns": {
+        "id": "string",
+        "parent_id": "string",
+        "title": "string",
+        "created_time": "timestamp",
+        "updated_time": "timestamp"
+      }
+    },
+    {
+      "name": "note_tags",
+      "slices": {
+        "type": "parent",
+        "stream": "tags"
+      },
+      "request": {
+        "path": "/tags/{{ slice.parent.id }}/notes",
+        "query": {
+          "fields": "id",
+          "limit": 100,
+          "page": "{{ page.number }}",
+          "order_by": "updated_time",
+          "order_dir": "ASC"
+        }
+      },
+      "records": "items",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "stop": "{{ not response.has_more }}"
+      },
+      "primaryKey": [
+        "tag_id",
+        "note_id"
+      ],
+      "columns": {
+        "tag_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "note_id": {
+          "type": "string",
+          "from": "id"
+        }
+      }
+    },
+    {
+      "name": "resources",
+      "request": {
+        "path": "/resources",
+        "query": {
+          "fields": "id,title,mime,filename,file_extension,size,created_time,updated_time",
+          "limit": 100,
+          "page": "{{ page.number }}",
+          "order_by": "updated_time",
+          "order_dir": "ASC"
+        }
+      },
+      "records": "items",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "stop": "{{ not response.has_more }}"
+      },
+      "columns": {
+        "id": "string",
+        "title": "string",
+        "mime": "string",
+        "filename": "string",
+        "file_extension": "string",
+        "size": "integer",
+        "created_time": "timestamp",
+        "updated_time": "timestamp"
+      }
+    }
+  ]
+}

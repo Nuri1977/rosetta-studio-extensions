@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-openstatus",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: OpenStatus",
+  "description": "An OpenStatus source for Rosetta Inlet: reads the monitors, incidents, status pages, status reports and notification channels of an OpenStatus workspace.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
