@@ -1,0 +1,241 @@
+{
+  "inlet": 1,
+  "type": "source-tolgee",
+  "displayName": "Tolgee",
+  "description": "Reads the projects, languages, keys, translations and tags of Tolgee, the localization platform.",
+  "icon": {
+    "badge": "TG",
+    "color": "#ec407a"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-tolgee",
+  "spec": {
+    "type": "object",
+    "title": "Tolgee",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Tolgee address",
+        "description": "https://app.tolgee.io for Tolgee Cloud, or the address of your own Tolgee server.",
+        "default": "https://app.tolgee.io",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "Personal access token",
+        "description": "A personal access token (tgpat_…) from your Tolgee user settings → Personal Access Tokens.",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.url or 'https://app.tolgee.io') | trim | match('^(https?://.*?)(/v2)?/*$', 1) }}",
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the Tolgee address, starting with https://."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}",
+    "auth": {
+      "type": "header",
+      "name": "X-API-Key",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.message ?? response.code }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/v2/user"
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "Tolgee refused the token ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 403,
+        "message": "Tolgee refused the token ({{ error ?? 'forbidden' }}). A project API key (tgpak_) cannot read every project; use a personal access token."
+      }
+    ],
+    "success": "Signed in to Tolgee as {{ response.username }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "paginate": {
+      "type": "page_number",
+      "size": 100,
+      "startAt": 0,
+      "stop": "{{ (response.page.number ?? 0) + 1 >= (response.page.totalPages ?? 0) }}"
+    },
+    "request": {
+      "query": {
+        "size": 100,
+        "page": "{{ page.number }}"
+      }
+    }
+  },
+  "streams": [
+    {
+      "name": "projects",
+      "request": {
+        "path": "/v2/projects"
+      },
+      "records": "_embedded.projects",
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "slug": "string",
+        "description": "string",
+        "organization_id": {
+          "type": "integer",
+          "from": "organizationOwner.id"
+        },
+        "organization_name": {
+          "type": "string",
+          "from": "organizationOwner.name"
+        },
+        "base_language": {
+          "type": "string",
+          "from": "baseLanguage.tag"
+        },
+        "organization_role": {
+          "type": "string",
+          "from": "organizationRole"
+        },
+        "permission_type": {
+          "type": "string",
+          "from": "computedPermission.type"
+        },
+        "icu_placeholders": {
+          "type": "boolean",
+          "from": "icuPlaceholders"
+        }
+      }
+    },
+    {
+      "name": "languages",
+      "slices": {
+        "type": "parent",
+        "stream": "projects"
+      },
+      "request": {
+        "path": "/v2/projects/{{ slice.parent.id }}/languages"
+      },
+      "records": "_embedded.languages",
+      "columns": {
+        "project_id": {
+          "type": "integer",
+          "value": "{{ slice.parent.id }}"
+        },
+        "id": "integer",
+        "name": "string",
+        "tag": "string",
+        "original_name": {
+          "type": "string",
+          "from": "originalName"
+        },
+        "flag_emoji": {
+          "type": "string",
+          "from": "flagEmoji"
+        },
+        "base": "boolean"
+      }
+    },
+    {
+      "name": "keys",
+      "slices": {
+        "type": "parent",
+        "stream": "projects"
+      },
+      "request": {
+        "path": "/v2/projects/{{ slice.parent.id }}/keys"
+      },
+      "records": "_embedded.keys",
+      "columns": {
+        "project_id": {
+          "type": "integer",
+          "value": "{{ slice.parent.id }}"
+        },
+        "id": "integer",
+        "name": "string",
+        "namespace": "string",
+        "description": "string",
+        "custom": "json"
+      }
+    },
+    {
+      "name": "translations",
+      "slices": {
+        "type": "parent",
+        "stream": "projects"
+      },
+      "request": {
+        "path": "/v2/projects/{{ slice.parent.id }}/translations"
+      },
+      "records": "_embedded.keys",
+      "columns": {
+        "project_id": {
+          "type": "integer",
+          "value": "{{ slice.parent.id }}"
+        },
+        "key_id": {
+          "type": "integer",
+          "from": "keyId"
+        },
+        "key_name": {
+          "type": "string",
+          "from": "keyName"
+        },
+        "key_namespace": {
+          "type": "string",
+          "from": "keyNamespace"
+        },
+        "key_description": {
+          "type": "string",
+          "from": "keyDescription"
+        },
+        "screenshot_count": {
+          "type": "integer",
+          "from": "screenshotCount"
+        },
+        "tags": {
+          "type": "json",
+          "value": "{{ (record.keyTags ?? []) | map('name') }}"
+        },
+        "translations": "json"
+      },
+      "primaryKey": [
+        "project_id",
+        "key_id"
+      ]
+    },
+    {
+      "name": "tags",
+      "slices": {
+        "type": "parent",
+        "stream": "projects"
+      },
+      "request": {
+        "path": "/v2/projects/{{ slice.parent.id }}/tags"
+      },
+      "records": "_embedded.tags",
+      "columns": {
+        "project_id": {
+          "type": "integer",
+          "value": "{{ slice.parent.id }}"
+        },
+        "id": "integer",
+        "name": "string"
+      }
+    }
+  ]
+}
