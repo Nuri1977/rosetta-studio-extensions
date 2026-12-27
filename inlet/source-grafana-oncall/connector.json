@@ -1,0 +1,185 @@
+{
+  "inlet": 1,
+  "type": "source-grafana-oncall",
+  "displayName": "Grafana OnCall",
+  "description": "Reads the alert groups, integrations, escalation chains, schedules, users and teams of Grafana OnCall (Grafana Cloud IRM or a self-hosted OnCall).",
+  "icon": {
+    "badge": "GO",
+    "color": "#f46800"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-grafana-oncall",
+  "spec": {
+    "type": "object",
+    "title": "Grafana OnCall",
+    "required": [
+      "api_url",
+      "token"
+    ],
+    "properties": {
+      "api_url": {
+        "type": "string",
+        "title": "API address",
+        "description": "The OnCall API address from OnCall settings (Admin & API), such as https://oncall-prod-us-central-0.grafana.net/oncall.",
+        "order": 0
+      },
+      "token": {
+        "type": "string",
+        "title": "API token",
+        "description": "An OnCall API token (Admin & API, Create). Sent in the Authorization header as is.",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "base": "{{ (config.api_url ?? '') | trim | match('^(https?://[^\\s?#]+?)/*(api/v1/*)?$', 1) }}",
+    "token": "{{ (config.token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.base }}",
+      "message": "Paste the OnCall API address, such as https://oncall-prod-us-central-0.grafana.net/oncall."
+    },
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste an OnCall API token."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}/api/v1",
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.detail }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/teams/"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Grafana OnCall refused the token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Grafana OnCall ({{ response.count }} teams)."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "results",
+    "paginate": {
+      "type": "next_url",
+      "url": "{{ response.next }}"
+    },
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "alert_groups",
+      "request": {
+        "path": "/alert_groups/"
+      },
+      "columns": {
+        "id": "string",
+        "integration_id": "string",
+        "team_id": "string",
+        "route_id": "string",
+        "title": "string",
+        "state": "string",
+        "alerts_count": "integer",
+        "created_at": "timestamp",
+        "acknowledged_at": "timestamp",
+        "acknowledged_by": "string",
+        "resolved_at": "timestamp",
+        "resolved_by": "string",
+        "silenced_at": "timestamp",
+        "labels": "json",
+        "web_link": {
+          "type": "string",
+          "from": "permalinks.web"
+        }
+      }
+    },
+    {
+      "name": "integrations",
+      "request": {
+        "path": "/integrations/"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "team_id": "string",
+        "type": "string",
+        "link": "string",
+        "maintenance_mode": "string",
+        "escalation_chain_id": {
+          "type": "string",
+          "from": "default_route.escalation_chain_id"
+        }
+      }
+    },
+    {
+      "name": "escalation_chains",
+      "request": {
+        "path": "/escalation_chains/"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "team_id": "string"
+      }
+    },
+    {
+      "name": "schedules",
+      "request": {
+        "path": "/schedules/"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "team_id": "string",
+        "type": "string",
+        "time_zone": "string",
+        "on_call_now": "json",
+        "shifts": "json",
+        "ical_url_primary": "string"
+      }
+    },
+    {
+      "name": "users",
+      "request": {
+        "path": "/users/"
+      },
+      "columns": {
+        "id": "string",
+        "email": "string",
+        "username": "string",
+        "name": "string",
+        "role": "string",
+        "timezone": "string",
+        "teams": "json",
+        "is_phone_number_verified": "boolean"
+      }
+    },
+    {
+      "name": "teams",
+      "request": {
+        "path": "/teams/"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "email": "string",
+        "grafana_id": "integer"
+      }
+    }
+  ]
+}
