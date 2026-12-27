@@ -1,0 +1,402 @@
+{
+  "inlet": 1,
+  "type": "source-mews",
+  "displayName": "Mews",
+  "description": "Reads the reservations, customers and resources of a Mews property.",
+  "icon": {
+    "badge": "MW",
+    "color": "#2a1fa6"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-mews",
+  "spec": {
+    "type": "object",
+    "title": "Mews",
+    "required": [
+      "client_token",
+      "access_token"
+    ],
+    "properties": {
+      "client_token": {
+        "type": "string",
+        "title": "Client token",
+        "description": "The client token Mews gives an integration partner (or the demo client token from the Connector API docs).",
+        "secret": true,
+        "order": 0
+      },
+      "access_token": {
+        "type": "string",
+        "title": "Access token",
+        "description": "The property's access token: Marketplace → the integration's page in Mews Operations.",
+        "secret": true,
+        "order": 1
+      },
+      "environment": {
+        "type": "string",
+        "title": "Environment",
+        "description": "production (api.mews.com) or demo (api.mews-demo.com).",
+        "enum": [
+          "production",
+          "demo"
+        ],
+        "default": "production",
+        "order": 2
+      },
+      "client_name": {
+        "type": "string",
+        "title": "Client name",
+        "description": "The name and version sent as Client in every request.",
+        "default": "Rosetta Inlet 1.0",
+        "order": 3
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read reservations and customers changed on or after this day (YYYY-MM-DD). Empty for the last year.",
+        "format": "date",
+        "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$",
+        "order": 4
+      }
+    }
+  },
+  "vars": {
+    "client_token": "{{ (config.client_token ?? '') | trim }}",
+    "access_token": "{{ (config.access_token ?? '') | trim }}",
+    "client": "{{ (config.client_name ?? '') | trim | default('Rosetta Inlet 1.0') }}",
+    "base": "{{ if(config.environment == 'demo', 'https://api.mews-demo.com', 'https://api.mews.com') }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.client_token or not vars.access_token }}",
+      "message": "Paste both the client token and the access token of the Mews integration."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}/api/connector/v1",
+    "auth": {
+      "type": "none"
+    },
+    "error": [
+      "{{ response.Message }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "method": "POST",
+      "path": "/configuration/get",
+      "json": {
+        "ClientToken": "{{ vars.client_token }}",
+        "AccessToken": "{{ vars.access_token }}",
+        "Client": "{{ vars.client }}"
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Mews refused the tokens ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Mews: {{ response.Enterprise.Name }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "reservations",
+      "records": "Reservations",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.Cursor }}",
+        "stop": "{{ (response.Reservations | length) < 1000 }}"
+      },
+      "slices": {
+        "type": "time_windows",
+        "from": "{{ start }}",
+        "to": "{{ now }}",
+        "step": "90d"
+      },
+      "request": {
+        "method": "POST",
+        "path": "/reservations/getAll/2023-06-06",
+        "json": {
+          "ClientToken": "{{ vars.client_token }}",
+          "AccessToken": "{{ vars.access_token }}",
+          "Client": "{{ vars.client }}",
+          "UpdatedUtc": {
+            "StartUtc": "{{ slice.start | iso }}",
+            "EndUtc": "{{ slice.end | iso }}"
+          },
+          "Limitation": {
+            "Count": 1000,
+            "Cursor": "{{ page.token }}"
+          }
+        }
+      },
+      "incremental": {
+        "cursor": "updated_utc",
+        "start": "{{ config.start_date or (now | minus_days(365) | date) }}"
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "Id"
+        },
+        "service_id": {
+          "type": "string",
+          "from": "ServiceId"
+        },
+        "account_id": {
+          "type": "string",
+          "from": "AccountId"
+        },
+        "account_type": {
+          "type": "string",
+          "from": "AccountType"
+        },
+        "booker_id": {
+          "type": "string",
+          "from": "BookerId"
+        },
+        "number": {
+          "type": "string",
+          "from": "Number"
+        },
+        "state": {
+          "type": "string",
+          "from": "State"
+        },
+        "origin": {
+          "type": "string",
+          "from": "Origin"
+        },
+        "commander_origin": {
+          "type": "string",
+          "from": "CommanderOrigin"
+        },
+        "created_utc": {
+          "type": "timestamp",
+          "from": "CreatedUtc"
+        },
+        "updated_utc": {
+          "type": "timestamp",
+          "from": "UpdatedUtc"
+        },
+        "cancelled_utc": {
+          "type": "timestamp",
+          "from": "CancelledUtc"
+        },
+        "scheduled_start_utc": {
+          "type": "timestamp",
+          "from": "ScheduledStartUtc"
+        },
+        "scheduled_end_utc": {
+          "type": "timestamp",
+          "from": "ScheduledEndUtc"
+        },
+        "actual_start_utc": {
+          "type": "timestamp",
+          "from": "ActualStartUtc"
+        },
+        "actual_end_utc": {
+          "type": "timestamp",
+          "from": "ActualEndUtc"
+        },
+        "assigned_resource_id": {
+          "type": "string",
+          "from": "AssignedResourceId"
+        },
+        "requested_resource_category_id": {
+          "type": "string",
+          "from": "RequestedResourceCategoryId"
+        },
+        "rate_id": {
+          "type": "string",
+          "from": "RateId"
+        },
+        "business_segment_id": {
+          "type": "string",
+          "from": "BusinessSegmentId"
+        },
+        "company_id": {
+          "type": "string",
+          "from": "CompanyId"
+        },
+        "travel_agency_id": {
+          "type": "string",
+          "from": "TravelAgencyId"
+        },
+        "person_counts": {
+          "type": "json",
+          "from": "PersonCounts"
+        }
+      }
+    },
+    {
+      "name": "customers",
+      "records": "Customers",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.Cursor }}",
+        "stop": "{{ (response.Customers | length) < 1000 }}"
+      },
+      "slices": {
+        "type": "time_windows",
+        "from": "{{ start }}",
+        "to": "{{ now }}",
+        "step": "90d"
+      },
+      "request": {
+        "method": "POST",
+        "path": "/customers/getAll",
+        "json": {
+          "ClientToken": "{{ vars.client_token }}",
+          "AccessToken": "{{ vars.access_token }}",
+          "Client": "{{ vars.client }}",
+          "UpdatedUtc": {
+            "StartUtc": "{{ slice.start | iso }}",
+            "EndUtc": "{{ slice.end | iso }}"
+          },
+          "Extent": {
+            "Customers": true,
+            "Documents": false,
+            "Addresses": false
+          },
+          "Limitation": {
+            "Count": 1000,
+            "Cursor": "{{ page.token }}"
+          }
+        }
+      },
+      "incremental": {
+        "cursor": "updated_utc",
+        "start": "{{ config.start_date or (now | minus_days(365) | date) }}"
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "Id"
+        },
+        "number": {
+          "type": "string",
+          "from": "Number"
+        },
+        "first_name": {
+          "type": "string",
+          "from": "FirstName"
+        },
+        "last_name": {
+          "type": "string",
+          "from": "LastName"
+        },
+        "email": {
+          "type": "string",
+          "from": "Email"
+        },
+        "phone": {
+          "type": "string",
+          "from": "Phone"
+        },
+        "nationality_code": {
+          "type": "string",
+          "from": "NationalityCode"
+        },
+        "language_code": {
+          "type": "string",
+          "from": "LanguageCode"
+        },
+        "company_id": {
+          "type": "string",
+          "from": "CompanyId"
+        },
+        "classifications": {
+          "type": "json",
+          "from": "Classifications"
+        },
+        "options": {
+          "type": "json",
+          "from": "Options"
+        },
+        "created_utc": {
+          "type": "timestamp",
+          "from": "CreatedUtc"
+        },
+        "updated_utc": {
+          "type": "timestamp",
+          "from": "UpdatedUtc"
+        },
+        "activity_state": {
+          "type": "string",
+          "from": "ActivityState"
+        }
+      }
+    },
+    {
+      "name": "resources",
+      "records": "Resources",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.Cursor }}",
+        "stop": "{{ (response.Resources | length) < 1000 }}"
+      },
+      "request": {
+        "method": "POST",
+        "path": "/resources/getAll",
+        "json": {
+          "ClientToken": "{{ vars.client_token }}",
+          "AccessToken": "{{ vars.access_token }}",
+          "Client": "{{ vars.client }}",
+          "Extent": {
+            "Resources": true
+          },
+          "Limitation": {
+            "Count": 1000,
+            "Cursor": "{{ page.token }}"
+          }
+        }
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "Id"
+        },
+        "enterprise_id": {
+          "type": "string",
+          "from": "EnterpriseId"
+        },
+        "is_active": {
+          "type": "boolean",
+          "from": "IsActive"
+        },
+        "name": {
+          "type": "string",
+          "from": "Name"
+        },
+        "parent_resource_id": {
+          "type": "string",
+          "from": "ParentResourceId"
+        },
+        "state": {
+          "type": "string",
+          "from": "State"
+        },
+        "data": {
+          "type": "json",
+          "from": "Data"
+        },
+        "created_utc": {
+          "type": "timestamp",
+          "from": "CreatedUtc"
+        },
+        "updated_utc": {
+          "type": "timestamp",
+          "from": "UpdatedUtc"
+        }
+      }
+    }
+  ]
+}
