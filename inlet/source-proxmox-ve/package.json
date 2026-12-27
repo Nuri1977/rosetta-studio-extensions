@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-proxmox-ve",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Proxmox VE",
+  "description": "A Proxmox VE source for Rosetta Inlet: reads the nodes, virtual machines and containers, storage, recent tasks, pools and users of a Proxmox VE cluster.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

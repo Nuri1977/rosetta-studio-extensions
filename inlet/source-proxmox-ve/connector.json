@@ -1,0 +1,223 @@
+{
+  "inlet": 1,
+  "type": "source-proxmox-ve",
+  "displayName": "Proxmox VE",
+  "description": "Reads the nodes, virtual machines and containers, storage, recent tasks, pools and users of a Proxmox VE cluster.",
+  "icon": {
+    "badge": "PX",
+    "color": "#e57000"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-proxmox-ve",
+  "spec": {
+    "type": "object",
+    "title": "Proxmox VE",
+    "required": [
+      "base_url",
+      "token_id",
+      "token_secret"
+    ],
+    "properties": {
+      "base_url": {
+        "type": "string",
+        "title": "Proxmox VE address",
+        "description": "The address you open the Proxmox VE web interface at, such as https://pve.example.com:8006.",
+        "order": 0
+      },
+      "token_id": {
+        "type": "string",
+        "title": "API token ID",
+        "description": "In Proxmox VE, Datacenter → Permissions → API Tokens → Add: the token ID in the form user@realm!name, such as inlet@pve!reader. Give it the PVEAuditor role on /.",
+        "order": 1
+      },
+      "token_secret": {
+        "type": "string",
+        "title": "API token secret",
+        "description": "The secret Proxmox VE shows once when the token is made.",
+        "secret": true,
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "base": "{{ ((config.base_url ?? '') | trim) | match('^(.*?)(/api2(/json)?)?/*$', 1) }}",
+    "id": "{{ (config.token_id ?? '') | trim }}",
+    "secret": "{{ (config.token_secret ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.base | matches('^https?://')) }}",
+      "message": "Give the address of your Proxmox VE, starting with https://."
+    },
+    {
+      "when": "{{ not (vars.id | matches('^[^@!]+@[^@!]+![^@!]+$')) }}",
+      "message": "The API token ID looks like user@realm!name, such as inlet@pve!reader."
+    },
+    {
+      "when": "{{ not vars.secret }}",
+      "message": "Paste the API token secret Proxmox VE showed when the token was made."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}/api2/json",
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "PVEAPIToken={{ vars.id }}={{ vars.secret }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.errors | json }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/version"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Proxmox VE refused the API token ({{ error ?? 'authentication failure' }})."
+      }
+    ],
+    "success": "Connected to Proxmox VE {{ response.data.version }}."
+  },
+  "defaults": {
+    "records": "data",
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "nodes",
+      "request": {
+        "path": "/nodes"
+      },
+      "primaryKey": "node",
+      "columns": {
+        "node": "string",
+        "id": "string",
+        "status": "string",
+        "level": "string",
+        "cpu": "number",
+        "maxcpu": "integer",
+        "mem": "integer",
+        "maxmem": "integer",
+        "disk": "integer",
+        "maxdisk": "integer",
+        "uptime": "integer"
+      }
+    },
+    {
+      "name": "guests",
+      "request": {
+        "path": "/cluster/resources",
+        "query": {
+          "type": "vm"
+        }
+      },
+      "records": {
+        "path": "data",
+        "where": "{{ record.type == 'qemu' or record.type == 'lxc' }}"
+      },
+      "primaryKey": "id",
+      "columns": {
+        "id": "string",
+        "type": "string",
+        "vmid": "integer",
+        "name": "string",
+        "node": "string",
+        "status": "string",
+        "template": "boolean",
+        "pool": "string",
+        "tags": "string",
+        "hastate": "string",
+        "cpu": "number",
+        "maxcpu": "integer",
+        "mem": "integer",
+        "maxmem": "integer",
+        "disk": "integer",
+        "maxdisk": "integer",
+        "netin": "integer",
+        "netout": "integer",
+        "uptime": "integer"
+      }
+    },
+    {
+      "name": "storage",
+      "request": {
+        "path": "/cluster/resources",
+        "query": {
+          "type": "storage"
+        }
+      },
+      "records": {
+        "path": "data",
+        "where": "{{ record.type == 'storage' or record.type == 'storage' }}"
+      },
+      "primaryKey": "id",
+      "columns": {
+        "id": "string",
+        "storage": "string",
+        "node": "string",
+        "plugintype": "string",
+        "status": "string",
+        "content": "string",
+        "shared": "boolean",
+        "disk": "integer",
+        "maxdisk": "integer"
+      }
+    },
+    {
+      "name": "tasks",
+      "request": {
+        "path": "/cluster/tasks"
+      },
+      "primaryKey": "upid",
+      "columns": {
+        "upid": "string",
+        "node": "string",
+        "type": "string",
+        "id": "string",
+        "user": "string",
+        "status": "string",
+        "starttime": "timestamp",
+        "endtime": "timestamp"
+      }
+    },
+    {
+      "name": "pools",
+      "request": {
+        "path": "/pools"
+      },
+      "primaryKey": "poolid",
+      "columns": {
+        "poolid": "string",
+        "comment": "string"
+      }
+    },
+    {
+      "name": "users",
+      "request": {
+        "path": "/access/users"
+      },
+      "primaryKey": "userid",
+      "columns": {
+        "userid": "string",
+        "enable": "boolean",
+        "expire": "integer",
+        "firstname": "string",
+        "lastname": "string",
+        "email": "string",
+        "comment": "string",
+        "realm_type": {
+          "type": "string",
+          "from": "realm-type"
+        }
+      }
+    }
+  ]
+}
