@@ -1,0 +1,221 @@
+{
+  "inlet": 1,
+  "type": "source-turso",
+  "displayName": "Turso",
+  "description": "Reads the databases, groups, members, invites and audit logs of a Turso organization.",
+  "icon": {
+    "badge": "TU",
+    "color": "#4ff8d2"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-turso",
+  "spec": {
+    "type": "object",
+    "title": "Turso",
+    "required": [
+      "api_token",
+      "organization"
+    ],
+    "properties": {
+      "api_token": {
+        "type": "string",
+        "title": "Platform API token",
+        "description": "From the Turso CLI (turso auth api-tokens mint <name>) or the Turso dashboard, Settings → API tokens.",
+        "secret": true,
+        "order": 0
+      },
+      "organization": {
+        "type": "string",
+        "title": "Organization slug",
+        "description": "The organization to read, as in the dashboard address (your username for a personal account).",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_token ?? '') | trim }}",
+    "org": "{{ (config.organization ?? '') | trim | urlencode }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Turso Platform API token."
+    },
+    {
+      "when": "{{ not vars.org }}",
+      "message": "Enter the Turso organization slug."
+    }
+  ],
+  "requester": {
+    "base": "https://api.turso.tech/v1",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.error }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/organizations/{{ vars.org }}"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Turso refused the API token ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 404,
+        "message": "Turso has no organization with that slug ({{ error ?? 'not found' }})."
+      }
+    ],
+    "success": "Connected to the Turso organization {{ response.organization.name }}."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "databases",
+      "primaryKey": "db_id",
+      "request": {
+        "path": "/organizations/{{ vars.org }}/databases"
+      },
+      "records": "databases",
+      "columns": {
+        "db_id": {
+          "type": "string",
+          "from": "DbId"
+        },
+        "name": {
+          "type": "string",
+          "from": "Name"
+        },
+        "hostname": {
+          "type": "string",
+          "from": "Hostname"
+        },
+        "group": "string",
+        "primary_region": {
+          "type": "string",
+          "from": "primaryRegion"
+        },
+        "regions": "json",
+        "type": "string",
+        "version": "string",
+        "is_schema": "boolean",
+        "schema": "string",
+        "archived": "boolean",
+        "allow_attach": "boolean",
+        "block_reads": "boolean",
+        "block_writes": "boolean",
+        "sleeping": "boolean",
+        "delete_protection": "boolean"
+      }
+    },
+    {
+      "name": "groups",
+      "primaryKey": "uuid",
+      "request": {
+        "path": "/organizations/{{ vars.org }}/groups"
+      },
+      "records": "groups",
+      "columns": {
+        "uuid": "string",
+        "name": "string",
+        "version": "string",
+        "primary": "string",
+        "locations": "json",
+        "archived": "boolean",
+        "delete_protection": "boolean"
+      }
+    },
+    {
+      "name": "members",
+      "primaryKey": "username",
+      "request": {
+        "path": "/organizations/{{ vars.org }}/members"
+      },
+      "records": "members",
+      "columns": {
+        "username": "string",
+        "email": "string",
+        "role": "string"
+      }
+    },
+    {
+      "name": "invites",
+      "primaryKey": "id",
+      "request": {
+        "path": "/organizations/{{ vars.org }}/invites"
+      },
+      "records": "invites",
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "ID"
+        },
+        "email": {
+          "type": "string",
+          "from": "Email"
+        },
+        "role": {
+          "type": "string",
+          "from": "Role"
+        },
+        "accepted": {
+          "type": "boolean",
+          "from": "Accepted"
+        },
+        "organization_id": {
+          "type": "integer",
+          "from": "OrganizationID"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "CreatedAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "UpdatedAt"
+        }
+      }
+    },
+    {
+      "name": "audit_logs",
+      "primaryKey": [
+        "created_at",
+        "code",
+        "author"
+      ],
+      "request": {
+        "path": "/organizations/{{ vars.org }}/audit-logs",
+        "query": {
+          "page_size": 100,
+          "page": "{{ page.number }}"
+        }
+      },
+      "records": "audit_logs",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "startAt": 1,
+        "stop": "{{ response.pagination.page >= response.pagination.total_pages }}"
+      },
+      "columns": {
+        "created_at": "timestamp",
+        "code": "string",
+        "author": "string",
+        "origin": "string",
+        "message": "string",
+        "data": "json"
+      }
+    }
+  ]
+}
