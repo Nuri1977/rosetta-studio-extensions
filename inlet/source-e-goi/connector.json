@@ -1,0 +1,262 @@
+{
+  "inlet": 1,
+  "type": "source-e-goi",
+  "displayName": "E-goi",
+  "description": "Reads the lists, contacts, campaigns and tags of an E-goi account.",
+  "icon": {
+    "badge": "EG",
+    "color": "#00aeef"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-e-goi",
+  "spec": {
+    "type": "object",
+    "title": "E-goi",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "An E-goi API key: Account → Integrations → API key (APIv3).",
+        "secret": true,
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date-time",
+        "description": "Campaigns last changed before this time are not read. Empty reads them all.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste an E-goi API key."
+    }
+  ],
+  "requester": {
+    "base": "https://api.egoiapp.com",
+    "auth": {
+      "type": "header",
+      "name": "Apikey",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.detail }}",
+      "{{ response.title }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/lists",
+      "query": {
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "E-goi refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to E-goi."
+  },
+  "defaults": {
+    "records": "items",
+    "paginate": {
+      "type": "offset",
+      "size": 100
+    }
+  },
+  "streams": [
+    {
+      "name": "lists",
+      "primaryKey": "list_id",
+      "request": {
+        "path": "/lists",
+        "query": {
+          "offset": "{{ page.offset }}",
+          "limit": 100
+        }
+      },
+      "columns": {
+        "list_id": "integer",
+        "internal_name": "string",
+        "public_name": "string",
+        "status": "string",
+        "created": {
+          "type": "timestamp",
+          "value": "{{ if(record.created, concat(record.created | replace(' ', 'T'), 'Z')) }}",
+          "description": "E-goi gives it without a time zone (the account's own); kept as if it were UTC"
+        },
+        "updated": {
+          "type": "timestamp",
+          "value": "{{ if(record.updated, concat(record.updated | replace(' ', 'T'), 'Z')) }}",
+          "description": "E-goi gives it without a time zone (the account's own); kept as if it were UTC"
+        }
+      }
+    },
+    {
+      "name": "contacts",
+      "primaryKey": [
+        "list_id",
+        "contact_id"
+      ],
+      "request": {
+        "path": "/lists/{{ slice.parent.list_id }}/contacts",
+        "query": {
+          "offset": "{{ page.offset }}",
+          "limit": 100
+        }
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "lists"
+      },
+      "columns": {
+        "list_id": {
+          "type": "integer",
+          "value": "{{ slice.parent.list_id }}"
+        },
+        "contact_id": {
+          "type": "string",
+          "from": "base.contact_id"
+        },
+        "status": {
+          "type": "string",
+          "from": "base.status"
+        },
+        "consent": {
+          "type": "string",
+          "from": "base.consent"
+        },
+        "email": {
+          "type": "string",
+          "from": "base.email"
+        },
+        "email_status": {
+          "type": "string",
+          "from": "base.email_status"
+        },
+        "cellphone": {
+          "type": "string",
+          "from": "base.cellphone"
+        },
+        "cellphone_status": {
+          "type": "string",
+          "from": "base.cellphone_status"
+        },
+        "phone": {
+          "type": "string",
+          "from": "base.phone"
+        },
+        "first_name": {
+          "type": "string",
+          "from": "base.first_name"
+        },
+        "last_name": {
+          "type": "string",
+          "from": "base.last_name"
+        },
+        "birth_date": {
+          "type": "date",
+          "from": "base.birth_date"
+        },
+        "language": {
+          "type": "string",
+          "from": "base.language"
+        },
+        "created": {
+          "type": "timestamp",
+          "value": "{{ if(record.base.created, concat(record.base.created | replace(' ', 'T'), 'Z')) }}",
+          "description": "E-goi gives it without a time zone (the account's own); kept as if it were UTC"
+        },
+        "updated": {
+          "type": "timestamp",
+          "value": "{{ if(record.base.updated, concat(record.base.updated | replace(' ', 'T'), 'Z')) }}",
+          "description": "E-goi gives it without a time zone (the account's own); kept as if it were UTC"
+        },
+        "extra": "json"
+      }
+    },
+    {
+      "name": "campaigns",
+      "primaryKey": "campaign_hash",
+      "request": {
+        "path": "/campaigns",
+        "query": {
+          "offset": "{{ page.offset }}",
+          "limit": 100,
+          "updated_min": "{{ start | iso | before('.') | replace('T', ' ') }}"
+        }
+      },
+      "incremental": {
+        "cursor": "updated",
+        "start": "{{ config.start_date }}"
+      },
+      "columns": {
+        "id": "integer",
+        "campaign_hash": "string",
+        "list_id": "integer",
+        "internal_name": "string",
+        "title": "string",
+        "channel": "string",
+        "status": "string",
+        "group_id": "integer",
+        "created_by": "integer",
+        "automation_id": "integer",
+        "processed_messages": "integer",
+        "created": {
+          "type": "timestamp",
+          "value": "{{ if(record.created, concat(record.created | replace(' ', 'T'), 'Z')) }}",
+          "description": "E-goi gives it without a time zone (the account's own); kept as if it were UTC"
+        },
+        "updated": {
+          "type": "timestamp",
+          "value": "{{ if(record.updated, concat(record.updated | replace(' ', 'T'), 'Z')) }}",
+          "description": "E-goi gives it without a time zone (the account's own); kept as if it were UTC"
+        },
+        "start_date": {
+          "type": "timestamp",
+          "value": "{{ if(record.start_date, concat(record.start_date | replace(' ', 'T'), 'Z')) }}",
+          "description": "E-goi gives it without a time zone (the account's own); kept as if it were UTC"
+        },
+        "end_date": {
+          "type": "timestamp",
+          "value": "{{ if(record.end_date, concat(record.end_date | replace(' ', 'T'), 'Z')) }}",
+          "description": "E-goi gives it without a time zone (the account's own); kept as if it were UTC"
+        },
+        "schedule_date": {
+          "type": "timestamp",
+          "value": "{{ if(record.schedule_date, concat(record.schedule_date | replace(' ', 'T'), 'Z')) }}",
+          "description": "E-goi gives it without a time zone (the account's own); kept as if it were UTC"
+        }
+      }
+    },
+    {
+      "name": "tags",
+      "primaryKey": "tag_id",
+      "request": {
+        "path": "/tags",
+        "query": {
+          "offset": "{{ page.offset }}",
+          "limit": 100
+        }
+      },
+      "columns": {
+        "tag_id": "integer",
+        "name": "string",
+        "color": "string"
+      }
+    }
+  ]
+}
