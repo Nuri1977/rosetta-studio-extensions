@@ -1,0 +1,243 @@
+{
+  "inlet": 1,
+  "type": "source-benchmark-email",
+  "displayName": "Benchmark Email",
+  "description": "Reads the contact lists, contacts and emails (campaigns) of a Benchmark Email account.",
+  "icon": {
+    "badge": "BE",
+    "color": "#0a73b4"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-benchmark-email",
+  "spec": {
+    "type": "object",
+    "title": "Benchmark Email",
+    "required": [
+      "api_token"
+    ],
+    "properties": {
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "A Benchmark Email API key: Integrations → API Key (sent as the AuthToken header).",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.api_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a Benchmark Email API key."
+    }
+  ],
+  "requester": {
+    "base": "https://clientapi.benchmarkemail.com",
+    "auth": {
+      "type": "header",
+      "name": "AuthToken",
+      "value": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.Response.Errors[0].Message }}",
+      "{{ response.Response.Message }}",
+      "{{ response.Message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/Contact/",
+      "query": {
+        "PageNumber": 1,
+        "PageSize": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Benchmark Email refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "fail": [
+      {
+        "when": "{{ response.Response.Status != 1 }}",
+        "message": "Benchmark Email did not accept the API key."
+      }
+    ],
+    "success": "Connected to Benchmark Email."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "Response.Data",
+    "paginate": {
+      "type": "page_number",
+      "size": 100
+    }
+  },
+  "streams": [
+    {
+      "name": "lists",
+      "request": {
+        "path": "/Contact/",
+        "query": {
+          "PageNumber": "{{ page.number }}",
+          "PageSize": 100
+        }
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "ID"
+        },
+        "name": {
+          "type": "string",
+          "from": "Name"
+        },
+        "contact_count": {
+          "type": "integer",
+          "from": "ContactCount"
+        },
+        "created_date": {
+          "type": "string",
+          "from": "CreatedDate",
+          "description": "As Benchmark gives it, with no time zone"
+        },
+        "modified_date": {
+          "type": "string",
+          "from": "ModifiedDate",
+          "description": "As Benchmark gives it, with no time zone"
+        }
+      }
+    },
+    {
+      "name": "contacts",
+      "primaryKey": [
+        "list_id",
+        "id"
+      ],
+      "request": {
+        "path": "/Contact/{{ slice.parent.id }}/ContactDetails",
+        "query": {
+          "PageNumber": "{{ page.number }}",
+          "PageSize": 100
+        }
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "lists"
+      },
+      "columns": {
+        "list_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "id": {
+          "type": "string",
+          "from": "ID"
+        },
+        "email": {
+          "type": "string",
+          "from": "Email"
+        },
+        "first_name": {
+          "type": "string",
+          "from": "FirstName"
+        },
+        "last_name": {
+          "type": "string",
+          "from": "LastName"
+        },
+        "middle_name": {
+          "type": "string",
+          "from": "MiddleName"
+        },
+        "email_perm": {
+          "type": "string",
+          "from": "EmailPerm"
+        },
+        "created_date": {
+          "type": "string",
+          "from": "CreatedDate",
+          "description": "As Benchmark gives it, with no time zone"
+        },
+        "modified_date": {
+          "type": "string",
+          "from": "ModifiedDate",
+          "description": "As Benchmark gives it, with no time zone"
+        },
+        "fields": {
+          "type": "json",
+          "from": "Fields"
+        }
+      }
+    },
+    {
+      "name": "emails",
+      "request": {
+        "path": "/Emails/",
+        "query": {
+          "PageNumber": "{{ page.number }}",
+          "PageSize": 100
+        }
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "ID"
+        },
+        "name": {
+          "type": "string",
+          "from": "Name"
+        },
+        "subject": {
+          "type": "string",
+          "from": "Subject"
+        },
+        "from_name": {
+          "type": "string",
+          "from": "FromName"
+        },
+        "from_email": {
+          "type": "string",
+          "from": "FromEmail"
+        },
+        "status": {
+          "type": "string",
+          "from": "Status"
+        },
+        "status_text": {
+          "type": "string",
+          "from": "StatusText"
+        },
+        "to_list_name": {
+          "type": "string",
+          "from": "ToListName"
+        },
+        "email_type": {
+          "type": "string",
+          "from": "EmailType"
+        },
+        "created_date": {
+          "type": "string",
+          "from": "CreatedDate",
+          "description": "As Benchmark gives it, with no time zone"
+        },
+        "modified_date": {
+          "type": "string",
+          "from": "ModifiedDate",
+          "description": "As Benchmark gives it, with no time zone"
+        },
+        "schedule_date": {
+          "type": "string",
+          "from": "ScheduleDate",
+          "description": "As Benchmark gives it, with no time zone"
+        }
+      }
+    }
+  ]
+}
