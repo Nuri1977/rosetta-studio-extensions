@@ -1,0 +1,203 @@
+{
+  "inlet": 1,
+  "type": "source-shopline",
+  "displayName": "SHOPLINE",
+  "description": "Reads the orders, customers and products of a SHOPLINE store.",
+  "icon": {
+    "badge": "SL",
+    "color": "#1c1c1c"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-shopline",
+  "spec": {
+    "type": "object",
+    "title": "SHOPLINE",
+    "required": [
+      "handle",
+      "access_token"
+    ],
+    "properties": {
+      "handle": {
+        "type": "string",
+        "title": "Store handle",
+        "description": "The first part of the store address: acme for acme.myshopline.com.",
+        "pattern": "^\\s*[A-Za-z0-9-]+(\\.myshopline\\.com)?\\s*$",
+        "order": 0
+      },
+      "access_token": {
+        "type": "string",
+        "title": "Access token",
+        "description": "The access token of a private app in the store (Apps, Develop apps), with read_orders, read_customers and read_products. Sent as a bearer token.",
+        "secret": true,
+        "order": 1
+      },
+      "api_version": {
+        "type": "string",
+        "title": "API version",
+        "description": "The Admin API version in the address. SHOPLINE keeps eight versions running; change this when the one set here is retired.",
+        "default": "v20260901",
+        "pattern": "^v\\d{8}$",
+        "order": 2
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read orders and customers changed on or after this day (YYYY-MM-DD). Empty for all of them.",
+        "format": "date",
+        "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$",
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "handle": "{{ (config.handle ?? '') | trim | lower | replace('.myshopline.com', '') }}",
+    "token": "{{ (config.access_token ?? '') | trim }}",
+    "version": "{{ config.api_version or 'v20260901' }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.handle or not vars.token }}",
+      "message": "Fill in the store handle and an access token."
+    }
+  ],
+  "requester": {
+    "base": "https://{{ vars.handle }}.myshopline.com/admin/openapi/{{ vars.version }}",
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8"
+    },
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.errors }}",
+      "{{ response.message }}",
+      "{{ response.msg }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/products/products.json",
+      "query": {
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "SHOPLINE refused the access token for {{ vars.handle }} ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 404,
+        "message": "No SHOPLINE Admin API {{ vars.version }} at {{ vars.handle }}.myshopline.com ({{ error ?? \"not found\" }})."
+      }
+    ],
+    "success": "Connected to the SHOPLINE store {{ vars.handle }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "paginate": {
+      "type": "link_header"
+    },
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "orders",
+      "records": "orders",
+      "request": {
+        "path": "/orders.json",
+        "query": {
+          "limit": 100,
+          "status": "any",
+          "fulfillment_status": "any",
+          "hidden_order": "false",
+          "updated_at_min": "{{ start | iso }}"
+        }
+      },
+      "incremental": {
+        "cursor": "updated_at",
+        "start": "{{ config.start_date or '2015-01-01' }}",
+        "lookback": "1h"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "email": "string",
+        "customer_id": {
+          "type": "string",
+          "from": "customer.id"
+        },
+        "financial_status": "string",
+        "fulfillment_status": "string",
+        "currency": "string",
+        "current_total_price": "number",
+        "current_subtotal_price": "number",
+        "total_tax": "number",
+        "total_discounts": "number",
+        "tags": "string",
+        "note": "string",
+        "line_items": "json",
+        "shipping_address": "json",
+        "order_at": "timestamp",
+        "created_at": "timestamp",
+        "updated_at": "timestamp",
+        "cancelled_at": "timestamp"
+      }
+    },
+    {
+      "name": "customers",
+      "records": "customers",
+      "request": {
+        "path": "/v2/customers.json",
+        "query": {
+          "limit": 250,
+          "updated_at_min": "{{ start | iso }}"
+        }
+      },
+      "incremental": {
+        "cursor": "updated_at",
+        "start": "{{ config.start_date or '2015-01-01' }}",
+        "lookback": "1h"
+      },
+      "columns": {
+        "id": "string",
+        "email": "string",
+        "first_name": "string",
+        "last_name": "string",
+        "phone": "string",
+        "state": "integer",
+        "orders_count": "integer",
+        "total_spent": "number",
+        "tags": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "products",
+      "records": "products",
+      "request": {
+        "path": "/products/products.json",
+        "query": {
+          "limit": 250
+        }
+      },
+      "columns": {
+        "id": "string",
+        "title": "string",
+        "handle": "string",
+        "status": "string",
+        "vendor": "string",
+        "tags": "string",
+        "variants": "json",
+        "images": "json",
+        "published_at": "timestamp",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    }
+  ]
+}
