@@ -1,0 +1,212 @@
+{
+  "inlet": 1,
+  "type": "source-gocd",
+  "displayName": "GoCD",
+  "description": "Reads the agents, pipelines, pipeline runs, environments and users of a GoCD server.",
+  "icon": {
+    "badge": "GO",
+    "color": "#94399e"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-gocd",
+  "spec": {
+    "type": "object",
+    "title": "GoCD",
+    "required": [
+      "url",
+      "token"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "GoCD address",
+        "description": "The address of your GoCD server, such as https://gocd.example.com (without /go).",
+        "order": 0
+      },
+      "token": {
+        "type": "string",
+        "title": "Access token",
+        "description": "A personal access token, made under your user menu, Personal Access Tokens. Reading agents, environments and users needs an admin.",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)(/go(/api)?)?/*$', 1) }}",
+    "token": "{{ (config.token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the GoCD address, starting with http:// or https://."
+    },
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Enter a GoCD access token."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/go/api",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/current_user",
+      "headers": {
+        "accept": "application/vnd.go.cd.v1+json"
+      }
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "GoCD refused the token ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 404,
+        "message": "No GoCD API at that address."
+      }
+    ],
+    "success": "Signed in to GoCD as {{ response.login_name }}."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "agents",
+      "request": {
+        "path": "/agents",
+        "headers": {
+          "accept": "application/vnd.go.cd.v7+json"
+        }
+      },
+      "records": "_embedded.agents",
+      "primaryKey": "uuid",
+      "columns": {
+        "uuid": "string",
+        "hostname": "string",
+        "ip_address": "string",
+        "sandbox": "string",
+        "operating_system": "string",
+        "agent_config_state": "string",
+        "agent_state": "string",
+        "agent_version": "string",
+        "build_state": "string",
+        "resources": "json",
+        "environments": "json"
+      }
+    },
+    {
+      "name": "pipelines",
+      "request": {
+        "path": "/admin/pipeline_groups",
+        "headers": {
+          "accept": "application/vnd.go.cd.v1+json"
+        }
+      },
+      "records": {
+        "path": "_embedded.groups",
+        "each": "pipelines"
+      },
+      "primaryKey": "name",
+      "columns": {
+        "name": "string",
+        "group": {
+          "type": "string",
+          "value": "{{ parent.name }}"
+        }
+      }
+    },
+    {
+      "name": "pipeline_runs",
+      "request": {
+        "path": "/pipelines/{{ slice.parent.name | urlencode }}/history",
+        "query": {
+          "page_size": 100
+        },
+        "headers": {
+          "accept": "application/vnd.go.cd.v1+json"
+        }
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "pipelines"
+      },
+      "records": "pipelines",
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response._links.next.href }}"
+      },
+      "primaryKey": [
+        "name",
+        "counter"
+      ],
+      "columns": {
+        "name": "string",
+        "counter": "integer",
+        "label": "string",
+        "natural_order": "number",
+        "can_run": "boolean",
+        "comment": "string",
+        "scheduled_date": "timestamp",
+        "trigger_message": {
+          "type": "string",
+          "from": "build_cause.trigger_message"
+        },
+        "approver": {
+          "type": "string",
+          "from": "build_cause.approver"
+        },
+        "trigger_forced": {
+          "type": "boolean",
+          "from": "build_cause.trigger_forced"
+        },
+        "build_cause": "json",
+        "stages": "json"
+      }
+    },
+    {
+      "name": "environments",
+      "request": {
+        "path": "/admin/environments",
+        "headers": {
+          "accept": "application/vnd.go.cd.v3+json"
+        }
+      },
+      "records": "_embedded.environments",
+      "primaryKey": "name",
+      "columns": {
+        "name": "string",
+        "pipelines": "json",
+        "environment_variables": "json"
+      }
+    },
+    {
+      "name": "users",
+      "request": {
+        "path": "/users",
+        "headers": {
+          "accept": "application/vnd.go.cd.v2+json"
+        }
+      },
+      "records": "_embedded.users",
+      "primaryKey": "login_name",
+      "columns": {
+        "login_name": "string",
+        "display_name": "string",
+        "enabled": "boolean",
+        "email": "string",
+        "email_me": "boolean",
+        "checkin_aliases": "json"
+      }
+    }
+  ]
+}
