@@ -1,0 +1,298 @@
+{
+  "inlet": 1,
+  "type": "source-knowbe4",
+  "displayName": "KnowBe4",
+  "description": "Reads the users, groups, phishing campaigns and tests, training campaigns, enrollments and store purchases of a KnowBe4 account.",
+  "icon": {
+    "badge": "K4",
+    "color": "#f26722"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-knowbe4",
+  "spec": {
+    "type": "object",
+    "title": "KnowBe4",
+    "required": [
+      "api_key",
+      "region"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "Reporting API key",
+        "description": "In the KnowBe4 console, Account Settings → Account Integrations → API → Reporting API. An admin turns the Reporting API on and copies the secure token.",
+        "secret": true,
+        "order": 0
+      },
+      "region": {
+        "type": "string",
+        "title": "Region",
+        "description": "Where your account is hosted: the start of your console address (us, eu, ca, uk or de).",
+        "enum": [
+          "us",
+          "eu",
+          "ca",
+          "uk",
+          "de"
+        ],
+        "default": "us",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.api_key ?? '') | trim }}",
+    "region": "{{ (config.region ?? 'us') | trim | lower | default('us') }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a KnowBe4 Reporting API key (Account Settings → Account Integrations → API)."
+    },
+    {
+      "when": "{{ not (vars.region in ['us', 'eu', 'ca', 'uk', 'de']) }}",
+      "message": "Pick the region your KnowBe4 account is hosted in: us, eu, ca, uk or de."
+    }
+  ],
+  "requester": {
+    "base": "https://{{ vars.region }}.api.knowbe4.com/v1",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/account"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "KnowBe4 refused the Reporting API key ({{ error ?? 'unauthorized' }}). Check the key and the region."
+      }
+    ],
+    "success": "Connected to KnowBe4 ({{ response.name }}, {{ response.number_of_seats }} seats)."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "",
+    "paginate": {
+      "type": "page_number",
+      "size": 500,
+      "startAt": 1
+    },
+    "request": {
+      "query": {
+        "page": "{{ page.number }}",
+        "per_page": 500
+      }
+    }
+  },
+  "streams": [
+    {
+      "name": "users",
+      "request": {
+        "path": "/users"
+      },
+      "columns": {
+        "id": "integer",
+        "employee_number": "string",
+        "first_name": "string",
+        "last_name": "string",
+        "email": "string",
+        "job_title": "string",
+        "phone_number": "string",
+        "mobile_phone_number": "string",
+        "location": "string",
+        "division": "string",
+        "department": "string",
+        "organization": "string",
+        "manager_name": "string",
+        "manager_email": "string",
+        "language": "string",
+        "status": "string",
+        "groups": {
+          "type": "json",
+          "from": "groups"
+        },
+        "aliases": {
+          "type": "json",
+          "from": "aliases"
+        },
+        "phish_prone_percentage": "number",
+        "current_risk_score": "number",
+        "provisioning_managed": "boolean",
+        "employee_start_date": "timestamp",
+        "joined_on": "timestamp",
+        "last_sign_in": "timestamp",
+        "archived_at": "timestamp"
+      }
+    },
+    {
+      "name": "groups",
+      "request": {
+        "path": "/groups"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "group_type": "string",
+        "provisioning_guid": "string",
+        "member_count": "integer",
+        "current_risk_score": "number",
+        "status": "string"
+      }
+    },
+    {
+      "name": "phishing_campaigns",
+      "primaryKey": "campaign_id",
+      "request": {
+        "path": "/phishing/campaigns"
+      },
+      "columns": {
+        "campaign_id": "integer",
+        "name": "string",
+        "status": "string",
+        "hidden": "boolean",
+        "groups": {
+          "type": "json",
+          "from": "groups"
+        },
+        "frequency": "string",
+        "send_duration": "string",
+        "track_duration": "string",
+        "difficulty_filter": {
+          "type": "json",
+          "from": "difficulty_filter"
+        },
+        "last_phish_prone_percentage": "number",
+        "psts_count": "integer",
+        "last_run": "timestamp",
+        "create_date": "timestamp"
+      }
+    },
+    {
+      "name": "phishing_security_tests",
+      "primaryKey": "pst_id",
+      "request": {
+        "path": "/phishing/security_tests"
+      },
+      "columns": {
+        "pst_id": "integer",
+        "campaign_id": "integer",
+        "name": "string",
+        "status": "string",
+        "groups": {
+          "type": "json",
+          "from": "groups"
+        },
+        "categories": {
+          "type": "json",
+          "from": "categories"
+        },
+        "template": {
+          "type": "json",
+          "from": "template"
+        },
+        "landing_page": {
+          "type": "json",
+          "from": "landing_page"
+        },
+        "phish_prone_percentage": "number",
+        "duration": "integer",
+        "scheduled_count": "integer",
+        "delivered_count": "integer",
+        "opened_count": "integer",
+        "clicked_count": "integer",
+        "replied_count": "integer",
+        "attachment_open_count": "integer",
+        "macro_enabled_count": "integer",
+        "data_entered_count": "integer",
+        "qr_code_scanned_count": "integer",
+        "reported_count": "integer",
+        "bounced_count": "integer",
+        "started_at": "timestamp"
+      }
+    },
+    {
+      "name": "training_campaigns",
+      "primaryKey": "campaign_id",
+      "request": {
+        "path": "/training/campaigns"
+      },
+      "columns": {
+        "campaign_id": "integer",
+        "name": "string",
+        "status": "string",
+        "groups": {
+          "type": "json",
+          "from": "groups"
+        },
+        "content": {
+          "type": "json",
+          "from": "content"
+        },
+        "duration_type": "string",
+        "relative_duration": "string",
+        "auto_enroll": "boolean",
+        "allow_multiple_enrollments": "boolean",
+        "completion_percentage": "number",
+        "start_date": "timestamp",
+        "end_date": "timestamp"
+      }
+    },
+    {
+      "name": "training_enrollments",
+      "primaryKey": "enrollment_id",
+      "request": {
+        "path": "/training/enrollments"
+      },
+      "columns": {
+        "enrollment_id": "integer",
+        "content_type": "string",
+        "module_name": "string",
+        "user_id": {
+          "type": "integer",
+          "from": "user.id"
+        },
+        "user_email": {
+          "type": "string",
+          "from": "user.email"
+        },
+        "campaign_name": "string",
+        "status": "string",
+        "time_spent": "integer",
+        "policy_acknowledged": "boolean",
+        "enrollment_date": "timestamp",
+        "start_date": "timestamp",
+        "completion_date": "timestamp"
+      }
+    },
+    {
+      "name": "store_purchases",
+      "primaryKey": "store_purchase_id",
+      "request": {
+        "path": "/training/store_purchases"
+      },
+      "columns": {
+        "store_purchase_id": "integer",
+        "content_type": "string",
+        "name": "string",
+        "description": "string",
+        "type": "string",
+        "duration": "integer",
+        "retired": "boolean",
+        "publisher": "string",
+        "retirement_date": "timestamp",
+        "publish_date": "timestamp",
+        "purchase_date": "timestamp"
+      }
+    }
+  ]
+}
