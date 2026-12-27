@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-home-assistant",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Home Assistant",
+  "description": "A Home Assistant source for Rosetta Inlet: reads the entity states, logbook, services, event types and configuration of a Home Assistant instance.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
