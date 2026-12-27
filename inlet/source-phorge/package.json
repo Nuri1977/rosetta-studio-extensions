@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-phorge",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Phorge",
+  "description": "A Phorge source for Rosetta Inlet: reads the tasks, revisions, projects, users and repositories of a Phorge (or Phabricator) server through its Conduit API.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
