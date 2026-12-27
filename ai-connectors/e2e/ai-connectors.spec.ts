@@ -106,7 +106,7 @@ test.describe('Rosetta AI connectors', () => {
     await openSection(window, 'AI connectors');
     const page = window.getByTestId('ai-connectors-page');
     await expect(page).toBeVisible({ timeout: 30000 });
-    await expect(page.getByText(/No connector uses this page yet/)).toBeVisible({ timeout: 30000 });
+    await expect(page.getByText(/No connector is installed yet/)).toBeVisible({ timeout: 30000 });
     await shot(window, '02-ai-connectors-page.png');
   });
 });

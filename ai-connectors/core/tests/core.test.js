@@ -58,7 +58,7 @@ test('a good definition passes and a bad one is explained', () => {
   const text = problems.join('\n');
   assert.match(text, /"id"/);
   assert.match(text, /"name" is missing/);
-  assert.match(text, /needs a "script"/);
+  assert.match(text, /needs a "url"/);
   assert.match(text, /unknown type: color/);
   assert.match(text, /\{nope\}/);
 });
@@ -96,8 +96,12 @@ test('the server is added only when switched on and set up, and goes away when s
   view = await connectors.save('demo', { values: { token: 's3cret', team: 'x' } });
   assert.equal(view.running, true);
   const entry = mcp.servers.get(`${SERVER_PREFIX}demo`);
+  // The secret is in the entry only while the server is started.
+  assert.ok(!JSON.stringify(entry).includes('s3cret'));
+  assert.equal(await mcp.commands.get(`${SERVER_PREFIX}demo`)(), '/Studio');
   assert.equal(entry.env.DEMO_TOKEN, 's3cret');
-  assert.equal(mcp.commands.get(`${SERVER_PREFIX}demo`)(), '/Studio');
+  await new Promise((done) => { setImmediate(done); });
+  assert.ok(!JSON.stringify(entry).includes('s3cret'));
 
   // The screen never gets the secret back, only that it is saved.
   const field = view.settings.find((f) => f.key === 'token');
@@ -164,4 +168,46 @@ test('activate wires the channels and exports registerConnector', async () => {
   assert.equal(mcp.servers.get(`${SERVER_PREFIX}demo`).command, process.execPath);
   for (const s of subscriptions.reverse()) s.dispose();
   assert.equal(mcp.servers.size, 0);
+});
+
+const hostedDefinition = {
+  id: 'cloud',
+  name: 'Cloud',
+  server: { url: 'https://mcp.example.com/', headers: { Authorization: 'Bearer {token}' } },
+  settings: [{ key: 'token', label: 'Cloud token', type: 'secret', required: true }],
+};
+
+test('a hosted connector starts the bridge, which gets the token only at the start', async () => {
+  const mcp = fakeMcp();
+  const connectors = createConnectors({ storagePath: tmp(), mcp, secrets: fakeSecrets(), execPath: '/Studio', approvals: async () => '/socket' });
+  await connectors.registerConnector(hostedDefinition, {}).ready;
+  const view = await connectors.save('cloud', { enabled: true, values: { token: ' s3cret \n' } });
+  assert.equal(view.running, true);
+  const entry = mcp.servers.get(`${SERVER_PREFIX}cloud`);
+  assert.match(entry.args[0], /bridge\.js$/);
+  assert.ok(!JSON.stringify(entry).includes('s3cret'));
+  await mcp.commands.get(`${SERVER_PREFIX}cloud`)();
+  assert.deepEqual(JSON.parse(entry.env.ROSETTA_AI_CONNECTOR), { connector: 'cloud', name: 'Cloud', url: 'https://mcp.example.com/', headers: { Authorization: 'Bearer s3cret' }, approvals: '/socket' });
+  await new Promise((done) => { setImmediate(done); });
+  assert.ok(!JSON.stringify(entry).includes('s3cret'));
+
+  const forgotten = await connectors.forget('cloud');
+  assert.deepEqual([forgotten.enabled, forgotten.running, forgotten.settings[0].isSet], [false, false, false]);
+});
+
+test('a token the hosted server refuses is not saved', async () => {
+  const secrets = fakeSecrets();
+  const mcp = fakeMcp();
+  const connectors = createConnectors({ storagePath: tmp(), mcp, secrets, execPath: '/Studio', check: async () => { throw new Error('refused'); } });
+  await connectors.registerConnector(hostedDefinition, {}).ready;
+  await assert.rejects(connectors.save('cloud', { enabled: true, values: { token: 'bad' } }), /refused/);
+  await assert.rejects(connectors.save('cloud', { enabled: true, values: { token: 'two words' } }), /does not look like/);
+  assert.equal(secrets.map.size, 0);
+  assert.equal(mcp.servers.size, 0);
+});
+
+test('a secret may not be in the arguments, and a hosted server needs https', () => {
+  const text = validateDefinition({ ...definition, server: { script: 'x.mjs', args: ['--token={token}'] } }).join();
+  assert.match(text, /may not be in "args"/);
+  assert.match(validateDefinition({ ...hostedDefinition, server: { url: 'http://x' } }).join(), /https/);
 });

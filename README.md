@@ -861,7 +861,7 @@ Each one adds an MCP server to **Settings → AI → MCP Servers** while it is s
 <!-- ai-connector-list start: built by `npm run lists` from each ai-connectors/<folder>; edit those, not this table -->
 | Extension | Id | Tier | Adds |
 |---|---|---|---|
-| [Rosetta AI connectors](ai-connectors/core) | `rosetta-studio.ai-connectors` | official | The AI connectors page in Settings: a switch, the settings and the status of each connector that plugs into it |
+| [Rosetta AI connectors](ai-connectors/core) | `rosetta-studio.ai-connectors` | official | One AI connectors page in Settings for every connector; keeps their keys, runs their servers and asks before changes |
 <!-- ai-connector-list end -->
 
 ### Test evidence

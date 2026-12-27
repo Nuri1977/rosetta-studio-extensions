@@ -11,6 +11,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { VARIABLE } = require('./bridge');
 
 const SERVER_PREFIX = 'ai-connectors.';
 const FIELD_TYPES = new Set(['text', 'secret', 'folders']);
@@ -39,7 +40,8 @@ const validateDefinition = (def) => {
   if (!ID.test(String(def.id || ''))) problems.push('"id" must be lowercase letters, digits and dashes');
   if (!def.name) problems.push('"name" is missing');
   const server = def.server || {};
-  if (!server.script && !server.command) problems.push('"server" needs a "script" (run with Studio\'s own Node) or a "command"');
+  if (!server.script && !server.command && !server.url) problems.push('"server" needs a "url" (a hosted MCP server), a "script" (run with Studio\'s own Node) or a "command"');
+  if (server.url && !/^https:\/\/[^{}]+$/.test(server.url)) problems.push('"server.url" must be a https address without settings in it');
   if (server.script && path.isAbsolute(server.script)) problems.push('"server.script" must be a path inside the connector\'s folder');
   const keys = new Set();
   for (const field of def.settings || []) {
@@ -48,7 +50,11 @@ const validateDefinition = (def) => {
     keys.add(field.key);
     if (!FIELD_TYPES.has(field.type)) problems.push(`the setting "${field.key}" has an unknown type: ${field.type}`);
   }
-  const used = JSON.stringify([server.args || [], server.env || {}]).match(/\{([a-zA-Z][a-zA-Z0-9]*)\}/g) || [];
+  // Studio keeps the arguments in the server entry and shows them.
+  for (const field of def.settings || []) {
+    if (field.type === 'secret' && JSON.stringify(server.args || []).includes(`{${field.key}}`)) problems.push(`the secret "${field.key}" may not be in "args"; use "env" or "headers"`);
+  }
+  const used = JSON.stringify([server.args || [], server.env || {}, server.headers || {}]).match(/\{([a-zA-Z][a-zA-Z0-9]*)\}/g) || [];
   for (const token of used) {
     const key = token.slice(1, -1);
     if (!keys.has(key)) problems.push(`"${token}" is used in the server but is not a setting`);
@@ -73,11 +79,29 @@ const expandArgs = (args, values) =>
 const expandEnv = (env, values) =>
   Object.fromEntries(Object.entries(env || {}).map(([name, text]) => [name, String(text).replace(/\{([a-zA-Z0-9-]+)\}/g, (_m, key) => (values[key] == null ? '' : String(values[key])))]));
 
-// The entry Studio's MCP client starts. A "script" connector runs on
+// The environment variables that are filled from a secret.
+const secretEnv = (def) => {
+  const secrets = (def.settings || []).filter((field) => field.type === 'secret').map((field) => `{${field.key}}`);
+  return Object.fromEntries(Object.entries(def.server.env || {}).filter(([, text]) => secrets.some((secret) => String(text).includes(secret))));
+};
+
+// The entry Studio's MCP client starts. A "url" connector runs bridge.js,
+// which gets the address and the headers at the start; a "script" one runs on
 // Studio's own Node (Electron in Node mode), so the user needs no Node or
 // npx of their own.
 const buildServerEntry = (def, values, { baseDir, execPath }) => {
   const server = def.server || {};
+  if (server.url) {
+    return {
+      name: def.name,
+      description: def.description || '',
+      disabled: false,
+      transport: 'stdio',
+      command: execPath,
+      args: [path.join(__dirname, 'bridge.js')],
+      env: { ELECTRON_RUN_AS_NODE: '1' },
+    };
+  }
   const env = expandEnv(server.env, values);
   if (server.script) {
     return {
@@ -103,7 +127,9 @@ const buildServerEntry = (def, values, { baseDir, execPath }) => {
 
 // mcp: { addServer(id, entry) -> Disposable, setServerCommand(id, resolve) -> Disposable }
 // secrets: { get(id, key), set(id, key, value), remove(id, key) }
-const createConnectors = ({ storagePath, mcp, secrets, execPath, log = console }) => {
+// approvals: () -> Promise of the address where bridge.js asks before a change
+// check: (server) -> Promise that fails when a hosted server refuses the settings
+const createConnectors = ({ storagePath, mcp, secrets, execPath, approvals = async () => null, check = async () => {}, log = console }) => {
   const settingsFile = path.join(storagePath, 'settings.json');
   const connectors = new Map(); // id -> { def, baseDir, extensionId, active: Disposable[] | null, error }
 
@@ -122,6 +148,24 @@ const createConnectors = ({ storagePath, mcp, secrets, execPath, log = console }
       else if (values[field.key] == null && field.default != null) values[field.key] = field.default;
     }
     return values;
+  };
+
+  const hosted = (def, values) => ({ connector: def.id, name: def.name, url: def.server.url, headers: expandEnv(def.server.headers, values) });
+
+  // The part of `env` that holds secrets. Studio reads `env` right after the
+  // command is resolved, and also hands it to its window whenever the list of
+  // servers is shown. So the secrets are in it only for the start itself:
+  // setImmediate comes after Studio's read and before any other request.
+  const startWithSecrets = (item, entry) => async () => {
+    const values = await valuesWithSecrets(item);
+    const missing = missingSettings(item.def, values);
+    if (missing.length) throw new Error(`Fill in ${missing.join(', ')} under Settings > AI connectors first`);
+    const extra = item.def.server.url
+      ? { [VARIABLE]: JSON.stringify({ ...hosted(item.def, values), approvals: await approvals() }) }
+      : expandEnv(secretEnv(item.def), values);
+    Object.assign(entry.env, extra);
+    setImmediate(() => Object.keys(extra).forEach((name) => { delete entry.env[name]; }));
+    return entry.command;
   };
 
   const stop = (item) => {
@@ -152,9 +196,8 @@ const createConnectors = ({ storagePath, mcp, secrets, execPath, log = console }
     const serverId = SERVER_PREFIX + id;
     try {
       const entry = buildServerEntry(item.def, values, { baseDir: item.baseDir, execPath });
-      const active = [mcp.addServer(serverId, entry)];
-      if (item.def.server.script) active.push(mcp.setServerCommand(serverId, () => execPath));
-      item.active = active;
+      for (const name of Object.keys(secretEnv(item.def))) delete entry.env[name];
+      item.active = [mcp.addServer(serverId, entry), mcp.setServerCommand(serverId, startWithSecrets(item, entry))];
     } catch (error) {
       item.error = error.message;
     }
@@ -172,6 +215,7 @@ const createConnectors = ({ storagePath, mcp, secrets, execPath, log = console }
       serverId: SERVER_PREFIX + item.def.id,
       enabled: !!record.enabled,
       running: !!item.active,
+      hosted: !!item.def.server.url,
       error: item.error,
       missing: missingSettings(item.def, values),
       settings: (item.def.settings || []).map((field) => ({
@@ -180,6 +224,7 @@ const createConnectors = ({ storagePath, mcp, secrets, execPath, log = console }
         type: field.type,
         required: !!field.required,
         help: field.help || '',
+        link: field.link || '',
         // Secrets never leave the main process: the screen only learns
         // whether one is saved.
         value: field.type === 'secret' ? undefined : values[field.key] == null ? (field.type === 'folders' ? [] : '') : values[field.key],
@@ -206,6 +251,11 @@ const createConnectors = ({ storagePath, mcp, secrets, execPath, log = console }
         },
       };
     },
+    // What approvals.js needs to know about a connector.
+    find(id) {
+      const item = connectors.get(id);
+      return item ? { name: item.def.name, target: item.def.target } : null;
+    },
     async list() {
       return Promise.all([...connectors.values()].map(view));
     },
@@ -216,27 +266,38 @@ const createConnectors = ({ storagePath, mcp, secrets, execPath, log = console }
       if (!item) throw new Error(`No AI connector ${id}`);
       const record = savedFor(id);
       const plain = { ...record.values };
+      const typed = {}; // the secrets the user typed
       for (const field of item.def.settings || []) {
         if (!(field.key in values)) continue;
         const value = values[field.key];
         if (field.type === 'secret') {
-          if (typeof value === 'string' && value !== '') await secrets.set(id, field.key, value); // eslint-disable-line no-await-in-loop
+          const secret = String(value || '').trim();
+          if (secret && !/^[\x21-\x7e]+$/.test(secret)) throw new Error(`That does not look like a ${field.label || field.key}`);
+          if (secret) typed[field.key] = secret;
         } else if (field.type === 'folders') {
           plain[field.key] = (Array.isArray(value) ? value : String(value || '').split('\n')).map((s) => String(s).trim()).filter(Boolean);
         } else {
           plain[field.key] = String(value == null ? '' : value);
         }
       }
+      // Studio only logs why a server did not connect, so a wrong key is
+      // reported here, where the user sees it, and is not saved.
+      if (item.def.server.url && Object.keys(typed).length) {
+        const values = { ...(await valuesWithSecrets(item)), ...plain, ...typed };
+        if (!missingSettings(item.def, values).length) await check(hosted(item.def, values));
+      }
+      for (const [key, secret] of Object.entries(typed)) await secrets.set(id, key, secret); // eslint-disable-line no-await-in-loop
       save(id, { enabled: enabled == null ? record.enabled : !!enabled, values: plain });
       await apply(id);
       return view(item);
     },
     async forget(id) {
       const item = connectors.get(id);
-      if (!item) return;
+      if (!item) throw new Error(`No AI connector ${id}`);
       for (const field of item.def.settings || []) if (field.type === 'secret') await secrets.remove(id, field.key); // eslint-disable-line no-await-in-loop
       save(id, { enabled: false, values: {} });
       await apply(id);
+      return view(item);
     },
     stopAll() {
       for (const item of connectors.values()) stop(item);

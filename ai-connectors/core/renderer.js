@@ -27,7 +27,7 @@ window.rosettaStudio.define('rosetta-studio.ai-connectors', ['react', '@mui/mate
     );
 
   const Status = ({ connector }) => {
-    if (connector.running) return h(Mui.Chip, { size: 'small', color: 'success', label: 'Connected', 'data-testid': `ai-connector-status-${connector.id}` });
+    if (connector.running) return h(Mui.Chip, { size: 'small', color: 'success', label: 'On', 'data-testid': `ai-connector-status-${connector.id}` });
     if (connector.enabled && connector.error) return h(Mui.Chip, { size: 'small', color: 'warning', label: connector.error, 'data-testid': `ai-connector-status-${connector.id}` });
     return h(Mui.Chip, { size: 'small', label: 'Off', 'data-testid': `ai-connector-status-${connector.id}` });
   };
@@ -71,6 +71,23 @@ window.rosettaStudio.define('rosetta-studio.ai-connectors', ['react', '@mui/mate
         setValues((old) => Object.fromEntries(Object.entries(old).map(([k, v]) => [k, view.settings.find((f) => f.key === k && f.type === 'secret') ? '' : v])));
         onSaved(view);
       } catch (e) {
+        setEnabled(connector.enabled);
+        setError(messageOf(e));
+      } finally {
+        setBusy(false);
+      }
+    };
+
+    // Takes out the saved secrets and the other settings, and switches it off.
+    const forget = async () => {
+      setBusy(true);
+      setError(null);
+      try {
+        const view = await call('ai-connectors:forget', connector.id);
+        setEnabled(view.enabled);
+        setValues(Object.fromEntries(view.settings.map((f) => [f.key, f.type === 'secret' ? '' : f.value])));
+        onSaved(view);
+      } catch (e) {
         setError(messageOf(e));
       } finally {
         setBusy(false);
@@ -106,12 +123,12 @@ window.rosettaStudio.define('rosetta-studio.ai-connectors', ['react', '@mui/mate
             fullWidth: true,
             size: 'small',
             sx: { mb: 2 },
-            label: field.label,
-            required: field.required,
+            label: field.type === 'secret' && field.isSet ? `${field.label} (saved, type to replace it)` : field.label,
+            required: field.required && !field.isSet,
             type: field.type === 'secret' ? 'password' : 'text',
             value: values[field.key] || '',
-            placeholder: field.type === 'secret' && field.isSet ? 'Saved in the keystore. Type to replace it.' : '',
-            helperText: field.help || undefined,
+            autoComplete: 'off',
+            helperText: field.help || field.link ? h(React.Fragment, null, field.help, field.link ? h(React.Fragment, null, ' ', h(Mui.Link, { href: field.link, target: '_blank', rel: 'noreferrer' }, 'Create one')) : null) : undefined,
             onChange: (event) => set(field.key, event.target.value),
           });
         }),
@@ -119,8 +136,9 @@ window.rosettaStudio.define('rosetta-studio.ai-connectors', ['react', '@mui/mate
         h(
           Mui.Stack,
           { direction: 'row', spacing: 1, alignItems: 'center' },
-          h(Mui.Button, { variant: 'contained', disabled: busy, onClick: () => save(), 'data-testid': `ai-connector-save-${connector.id}` }, 'Save'),
-          connector.running ? h(Mui.Typography, { variant: 'body2', color: 'text.secondary' }, 'The assistant can use it now. It is listed in Settings > AI > MCP Servers.') : null,
+          h(Mui.Button, { variant: 'contained', disabled: busy, onClick: () => save(), 'data-testid': `ai-connector-save-${connector.id}` }, busy ? 'Checking...' : 'Save'),
+          connector.settings.some((f) => f.isSet) ? h(Mui.Button, { color: 'error', disabled: busy, onClick: forget, 'data-testid': `ai-connector-remove-${connector.id}` }, 'Remove key') : null,
+          connector.running ? h(Mui.Typography, { variant: 'body2', color: 'text.secondary' }, `Now press Connect next to ${connector.name} under Settings > AI Settings > MCP Servers.`) : null,
         ),
         connector.upstream
           ? h(Mui.Typography, { variant: 'caption', color: 'text.secondary', sx: { display: 'block', mt: 2 } }, `Built on ${connector.upstream.name} (${connector.upstream.license}).`)
@@ -144,12 +162,12 @@ window.rosettaStudio.define('rosetta-studio.ai-connectors', ['react', '@mui/mate
       h(
         Mui.Typography,
         { variant: 'body2', color: 'text.secondary', sx: { mb: 3 } },
-        'Give the AI assistant tools from your other apps and folders. Switch a connector on and fill in its settings; it then shows in Settings > AI > MCP Servers.',
+        'Give the AI assistant tools from your other apps and folders. Switch a connector on and fill in its settings; it then shows in Settings > AI Settings > MCP Servers.',
       ),
       error ? h(Mui.Alert, { severity: 'error', sx: { mb: 2 } }, error) : null,
       connectors === null && !error ? h(Mui.CircularProgress, { size: 24 }) : null,
       connectors && connectors.length === 0
-        ? h(Mui.Alert, { severity: 'info' }, 'No connector uses this page yet. Some connectors, such as GitHub, have a page of their own in Settings.')
+        ? h(Mui.Alert, { severity: 'info' }, 'No connector is installed yet. Install one, such as GitHub, under Settings > Extensions.')
         : null,
       ...(connectors || []).map((c) =>
         h(ConnectorCard, { key: c.id, connector: c, onSaved: (view) => setConnectors((old) => old.map((x) => (x.id === view.id ? view : x))) }),

@@ -14,36 +14,31 @@ Add only its folder `ai-connectors/<name>/` and its zip in `dist/` (`npm run pac
 
 Leave `registry.json`, `README.md`, `EVIDENCE.md` and the table above alone: the Lists workflow builds them from the folders after merge, so pull requests for different connectors don't clash.
 
-## Two ways to build one
+## What a connector is
 
-**Plug into the core.** The [core](core) gives a connector its switch and settings on the **AI connectors** page. The connector lists `rosetta-studio.ai-connectors` in `extensionDependencies` and has a `connector.json` and a short `main.js`:
-
-```js
-const connectors = api.extensions.getExports('rosetta-studio.ai-connectors');
-api.subscriptions.push(connectors.registerConnector(require('./connector.json'), { baseDir: __dirname }));
-```
+A definition that plugs into the [core](core), as an Inlet source does. The core gives it its place on the **AI connectors** page in Settings, keeps its keys, runs its server and asks before changes. A connector lists `rosetta-studio.ai-connectors` in `extensionDependencies` and has a `connector.json` and a short `main.js`; copy an existing folder.
 
 ```json
 {
   "id": "example",
   "name": "Example",
   "description": "What it does.",
-  "server": { "script": "server/index.mjs", "args": ["{folders}"], "env": {} },
-  "settings": [{ "key": "folders", "label": "Folders the assistant may use", "type": "folders", "required": true }]
+  "server": { "url": "https://mcp.example.com/", "headers": { "Authorization": "Bearer {token}" } },
+  "target": "{owner}/{repo}",
+  "settings": [{ "key": "token", "label": "Example token", "type": "secret", "required": true, "help": "What it must be allowed to do.", "link": "https://example.com/tokens" }]
 }
 ```
 
-- `server.script` is a file in the connector's folder, run on the Node inside Studio's Electron (Node 20), so users need no Node or npx. `server.command` runs a program instead.
-- Setting types are `text`, `secret` (kept in Studio's keystore) and `folders`. `{key}` in `args` or `env` is replaced by the setting's value; `{folders}` alone in an argument becomes one argument per folder.
-- The server is added only when the connector is switched on and every required setting is filled in.
-
-**Stand alone**, with `api.ai.mcp.addServer` in its own `main.js`, when it needs more than the core offers, such as asking before a change.
+- `server.url` is a hosted MCP server. `server.script` is a server file in the connector's folder, run on the Node inside Studio's Electron (Node 20), so users need no Node or npx. `server.command` runs a program instead. The last two take `args` and `env`.
+- Setting types are `text`, `secret` (kept in Studio's keystore) and `folders`. `{key}` in `headers`, `args` or `env` is replaced by the setting's value; `{folders}` alone in an argument becomes one argument per folder. A secret may not be in `args`.
+- `target` names the arguments that say what a tool changes. "Allow for this chat" covers the same tool on the same target; without them, only the one call.
 
 ## Keys and changes
 
-- Keys and tokens go in Studio's keystore, never in the code or in `mcp.config.json`. Studio also sends the whole server entry, `env` and `headers` included, to its window, so a key should not stay in the entry. The core does not handle this yet: a `secret` used in `env` stays there while the connector is on.
-- **Studio gives MCP tools to the assistant in Ask mode as well and asks nothing before they run.** A connector whose tools change something has to ask for itself, with Studio's `TerminalConfirmGate`, which follows Autopilot. The core does not do this yet.
-- Hosted servers that need an OAuth sign-in wait for OAuth support in Studio's MCP client.
+- Keys and tokens go in Studio's keystore. They are in the server entry only while the server starts, because Studio shows that entry to its window. A key of a hosted server is checked with the server before it is saved.
+- **Studio itself asks nothing before an MCP tool runs, in Ask mode as well.** For a hosted server the core asks first, with Studio's own Allow or Deny prompt, before every tool the server does not mark as read-only. It does not ask in Autopilot.
+- For `server.script` and `server.command` the core does **not** ask. Use them only for tools that change nothing, or have the server ask itself.
+- Hosted servers that need an OAuth sign-in wait for OAuth support.
 
 ## Testing
 

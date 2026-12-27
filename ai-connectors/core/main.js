@@ -13,6 +13,8 @@
 // AI connectors page in Settings; the core then adds the connector's MCP
 // server to Settings > AI > MCP Servers, where the assistant picks it up.
 
+const { createApprover, listen } = require('./lib/approvals');
+const { checkServer } = require('./lib/bridge');
 const { createConnectors } = require('./lib/connectors');
 
 const API_VERSION = 1;
@@ -43,11 +45,20 @@ const pickFolders = async (api) => {
 };
 
 exports.activate = (api) => {
+  // Opened when the first hosted server starts.
+  let listener = null;
+  const approvals = async () => {
+    listener = listener || listen(createApprover(api.studio, (id) => core.find(id)));
+    return (await listener).address;
+  };
+
   const core = createConnectors({
     storagePath: api.storagePath,
     mcp: api.ai.mcp,
     secrets: createSecrets(api),
     execPath: process.execPath,
+    approvals,
+    check: checkServer,
     log: api.log || console,
   });
 
@@ -57,7 +68,12 @@ exports.activate = (api) => {
   handle('ai-connectors:forget', (id) => core.forget(id));
   handle('ai-connectors:pick-folders', () => pickFolders(api));
 
-  api.subscriptions.push({ dispose: () => core.stopAll() });
+  api.subscriptions.push({
+    dispose: () => {
+      core.stopAll();
+      if (listener) listener.then((open) => open.dispose(), () => undefined);
+    },
+  });
 
   return {
     apiVersion: API_VERSION,
