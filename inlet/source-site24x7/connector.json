@@ -1,0 +1,246 @@
+{
+  "inlet": 1,
+  "type": "source-site24x7",
+  "displayName": "Site24x7",
+  "description": "Reads the monitors, monitor groups, current status, maintenance windows, profiles, users and user groups of a Site24x7 account.",
+  "icon": {
+    "badge": "24",
+    "color": "#e8442d"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-site24x7",
+  "spec": {
+    "type": "object",
+    "title": "Site24x7",
+    "required": [
+      "client_id",
+      "client_secret",
+      "refresh_token"
+    ],
+    "properties": {
+      "data_center": {
+        "type": "string",
+        "title": "Data center",
+        "description": "Where your account is hosted: the end of the address you sign in at (site24x7.com is us, site24x7.eu is eu, site24x7.in is in, site24x7.net.au is au, site24x7.jp is jp, site24x7.ca is ca, site24x7.cn is cn).",
+        "enum": [
+          "us",
+          "eu",
+          "in",
+          "au",
+          "jp",
+          "ca",
+          "cn"
+        ],
+        "default": "us",
+        "order": 0
+      },
+      "client_id": {
+        "type": "string",
+        "title": "Client ID",
+        "description": "The client ID of a Self Client made in the Zoho API console (api-console.zoho.<data center>).",
+        "order": 1
+      },
+      "client_secret": {
+        "type": "string",
+        "title": "Client secret",
+        "description": "The Self Client's client secret.",
+        "secret": true,
+        "order": 2
+      },
+      "refresh_token": {
+        "type": "string",
+        "title": "Refresh token",
+        "description": "A refresh token for the Self Client with the scope Site24x7.Account.Read,Site24x7.Admin.Read,Site24x7.Reports.Read.",
+        "secret": true,
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "suffix": "{{ if(not config.data_center or config.data_center == 'us', 'com', if(config.data_center == 'au', 'com.au', if(config.data_center == 'cn', 'com.cn', config.data_center | lower))) }}",
+    "accounts": "{{ if(config.data_center == 'ca', 'https://accounts.zohocloud.ca', 'https://accounts.zoho.' + vars.suffix) }}",
+    "api": "{{ 'https://www.site24x7.' + if(not config.data_center or config.data_center == 'us', 'com', if(config.data_center == 'au', 'net.au', config.data_center | lower)) + '/api' }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (config.client_id ?? '') | trim or not (config.refresh_token ?? '') | trim }}",
+      "message": "Enter the client ID, client secret and refresh token of your Zoho Self Client."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.api }}",
+    "headers": {
+      "accept": "application/json; version=2.0"
+    },
+    "auth": {
+      "type": "hook",
+      "name": "site24x7Auth"
+    },
+    "error": [
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/monitors"
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "Site24x7 refused the access token ({{ error ?? 'unauthorized' }}); check the refresh token's scopes."
+      },
+      {
+        "status": 403,
+        "message": "Site24x7 refused the request ({{ error ?? 'forbidden' }}); the refresh token needs the Site24x7.Admin.Read scope."
+      }
+    ],
+    "success": "Connected to Site24x7 ({{ (response.data ?? []) | length }} monitors)."
+  },
+  "defaults": {
+    "records": "data"
+  },
+  "streams": [
+    {
+      "name": "monitors",
+      "primaryKey": "monitor_id",
+      "request": {
+        "path": "/monitors"
+      },
+      "columns": {
+        "monitor_id": "string",
+        "display_name": "string",
+        "type": "string",
+        "website": "string",
+        "state": "integer",
+        "check_frequency": "string",
+        "timeout": "integer",
+        "location_profile_id": "string",
+        "notification_profile_id": "string",
+        "threshold_profile_id": "string",
+        "monitor_groups": "json",
+        "user_group_ids": "json",
+        "tag_ids": "json"
+      }
+    },
+    {
+      "name": "monitor_groups",
+      "primaryKey": "group_id",
+      "request": {
+        "path": "/monitor_groups"
+      },
+      "columns": {
+        "group_id": "string",
+        "display_name": "string",
+        "description": "string",
+        "health_threshold_count": "integer",
+        "monitors": "json"
+      }
+    },
+    {
+      "name": "current_status",
+      "primaryKey": "monitor_id",
+      "request": {
+        "path": "/current_status",
+        "query": {
+          "group_required": false
+        }
+      },
+      "records": "data.monitors",
+      "columns": {
+        "monitor_id": "string",
+        "name": "string",
+        "monitor_type": "string",
+        "status": "integer",
+        "last_polled_time": "timestamp",
+        "down_reason": "string",
+        "duration": "string",
+        "unit": "string",
+        "attribute_key": "string",
+        "attribute_label": "string",
+        "attribute_value": "number",
+        "tags": "json",
+        "locations": "json"
+      }
+    },
+    {
+      "name": "maintenance",
+      "primaryKey": "maintenance_id",
+      "request": {
+        "path": "/maintenance"
+      },
+      "columns": {
+        "maintenance_id": "string",
+        "display_name": "string",
+        "description": "string",
+        "maintenance_type": "integer",
+        "start_date": "string",
+        "end_date": "string",
+        "start_time": "string",
+        "end_time": "string",
+        "timezone": "string",
+        "selection_type": "integer",
+        "monitors": "json",
+        "monitor_groups": "json"
+      }
+    },
+    {
+      "name": "notification_profiles",
+      "primaryKey": "profile_id",
+      "request": {
+        "path": "/notification_profiles"
+      },
+      "columns": {
+        "profile_id": "string",
+        "profile_name": "string",
+        "rca_needed": "boolean",
+        "notify_after_executing_actions": "boolean",
+        "suppress_automation": "boolean",
+        "escalation_wait_time": "integer"
+      }
+    },
+    {
+      "name": "location_profiles",
+      "primaryKey": "profile_id",
+      "request": {
+        "path": "/location_profiles"
+      },
+      "columns": {
+        "profile_id": "string",
+        "profile_name": "string",
+        "primary_location": "string",
+        "secondary_locations": "json",
+        "restrict_alternate_location_polling": "boolean"
+      }
+    },
+    {
+      "name": "users",
+      "primaryKey": "user_id",
+      "request": {
+        "path": "/users"
+      },
+      "columns": {
+        "user_id": "string",
+        "display_name": "string",
+        "email_address": "string",
+        "user_role": "integer",
+        "job_title": "integer",
+        "selection_type": "integer",
+        "user_groups": "json",
+        "notify_medium": "json"
+      }
+    },
+    {
+      "name": "user_groups",
+      "primaryKey": "user_group_id",
+      "request": {
+        "path": "/user_groups"
+      },
+      "columns": {
+        "user_group_id": "string",
+        "display_name": "string",
+        "attribute_group_id": "string",
+        "product_id": "integer",
+        "users": "json"
+      }
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-glpi",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: GLPI",
+  "description": "A GLPI source for Rosetta Inlet: reads the tickets, computers, software, users, groups and entities of a GLPI service desk through its REST API.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

@@ -1,0 +1,461 @@
+{
+  "inlet": 1,
+  "type": "source-joomla",
+  "displayName": "Joomla",
+  "description": "Reads the articles, categories, tags, contacts and users of a Joomla 4 or 5 site through its Web Services API.",
+  "icon": {
+    "badge": "JO",
+    "color": "#1a3867"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-joomla",
+  "spec": {
+    "type": "object",
+    "title": "Joomla",
+    "required": [
+      "url",
+      "api_token"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Site address",
+        "description": "The address of your Joomla 4 or 5 site, such as https://www.example.com.",
+        "order": 0
+      },
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "A Super User's API token, from Users → Manage → the user → Joomla API Token (the API Authentication - Token plugin must be on).",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)(/api(/index\\.php)?(/v1)?)?/*$', 1) }}",
+    "token": "{{ (config.api_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the site address, starting with https://."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/api/index.php/v1",
+    "headers": {
+      "accept": "application/vnd.api+json"
+    },
+    "auth": {
+      "type": "header",
+      "name": "X-Joomla-Token",
+      "value": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.errors | map('title') | first }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/content/articles",
+      "query": {
+        "page[limit]": 1
+      }
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "Joomla refused the API token ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 403,
+        "message": "Joomla refused the API token ({{ error ?? 'forbidden' }}); use a Super User's token."
+      },
+      {
+        "status": 404,
+        "message": "No Joomla Web Services API at that address; check that the Web Services - Content plugin is on."
+      }
+    ],
+    "success": "Connected to the Joomla API of {{ vars.url }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "data",
+    "request": {
+      "query": {
+        "page[limit]": 100
+      }
+    },
+    "paginate": {
+      "type": "next_url",
+      "url": "{{ response.links.next }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "articles",
+      "request": {
+        "path": "/content/articles"
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "attributes.id"
+        },
+        "title": {
+          "type": "string",
+          "from": "attributes.title"
+        },
+        "alias": {
+          "type": "string",
+          "from": "attributes.alias"
+        },
+        "state": {
+          "type": "integer",
+          "from": "attributes.state"
+        },
+        "access": {
+          "type": "integer",
+          "from": "attributes.access"
+        },
+        "featured": {
+          "type": "integer",
+          "from": "attributes.featured"
+        },
+        "language": {
+          "type": "string",
+          "from": "attributes.language"
+        },
+        "hits": {
+          "type": "integer",
+          "from": "attributes.hits"
+        },
+        "created": {
+          "type": "timestamp",
+          "from": "attributes.created"
+        },
+        "modified": {
+          "type": "timestamp",
+          "from": "attributes.modified"
+        },
+        "publish_up": {
+          "type": "timestamp",
+          "from": "attributes.publish_up"
+        },
+        "publish_down": {
+          "type": "timestamp",
+          "from": "attributes.publish_down"
+        },
+        "created_by_alias": {
+          "type": "string",
+          "from": "attributes.created_by_alias"
+        },
+        "note": {
+          "type": "string",
+          "from": "attributes.note"
+        },
+        "version": {
+          "type": "integer",
+          "from": "attributes.version"
+        },
+        "text": {
+          "type": "string",
+          "from": "attributes.text"
+        },
+        "images": {
+          "type": "json",
+          "from": "attributes.images"
+        },
+        "metadata": {
+          "type": "json",
+          "from": "attributes.metadata"
+        },
+        "tags": {
+          "type": "json",
+          "from": "attributes.tags"
+        },
+        "category_id": {
+          "type": "integer",
+          "value": "{{ record.relationships.category.data.id | int }}"
+        },
+        "created_by": {
+          "type": "integer",
+          "value": "{{ record.relationships.created_by.data.id | int }}"
+        },
+        "modified_by": {
+          "type": "integer",
+          "value": "{{ record.relationships.modified_by.data.id | int }}"
+        }
+      }
+    },
+    {
+      "name": "categories",
+      "request": {
+        "path": "/content/categories"
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "attributes.id"
+        },
+        "title": {
+          "type": "string",
+          "from": "attributes.title"
+        },
+        "alias": {
+          "type": "string",
+          "from": "attributes.alias"
+        },
+        "path": {
+          "type": "string",
+          "from": "attributes.path"
+        },
+        "parent_id": {
+          "type": "integer",
+          "from": "attributes.parent_id"
+        },
+        "level": {
+          "type": "integer",
+          "from": "attributes.level"
+        },
+        "published": {
+          "type": "integer",
+          "from": "attributes.published"
+        },
+        "access": {
+          "type": "integer",
+          "from": "attributes.access"
+        },
+        "language": {
+          "type": "string",
+          "from": "attributes.language"
+        },
+        "note": {
+          "type": "string",
+          "from": "attributes.note"
+        },
+        "description": {
+          "type": "string",
+          "from": "attributes.description"
+        },
+        "hits": {
+          "type": "integer",
+          "from": "attributes.hits"
+        },
+        "created_time": {
+          "type": "timestamp",
+          "from": "attributes.created_time"
+        },
+        "modified_time": {
+          "type": "timestamp",
+          "from": "attributes.modified_time"
+        },
+        "created_user_id": {
+          "type": "integer",
+          "from": "attributes.created_user_id"
+        },
+        "count_published": {
+          "type": "integer",
+          "from": "attributes.count_published"
+        },
+        "params": {
+          "type": "json",
+          "from": "attributes.params"
+        }
+      }
+    },
+    {
+      "name": "tags",
+      "request": {
+        "path": "/tags"
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "attributes.id"
+        },
+        "title": {
+          "type": "string",
+          "from": "attributes.title"
+        },
+        "alias": {
+          "type": "string",
+          "from": "attributes.alias"
+        },
+        "path": {
+          "type": "string",
+          "from": "attributes.path"
+        },
+        "parent_id": {
+          "type": "integer",
+          "from": "attributes.parent_id"
+        },
+        "level": {
+          "type": "integer",
+          "from": "attributes.level"
+        },
+        "published": {
+          "type": "integer",
+          "from": "attributes.published"
+        },
+        "access": {
+          "type": "integer",
+          "from": "attributes.access"
+        },
+        "language": {
+          "type": "string",
+          "from": "attributes.language"
+        },
+        "note": {
+          "type": "string",
+          "from": "attributes.note"
+        },
+        "description": {
+          "type": "string",
+          "from": "attributes.description"
+        },
+        "hits": {
+          "type": "integer",
+          "from": "attributes.hits"
+        },
+        "created_time": {
+          "type": "timestamp",
+          "from": "attributes.created_time"
+        },
+        "modified_time": {
+          "type": "timestamp",
+          "from": "attributes.modified_time"
+        },
+        "created_user_id": {
+          "type": "integer",
+          "from": "attributes.created_user_id"
+        }
+      }
+    },
+    {
+      "name": "contacts",
+      "request": {
+        "path": "/contacts"
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "attributes.id"
+        },
+        "name": {
+          "type": "string",
+          "from": "attributes.name"
+        },
+        "alias": {
+          "type": "string",
+          "from": "attributes.alias"
+        },
+        "con_position": {
+          "type": "string",
+          "from": "attributes.con_position"
+        },
+        "email_to": {
+          "type": "string",
+          "from": "attributes.email_to"
+        },
+        "telephone": {
+          "type": "string",
+          "from": "attributes.telephone"
+        },
+        "suburb": {
+          "type": "string",
+          "from": "attributes.suburb"
+        },
+        "state": {
+          "type": "string",
+          "from": "attributes.state"
+        },
+        "country": {
+          "type": "string",
+          "from": "attributes.country"
+        },
+        "published": {
+          "type": "integer",
+          "from": "attributes.published"
+        },
+        "featured": {
+          "type": "integer",
+          "from": "attributes.featured"
+        },
+        "access": {
+          "type": "integer",
+          "from": "attributes.access"
+        },
+        "language": {
+          "type": "string",
+          "from": "attributes.language"
+        },
+        "created": {
+          "type": "timestamp",
+          "from": "attributes.created"
+        },
+        "modified": {
+          "type": "timestamp",
+          "from": "attributes.modified"
+        },
+        "user_id": {
+          "type": "integer",
+          "from": "attributes.user_id"
+        },
+        "category_id": {
+          "type": "integer",
+          "value": "{{ record.relationships.category.data.id | int }}"
+        }
+      }
+    },
+    {
+      "name": "users",
+      "request": {
+        "path": "/users"
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "attributes.id"
+        },
+        "name": {
+          "type": "string",
+          "from": "attributes.name"
+        },
+        "username": {
+          "type": "string",
+          "from": "attributes.username"
+        },
+        "email": {
+          "type": "string",
+          "from": "attributes.email"
+        },
+        "block": {
+          "type": "integer",
+          "from": "attributes.block"
+        },
+        "sendEmail": {
+          "type": "integer",
+          "from": "attributes.sendEmail"
+        },
+        "registerDate": {
+          "type": "timestamp",
+          "from": "attributes.registerDate"
+        },
+        "lastvisitDate": {
+          "type": "timestamp",
+          "from": "attributes.lastvisitDate"
+        },
+        "group_count": {
+          "type": "integer",
+          "from": "attributes.group_count"
+        },
+        "group_names": {
+          "type": "string",
+          "from": "attributes.group_names"
+        }
+      }
+    }
+  ]
+}

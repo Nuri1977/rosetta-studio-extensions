@@ -1,0 +1,236 @@
+{
+  "inlet": 1,
+  "type": "source-tuleap",
+  "displayName": "Tuleap",
+  "description": "Reads the projects, trackers, artifacts, user groups and Git repositories of a Tuleap server.",
+  "icon": {
+    "badge": "TU",
+    "color": "#1593c4"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-tuleap",
+  "spec": {
+    "type": "object",
+    "title": "Tuleap",
+    "required": [
+      "url",
+      "access_key"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Tuleap address",
+        "description": "The address of your Tuleap server, such as https://tuleap.example.com.",
+        "order": 0
+      },
+      "access_key": {
+        "type": "string",
+        "title": "Personal access key",
+        "description": "A personal access key with the REST scope, from your account → Keys & tokens → Generate new key.",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)(/api)?/*$', 1) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the Tuleap address, starting with https://."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/api",
+    "auth": {
+      "type": "header",
+      "name": "X-Auth-AccessKey",
+      "value": "{{ (config.access_key ?? '') | trim }}"
+    },
+    "error": [
+      "{{ response.error.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/projects",
+      "query": {
+        "limit": 1,
+        "offset": 0
+      }
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "Tuleap refused the access key ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 403,
+        "message": "Tuleap refused the access key ({{ error ?? 'forbidden' }}); give it the REST scope."
+      },
+      {
+        "status": 404,
+        "message": "No Tuleap REST API at that address."
+      }
+    ],
+    "success": "Connected to Tuleap at {{ vars.url }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": ""
+  },
+  "templates": {
+    "paged": {
+      "request": {
+        "query": {
+          "limit": 50,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 50
+      }
+    }
+  },
+  "streams": [
+    {
+      "name": "projects",
+      "use": "paged",
+      "request": {
+        "path": "/projects"
+      },
+      "columns": {
+        "id": "integer",
+        "label": "string",
+        "shortname": "string",
+        "status": "string",
+        "access": "string",
+        "description": "string",
+        "is_template": {
+          "type": "boolean",
+          "from": "isTemplate"
+        },
+        "icon": "string",
+        "additional_informations": {
+          "type": "json",
+          "from": "additionalInformations"
+        }
+      }
+    },
+    {
+      "name": "trackers",
+      "use": "paged",
+      "slices": {
+        "type": "parent",
+        "stream": "projects"
+      },
+      "request": {
+        "path": "/projects/{{ slice.parent.id }}/trackers"
+      },
+      "columns": {
+        "project_id": {
+          "type": "integer",
+          "value": "{{ slice.parent.id }}"
+        },
+        "id": "integer",
+        "label": "string",
+        "description": "string",
+        "item_name": "string",
+        "color_name": "string",
+        "html_url": "string"
+      }
+    },
+    {
+      "name": "artifacts",
+      "use": "paged",
+      "slices": {
+        "type": "parent",
+        "stream": "trackers"
+      },
+      "request": {
+        "path": "/trackers/{{ slice.parent.id }}/artifacts",
+        "query": {
+          "limit": 100,
+          "values": "all"
+        }
+      },
+      "paginate": {
+        "size": 100
+      },
+      "columns": {
+        "id": "integer",
+        "xref": "string",
+        "tracker_id": {
+          "type": "integer",
+          "from": "tracker.id"
+        },
+        "project_id": {
+          "type": "integer",
+          "from": "project.id"
+        },
+        "title": "string",
+        "status": "string",
+        "is_open": "boolean",
+        "submitted_by": "integer",
+        "submitted_by_name": {
+          "type": "string",
+          "from": "submitted_by_user.display_name"
+        },
+        "submitted_on": "timestamp",
+        "last_modified_date": "timestamp",
+        "html_url": "string",
+        "assignees": "json",
+        "values": "json"
+      }
+    },
+    {
+      "name": "user_groups",
+      "slices": {
+        "type": "parent",
+        "stream": "projects"
+      },
+      "request": {
+        "path": "/projects/{{ slice.parent.id }}/user_groups"
+      },
+      "columns": {
+        "project_id": {
+          "type": "integer",
+          "value": "{{ slice.parent.id }}"
+        },
+        "id": "string",
+        "label": "string",
+        "short_name": "string",
+        "key": "string",
+        "users_uri": "string"
+      }
+    },
+    {
+      "name": "git_repositories",
+      "use": "paged",
+      "slices": {
+        "type": "parent",
+        "stream": "projects"
+      },
+      "request": {
+        "path": "/projects/{{ slice.parent.id }}/git"
+      },
+      "records": "repositories",
+      "columns": {
+        "project_id": {
+          "type": "integer",
+          "value": "{{ slice.parent.id }}"
+        },
+        "id": "integer",
+        "name": "string",
+        "label": "string",
+        "path": "string",
+        "path_without_project": "string",
+        "description": "string",
+        "html_url": "string",
+        "server": "json",
+        "additional_information": "json"
+      }
+    }
+  ]
+}

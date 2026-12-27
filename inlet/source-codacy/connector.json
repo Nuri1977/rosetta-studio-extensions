@@ -1,0 +1,426 @@
+{
+  "inlet": 1,
+  "type": "source-codacy",
+  "displayName": "Codacy",
+  "description": "Reads the organizations, repositories, code quality analysis, issues, pull requests and people of a Codacy organization.",
+  "icon": {
+    "badge": "CY",
+    "color": "#242c33"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-codacy",
+  "spec": {
+    "type": "object",
+    "title": "Codacy",
+    "required": [
+      "api_token",
+      "organization"
+    ],
+    "properties": {
+      "api_token": {
+        "type": "string",
+        "title": "Account API token",
+        "description": "An account API token, from your Codacy account → Access management → Create API token.",
+        "secret": true,
+        "order": 0
+      },
+      "provider": {
+        "type": "string",
+        "title": "Git provider",
+        "description": "Where the organization lives: gh (GitHub), gl (GitLab) or bb (Bitbucket).",
+        "enum": [
+          "gh",
+          "gl",
+          "bb"
+        ],
+        "default": "gh",
+        "order": 1
+      },
+      "organization": {
+        "type": "string",
+        "title": "Organization",
+        "description": "The organization name on the Git provider, as in app.codacy.com/gh/<organization>.",
+        "order": 2
+      },
+      "url": {
+        "type": "string",
+        "title": "Codacy address",
+        "description": "https://app.codacy.com for Codacy Cloud, or the address of Codacy Self-hosted.",
+        "default": "https://app.codacy.com",
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.url or 'https://app.codacy.com') | trim | match('^(https?://.*?)(/api(/v3)?)?/*$', 1) }}",
+    "provider": "{{ (config.provider or 'gh') | trim | lower }}",
+    "org": "{{ (config.organization ?? '') | trim | urlencode }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.org }}",
+      "message": "Enter the organization name."
+    },
+    {
+      "when": "{{ not (vars.provider | matches('^(gh|gl|bb)$')) }}",
+      "message": "The Git provider is gh, gl or bb."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/api/v3",
+    "auth": {
+      "type": "header",
+      "name": "api-token",
+      "value": "{{ (config.api_token ?? '') | trim }}"
+    },
+    "error": [
+      "{{ response.message ?? response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/user"
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "Codacy refused the API token ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 403,
+        "message": "Codacy refused the API token ({{ error ?? 'forbidden' }})."
+      }
+    ],
+    "success": "Signed in to Codacy as {{ response.data.name ?? response.data.mainEmail }}."
+  },
+  "defaults": {
+    "records": "data",
+    "request": {
+      "query": {
+        "limit": 100,
+        "cursor": "{{ page.token }}"
+      }
+    },
+    "paginate": {
+      "type": "token",
+      "token": "{{ response.pagination.cursor }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "organizations",
+      "primaryKey": "identifier",
+      "request": {
+        "path": "/user/organizations/{{ vars.provider }}"
+      },
+      "columns": {
+        "identifier": "integer",
+        "remote_identifier": {
+          "type": "string",
+          "from": "remoteIdentifier"
+        },
+        "name": "string",
+        "provider": "string",
+        "type": "string",
+        "join_mode": {
+          "type": "string",
+          "from": "joinMode"
+        },
+        "join_status": {
+          "type": "string",
+          "from": "joinStatus"
+        },
+        "created": "timestamp",
+        "avatar": "string"
+      }
+    },
+    {
+      "name": "repositories",
+      "primaryKey": "repository_id",
+      "request": {
+        "path": "/organizations/{{ vars.provider }}/{{ vars.org }}/repositories"
+      },
+      "columns": {
+        "repository_id": {
+          "type": "integer",
+          "from": "repositoryId"
+        },
+        "name": "string",
+        "owner": "string",
+        "full_path": {
+          "type": "string",
+          "from": "fullPath"
+        },
+        "provider": "string",
+        "visibility": "string",
+        "remote_identifier": {
+          "type": "string",
+          "from": "remoteIdentifier"
+        },
+        "last_updated": {
+          "type": "timestamp",
+          "from": "lastUpdated"
+        },
+        "permission": "string",
+        "added_state": {
+          "type": "string",
+          "from": "addedState"
+        },
+        "default_branch": {
+          "type": "string",
+          "from": "defaultBranch.name"
+        },
+        "coding_standard_name": {
+          "type": "string",
+          "from": "codingStandardName"
+        },
+        "gate_policy_name": {
+          "type": "string",
+          "from": "gatePolicyName"
+        },
+        "languages": "json",
+        "problems": "json"
+      }
+    },
+    {
+      "name": "repository_analysis",
+      "primaryKey": "repository_id",
+      "request": {
+        "path": "/analysis/organizations/{{ vars.provider }}/{{ vars.org }}/repositories"
+      },
+      "columns": {
+        "repository_id": {
+          "type": "integer",
+          "from": "repository.repositoryId"
+        },
+        "repository": {
+          "type": "string",
+          "from": "repository.name"
+        },
+        "grade": "integer",
+        "grade_letter": {
+          "type": "string",
+          "from": "gradeLetter"
+        },
+        "issues_percentage": {
+          "type": "integer",
+          "from": "issuesPercentage"
+        },
+        "issues_count": {
+          "type": "integer",
+          "from": "issuesCount"
+        },
+        "complex_files_percentage": {
+          "type": "integer",
+          "from": "complexFilesPercentage"
+        },
+        "complex_files_count": {
+          "type": "integer",
+          "from": "complexFilesCount"
+        },
+        "duplication_percentage": {
+          "type": "integer",
+          "from": "duplicationPercentage"
+        },
+        "loc": "integer",
+        "coverage_percentage": {
+          "type": "number",
+          "from": "coverage.coveragePercentageWithDecimals"
+        },
+        "last_commit_sha": {
+          "type": "string",
+          "from": "lastAnalysedCommit.sha"
+        },
+        "last_analysed_at": {
+          "type": "timestamp",
+          "from": "lastAnalysedCommit.endedAnalysis"
+        },
+        "coverage": "json",
+        "goals": "json"
+      }
+    },
+    {
+      "name": "issues",
+      "primaryKey": [
+        "repository",
+        "issue_id"
+      ],
+      "slices": {
+        "type": "parent",
+        "stream": "repositories"
+      },
+      "request": {
+        "method": "POST",
+        "path": "/analysis/organizations/{{ vars.provider }}/{{ vars.org }}/repositories/{{ slice.parent.name | urlencode }}/issues/search",
+        "json": {}
+      },
+      "columns": {
+        "repository": {
+          "type": "string",
+          "value": "{{ slice.parent.name }}"
+        },
+        "issue_id": {
+          "type": "string",
+          "from": "issueId"
+        },
+        "result_data_id": {
+          "type": "integer",
+          "from": "resultDataId"
+        },
+        "file_path": {
+          "type": "string",
+          "from": "filePath"
+        },
+        "line_number": {
+          "type": "integer",
+          "from": "lineNumber"
+        },
+        "message": "string",
+        "language": "string",
+        "line_text": {
+          "type": "string",
+          "from": "lineText"
+        },
+        "pattern_id": {
+          "type": "string",
+          "from": "patternInfo.id"
+        },
+        "category": {
+          "type": "string",
+          "from": "patternInfo.category"
+        },
+        "sub_category": {
+          "type": "string",
+          "from": "patternInfo.subCategory"
+        },
+        "severity": {
+          "type": "string",
+          "from": "patternInfo.severityLevel"
+        },
+        "tool": {
+          "type": "string",
+          "from": "toolInfo.name"
+        },
+        "commit_sha": {
+          "type": "string",
+          "from": "commitInfo.sha"
+        },
+        "commit_author": {
+          "type": "string",
+          "from": "commitInfo.commiterName"
+        },
+        "commit_timestamp": {
+          "type": "timestamp",
+          "from": "commitInfo.timestamp"
+        },
+        "false_positive_probability": {
+          "type": "number",
+          "from": "falsePositiveProbability"
+        }
+      }
+    },
+    {
+      "name": "pull_requests",
+      "primaryKey": [
+        "repository",
+        "number"
+      ],
+      "slices": {
+        "type": "parent",
+        "stream": "repositories"
+      },
+      "request": {
+        "path": "/analysis/organizations/{{ vars.provider }}/{{ vars.org }}/repositories/{{ slice.parent.name | urlencode }}/pull-requests"
+      },
+      "columns": {
+        "repository": {
+          "type": "string",
+          "value": "{{ slice.parent.name }}"
+        },
+        "number": {
+          "type": "integer",
+          "from": "pullRequest.number"
+        },
+        "id": {
+          "type": "integer",
+          "from": "pullRequest.id"
+        },
+        "title": {
+          "type": "string",
+          "from": "pullRequest.title"
+        },
+        "status": {
+          "type": "string",
+          "from": "pullRequest.status"
+        },
+        "updated": {
+          "type": "timestamp",
+          "from": "pullRequest.updated"
+        },
+        "author": {
+          "type": "string",
+          "from": "pullRequest.owner.username"
+        },
+        "origin_branch": {
+          "type": "string",
+          "from": "pullRequest.originBranch"
+        },
+        "target_branch": {
+          "type": "string",
+          "from": "pullRequest.targetBranch"
+        },
+        "head_commit_sha": {
+          "type": "string",
+          "from": "pullRequest.headCommitSha"
+        },
+        "is_up_to_standards": {
+          "type": "boolean",
+          "from": "isUpToStandards"
+        },
+        "is_analysing": {
+          "type": "boolean",
+          "from": "isAnalysing"
+        },
+        "new_issues": {
+          "type": "integer",
+          "from": "newIssues"
+        },
+        "fixed_issues": {
+          "type": "integer",
+          "from": "fixedIssues"
+        },
+        "delta_complexity": {
+          "type": "integer",
+          "from": "deltaComplexity"
+        },
+        "delta_clones_count": {
+          "type": "integer",
+          "from": "deltaClonesCount"
+        },
+        "coverage": "json"
+      }
+    },
+    {
+      "name": "people",
+      "primaryKey": "email",
+      "request": {
+        "path": "/organizations/{{ vars.provider }}/{{ vars.org }}/people"
+      },
+      "columns": {
+        "email": "string",
+        "name": "string",
+        "user_id": {
+          "type": "integer",
+          "from": "userId"
+        },
+        "last_login": {
+          "type": "timestamp",
+          "from": "lastLogin"
+        },
+        "last_analysis": {
+          "type": "timestamp",
+          "from": "lastAnalysis"
+        }
+      }
+    }
+  ]
+}

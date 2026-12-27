@@ -1,0 +1,344 @@
+{
+  "inlet": 1,
+  "type": "source-jitbit",
+  "displayName": "Jitbit Helpdesk",
+  "description": "Reads the tickets, categories, users and companies of a Jitbit Helpdesk.",
+  "icon": {
+    "badge": "JB",
+    "color": "#2f80ed"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-jitbit",
+  "spec": {
+    "type": "object",
+    "title": "Jitbit Helpdesk",
+    "required": [
+      "url",
+      "token"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Helpdesk address",
+        "description": "The address of your helpdesk, such as https://acme.jitbit.com/helpdesk for Jitbit SaaS, or your own server.",
+        "order": 0
+      },
+      "token": {
+        "type": "string",
+        "title": "API token",
+        "description": "Your API token, shown at <helpdesk address>/User/Token while signed in. Users and companies need an administrator.",
+        "secret": true,
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read tickets updated from this date on in the first sync, such as 2026-01-01. Leave empty for every ticket.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)(/api)?/*$', 1) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the helpdesk address, starting with https://."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/api",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ (config.token ?? '') | trim }}"
+    },
+    "error": [
+      "{{ response.Message ?? response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/categories"
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "Jitbit refused the API token ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 403,
+        "message": "Jitbit refused the API token ({{ error ?? 'forbidden' }})."
+      },
+      {
+        "status": 404,
+        "message": "No Jitbit API at that address; for Jitbit SaaS it ends in /helpdesk."
+      }
+    ],
+    "success": "Connected to the Jitbit Helpdesk at {{ vars.url }}."
+  },
+  "defaults": {
+    "records": ""
+  },
+  "streams": [
+    {
+      "name": "tickets",
+      "primaryKey": "issue_id",
+      "request": {
+        "path": "/Tickets",
+        "query": {
+          "mode": "all",
+          "count": 300,
+          "offset": "{{ page.offset }}",
+          "updatedFrom": "{{ start | date }}"
+        }
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 300
+      },
+      "incremental": {
+        "cursor": "last_updated",
+        "start": "{{ config.start_date }}",
+        "filter": true
+      },
+      "columns": {
+        "issue_id": {
+          "type": "integer",
+          "from": "IssueID"
+        },
+        "subject": {
+          "type": "string",
+          "from": "Subject"
+        },
+        "status": {
+          "type": "string",
+          "from": "Status"
+        },
+        "status_id": {
+          "type": "integer",
+          "from": "StatusID"
+        },
+        "priority": {
+          "type": "integer",
+          "from": "Priority"
+        },
+        "category_id": {
+          "type": "integer",
+          "from": "CategoryID"
+        },
+        "category": {
+          "type": "string",
+          "from": "Category"
+        },
+        "section_id": {
+          "type": "integer",
+          "from": "SectionID"
+        },
+        "issue_date": {
+          "type": "timestamp",
+          "from": "IssueDate"
+        },
+        "last_updated": {
+          "type": "timestamp",
+          "from": "LastUpdated"
+        },
+        "due_date": {
+          "type": "timestamp",
+          "from": "DueDate"
+        },
+        "start_date": {
+          "type": "timestamp",
+          "from": "StartDate"
+        },
+        "resolved_date": {
+          "type": "timestamp",
+          "from": "ResolvedDate"
+        },
+        "user_id": {
+          "type": "integer",
+          "from": "UserID"
+        },
+        "user_name": {
+          "type": "string",
+          "from": "UserName"
+        },
+        "email": {
+          "type": "string",
+          "from": "Email"
+        },
+        "company_id": {
+          "type": "integer",
+          "from": "CompanyID"
+        },
+        "company_name": {
+          "type": "string",
+          "from": "CompanyName"
+        },
+        "assigned_to_user_id": {
+          "type": "integer",
+          "from": "AssignedToUserID"
+        },
+        "technician": {
+          "type": "string",
+          "from": "Technician"
+        },
+        "origin": {
+          "type": "string",
+          "from": "Origin"
+        },
+        "updated_by_user": {
+          "type": "boolean",
+          "from": "UpdatedByUser"
+        },
+        "updated_by_performer": {
+          "type": "boolean",
+          "from": "UpdatedByPerformer"
+        },
+        "last_updated_by_user_id": {
+          "type": "integer",
+          "from": "LastUpdatedByUserID"
+        },
+        "has_children": {
+          "type": "boolean",
+          "from": "HasChildren"
+        }
+      }
+    },
+    {
+      "name": "categories",
+      "primaryKey": "category_id",
+      "request": {
+        "path": "/categories"
+      },
+      "columns": {
+        "category_id": {
+          "type": "integer",
+          "from": "CategoryID"
+        },
+        "name": {
+          "type": "string",
+          "from": "Name"
+        },
+        "section_id": {
+          "type": "integer",
+          "from": "SectionID"
+        },
+        "section": {
+          "type": "string",
+          "from": "Section"
+        },
+        "name_with_section": {
+          "type": "string",
+          "from": "NameWithSection"
+        },
+        "for_techs_only": {
+          "type": "boolean",
+          "from": "ForTechsOnly"
+        },
+        "from_address": {
+          "type": "string",
+          "from": "FromAddress"
+        }
+      }
+    },
+    {
+      "name": "users",
+      "primaryKey": "user_id",
+      "request": {
+        "path": "/Users",
+        "query": {
+          "count": 100,
+          "page": "{{ page.number }}"
+        }
+      },
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "startAt": 1
+      },
+      "columns": {
+        "user_id": {
+          "type": "integer",
+          "from": "UserID"
+        },
+        "username": {
+          "type": "string",
+          "from": "Username"
+        },
+        "email": {
+          "type": "string",
+          "from": "Email"
+        },
+        "first_name": {
+          "type": "string",
+          "from": "FirstName"
+        },
+        "last_name": {
+          "type": "string",
+          "from": "LastName"
+        },
+        "company_id": {
+          "type": "integer",
+          "from": "CompanyId"
+        },
+        "company_name": {
+          "type": "string",
+          "from": "CompanyName"
+        },
+        "department_id": {
+          "type": "integer",
+          "from": "DepartmentID"
+        },
+        "location": {
+          "type": "string",
+          "from": "Location"
+        },
+        "phone": {
+          "type": "string",
+          "from": "Phone"
+        },
+        "notes": {
+          "type": "string",
+          "from": "Notes"
+        },
+        "is_admin": {
+          "type": "boolean",
+          "from": "IsAdmin"
+        },
+        "disabled": {
+          "type": "boolean",
+          "from": "Disabled"
+        },
+        "last_seen": {
+          "type": "timestamp",
+          "from": "LastSeen"
+        }
+      }
+    },
+    {
+      "name": "companies",
+      "primaryKey": "company_id",
+      "request": {
+        "path": "/Companies"
+      },
+      "columns": {
+        "company_id": {
+          "type": "integer",
+          "from": "CompanyID"
+        },
+        "name": {
+          "type": "string",
+          "from": "Name"
+        },
+        "email_domain": {
+          "type": "string",
+          "from": "EmailDomain"
+        },
+        "notes": {
+          "type": "string",
+          "from": "Notes"
+        }
+      }
+    }
+  ]
+}

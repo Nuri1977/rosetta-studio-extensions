@@ -1,0 +1,288 @@
+{
+  "inlet": 1,
+  "type": "source-kestra",
+  "displayName": "Kestra",
+  "description": "Reads the flows, executions, triggers and namespaces of a Kestra server.",
+  "icon": {
+    "badge": "KS",
+    "color": "#8405ff"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-kestra",
+  "spec": {
+    "type": "object",
+    "title": "Kestra",
+    "required": [
+      "url"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Kestra address",
+        "description": "The address of your Kestra server, such as https://kestra.example.com or http://localhost:8080.",
+        "order": 0
+      },
+      "tenant": {
+        "type": "string",
+        "title": "Tenant",
+        "description": "The tenant ID in the API paths: main on Kestra 0.21 and later (open source), your tenant on Enterprise. Leave empty for servers older than 0.21.",
+        "default": "main",
+        "order": 1
+      },
+      "username": {
+        "type": "string",
+        "title": "User name",
+        "description": "The basic sign-in user (kestra.server.basic-auth), if the server has one. Leave empty to use an API token or no sign-in.",
+        "order": 2
+      },
+      "password": {
+        "type": "string",
+        "title": "Password",
+        "description": "The basic sign-in user's password.",
+        "secret": true,
+        "order": 3
+      },
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "An Enterprise API token (service account or user). Used instead of the user name and password when filled in.",
+        "secret": true,
+        "order": 4
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read executions started from this date on in the first sync, such as 2026-12-01. Leave empty for every execution.",
+        "order": 5
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)(/api(/v1)?)?/*$', 1) }}",
+    "tenant": "{{ if((config.tenant ?? 'main') | trim, '/' + ((config.tenant ?? 'main') | trim | urlencode), '') }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the Kestra address, starting with http:// or https://."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/api/v1",
+    "auth": {
+      "type": "switch",
+      "on": "{{ if((config.api_token ?? '') | trim, 'token', if((config.username ?? '') | trim, 'basic', 'none')) }}",
+      "cases": {
+        "token": {
+          "type": "bearer",
+          "token": "{{ config.api_token | trim }}"
+        },
+        "basic": {
+          "type": "basic",
+          "username": "{{ config.username | trim }}",
+          "password": "{{ config.password }}"
+        },
+        "none": {
+          "type": "none"
+        }
+      }
+    },
+    "error": [
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "{{ vars.tenant }}/flows/search",
+      "query": {
+        "page": 1,
+        "size": 1
+      }
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "Kestra refused the sign-in ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 403,
+        "message": "Kestra refused the sign-in ({{ error ?? 'forbidden' }}); the user or token may not read flows."
+      },
+      {
+        "status": 404,
+        "message": "No Kestra API there; check the address and the tenant (leave it empty for servers older than 0.21)."
+      }
+    ],
+    "success": "Connected to Kestra; {{ response.total ?? 0 }} flows."
+  },
+  "templates": {
+    "search": {
+      "records": "results",
+      "request": {
+        "query": {
+          "page": "{{ page.number }}",
+          "size": 100
+        }
+      },
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "startAt": 1
+      }
+    }
+  },
+  "streams": [
+    {
+      "name": "flows",
+      "use": "search",
+      "primaryKey": [
+        "namespace",
+        "id"
+      ],
+      "request": {
+        "path": "{{ vars.tenant }}/flows/search"
+      },
+      "columns": {
+        "id": "string",
+        "namespace": "string",
+        "revision": "integer",
+        "description": "string",
+        "disabled": "boolean",
+        "deleted": "boolean",
+        "inputs": "json",
+        "tasks": "json",
+        "triggers": "json",
+        "labels": {
+          "type": "json",
+          "from": "labels"
+        }
+      }
+    },
+    {
+      "name": "executions",
+      "use": "search",
+      "primaryKey": "id",
+      "request": {
+        "path": "{{ vars.tenant }}/executions/search",
+        "query": {
+          "startDate": "{{ start }}",
+          "sort": "state.startDate:asc"
+        }
+      },
+      "incremental": {
+        "cursor": "start_date",
+        "start": "{{ config.start_date }}",
+        "filter": true
+      },
+      "columns": {
+        "id": "string",
+        "namespace": "string",
+        "flow_id": {
+          "type": "string",
+          "from": "flowId"
+        },
+        "flow_revision": {
+          "type": "integer",
+          "from": "flowRevision"
+        },
+        "state": {
+          "type": "string",
+          "from": "state.current"
+        },
+        "start_date": {
+          "type": "timestamp",
+          "from": "state.startDate"
+        },
+        "end_date": {
+          "type": "timestamp",
+          "from": "state.endDate"
+        },
+        "duration": {
+          "type": "string",
+          "from": "state.duration"
+        },
+        "original_id": {
+          "type": "string",
+          "from": "originalId"
+        },
+        "inputs": "json",
+        "trigger": "json",
+        "histories": {
+          "type": "json",
+          "from": "state.histories"
+        },
+        "labels": {
+          "type": "json",
+          "from": "labels"
+        }
+      }
+    },
+    {
+      "name": "triggers",
+      "use": "search",
+      "primaryKey": [
+        "namespace",
+        "flow_id",
+        "trigger_id"
+      ],
+      "request": {
+        "path": "{{ vars.tenant }}/triggers/search"
+      },
+      "columns": {
+        "namespace": {
+          "type": "string",
+          "from": "triggerContext.namespace"
+        },
+        "flow_id": {
+          "type": "string",
+          "from": "triggerContext.flowId"
+        },
+        "trigger_id": {
+          "type": "string",
+          "from": "triggerContext.triggerId"
+        },
+        "type": {
+          "type": "string",
+          "from": "abstractTrigger.type"
+        },
+        "date": {
+          "type": "timestamp",
+          "from": "triggerContext.date"
+        },
+        "next_execution_date": {
+          "type": "timestamp",
+          "from": "triggerContext.nextExecutionDate"
+        },
+        "execution_id": {
+          "type": "string",
+          "from": "triggerContext.executionId"
+        },
+        "disabled": {
+          "type": "boolean",
+          "from": "triggerContext.disabled"
+        },
+        "definition": {
+          "type": "json",
+          "from": "abstractTrigger"
+        }
+      }
+    },
+    {
+      "name": "namespaces",
+      "primaryKey": "namespace",
+      "request": {
+        "path": "{{ vars.tenant }}/flows/distinct-namespaces"
+      },
+      "records": "",
+      "columns": {
+        "namespace": {
+          "type": "string",
+          "value": "{{ record }}"
+        },
+        "tenant": {
+          "type": "string",
+          "value": "{{ (config.tenant ?? 'main') | trim | default(null) }}"
+        }
+      }
+    }
+  ]
+}
