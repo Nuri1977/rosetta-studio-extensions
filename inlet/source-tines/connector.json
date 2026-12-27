@@ -1,0 +1,175 @@
+{
+  "inlet": 1,
+  "type": "source-tines",
+  "displayName": "Tines",
+  "description": "Reads the stories, teams, folders and audit logs of a Tines tenant.",
+  "icon": {
+    "badge": "TI",
+    "color": "#1f2a44"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-tines",
+  "spec": {
+    "type": "object",
+    "title": "Tines",
+    "required": [
+      "tenant",
+      "api_key"
+    ],
+    "properties": {
+      "tenant": {
+        "type": "string",
+        "title": "Tenant domain",
+        "description": "The address of your Tines tenant, such as acme.tines.com.",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "A personal or tenant API key: your avatar → API keys in Tines. Audit logs need a tenant admin.",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "host": "{{ (config.tenant ?? '') | trim | lower | host }}",
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.host }}",
+      "message": "Type the address of your Tines tenant, such as acme.tines.com."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Tines API key."
+    }
+  ],
+  "requester": {
+    "base": "https://{{ vars.host }}/api/v1",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.error }}",
+      "{{ response.errors[0] }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/teams",
+      "query": {
+        "per_page": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Tines ({{ vars.host }}) refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Tines ({{ vars.host }}): {{ response.meta.count }} teams."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "paginate": {
+      "type": "next_url",
+      "url": "{{ response.meta.next_page }}"
+    },
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "stories",
+      "records": "stories",
+      "request": {
+        "path": "/stories",
+        "query": {
+          "per_page": 500
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "guid": "string",
+        "name": "string",
+        "slug": "string",
+        "description": "string",
+        "team_id": "integer",
+        "folder_id": "integer",
+        "user_id": "integer",
+        "disabled": "boolean",
+        "priority": "boolean",
+        "locked": "boolean",
+        "change_control_enabled": "boolean",
+        "send_to_story_enabled": "boolean",
+        "entry_agent_id": "integer",
+        "keep_events_for": "integer",
+        "tags": "json",
+        "owners": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp",
+        "edited_at": "timestamp"
+      }
+    },
+    {
+      "name": "teams",
+      "records": "teams",
+      "request": {
+        "path": "/teams",
+        "query": {
+          "per_page": 500
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "groups": "json"
+      }
+    },
+    {
+      "name": "folders",
+      "records": "folders",
+      "request": {
+        "path": "/folders",
+        "query": {
+          "per_page": 500
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "content_type": "string",
+        "team_id": "integer",
+        "size": "integer"
+      }
+    },
+    {
+      "name": "audit_logs",
+      "records": "audit_logs",
+      "request": {
+        "path": "/audit_logs",
+        "query": {
+          "per_page": 500
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "operation_name": "string",
+        "user_id": "integer",
+        "user_email": "string",
+        "user_name": "string",
+        "tenant_id": "integer",
+        "request_ip": "string",
+        "request_user_agent": "string",
+        "inputs": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    }
+  ]
+}
