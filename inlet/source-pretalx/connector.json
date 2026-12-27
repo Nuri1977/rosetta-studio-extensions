@@ -1,0 +1,196 @@
+{
+  "inlet": 1,
+  "type": "source-pretalx",
+  "displayName": "pretalx",
+  "description": "Reads the submissions, speakers, reviews, rooms and tags of a pretalx conference event.",
+  "icon": {
+    "badge": "PX",
+    "color": "#3aa57c"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-pretalx",
+  "spec": {
+    "type": "object",
+    "title": "pretalx",
+    "required": [
+      "api_token",
+      "event"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "pretalx address",
+        "description": "The address of the pretalx instance. Leave the default for pretalx.com, or enter your own server, such as https://cfp.example.org.",
+        "default": "https://pretalx.com",
+        "order": 0
+      },
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "An API token from your user settings in pretalx (Settings → API), with read access to the event.",
+        "secret": true,
+        "order": 1
+      },
+      "event": {
+        "type": "string",
+        "title": "Event",
+        "description": "The event's short name (slug) as in its address, such as democon in pretalx.com/democon/.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.url or 'https://pretalx.com') | trim | match('^(https?://.*?)(/api)?/*$', 1) }}",
+    "token": "{{ (config.api_token ?? '') | trim }}",
+    "event": "{{ (config.event ?? '') | trim | match('^/*([^/]+)/*$', 1) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the pretalx address, starting with https://."
+    },
+    {
+      "when": "{{ not vars.event }}",
+      "message": "Enter the event's short name."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/api",
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "{{ concat('Token ', vars.token) }}"
+    },
+    "error": [
+      "{{ response.detail }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/events/{{ vars.event | urlencode }}/"
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "pretalx refused the API token ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 403,
+        "message": "The token may not read that event ({{ error ?? 'forbidden' }})."
+      },
+      {
+        "status": 404,
+        "message": "No event with that short name at that pretalx address."
+      }
+    ],
+    "success": "Connected to the pretalx event {{ if((response.name | type) == 'object', response.name.en ?? (response.name | values | first), response.name) }}."
+  },
+  "defaults": {
+    "records": "results",
+    "primaryKey": "id",
+    "paginate": {
+      "type": "next_url",
+      "url": "{{ response.next }}"
+    },
+    "request": {
+      "query": {
+        "page_size": 100
+      }
+    }
+  },
+  "streams": [
+    {
+      "name": "submissions",
+      "request": {
+        "path": "/events/{{ vars.event | urlencode }}/submissions/"
+      },
+      "primaryKey": "code",
+      "columns": {
+        "code": "string",
+        "title": {
+          "type": "string",
+          "value": "{{ if((record.title | type) == 'object', record.title.en ?? (record.title | values | first), record.title) }}"
+        },
+        "state": "string",
+        "pending_state": "string",
+        "submission_type": "json",
+        "track": "json",
+        "abstract": "string",
+        "duration": "integer",
+        "slot_count": "integer",
+        "content_locale": "string",
+        "is_featured": "boolean",
+        "do_not_record": "boolean",
+        "speakers": "json",
+        "tags": "json",
+        "created": "timestamp"
+      }
+    },
+    {
+      "name": "speakers",
+      "request": {
+        "path": "/events/{{ vars.event | urlencode }}/speakers/"
+      },
+      "primaryKey": "code",
+      "columns": {
+        "code": "string",
+        "name": "string",
+        "email": "string",
+        "biography": "string",
+        "submissions": "json",
+        "locale": "string",
+        "has_arrived": "boolean"
+      }
+    },
+    {
+      "name": "reviews",
+      "request": {
+        "path": "/events/{{ vars.event | urlencode }}/reviews/"
+      },
+      "columns": {
+        "id": "integer",
+        "submission": "string",
+        "user": "string",
+        "text": "string",
+        "score": "number",
+        "created": "timestamp",
+        "updated": "timestamp",
+        "scores": "json"
+      }
+    },
+    {
+      "name": "rooms",
+      "request": {
+        "path": "/events/{{ vars.event | urlencode }}/rooms/"
+      },
+      "columns": {
+        "id": "integer",
+        "name": {
+          "type": "string",
+          "value": "{{ if((record.name | type) == 'object', record.name.en ?? (record.name | values | first), record.name) }}"
+        },
+        "description": {
+          "type": "string",
+          "value": "{{ if((record.description | type) == 'object', record.description.en ?? (record.description | values | first), record.description) }}"
+        },
+        "capacity": "integer",
+        "position": "integer"
+      }
+    },
+    {
+      "name": "tags",
+      "request": {
+        "path": "/events/{{ vars.event | urlencode }}/tags/"
+      },
+      "columns": {
+        "id": "integer",
+        "tag": "string",
+        "description": {
+          "type": "string",
+          "value": "{{ if((record.description | type) == 'object', record.description.en ?? (record.description | values | first), record.description) }}"
+        },
+        "color": "string",
+        "is_public": "boolean"
+      }
+    }
+  ]
+}

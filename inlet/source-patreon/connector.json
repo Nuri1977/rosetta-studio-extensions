@@ -1,0 +1,332 @@
+{
+  "inlet": 1,
+  "type": "source-patreon",
+  "displayName": "Patreon",
+  "description": "Reads the campaigns, members, tiers and posts of a Patreon creator.",
+  "icon": {
+    "badge": "PT",
+    "color": "#ff424d"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-patreon",
+  "spec": {
+    "type": "object",
+    "title": "Patreon",
+    "required": [
+      "access_token"
+    ],
+    "properties": {
+      "access_token": {
+        "type": "string",
+        "title": "Creator access token",
+        "description": "The Creator's Access Token of a client registered at patreon.com/portal/registration/register-clients.",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.access_token ?? '') | trim }}"
+  },
+  "requester": {
+    "base": "https://www.patreon.com/api/oauth2/v2",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.errors | map('detail') | join('; ') }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/identity",
+      "query": {
+        "fields[user]": "full_name"
+      }
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "Patreon refused the access token ({{ error ?? 'unauthorized' }}). Creator tokens run out after a month; refresh it in the client's page."
+      }
+    ],
+    "success": "Signed in to Patreon as {{ response.data.attributes.full_name }}."
+  },
+  "defaults": {
+    "records": "data",
+    "primaryKey": "id",
+    "paginate": {
+      "type": "next_url",
+      "url": "{{ response.links.next }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "campaigns",
+      "request": {
+        "path": "/campaigns",
+        "query": {
+          "fields[campaign]": "creation_name,summary,one_liner,pay_per_name,patron_count,paid_member_count,is_monthly,is_nsfw,published_at,created_at,url,vanity"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "creation_name": {
+          "type": "string",
+          "from": "attributes.creation_name"
+        },
+        "summary": {
+          "type": "string",
+          "from": "attributes.summary"
+        },
+        "one_liner": {
+          "type": "string",
+          "from": "attributes.one_liner"
+        },
+        "pay_per_name": {
+          "type": "string",
+          "from": "attributes.pay_per_name"
+        },
+        "patron_count": {
+          "type": "integer",
+          "from": "attributes.patron_count"
+        },
+        "paid_member_count": {
+          "type": "integer",
+          "from": "attributes.paid_member_count"
+        },
+        "is_monthly": {
+          "type": "boolean",
+          "from": "attributes.is_monthly"
+        },
+        "is_nsfw": {
+          "type": "boolean",
+          "from": "attributes.is_nsfw"
+        },
+        "published_at": {
+          "type": "timestamp",
+          "from": "attributes.published_at"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "attributes.created_at"
+        },
+        "url": {
+          "type": "string",
+          "from": "attributes.url"
+        },
+        "vanity": {
+          "type": "string",
+          "from": "attributes.vanity"
+        }
+      }
+    },
+    {
+      "name": "members",
+      "slices": {
+        "type": "parent",
+        "stream": "campaigns"
+      },
+      "request": {
+        "path": "/campaigns/{{ slice.parent.id }}/members",
+        "query": {
+          "fields[member]": "full_name,email,patron_status,is_follower,last_charge_date,last_charge_status,lifetime_support_cents,campaign_lifetime_support_cents,currently_entitled_amount_cents,will_pay_amount_cents,pledge_relationship_start,pledge_cadence,next_charge_date,note",
+          "include": "currently_entitled_tiers",
+          "page[count]": 500
+        }
+      },
+      "columns": {
+        "id": "string",
+        "campaign_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "full_name": {
+          "type": "string",
+          "from": "attributes.full_name"
+        },
+        "email": {
+          "type": "string",
+          "from": "attributes.email"
+        },
+        "patron_status": {
+          "type": "string",
+          "from": "attributes.patron_status"
+        },
+        "is_follower": {
+          "type": "boolean",
+          "from": "attributes.is_follower"
+        },
+        "last_charge_date": {
+          "type": "timestamp",
+          "from": "attributes.last_charge_date"
+        },
+        "last_charge_status": {
+          "type": "string",
+          "from": "attributes.last_charge_status"
+        },
+        "lifetime_support_cents": {
+          "type": "integer",
+          "from": "attributes.lifetime_support_cents"
+        },
+        "campaign_lifetime_support_cents": {
+          "type": "integer",
+          "from": "attributes.campaign_lifetime_support_cents"
+        },
+        "currently_entitled_amount_cents": {
+          "type": "integer",
+          "from": "attributes.currently_entitled_amount_cents"
+        },
+        "will_pay_amount_cents": {
+          "type": "integer",
+          "from": "attributes.will_pay_amount_cents"
+        },
+        "pledge_relationship_start": {
+          "type": "timestamp",
+          "from": "attributes.pledge_relationship_start"
+        },
+        "pledge_cadence": {
+          "type": "integer",
+          "from": "attributes.pledge_cadence"
+        },
+        "next_charge_date": {
+          "type": "timestamp",
+          "from": "attributes.next_charge_date"
+        },
+        "note": {
+          "type": "string",
+          "from": "attributes.note"
+        },
+        "tier_ids": {
+          "type": "json",
+          "value": "{{ (record.relationships.currently_entitled_tiers.data ?? []) | map('id') }}"
+        }
+      }
+    },
+    {
+      "name": "tiers",
+      "slices": {
+        "type": "parent",
+        "stream": "campaigns"
+      },
+      "request": {
+        "path": "/campaigns/{{ slice.parent.id }}",
+        "query": {
+          "include": "tiers",
+          "fields[tier]": "title,description,amount_cents,patron_count,remaining,user_limit,published,published_at,created_at,edited_at,requires_shipping,discord_role_ids"
+        }
+      },
+      "records": {
+        "path": "included",
+        "where": "{{ record.type == 'tier' }}"
+      },
+      "columns": {
+        "id": "string",
+        "campaign_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "title": {
+          "type": "string",
+          "from": "attributes.title"
+        },
+        "description": {
+          "type": "string",
+          "from": "attributes.description"
+        },
+        "amount_cents": {
+          "type": "integer",
+          "from": "attributes.amount_cents"
+        },
+        "patron_count": {
+          "type": "integer",
+          "from": "attributes.patron_count"
+        },
+        "remaining": {
+          "type": "integer",
+          "from": "attributes.remaining"
+        },
+        "user_limit": {
+          "type": "integer",
+          "from": "attributes.user_limit"
+        },
+        "published": {
+          "type": "boolean",
+          "from": "attributes.published"
+        },
+        "published_at": {
+          "type": "timestamp",
+          "from": "attributes.published_at"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "attributes.created_at"
+        },
+        "edited_at": {
+          "type": "timestamp",
+          "from": "attributes.edited_at"
+        },
+        "requires_shipping": {
+          "type": "boolean",
+          "from": "attributes.requires_shipping"
+        },
+        "discord_role_ids": {
+          "type": "json",
+          "from": "attributes.discord_role_ids"
+        }
+      }
+    },
+    {
+      "name": "posts",
+      "slices": {
+        "type": "parent",
+        "stream": "campaigns"
+      },
+      "request": {
+        "path": "/campaigns/{{ slice.parent.id }}/posts",
+        "query": {
+          "fields[post]": "title,url,is_public,is_paid,published_at,embed_url,app_id,app_status"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "campaign_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "title": {
+          "type": "string",
+          "from": "attributes.title"
+        },
+        "url": {
+          "type": "string",
+          "from": "attributes.url"
+        },
+        "is_public": {
+          "type": "boolean",
+          "from": "attributes.is_public"
+        },
+        "is_paid": {
+          "type": "boolean",
+          "from": "attributes.is_paid"
+        },
+        "published_at": {
+          "type": "timestamp",
+          "from": "attributes.published_at"
+        },
+        "embed_url": {
+          "type": "string",
+          "from": "attributes.embed_url"
+        },
+        "app_id": {
+          "type": "integer",
+          "from": "attributes.app_id"
+        },
+        "app_status": {
+          "type": "string",
+          "from": "attributes.app_status"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,273 @@
+{
+  "inlet": 1,
+  "type": "source-loyverse",
+  "displayName": "Loyverse",
+  "description": "Reads the receipts, items, customers, categories, stores, employees and inventory levels of a Loyverse POS account.",
+  "icon": {
+    "badge": "LV",
+    "color": "#43a047"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-loyverse",
+  "spec": {
+    "type": "object",
+    "title": "Loyverse",
+    "required": [
+      "access_token"
+    ],
+    "properties": {
+      "access_token": {
+        "type": "string",
+        "title": "Access token",
+        "description": "A personal access token from Settings → Access tokens in the Loyverse Back Office.",
+        "secret": true,
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Read from",
+        "format": "date",
+        "description": "The first sync reads receipts, items and customers changed on or after this day. Leave empty for all.",
+        "order": 1
+      },
+      "lookback_days": {
+        "type": "integer",
+        "title": "Look back (days)",
+        "description": "Each sync reads this many days before the last change saved again.",
+        "default": 1,
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.access_token ?? '') | trim }}"
+  },
+  "requester": {
+    "base": "https://api.loyverse.com/v1.0",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.errors | map('details') | join('; ') }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/merchant/"
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "Loyverse refused the access token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Loyverse: {{ response.business_name }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "paginate": {
+      "type": "token",
+      "token": "{{ response.cursor }}",
+      "stop": "{{ not response.cursor }}"
+    },
+    "request": {
+      "query": {
+        "limit": 250,
+        "cursor": "{{ page.token }}"
+      }
+    }
+  },
+  "streams": [
+    {
+      "name": "receipts",
+      "request": {
+        "path": "/receipts",
+        "query": {
+          "updated_at_min": "{{ start and start | iso or null }}"
+        }
+      },
+      "records": "receipts",
+      "primaryKey": "receipt_number",
+      "incremental": {
+        "cursor": "updated_at",
+        "start": "{{ config.start_date or null }}",
+        "lookback": "{{ config.lookback_days ?? 1 }}d"
+      },
+      "columns": {
+        "receipt_number": "string",
+        "receipt_type": "string",
+        "refund_for": "string",
+        "order": "string",
+        "note": "string",
+        "source": "string",
+        "store_id": "string",
+        "pos_device_id": "string",
+        "employee_id": "string",
+        "customer_id": "string",
+        "dining_option": "string",
+        "receipt_date": "timestamp",
+        "created_at": "timestamp",
+        "updated_at": "timestamp",
+        "cancelled_at": "timestamp",
+        "total_money": "number",
+        "total_tax": "number",
+        "total_discount": "number",
+        "tip": "number",
+        "surcharge": "number",
+        "points_earned": "number",
+        "points_deducted": "number",
+        "line_items": "json",
+        "payments": "json",
+        "total_discounts": "json",
+        "total_taxes": "json"
+      }
+    },
+    {
+      "name": "items",
+      "request": {
+        "path": "/items",
+        "query": {
+          "updated_at_min": "{{ start and start | iso or null }}",
+          "show_deleted": true
+        }
+      },
+      "records": "items",
+      "incremental": {
+        "cursor": "updated_at",
+        "start": "{{ config.start_date or null }}",
+        "lookback": "{{ config.lookback_days ?? 1 }}d"
+      },
+      "columns": {
+        "id": "string",
+        "handle": "string",
+        "item_name": "string",
+        "reference_id": "string",
+        "category_id": "string",
+        "track_stock": "boolean",
+        "sold_by_weight": "boolean",
+        "is_composite": "boolean",
+        "use_production": "boolean",
+        "primary_supplier_id": "string",
+        "image_url": "string",
+        "tax_ids": "json",
+        "modifier_ids": "json",
+        "variants": "json",
+        "components": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp",
+        "deleted_at": "timestamp"
+      }
+    },
+    {
+      "name": "customers",
+      "request": {
+        "path": "/customers",
+        "query": {
+          "updated_at_min": "{{ start and start | iso or null }}"
+        }
+      },
+      "records": "customers",
+      "incremental": {
+        "cursor": "updated_at",
+        "start": "{{ config.start_date or null }}",
+        "lookback": "{{ config.lookback_days ?? 1 }}d"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "email": "string",
+        "phone_number": "string",
+        "city": "string",
+        "region": "string",
+        "postal_code": "string",
+        "country_code": "string",
+        "customer_code": "string",
+        "note": "string",
+        "first_visit": "timestamp",
+        "last_visit": "timestamp",
+        "total_visits": "integer",
+        "total_spent": "number",
+        "total_points": "number",
+        "created_at": "timestamp",
+        "updated_at": "timestamp",
+        "deleted_at": "timestamp"
+      }
+    },
+    {
+      "name": "categories",
+      "request": {
+        "path": "/categories",
+        "query": {
+          "show_deleted": true
+        }
+      },
+      "records": "categories",
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "color": "string",
+        "created_at": "timestamp",
+        "deleted_at": "timestamp"
+      }
+    },
+    {
+      "name": "stores",
+      "request": {
+        "path": "/stores"
+      },
+      "records": "stores",
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "address": "string",
+        "city": "string",
+        "state": "string",
+        "postal_code": "string",
+        "country_code": "string",
+        "phone_number": "string",
+        "description": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp",
+        "deleted_at": "timestamp"
+      }
+    },
+    {
+      "name": "employees",
+      "request": {
+        "path": "/employees",
+        "query": {
+          "show_deleted": true
+        }
+      },
+      "records": "employees",
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "email": "string",
+        "phone_number": "string",
+        "stores": "json",
+        "is_owner": "boolean",
+        "created_at": "timestamp",
+        "updated_at": "timestamp",
+        "deleted_at": "timestamp"
+      }
+    },
+    {
+      "name": "inventory",
+      "request": {
+        "path": "/inventory"
+      },
+      "records": "inventory_levels",
+      "primaryKey": [
+        "variant_id",
+        "store_id"
+      ],
+      "columns": {
+        "variant_id": "string",
+        "store_id": "string",
+        "in_stock": "number",
+        "updated_at": "timestamp"
+      }
+    }
+  ]
+}

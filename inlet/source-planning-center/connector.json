@@ -1,0 +1,368 @@
+{
+  "inlet": 1,
+  "type": "source-planning-center",
+  "displayName": "Planning Center",
+  "description": "Reads people, households, lists, service types, plans and calendar events from Planning Center.",
+  "icon": {
+    "badge": "PC",
+    "color": "#2266f6"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-planning-center",
+  "spec": {
+    "type": "object",
+    "title": "Planning Center",
+    "required": [
+      "application_id",
+      "secret"
+    ],
+    "properties": {
+      "application_id": {
+        "type": "string",
+        "title": "Application ID",
+        "description": "The application ID of a personal access token, made at api.planningcenteronline.com.",
+        "order": 0
+      },
+      "secret": {
+        "type": "string",
+        "title": "Secret",
+        "description": "The secret of that personal access token.",
+        "secret": true,
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "People from",
+        "format": "date",
+        "description": "The first sync reads people changed on or after this day. Leave empty for all.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "id": "{{ (config.application_id ?? '') | trim }}",
+    "secret": "{{ (config.secret ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.id }}",
+      "message": "Enter the application ID of a personal access token."
+    }
+  ],
+  "requester": {
+    "base": "https://api.planningcenteronline.com",
+    "auth": {
+      "type": "basic",
+      "username": "{{ vars.id }}",
+      "password": "{{ vars.secret }}"
+    },
+    "error": [
+      "{{ response.errors | map('detail') | join('; ') }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/people/v2"
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "Planning Center refused the token ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 403,
+        "message": "The token may not read People. Give the token's person access to People."
+      }
+    ],
+    "success": "Connected to Planning Center: {{ response.data.attributes.name }}."
+  },
+  "defaults": {
+    "records": "data",
+    "primaryKey": "id",
+    "paginate": {
+      "type": "next_url",
+      "url": "{{ response.links.next }}"
+    },
+    "request": {
+      "query": {
+        "per_page": 100
+      }
+    }
+  },
+  "streams": [
+    {
+      "name": "people",
+      "request": {
+        "path": "/people/v2/people",
+        "query": {
+          "order": "updated_at",
+          "where[updated_at][gte]": "{{ start and start | iso or null }}"
+        }
+      },
+      "incremental": {
+        "cursor": "updated_at",
+        "start": "{{ config.start_date or null }}",
+        "sorted": true
+      },
+      "columns": {
+        "id": "string",
+        "first_name": {
+          "type": "string",
+          "from": "attributes.first_name"
+        },
+        "last_name": {
+          "type": "string",
+          "from": "attributes.last_name"
+        },
+        "given_name": {
+          "type": "string",
+          "from": "attributes.given_name"
+        },
+        "nickname": {
+          "type": "string",
+          "from": "attributes.nickname"
+        },
+        "name": {
+          "type": "string",
+          "from": "attributes.name"
+        },
+        "status": {
+          "type": "string",
+          "from": "attributes.status"
+        },
+        "membership": {
+          "type": "string",
+          "from": "attributes.membership"
+        },
+        "child": {
+          "type": "boolean",
+          "from": "attributes.child"
+        },
+        "site_administrator": {
+          "type": "boolean",
+          "from": "attributes.site_administrator"
+        },
+        "people_permissions": {
+          "type": "string",
+          "from": "attributes.people_permissions"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "attributes.created_at"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "attributes.updated_at"
+        },
+        "inactivated_at": {
+          "type": "timestamp",
+          "from": "attributes.inactivated_at"
+        }
+      }
+    },
+    {
+      "name": "households",
+      "request": {
+        "path": "/people/v2/households"
+      },
+      "columns": {
+        "id": "string",
+        "name": {
+          "type": "string",
+          "from": "attributes.name"
+        },
+        "member_count": {
+          "type": "integer",
+          "from": "attributes.member_count"
+        },
+        "primary_contact_name": {
+          "type": "string",
+          "from": "attributes.primary_contact_name"
+        },
+        "primary_contact_id": {
+          "type": "string",
+          "from": "attributes.primary_contact_id"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "attributes.created_at"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "attributes.updated_at"
+        }
+      }
+    },
+    {
+      "name": "lists",
+      "request": {
+        "path": "/people/v2/lists"
+      },
+      "columns": {
+        "id": "string",
+        "name": {
+          "type": "string",
+          "from": "attributes.name"
+        },
+        "description": {
+          "type": "string",
+          "from": "attributes.description"
+        },
+        "total_people": {
+          "type": "integer",
+          "from": "attributes.total_people"
+        },
+        "status": {
+          "type": "string",
+          "from": "attributes.status"
+        },
+        "auto_refresh": {
+          "type": "boolean",
+          "from": "attributes.auto_refresh"
+        },
+        "refreshed_at": {
+          "type": "timestamp",
+          "from": "attributes.refreshed_at"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "attributes.created_at"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "attributes.updated_at"
+        }
+      }
+    },
+    {
+      "name": "service_types",
+      "request": {
+        "path": "/services/v2/service_types"
+      },
+      "columns": {
+        "id": "string",
+        "name": {
+          "type": "string",
+          "from": "attributes.name"
+        },
+        "frequency": {
+          "type": "string",
+          "from": "attributes.frequency"
+        },
+        "sequence": {
+          "type": "integer",
+          "from": "attributes.sequence"
+        },
+        "archived_at": {
+          "type": "timestamp",
+          "from": "attributes.archived_at"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "attributes.created_at"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "attributes.updated_at"
+        }
+      }
+    },
+    {
+      "name": "plans",
+      "request": {
+        "path": "/services/v2/service_types/{{ slice.parent.id }}/plans"
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "service_types"
+      },
+      "columns": {
+        "id": "string",
+        "service_type_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "title": {
+          "type": "string",
+          "from": "attributes.title"
+        },
+        "series_title": {
+          "type": "string",
+          "from": "attributes.series_title"
+        },
+        "dates": {
+          "type": "string",
+          "from": "attributes.dates"
+        },
+        "sort_date": {
+          "type": "timestamp",
+          "from": "attributes.sort_date"
+        },
+        "last_time_at": {
+          "type": "timestamp",
+          "from": "attributes.last_time_at"
+        },
+        "items_count": {
+          "type": "integer",
+          "from": "attributes.items_count"
+        },
+        "planned_people_count": {
+          "type": "integer",
+          "from": "attributes.planned_people_count"
+        },
+        "public": {
+          "type": "boolean",
+          "from": "attributes.public"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "attributes.created_at"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "attributes.updated_at"
+        }
+      }
+    },
+    {
+      "name": "events",
+      "request": {
+        "path": "/calendar/v2/events"
+      },
+      "columns": {
+        "id": "string",
+        "name": {
+          "type": "string",
+          "from": "attributes.name"
+        },
+        "approval_status": {
+          "type": "string",
+          "from": "attributes.approval_status"
+        },
+        "visible_in_church_center": {
+          "type": "boolean",
+          "from": "attributes.visible_in_church_center"
+        },
+        "percent_approved": {
+          "type": "integer",
+          "from": "attributes.percent_approved"
+        },
+        "percent_rejected": {
+          "type": "integer",
+          "from": "attributes.percent_rejected"
+        },
+        "summary": {
+          "type": "string",
+          "from": "attributes.summary"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "attributes.created_at"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "attributes.updated_at"
+        }
+      }
+    }
+  ]
+}
