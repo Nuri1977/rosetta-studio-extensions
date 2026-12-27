@@ -1,0 +1,178 @@
+{
+  "inlet": 1,
+  "type": "source-supportbee",
+  "displayName": "SupportBee",
+  "description": "Reads the tickets, users, teams and labels of a SupportBee help desk.",
+  "icon": {
+    "badge": "SB",
+    "color": "#f2a600"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-supportbee",
+  "spec": {
+    "type": "object",
+    "title": "SupportBee",
+    "required": [
+      "company",
+      "auth_token"
+    ],
+    "properties": {
+      "company": {
+        "type": "string",
+        "title": "Company subdomain",
+        "description": "The first part of your SupportBee address: acme for acme.supportbee.com.",
+        "order": 0
+      },
+      "auth_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "Your SupportBee API token: Settings → API Token.",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "company": "{{ (config.company ?? '') | trim | lower | host | match('^([a-z0-9-]+)(\\.supportbee\\.com)?$', 1) }}",
+    "token": "{{ (config.auth_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.company }}",
+      "message": "The company subdomain is the first part of your SupportBee address, such as acme for acme.supportbee.com."
+    },
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a SupportBee API token."
+    }
+  ],
+  "requester": {
+    "base": "https://{{ vars.company }}.supportbee.com",
+    "auth": {
+      "type": "query",
+      "name": "auth_token",
+      "value": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.error }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/labels"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "SupportBee refused the API token for {{ vars.company }} ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 404,
+        "message": "There is no SupportBee company at {{ vars.company }}.supportbee.com."
+      }
+    ],
+    "success": "Connected to SupportBee company {{ vars.company }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "tickets",
+      "records": "tickets",
+      "dedupe": true,
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "stop": "{{ response.current_page >= response.total_pages }}"
+      },
+      "request": {
+        "path": "/tickets",
+        "query": {
+          "per_page": "100",
+          "page": "{{ page.number }}",
+          "archived": "any",
+          "spam": "false",
+          "trash": "false"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "subject": "string",
+        "summary": "string",
+        "starred": "boolean",
+        "unanswered": "boolean",
+        "archived": "boolean",
+        "spam": "boolean",
+        "trash": "boolean",
+        "requester": "json",
+        "cc": "json",
+        "labels": "json",
+        "source": "json",
+        "replies_count": "integer",
+        "comments_count": "integer",
+        "requester_email": {
+          "type": "string",
+          "from": "requester.email"
+        },
+        "assignee_user_id": {
+          "type": "integer",
+          "from": "current_user_assignee.user.id"
+        },
+        "assignee_team_id": {
+          "type": "integer",
+          "from": "current_team_assignee.team.id"
+        },
+        "created_at": "timestamp",
+        "last_activity_at": "timestamp"
+      }
+    },
+    {
+      "name": "users",
+      "records": "users",
+      "request": {
+        "path": "/users"
+      },
+      "columns": {
+        "id": "integer",
+        "email": "string",
+        "name": "string",
+        "role": "string",
+        "agent": "boolean",
+        "two_factor_authentication_enabled": "boolean"
+      }
+    },
+    {
+      "name": "teams",
+      "records": "teams",
+      "request": {
+        "path": "/teams"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "description": "string",
+        "users": "json"
+      }
+    },
+    {
+      "name": "labels",
+      "records": "labels",
+      "request": {
+        "path": "/labels"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "label": "string",
+        "ticket_count": "integer"
+      }
+    }
+  ]
+}
