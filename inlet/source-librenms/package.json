@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-librenms",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: LibreNMS",
+  "description": "A LibreNMS source for Rosetta Inlet: reads the devices, ports, alerts, alert rules, device groups, locations and event log of a LibreNMS network monitoring server.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

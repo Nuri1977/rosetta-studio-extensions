@@ -1,0 +1,315 @@
+{
+  "inlet": 1,
+  "type": "source-librenms",
+  "displayName": "LibreNMS",
+  "description": "Reads the devices, ports, alerts, alert rules, device groups, locations and event log of a LibreNMS network monitoring server.",
+  "icon": {
+    "badge": "LN",
+    "color": "#2b6cb0"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-librenms",
+  "spec": {
+    "type": "object",
+    "title": "LibreNMS",
+    "required": [
+      "url",
+      "token"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Server address",
+        "description": "The address you open LibreNMS at, such as https://librenms.example.com.",
+        "order": 0
+      },
+      "token": {
+        "type": "string",
+        "title": "API token",
+        "description": "In LibreNMS, the gear menu → API → API Settings → Create API access token.",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.token ?? '') | trim }}",
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)/*$', 1) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the LibreNMS server address, starting with http:// or https://."
+    },
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a LibreNMS API token."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/api/v0",
+    "auth": {
+      "type": "header",
+      "name": "X-Auth-Token",
+      "value": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/system"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "LibreNMS refused the API token ({{ error ?? 'unauthenticated' }})."
+      },
+      {
+        "status": 404,
+        "message": "No LibreNMS API at that address."
+      }
+    ],
+    "success": "Connected to LibreNMS {{ response.system[0].local_ver }}."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "primaryKey": "id"
+  },
+  "streams": [
+    {
+      "name": "devices",
+      "request": {
+        "path": "/devices",
+        "query": {
+          "type": "all"
+        }
+      },
+      "records": "devices",
+      "columns": {
+        "device_id": "integer",
+        "hostname": "string",
+        "sys_name": {
+          "type": "string",
+          "from": "sysName"
+        },
+        "display": "string",
+        "ip": "string",
+        "hardware": "string",
+        "os": "string",
+        "version": "string",
+        "serial": "string",
+        "sys_descr": {
+          "type": "string",
+          "from": "sysDescr"
+        },
+        "status": "boolean",
+        "status_reason": "string",
+        "uptime": "integer",
+        "location": "string",
+        "location_id": "integer",
+        "lat": "number",
+        "lng": "number",
+        "type": "string",
+        "disabled": "boolean",
+        "ignore": "boolean",
+        "snmpver": "string",
+        "port": "integer",
+        "transport": "string",
+        "purpose": "string",
+        "notes": "string",
+        "last_polled": "timestamp",
+        "last_discovered": "timestamp"
+      },
+      "primaryKey": "device_id"
+    },
+    {
+      "name": "ports",
+      "request": {
+        "path": "/ports",
+        "query": {
+          "columns": "port_id,device_id,ifName,ifAlias,ifDescr,ifType,ifSpeed,ifMtu,ifPhysAddress,ifOperStatus,ifAdminStatus,ifInOctets_rate,ifOutOctets_rate,ifInErrors_rate,ifOutErrors_rate,ifLastChange,poll_time,deleted,disabled,ignore"
+        }
+      },
+      "records": "ports",
+      "columns": {
+        "port_id": "integer",
+        "device_id": "integer",
+        "if_name": {
+          "type": "string",
+          "from": "ifName"
+        },
+        "if_alias": {
+          "type": "string",
+          "from": "ifAlias"
+        },
+        "if_descr": {
+          "type": "string",
+          "from": "ifDescr"
+        },
+        "if_type": {
+          "type": "string",
+          "from": "ifType"
+        },
+        "if_speed": {
+          "type": "number",
+          "from": "ifSpeed"
+        },
+        "if_mtu": {
+          "type": "integer",
+          "from": "ifMtu"
+        },
+        "if_phys_address": {
+          "type": "string",
+          "from": "ifPhysAddress"
+        },
+        "if_oper_status": {
+          "type": "string",
+          "from": "ifOperStatus"
+        },
+        "if_admin_status": {
+          "type": "string",
+          "from": "ifAdminStatus"
+        },
+        "if_in_octets_rate": {
+          "type": "number",
+          "from": "ifInOctets_rate"
+        },
+        "if_out_octets_rate": {
+          "type": "number",
+          "from": "ifOutOctets_rate"
+        },
+        "if_in_errors_rate": {
+          "type": "number",
+          "from": "ifInErrors_rate"
+        },
+        "if_out_errors_rate": {
+          "type": "number",
+          "from": "ifOutErrors_rate"
+        },
+        "if_last_change": {
+          "type": "integer",
+          "from": "ifLastChange"
+        },
+        "poll_time": "integer",
+        "deleted": "boolean",
+        "disabled": "boolean",
+        "ignore": "boolean"
+      },
+      "primaryKey": "port_id"
+    },
+    {
+      "name": "alerts",
+      "request": {
+        "path": "/alerts"
+      },
+      "records": "alerts",
+      "columns": {
+        "id": "integer",
+        "device_id": "integer",
+        "rule_id": "integer",
+        "hostname": "string",
+        "name": "string",
+        "severity": "string",
+        "state": "integer",
+        "alerted": "integer",
+        "open": "integer",
+        "note": "string",
+        "info": "string",
+        "timestamp": "timestamp"
+      }
+    },
+    {
+      "name": "alert_rules",
+      "request": {
+        "path": "/rules"
+      },
+      "records": "rules",
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "severity": "string",
+        "disabled": "boolean",
+        "rule": "string",
+        "query": "string",
+        "builder": "json",
+        "extra": "json",
+        "proc": "string",
+        "notes": "string"
+      }
+    },
+    {
+      "name": "device_groups",
+      "request": {
+        "path": "/devicegroups"
+      },
+      "records": "groups",
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "desc": "string",
+        "type": "string",
+        "rules": "json",
+        "pattern": "string"
+      }
+    },
+    {
+      "name": "locations",
+      "request": {
+        "path": "/locations"
+      },
+      "records": "locations",
+      "columns": {
+        "id": "integer",
+        "location": "string",
+        "lat": "number",
+        "lng": "number",
+        "fixed_coordinates": "boolean",
+        "timestamp": "timestamp"
+      }
+    },
+    {
+      "name": "event_log",
+      "request": {
+        "path": "/logs/eventlog",
+        "query": {
+          "start": "{{ page.offset }}",
+          "limit": 100,
+          "sortorder": "ASC",
+          "from": "{{ start | iso | replace('T', ' ') | match('^(.{19})', 1) }}"
+        }
+      },
+      "records": "logs",
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "primaryKey": "event_id",
+      "incremental": {
+        "cursor": "datetime",
+        "filter": true
+      },
+      "columns": {
+        "event_id": "integer",
+        "device_id": "integer",
+        "hostname": "string",
+        "sys_name": {
+          "type": "string",
+          "from": "sysName"
+        },
+        "datetime": "timestamp",
+        "message": "string",
+        "type": "string",
+        "reference": "string",
+        "username": "string",
+        "severity": "integer"
+      }
+    }
+  ]
+}
