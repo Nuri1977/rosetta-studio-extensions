@@ -1695,6 +1695,20 @@
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
     },
     {
+      "id": "rosetta-studio.inlet-source-akaunting",
+      "name": "inlet-source-akaunting",
+      "displayName": "Inlet source: Akaunting",
+      "description": "An Akaunting source for Rosetta Inlet: reads the accounts, categories, contacts, items, invoices, bills, transactions, taxes and currencies of an Akaunting company.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-akaunting",
+      "download": "dist/rosetta-studio.inlet-source-akaunting-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
       "id": "rosetta-studio.inlet-source-alchemer",
       "name": "inlet-source-alchemer",
       "displayName": "Inlet source: Alchemer",
@@ -3683,6 +3697,20 @@
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
     },
     {
+      "id": "rosetta-studio.inlet-source-frigate",
+      "name": "inlet-source-frigate",
+      "displayName": "Inlet source: Frigate",
+      "description": "A Frigate source for Rosetta Inlet: reads the cameras, tracked object events, review items and exports of a Frigate NVR.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-frigate",
+      "download": "dist/rosetta-studio.inlet-source-frigate-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
       "id": "rosetta-studio.inlet-source-frill",
       "name": "inlet-source-frill",
       "displayName": "Inlet source: Frill",
@@ -4425,6 +4453,20 @@
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
     },
     {
+      "id": "rosetta-studio.inlet-source-joplin",
+      "name": "inlet-source-joplin",
+      "displayName": "Inlet source: Joplin",
+      "description": "A Joplin source for Rosetta Inlet: reads the notes, notebooks, tags, note tags and attachments of a Joplin desktop app through its Data API.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-joplin",
+      "download": "dist/rosetta-studio.inlet-source-joplin-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
       "id": "rosetta-studio.inlet-source-jotform",
       "name": "inlet-source-jotform",
       "displayName": "Inlet source: Jotform",
@@ -4742,6 +4784,20 @@
       "category": "ingestion",
       "path": "inlet/source-linear",
       "download": "dist/rosetta-studio.inlet-source-linear-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
+      "id": "rosetta-studio.inlet-source-linkace",
+      "name": "inlet-source-linkace",
+      "displayName": "Inlet source: LinkAce",
+      "description": "A LinkAce source for Rosetta Inlet: reads the links, lists, tags and link notes of a LinkAce bookmark archive.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-linkace",
+      "download": "dist/rosetta-studio.inlet-source-linkace-0.1.0.zip",
       "studio": ">=2.0.0",
       "author": "Rosetta Studio core team",
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
@@ -5265,6 +5321,34 @@
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
     },
     {
+      "id": "rosetta-studio.inlet-source-navidrome",
+      "name": "inlet-source-navidrome",
+      "displayName": "Inlet source: Navidrome",
+      "description": "A Navidrome source for Rosetta Inlet: reads the artists, albums, songs, playlists and genres of a Navidrome music server through the Subsonic API.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-navidrome",
+      "download": "dist/rosetta-studio.inlet-source-navidrome-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
+      "id": "rosetta-studio.inlet-source-netdata",
+      "name": "inlet-source-netdata",
+      "displayName": "Inlet source: Netdata",
+      "description": "A Netdata source for Rosetta Inlet: reads the node details, charts, alerts and alert log of a Netdata Agent.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-netdata",
+      "download": "dist/rosetta-studio.inlet-source-netdata-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
       "id": "rosetta-studio.inlet-source-netlify",
       "name": "inlet-source-netlify",
       "displayName": "Inlet source: Netlify",
@@ -5377,6 +5461,20 @@
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
     },
     {
+      "id": "rosetta-studio.inlet-source-nzbget",
+      "name": "inlet-source-nzbget",
+      "displayName": "Inlet source: NZBGet",
+      "description": "An NZBGet source for Rosetta Inlet: reads the status, download queue, history and news server volumes of an NZBGet downloader.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-nzbget",
+      "download": "dist/rosetta-studio.inlet-source-nzbget-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
       "id": "rosetta-studio.inlet-source-oh-dear",
       "name": "inlet-source-oh-dear",
       "displayName": "Inlet source: Oh Dear",
@@ -5484,6 +5582,20 @@
       "category": "ingestion",
       "path": "inlet/source-opensearch",
       "download": "dist/rosetta-studio.inlet-source-opensearch-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
+      "id": "rosetta-studio.inlet-source-openstatus",
+      "name": "inlet-source-openstatus",
+      "displayName": "Inlet source: OpenStatus",
+      "description": "An OpenStatus source for Rosetta Inlet: reads the monitors, incidents, status pages, status reports and notification channels of an OpenStatus workspace.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-openstatus",
+      "download": "dist/rosetta-studio.inlet-source-openstatus-0.1.0.zip",
       "studio": ">=2.0.0",
       "author": "Rosetta Studio core team",
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
@@ -5708,6 +5820,20 @@
       "category": "ingestion",
       "path": "inlet/source-personio",
       "download": "dist/rosetta-studio.inlet-source-personio-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
+      "id": "rosetta-studio.inlet-source-phorge",
+      "name": "inlet-source-phorge",
+      "displayName": "Inlet source: Phorge",
+      "description": "A Phorge source for Rosetta Inlet: reads the tasks, revisions, projects, users and repositories of a Phorge (or Phabricator) server through its Conduit API.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-phorge",
+      "download": "dist/rosetta-studio.inlet-source-phorge-0.1.0.zip",
       "studio": ">=2.0.0",
       "author": "Rosetta Studio core team",
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
@@ -7556,6 +7682,20 @@
       "category": "ingestion",
       "path": "inlet/source-umami",
       "download": "dist/rosetta-studio.inlet-source-umami-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
+      "id": "rosetta-studio.inlet-source-unifi-site-manager",
+      "name": "inlet-source-unifi-site-manager",
+      "displayName": "Inlet source: UniFi Site Manager",
+      "description": "A UniFi Site Manager source for Rosetta Inlet: reads the hosts, sites, devices and ISP metrics of a UniFi account.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-unifi-site-manager",
+      "download": "dist/rosetta-studio.inlet-source-unifi-site-manager-0.1.0.zip",
       "studio": ">=2.0.0",
       "author": "Rosetta Studio core team",
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
