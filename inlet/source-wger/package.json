@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-wger",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: wger",
+  "description": "A wger source for Rosetta Inlet: reads the weight entries, workout sessions and logs, nutrition plans, nutrition diary and body measurements of a wger fitness account.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
