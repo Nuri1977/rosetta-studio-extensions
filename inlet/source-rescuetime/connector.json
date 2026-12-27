@@ -1,0 +1,197 @@
+{
+  "inlet": 1,
+  "type": "source-rescuetime",
+  "displayName": "RescueTime",
+  "description": "Reads the daily summaries and the time spent per activity and category of a RescueTime account.",
+  "icon": {
+    "badge": "RT",
+    "color": "#a1312f"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-rescuetime",
+  "spec": {
+    "type": "object",
+    "title": "RescueTime",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "A RescueTime API key: Account → API & Integrations → API key management.",
+        "secret": true,
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "Read activities and categories from this day (YYYY-MM-DD). Empty for the last 30 days.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a RescueTime API key."
+    }
+  ],
+  "requester": {
+    "base": "https://www.rescuetime.com/anapi",
+    "auth": {
+      "type": "query",
+      "name": "key",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.error }}",
+      "{{ response.messages }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/daily_summary_feed"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "RescueTime refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to RescueTime."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "templates": {
+    "interval": {
+      "records": "rows",
+      "primaryKey": [
+        "date",
+        "name"
+      ],
+      "incremental": {
+        "cursor": "date",
+        "start": "{{ config.start_date or (now | minus('30d') | date) }}",
+        "floor": "{{ config.start_date }}",
+        "lookback": "2d"
+      }
+    }
+  },
+  "streams": [
+    {
+      "name": "daily_summary",
+      "records": "",
+      "primaryKey": "id",
+      "request": {
+        "path": "/daily_summary_feed"
+      },
+      "columns": {
+        "id": "integer",
+        "date": "date",
+        "productivity_pulse": "integer",
+        "very_productive_percentage": "number",
+        "productive_percentage": "number",
+        "neutral_percentage": "number",
+        "distracting_percentage": "number",
+        "very_distracting_percentage": "number",
+        "all_productive_percentage": "number",
+        "all_distracting_percentage": "number",
+        "uncategorized_percentage": "number",
+        "total_hours": "number",
+        "very_productive_hours": "number",
+        "productive_hours": "number",
+        "neutral_hours": "number",
+        "distracting_hours": "number",
+        "very_distracting_hours": "number",
+        "all_productive_hours": "number",
+        "all_distracting_hours": "number",
+        "uncategorized_hours": "number",
+        "total_duration_formatted": "string"
+      }
+    },
+    {
+      "name": "activities",
+      "use": "interval",
+      "request": {
+        "path": "/data",
+        "query": {
+          "format": "json",
+          "perspective": "interval",
+          "resolution_time": "day",
+          "restrict_kind": "activity",
+          "restrict_begin": "{{ start | date }}",
+          "restrict_end": "{{ now | date }}"
+        }
+      },
+      "columns": {
+        "date": {
+          "type": "date",
+          "from": "0"
+        },
+        "name": {
+          "type": "string",
+          "from": "3"
+        },
+        "seconds": {
+          "type": "integer",
+          "from": "1"
+        },
+        "people": {
+          "type": "integer",
+          "from": "2"
+        },
+        "category": {
+          "type": "string",
+          "from": "4"
+        },
+        "productivity": {
+          "type": "integer",
+          "from": "5"
+        }
+      }
+    },
+    {
+      "name": "categories",
+      "use": "interval",
+      "request": {
+        "path": "/data",
+        "query": {
+          "format": "json",
+          "perspective": "interval",
+          "resolution_time": "day",
+          "restrict_kind": "category",
+          "restrict_begin": "{{ start | date }}",
+          "restrict_end": "{{ now | date }}"
+        }
+      },
+      "columns": {
+        "date": {
+          "type": "date",
+          "from": "0"
+        },
+        "name": {
+          "type": "string",
+          "from": "3"
+        },
+        "seconds": {
+          "type": "integer",
+          "from": "1"
+        },
+        "people": {
+          "type": "integer",
+          "from": "2"
+        }
+      }
+    }
+  ]
+}
