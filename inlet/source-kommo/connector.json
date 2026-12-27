@@ -1,0 +1,270 @@
+{
+  "inlet": 1,
+  "type": "source-kommo",
+  "displayName": "Kommo",
+  "description": "Reads the leads, contacts, companies, tasks, pipelines and users of a Kommo CRM account.",
+  "icon": {
+    "badge": "KO",
+    "color": "#4c8bf7"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-kommo",
+  "spec": {
+    "type": "object",
+    "title": "Kommo",
+    "required": [
+      "subdomain",
+      "token"
+    ],
+    "properties": {
+      "subdomain": {
+        "type": "string",
+        "title": "Subdomain",
+        "description": "The first part of your Kommo address: mycompany for mycompany.kommo.com.",
+        "order": 0
+      },
+      "token": {
+        "type": "string",
+        "title": "Long-lived token",
+        "description": "In Kommo, Settings → Integrations → Create integration (private) → Keys and scopes → Generate long-lived token.",
+        "secret": true,
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read leads, contacts, companies and tasks changed on or after this day (YYYY-MM-DD). Empty for everything.",
+        "format": "date",
+        "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "sub": "{{ (config.subdomain ?? '') | trim | lower | replace('https://', '') | replace('http://', '') | before('.kommo.com') | before('/') }}",
+    "token": "{{ (config.token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.sub | matches('^[a-z0-9-]+$')) }}",
+      "message": "The subdomain is the first part of your Kommo address, such as mycompany for mycompany.kommo.com."
+    },
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a Kommo long-lived token (Settings → Integrations)."
+    }
+  ],
+  "requester": {
+    "base": "https://{{ vars.sub }}.kommo.com/api/v4",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.detail }}",
+      "{{ response.title }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/account"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Kommo refused the token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Kommo ({{ response.name }})."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "paginate": {
+      "type": "next_url",
+      "url": "{{ response._links.next.href }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "leads",
+      "request": {
+        "path": "/leads",
+        "query": {
+          "limit": 250,
+          "filter[updated_at][from]": "{{ start | unix }}"
+        }
+      },
+      "records": "_embedded.leads",
+      "incremental": {
+        "cursor": "updated_at",
+        "start": "{{ config.start_date or '2000-01-01' }}"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "price": "number",
+        "status_id": "integer",
+        "pipeline_id": "integer",
+        "loss_reason_id": "integer",
+        "responsible_user_id": "integer",
+        "group_id": "integer",
+        "created_by": "integer",
+        "updated_by": "integer",
+        "created_at": "timestamp",
+        "updated_at": "timestamp",
+        "closed_at": "timestamp",
+        "closest_task_at": "timestamp",
+        "is_deleted": "boolean",
+        "score": "number",
+        "custom_fields_values": "json",
+        "tags": {
+          "type": "json",
+          "from": "_embedded.tags"
+        },
+        "companies": {
+          "type": "json",
+          "from": "_embedded.companies"
+        }
+      }
+    },
+    {
+      "name": "contacts",
+      "request": {
+        "path": "/contacts",
+        "query": {
+          "limit": 250,
+          "filter[updated_at][from]": "{{ start | unix }}"
+        }
+      },
+      "records": "_embedded.contacts",
+      "incremental": {
+        "cursor": "updated_at",
+        "start": "{{ config.start_date or '2000-01-01' }}"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "responsible_user_id": "integer",
+        "group_id": "integer",
+        "created_by": "integer",
+        "updated_by": "integer",
+        "created_at": "timestamp",
+        "updated_at": "timestamp",
+        "closest_task_at": "timestamp",
+        "is_deleted": "boolean",
+        "custom_fields_values": "json",
+        "tags": {
+          "type": "json",
+          "from": "_embedded.tags"
+        },
+        "first_name": "string",
+        "last_name": "string"
+      }
+    },
+    {
+      "name": "companies",
+      "request": {
+        "path": "/companies",
+        "query": {
+          "limit": 250,
+          "filter[updated_at][from]": "{{ start | unix }}"
+        }
+      },
+      "records": "_embedded.companies",
+      "incremental": {
+        "cursor": "updated_at",
+        "start": "{{ config.start_date or '2000-01-01' }}"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "responsible_user_id": "integer",
+        "group_id": "integer",
+        "created_by": "integer",
+        "updated_by": "integer",
+        "created_at": "timestamp",
+        "updated_at": "timestamp",
+        "closest_task_at": "timestamp",
+        "is_deleted": "boolean",
+        "custom_fields_values": "json",
+        "tags": {
+          "type": "json",
+          "from": "_embedded.tags"
+        }
+      }
+    },
+    {
+      "name": "tasks",
+      "request": {
+        "path": "/tasks",
+        "query": {
+          "limit": 250,
+          "filter[updated_at][from]": "{{ start | unix }}"
+        }
+      },
+      "records": "_embedded.tasks",
+      "incremental": {
+        "cursor": "updated_at",
+        "start": "{{ config.start_date or '2000-01-01' }}"
+      },
+      "columns": {
+        "id": "integer",
+        "text": "string",
+        "task_type_id": "integer",
+        "entity_id": "integer",
+        "entity_type": "string",
+        "is_completed": "boolean",
+        "duration": "integer",
+        "complete_till": "timestamp",
+        "responsible_user_id": "integer",
+        "group_id": "integer",
+        "created_by": "integer",
+        "updated_by": "integer",
+        "created_at": "timestamp",
+        "updated_at": "timestamp",
+        "result": "json"
+      }
+    },
+    {
+      "name": "pipelines",
+      "request": {
+        "path": "/leads/pipelines",
+        "query": {
+          "limit": 250
+        }
+      },
+      "records": "_embedded.pipelines",
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "sort": "integer",
+        "is_main": "boolean",
+        "is_unsorted_on": "boolean",
+        "is_archive": "boolean",
+        "statuses": {
+          "type": "json",
+          "from": "_embedded.statuses"
+        }
+      }
+    },
+    {
+      "name": "users",
+      "request": {
+        "path": "/users",
+        "query": {
+          "limit": 250
+        }
+      },
+      "records": "_embedded.users",
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "email": "string",
+        "lang": "string",
+        "rights": "json"
+      }
+    }
+  ]
+}

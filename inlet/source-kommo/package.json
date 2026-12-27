@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-kommo",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Kommo",
+  "description": "A Kommo source for Rosetta Inlet: reads the leads, contacts, companies, tasks, pipelines and users of a Kommo CRM account.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

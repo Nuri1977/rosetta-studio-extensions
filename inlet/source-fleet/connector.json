@@ -1,0 +1,261 @@
+{
+  "inlet": 1,
+  "type": "source-fleet",
+  "displayName": "Fleet",
+  "description": "Reads the hosts, teams, users, policies, queries and software of a Fleet (fleetdm) server.",
+  "icon": {
+    "badge": "FL",
+    "color": "#6a67fe"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-fleet",
+  "spec": {
+    "type": "object",
+    "title": "Fleet",
+    "required": [
+      "base_url",
+      "api_token"
+    ],
+    "properties": {
+      "base_url": {
+        "type": "string",
+        "title": "Fleet address",
+        "description": "The address you open Fleet at, such as https://fleet.example.com.",
+        "order": 0
+      },
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "In Fleet, your avatar → My account → Get API token, or an API-only user's token (Observer role is enough).",
+        "secret": true,
+        "order": 1
+      },
+      "software": {
+        "type": "boolean",
+        "title": "Read software",
+        "description": "Also read the software titles found on hosts.",
+        "default": true,
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.api_token ?? '') | trim }}",
+    "base": "{{ ((config.base_url ?? '') | trim) | match('^(.*?)(/api(/v1(/fleet)?)?)?/*$', 1) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.base | matches('^https?://')) }}",
+      "message": "Give the Fleet address, starting with https://."
+    },
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a Fleet API token (My account → Get API token)."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}/api/v1/fleet",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.errors[0].reason }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/me"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Fleet refused the API token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to Fleet as {{ response.user.email }}."
+  },
+  "defaults": {
+    "primaryKey": "id"
+  },
+  "streams": [
+    {
+      "name": "hosts",
+      "request": {
+        "path": "/hosts",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": 100
+        }
+      },
+      "records": "hosts",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "startAt": 0
+      },
+      "columns": {
+        "id": "integer",
+        "hostname": "string",
+        "display_name": "string",
+        "computer_name": "string",
+        "uuid": "string",
+        "hardware_serial": "string",
+        "hardware_vendor": "string",
+        "hardware_model": "string",
+        "platform": "string",
+        "os_version": "string",
+        "osquery_version": "string",
+        "cpu_brand": "string",
+        "memory": "integer",
+        "primary_ip": "string",
+        "status": "string",
+        "team_id": "integer",
+        "team_name": "string",
+        "failing_policies_count": {
+          "type": "integer",
+          "from": "issues.failing_policies_count"
+        },
+        "last_enrolled_at": "timestamp",
+        "seen_time": "timestamp",
+        "detail_updated_at": "timestamp",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "teams",
+      "request": {
+        "path": "/teams",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": 100
+        }
+      },
+      "records": "teams",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "startAt": 0
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "description": "string",
+        "host_count": "integer",
+        "user_count": "integer",
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "name": "users",
+      "request": {
+        "path": "/users",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": 100
+        }
+      },
+      "records": "users",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "startAt": 0
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "email": "string",
+        "global_role": "string",
+        "sso_enabled": "boolean",
+        "mfa_enabled": "boolean",
+        "api_only": "boolean",
+        "teams": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "policies",
+      "request": {
+        "path": "/global/policies",
+        "query": {}
+      },
+      "records": "policies",
+      "paginate": {
+        "type": "none"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "description": "string",
+        "query": "string",
+        "platform": "string",
+        "critical": "boolean",
+        "resolution": "string",
+        "author_name": "string",
+        "passing_host_count": "integer",
+        "failing_host_count": "integer",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "queries",
+      "request": {
+        "path": "/queries",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": 100
+        }
+      },
+      "records": "queries",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "startAt": 0
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "description": "string",
+        "query": "string",
+        "team_id": "integer",
+        "interval": "integer",
+        "platform": "string",
+        "observer_can_run": "boolean",
+        "author_name": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "software",
+      "request": {
+        "path": "/software/titles",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": 100
+        }
+      },
+      "records": "software_titles",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "startAt": 0
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "source": "string",
+        "hosts_count": "integer",
+        "versions_count": "integer",
+        "versions": "json"
+      },
+      "enabled": "{{ config.software ?? true }}"
+    }
+  ]
+}

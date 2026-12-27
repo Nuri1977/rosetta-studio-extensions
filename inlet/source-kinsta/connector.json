@@ -1,0 +1,215 @@
+{
+  "inlet": 1,
+  "type": "source-kinsta",
+  "displayName": "Kinsta",
+  "description": "Reads the WordPress sites, site environments, applications, databases and company users of a Kinsta company.",
+  "icon": {
+    "badge": "KN",
+    "color": "#5333ed"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-kinsta",
+  "spec": {
+    "type": "object",
+    "title": "Kinsta",
+    "required": [
+      "api_key",
+      "company_id"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "In MyKinsta, your name → Company settings → API Keys → Create API key (shown once).",
+        "secret": true,
+        "order": 0
+      },
+      "company_id": {
+        "type": "string",
+        "title": "Company ID",
+        "description": "In MyKinsta, Company settings → Billing details: the company ID.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "company": "{{ (config.company_id ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Kinsta API key (Company settings → API Keys)."
+    },
+    {
+      "when": "{{ not vars.company }}",
+      "message": "Give the Kinsta company ID (Company settings → Billing details)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.kinsta.com/v2",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/sites",
+      "query": {
+        "company": "{{ vars.company }}"
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Kinsta refused the API key ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": [
+          400,
+          404
+        ],
+        "message": "Kinsta did not accept the company ID ({{ error ?? 'not found' }})."
+      }
+    ],
+    "success": "Connected to Kinsta ({{ response.company.sites | length }} sites)."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "sites",
+      "request": {
+        "path": "/sites",
+        "query": {
+          "company": "{{ vars.company }}"
+        }
+      },
+      "records": "company.sites",
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "display_name": "string",
+        "status": "string",
+        "site_labels": "json"
+      }
+    },
+    {
+      "name": "environments",
+      "request": {
+        "path": "/sites/{{ slice.parent.id }}/environments"
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "sites"
+      },
+      "records": "site.environments",
+      "columns": {
+        "id": "string",
+        "site_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "name": "string",
+        "display_name": "string",
+        "is_premium": "boolean",
+        "is_blocked": "boolean",
+        "primary_domain": {
+          "type": "string",
+          "from": "primaryDomain.name"
+        },
+        "domains": "json",
+        "php_version": {
+          "type": "string",
+          "from": "container_info.php_engine_version"
+        }
+      }
+    },
+    {
+      "name": "applications",
+      "request": {
+        "path": "/applications",
+        "query": {
+          "company": "{{ vars.company }}",
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "records": "company.apps.items",
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "display_name": "string",
+        "unique_name": "string",
+        "status": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "databases",
+      "request": {
+        "path": "/databases",
+        "query": {
+          "company": "{{ vars.company }}",
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "records": "company.databases.items",
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "display_name": "string",
+        "type": "string",
+        "version": "string",
+        "status": "string",
+        "memory_limit": "integer",
+        "cpu_limit": "integer",
+        "storage_size": "integer",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "company_users",
+      "request": {
+        "path": "/company/{{ vars.company }}/users"
+      },
+      "records": "company.users",
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "user.id"
+        },
+        "email": {
+          "type": "string",
+          "from": "user.email"
+        },
+        "full_name": {
+          "type": "string",
+          "from": "user.full_name"
+        }
+      }
+    }
+  ]
+}
