@@ -1,0 +1,372 @@
+{
+  "inlet": 1,
+  "type": "source-easyappointments",
+  "displayName": "Easy!Appointments",
+  "description": "Reads the appointments, unavailabilities, customers, services, service categories and providers of an Easy!Appointments instance.",
+  "icon": {
+    "badge": "EA",
+    "color": "#429a82"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-easyappointments",
+  "spec": {
+    "type": "object",
+    "title": "Easy!Appointments",
+    "required": [
+      "url"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Easy!Appointments address",
+        "description": "The address of your Easy!Appointments installation, such as https://book.example.com.",
+        "order": 0
+      },
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "The API token from Settings → Integrations → API. Leave empty to sign in with an admin username and password instead.",
+        "secret": true,
+        "order": 1
+      },
+      "username": {
+        "type": "string",
+        "title": "Admin username",
+        "description": "An admin user, when you do not use an API token.",
+        "order": 2
+      },
+      "password": {
+        "type": "string",
+        "title": "Admin password",
+        "description": "That admin's password.",
+        "secret": true,
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)(/index\\.php)?(/api/v1)?/*$', 1) }}",
+    "token": "{{ (config.api_token ?? '') | trim }}",
+    "user": "{{ (config.username ?? '') | trim }}",
+    "pass": "{{ config.password ?? '' }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the Easy!Appointments address, starting with http:// or https://."
+    },
+    {
+      "when": "{{ not vars.token and not vars.user }}",
+      "message": "Enter an API token, or an admin username and password."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/index.php/api/v1",
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "{{ if(vars.token, concat('Bearer ', vars.token), concat('Basic ', (vars.user + ':' + vars.pass) | base64)) }}"
+    },
+    "error": [
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/services",
+      "query": {
+        "length": 1
+      }
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "Easy!Appointments refused the sign-in ({{ error ?? \"unauthorized\" }}); check the API token, or the admin username and password."
+      },
+      {
+        "status": 404,
+        "message": "No Easy!Appointments API at that address."
+      }
+    ],
+    "success": "Connected to Easy!Appointments."
+  },
+  "defaults": {
+    "primaryKey": "id"
+  },
+  "streams": [
+    {
+      "name": "appointments",
+      "request": {
+        "path": "/appointments",
+        "query": {
+          "page": "{{ page.number }}",
+          "length": 100,
+          "sort": "+id"
+        }
+      },
+      "records": "",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "startAt": 1
+      },
+      "columns": {
+        "id": "integer",
+        "book": {
+          "type": "string",
+          "description": "When it was booked, in the installation's time zone (YYYY-MM-DD HH:MM:SS)"
+        },
+        "start": {
+          "type": "string",
+          "description": "Start, in the installation's time zone"
+        },
+        "end": {
+          "type": "string",
+          "description": "End, in the installation's time zone"
+        },
+        "status": "string",
+        "location": "string",
+        "color": "string",
+        "notes": "string",
+        "service_id": {
+          "type": "integer",
+          "from": "serviceId"
+        },
+        "provider_id": {
+          "type": "integer",
+          "from": "providerId"
+        },
+        "customer_id": {
+          "type": "integer",
+          "from": "customerId"
+        },
+        "google_calendar_id": {
+          "type": "string",
+          "from": "googleCalendarId"
+        },
+        "caldav_calendar_id": {
+          "type": "string",
+          "from": "caldavCalendarId"
+        }
+      }
+    },
+    {
+      "name": "unavailabilities",
+      "request": {
+        "path": "/unavailabilities",
+        "query": {
+          "page": "{{ page.number }}",
+          "length": 100,
+          "sort": "+id"
+        }
+      },
+      "records": "",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "startAt": 1
+      },
+      "columns": {
+        "id": "integer",
+        "book": {
+          "type": "string",
+          "description": "When it was entered, in the installation's time zone"
+        },
+        "start": {
+          "type": "string",
+          "description": "Start, in the installation's time zone"
+        },
+        "end": {
+          "type": "string",
+          "description": "End, in the installation's time zone"
+        },
+        "notes": "string",
+        "location": "string",
+        "provider_id": {
+          "type": "integer",
+          "from": "providerId"
+        }
+      }
+    },
+    {
+      "name": "customers",
+      "request": {
+        "path": "/customers",
+        "query": {
+          "page": "{{ page.number }}",
+          "length": 100,
+          "sort": "+id"
+        }
+      },
+      "records": "",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "startAt": 1
+      },
+      "columns": {
+        "id": "integer",
+        "first_name": {
+          "type": "string",
+          "from": "firstName"
+        },
+        "last_name": {
+          "type": "string",
+          "from": "lastName"
+        },
+        "email": "string",
+        "phone": "string",
+        "address": "string",
+        "city": "string",
+        "state": "string",
+        "zip": "string",
+        "timezone": "string",
+        "language": "string",
+        "notes": "string",
+        "custom_field1": {
+          "type": "string",
+          "from": "customField1"
+        },
+        "custom_field2": {
+          "type": "string",
+          "from": "customField2"
+        },
+        "custom_field3": {
+          "type": "string",
+          "from": "customField3"
+        },
+        "custom_field4": {
+          "type": "string",
+          "from": "customField4"
+        },
+        "custom_field5": {
+          "type": "string",
+          "from": "customField5"
+        }
+      }
+    },
+    {
+      "name": "services",
+      "request": {
+        "path": "/services",
+        "query": {
+          "page": "{{ page.number }}",
+          "length": 100,
+          "sort": "+id"
+        }
+      },
+      "records": "",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "startAt": 1
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "duration": "integer",
+        "price": "number",
+        "currency": "string",
+        "description": "string",
+        "location": "string",
+        "color": "string",
+        "availabilities_type": {
+          "type": "string",
+          "from": "availabilitiesType"
+        },
+        "attendants_number": {
+          "type": "integer",
+          "from": "attendantsNumber"
+        },
+        "is_private": {
+          "type": "boolean",
+          "from": "isPrivate"
+        },
+        "service_category_id": {
+          "type": "integer",
+          "value": "{{ record.serviceCategoryId ?? record.categoryId }}"
+        }
+      }
+    },
+    {
+      "name": "service_categories",
+      "request": {
+        "path": "/service_categories",
+        "query": {
+          "page": "{{ page.number }}",
+          "length": 100,
+          "sort": "+id"
+        }
+      },
+      "records": "",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "startAt": 1
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "description": "string"
+      }
+    },
+    {
+      "name": "providers",
+      "request": {
+        "path": "/providers",
+        "query": {
+          "page": "{{ page.number }}",
+          "length": 100,
+          "sort": "+id"
+        }
+      },
+      "records": "",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "startAt": 1
+      },
+      "columns": {
+        "id": "integer",
+        "first_name": {
+          "type": "string",
+          "from": "firstName"
+        },
+        "last_name": {
+          "type": "string",
+          "from": "lastName"
+        },
+        "email": "string",
+        "phone": "string",
+        "mobile": "string",
+        "address": "string",
+        "city": "string",
+        "state": "string",
+        "zip": "string",
+        "timezone": "string",
+        "language": "string",
+        "is_private": {
+          "type": "boolean",
+          "from": "isPrivate"
+        },
+        "notes": "string",
+        "services": "json",
+        "username": {
+          "type": "string",
+          "from": "settings.username"
+        },
+        "calendar_view": {
+          "type": "string",
+          "from": "settings.calendarView"
+        },
+        "google_sync": {
+          "type": "boolean",
+          "from": "settings.googleSync"
+        },
+        "working_plan": {
+          "type": "json",
+          "from": "settings.workingPlan"
+        }
+      }
+    }
+  ]
+}

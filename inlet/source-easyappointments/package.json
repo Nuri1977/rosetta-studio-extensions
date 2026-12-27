@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-easyappointments",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Easy!Appointments",
+  "description": "An Easy!Appointments source for Rosetta Inlet: reads the appointments, unavailabilities, customers, services, service categories and providers of a self-hosted Easy!Appointments installation.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
