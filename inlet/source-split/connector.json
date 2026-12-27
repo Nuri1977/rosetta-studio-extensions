@@ -1,0 +1,224 @@
+{
+  "inlet": 1,
+  "type": "source-split",
+  "displayName": "Split",
+  "description": "Reads the workspaces (projects), environments, feature flags, segments and traffic types of a Split account.",
+  "icon": {
+    "badge": "SP",
+    "color": "#182a3c"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-split",
+  "spec": {
+    "type": "object",
+    "title": "Split",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "Admin API key",
+        "description": "In Split, Admin settings → API keys → Create API key, type Admin (a server-side SDK key does not work here).",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Split Admin API key (Admin settings → API keys)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.split.io/internal/api/v2",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/workspaces",
+      "query": {
+        "limit": 1,
+        "offset": 0
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Split refused the Admin API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Split ({{ response.totalCount }} workspaces)."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "workspaces",
+      "request": {
+        "path": "/workspaces",
+        "query": {
+          "limit": 20,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "records": "objects",
+      "paginate": {
+        "type": "offset",
+        "size": 20
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "requires_title_and_comments": {
+          "type": "boolean",
+          "from": "requiresTitleAndComments"
+        }
+      }
+    },
+    {
+      "name": "environments",
+      "request": {
+        "path": "/environments/ws/{{ slice.parent.id }}"
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "workspaces"
+      },
+      "records": "",
+      "columns": {
+        "workspace_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "id": "string",
+        "name": "string",
+        "production": "boolean"
+      }
+    },
+    {
+      "name": "feature_flags",
+      "request": {
+        "path": "/splits/ws/{{ slice.parent.id }}",
+        "query": {
+          "limit": 50,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "workspaces"
+      },
+      "records": "objects",
+      "paginate": {
+        "type": "offset",
+        "size": 50
+      },
+      "columns": {
+        "workspace_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "id": "string",
+        "name": "string",
+        "description": "string",
+        "traffic_type": {
+          "type": "string",
+          "from": "trafficType.name"
+        },
+        "rollout_status": {
+          "type": "string",
+          "from": "rolloutStatus.name"
+        },
+        "tags": "json",
+        "creation_time": {
+          "type": "timestamp",
+          "from": "creationTime"
+        },
+        "rollout_status_timestamp": {
+          "type": "timestamp",
+          "from": "rolloutStatusTimestamp"
+        }
+      }
+    },
+    {
+      "name": "segments",
+      "request": {
+        "path": "/segments/ws/{{ slice.parent.id }}",
+        "query": {
+          "limit": 50,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "workspaces"
+      },
+      "records": "objects",
+      "paginate": {
+        "type": "offset",
+        "size": 50
+      },
+      "primaryKey": [
+        "workspace_id",
+        "name"
+      ],
+      "columns": {
+        "workspace_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "name": "string",
+        "description": "string",
+        "traffic_type": {
+          "type": "string",
+          "from": "trafficType.name"
+        },
+        "tag": "json",
+        "creation_time": {
+          "type": "timestamp",
+          "from": "creationTime"
+        }
+      }
+    },
+    {
+      "name": "traffic_types",
+      "request": {
+        "path": "/trafficTypes/ws/{{ slice.parent.id }}"
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "workspaces"
+      },
+      "records": "",
+      "columns": {
+        "workspace_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "id": "string",
+        "name": "string",
+        "display_attribute_id": {
+          "type": "string",
+          "from": "displayAttributeId"
+        }
+      }
+    }
+  ]
+}
