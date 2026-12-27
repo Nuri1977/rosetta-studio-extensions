@@ -1,0 +1,209 @@
+{
+  "inlet": 1,
+  "type": "source-peopleforce",
+  "displayName": "PeopleForce",
+  "description": "Reads the employees, departments, positions, locations and leave requests of a PeopleForce company.",
+  "icon": {
+    "badge": "PF",
+    "color": "#2f80ed"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-peopleforce",
+  "spec": {
+    "type": "object",
+    "title": "PeopleForce",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "A PeopleForce API key: Settings → API → New API key.",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a PeopleForce API key."
+    }
+  ],
+  "requester": {
+    "base": "https://app.peopleforce.io/api/public/v2",
+    "auth": {
+      "type": "header",
+      "name": "X-API-KEY",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/departments"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "PeopleForce refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to PeopleForce."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "data",
+    "paginate": {
+      "type": "page_number",
+      "size": 50,
+      "stop": "{{ response.metadata.pagination.page >= response.metadata.pagination.pages }}"
+    },
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "employees",
+      "request": {
+        "path": "/employees",
+        "query": {
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "active": "boolean",
+        "full_name": "string",
+        "first_name": "string",
+        "last_name": "string",
+        "email": "string",
+        "employee_number": "string",
+        "hired_on": "date",
+        "probation_ends_on": "date",
+        "employment_type": {
+          "type": "string",
+          "from": "employment_type.name"
+        },
+        "position_id": {
+          "type": "integer",
+          "from": "position.id"
+        },
+        "position": {
+          "type": "string",
+          "from": "position.name"
+        },
+        "department_id": {
+          "type": "integer",
+          "from": "department.id"
+        },
+        "department": {
+          "type": "string",
+          "from": "department.name"
+        },
+        "location_id": {
+          "type": "integer",
+          "from": "location.id"
+        },
+        "location": {
+          "type": "string",
+          "from": "location.name"
+        },
+        "division_id": {
+          "type": "integer",
+          "from": "division.id"
+        },
+        "reporting_to_id": {
+          "type": "integer",
+          "from": "reporting_to.id"
+        },
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "departments",
+      "request": {
+        "path": "/departments",
+        "query": {
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "parent_id": "integer",
+        "manager_id": "integer",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "positions",
+      "request": {
+        "path": "/positions",
+        "query": {
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "locations",
+      "request": {
+        "path": "/locations",
+        "query": {
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "leave_requests",
+      "request": {
+        "path": "/leave_requests",
+        "query": {
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "employee_id": "integer",
+        "leave_type_id": {
+          "type": "integer",
+          "from": "leave_type.id"
+        },
+        "leave_type": {
+          "type": "string",
+          "from": "leave_type.name"
+        },
+        "state": "string",
+        "amount": "number",
+        "tracking_time_in": "string",
+        "starts_on": "date",
+        "ends_on": "date",
+        "comment": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    }
+  ]
+}
