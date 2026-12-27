@@ -1,0 +1,500 @@
+{
+  "inlet": 1,
+  "type": "source-bloomerang",
+  "displayName": "Bloomerang",
+  "description": "Reads the constituents, transactions, funds, campaigns, appeals and interactions of a Bloomerang database.",
+  "icon": {
+    "badge": "BL",
+    "color": "#00a0b0"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-bloomerang",
+  "spec": {
+    "type": "object",
+    "title": "Bloomerang",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "Private API key",
+        "description": "A private API key: Settings → Integrations → API Keys in Bloomerang (an administrator makes it).",
+        "secret": true,
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read constituents and interactions changed since this day, and transactions dated from it (YYYY-MM-DD). Empty for all of them.",
+        "format": "date",
+        "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Bloomerang private API key."
+    }
+  ],
+  "requester": {
+    "base": "https://api.bloomerang.co/v2",
+    "auth": {
+      "type": "header",
+      "name": "X-API-KEY",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.Message }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/funds",
+      "query": {
+        "take": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Bloomerang refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Bloomerang: {{ response.Total }} funds."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "Results",
+    "paginate": {
+      "type": "offset",
+      "size": 50,
+      "stop": "{{ (response.Start ?? 0) + (response.ResultCount ?? 0) >= (response.TotalFiltered ?? response.Total ?? 0) }}"
+    },
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "constituents",
+      "request": {
+        "path": "/constituents",
+        "query": {
+          "skip": "{{ page.offset }}",
+          "take": 50,
+          "lastModified": "{{ start | iso }}",
+          "orderBy": "LastModifiedDate",
+          "orderDirection": "Asc"
+        }
+      },
+      "incremental": {
+        "cursor": "last_modified_date",
+        "start": "{{ config.start_date or '2000-01-01' }}",
+        "filter": true
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "Id"
+        },
+        "account_number": {
+          "type": "integer",
+          "from": "AccountNumber"
+        },
+        "type": {
+          "type": "string",
+          "from": "Type"
+        },
+        "status": {
+          "type": "string",
+          "from": "Status"
+        },
+        "first_name": {
+          "type": "string",
+          "from": "FirstName"
+        },
+        "last_name": {
+          "type": "string",
+          "from": "LastName"
+        },
+        "full_name": {
+          "type": "string",
+          "from": "FullName"
+        },
+        "informal_name": {
+          "type": "string",
+          "from": "InformalName"
+        },
+        "formal_name": {
+          "type": "string",
+          "from": "FormalName"
+        },
+        "envelope_name": {
+          "type": "string",
+          "from": "EnvelopeName"
+        },
+        "recognition_name": {
+          "type": "string",
+          "from": "RecognitionName"
+        },
+        "job_title": {
+          "type": "string",
+          "from": "JobTitle"
+        },
+        "employer": {
+          "type": "string",
+          "from": "Employer"
+        },
+        "website": {
+          "type": "string",
+          "from": "Website"
+        },
+        "gender": {
+          "type": "string",
+          "from": "Gender"
+        },
+        "birthdate": {
+          "type": "date",
+          "from": "Birthdate"
+        },
+        "is_in_household": {
+          "type": "boolean",
+          "from": "IsInHousehold"
+        },
+        "is_head_of_household": {
+          "type": "boolean",
+          "from": "IsHeadOfHousehold"
+        },
+        "household_id": {
+          "type": "integer",
+          "from": "HouseholdId"
+        },
+        "primary_email": {
+          "type": "string",
+          "from": "PrimaryEmail.Value"
+        },
+        "primary_phone": {
+          "type": "string",
+          "from": "PrimaryPhone.Number"
+        },
+        "primary_city": {
+          "type": "string",
+          "from": "PrimaryAddress.City"
+        },
+        "primary_state": {
+          "type": "string",
+          "from": "PrimaryAddress.State"
+        },
+        "primary_postal_code": {
+          "type": "string",
+          "from": "PrimaryAddress.PostalCode"
+        },
+        "primary_country": {
+          "type": "string",
+          "from": "PrimaryAddress.CountryCode"
+        },
+        "engagement_score": {
+          "type": "string",
+          "from": "EngagementScore"
+        },
+        "custom_values": {
+          "type": "json",
+          "from": "CustomValues"
+        },
+        "created_date": {
+          "type": "timestamp",
+          "from": "AuditTrail.CreatedDate"
+        },
+        "last_modified_date": {
+          "type": "timestamp",
+          "from": "AuditTrail.LastModifiedDate"
+        }
+      }
+    },
+    {
+      "name": "transactions",
+      "request": {
+        "path": "/transactions",
+        "query": {
+          "skip": "{{ page.offset }}",
+          "take": 50,
+          "minDate": "{{ start | date }}",
+          "orderBy": "Date",
+          "orderDirection": "Asc"
+        }
+      },
+      "incremental": {
+        "cursor": "date",
+        "start": "{{ config.start_date or '2000-01-01' }}",
+        "filter": true
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "Id"
+        },
+        "transaction_number": {
+          "type": "integer",
+          "from": "TransactionNumber"
+        },
+        "account_id": {
+          "type": "integer",
+          "from": "AccountId"
+        },
+        "date": {
+          "type": "date",
+          "from": "Date"
+        },
+        "amount": {
+          "type": "number",
+          "from": "Amount"
+        },
+        "non_deductible_amount": {
+          "type": "number",
+          "from": "NonDeductibleAmount"
+        },
+        "method": {
+          "type": "string",
+          "from": "Method"
+        },
+        "check_number": {
+          "type": "string",
+          "from": "CheckNumber"
+        },
+        "check_date": {
+          "type": "date",
+          "from": "CheckDate"
+        },
+        "credit_card_type": {
+          "type": "string",
+          "from": "CreditCardType"
+        },
+        "credit_card_last_four_digits": {
+          "type": "string",
+          "from": "CreditCardLastFourDigits"
+        },
+        "in_kind_description": {
+          "type": "string",
+          "from": "InKindDescription"
+        },
+        "in_kind_type": {
+          "type": "string",
+          "from": "InKindType"
+        },
+        "in_kind_market_value": {
+          "type": "number",
+          "from": "InKindMarketValue"
+        },
+        "integration_url": {
+          "type": "string",
+          "from": "IntegrationUrl"
+        },
+        "is_refunded": {
+          "type": "boolean",
+          "from": "IsRefunded"
+        },
+        "refund_ids": {
+          "type": "json",
+          "from": "RefundIds"
+        },
+        "designations": {
+          "type": "json",
+          "from": "Designations"
+        },
+        "created_date": {
+          "type": "timestamp",
+          "from": "AuditTrail.CreatedDate"
+        },
+        "last_modified_date": {
+          "type": "timestamp",
+          "from": "AuditTrail.LastModifiedDate"
+        }
+      }
+    },
+    {
+      "name": "funds",
+      "request": {
+        "path": "/funds",
+        "query": {
+          "skip": "{{ page.offset }}",
+          "take": 50
+        }
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "Id"
+        },
+        "name": {
+          "type": "string",
+          "from": "Name"
+        },
+        "is_active": {
+          "type": "boolean",
+          "from": "IsActive"
+        },
+        "notes": {
+          "type": "string",
+          "from": "Notes"
+        },
+        "created_date": {
+          "type": "timestamp",
+          "from": "AuditTrail.CreatedDate"
+        },
+        "last_modified_date": {
+          "type": "timestamp",
+          "from": "AuditTrail.LastModifiedDate"
+        }
+      }
+    },
+    {
+      "name": "campaigns",
+      "request": {
+        "path": "/campaigns",
+        "query": {
+          "skip": "{{ page.offset }}",
+          "take": 50
+        }
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "Id"
+        },
+        "name": {
+          "type": "string",
+          "from": "Name"
+        },
+        "goal": {
+          "type": "number",
+          "from": "Goal"
+        },
+        "start_date": {
+          "type": "date",
+          "from": "StartDate"
+        },
+        "end_date": {
+          "type": "date",
+          "from": "EndDate"
+        },
+        "is_active": {
+          "type": "boolean",
+          "from": "IsActive"
+        },
+        "notes": {
+          "type": "string",
+          "from": "Notes"
+        },
+        "created_date": {
+          "type": "timestamp",
+          "from": "AuditTrail.CreatedDate"
+        },
+        "last_modified_date": {
+          "type": "timestamp",
+          "from": "AuditTrail.LastModifiedDate"
+        }
+      }
+    },
+    {
+      "name": "appeals",
+      "request": {
+        "path": "/appeals",
+        "query": {
+          "skip": "{{ page.offset }}",
+          "take": 50
+        }
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "Id"
+        },
+        "name": {
+          "type": "string",
+          "from": "Name"
+        },
+        "is_active": {
+          "type": "boolean",
+          "from": "IsActive"
+        },
+        "notes": {
+          "type": "string",
+          "from": "Notes"
+        },
+        "created_date": {
+          "type": "timestamp",
+          "from": "AuditTrail.CreatedDate"
+        },
+        "last_modified_date": {
+          "type": "timestamp",
+          "from": "AuditTrail.LastModifiedDate"
+        }
+      }
+    },
+    {
+      "name": "interactions",
+      "request": {
+        "path": "/interactions",
+        "query": {
+          "skip": "{{ page.offset }}",
+          "take": 50,
+          "lastModified": "{{ start | iso }}"
+        }
+      },
+      "incremental": {
+        "cursor": "last_modified_date",
+        "start": "{{ config.start_date or '2000-01-01' }}",
+        "filter": true
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "Id"
+        },
+        "account_id": {
+          "type": "integer",
+          "from": "AccountId"
+        },
+        "date": {
+          "type": "date",
+          "from": "Date"
+        },
+        "note": {
+          "type": "string",
+          "from": "Note"
+        },
+        "channel": {
+          "type": "string",
+          "from": "Channel"
+        },
+        "purpose": {
+          "type": "string",
+          "from": "Purpose"
+        },
+        "subject": {
+          "type": "string",
+          "from": "Subject"
+        },
+        "is_inbound": {
+          "type": "boolean",
+          "from": "IsInbound"
+        },
+        "created_date": {
+          "type": "timestamp",
+          "from": "AuditTrail.CreatedDate"
+        },
+        "last_modified_date": {
+          "type": "timestamp",
+          "from": "AuditTrail.LastModifiedDate"
+        }
+      }
+    }
+  ]
+}
