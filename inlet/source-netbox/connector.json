@@ -1,0 +1,508 @@
+{
+  "inlet": 1,
+  "type": "source-netbox",
+  "displayName": "NetBox",
+  "description": "Reads the sites, racks, devices, prefixes, IP addresses, VLANs, tenants and virtual machines of a NetBox instance.",
+  "icon": {
+    "badge": "NB",
+    "color": "#0097a7"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-netbox",
+  "spec": {
+    "type": "object",
+    "title": "NetBox",
+    "required": [
+      "base_url",
+      "api_token"
+    ],
+    "properties": {
+      "base_url": {
+        "type": "string",
+        "title": "NetBox address",
+        "description": "The address of your NetBox, such as https://netbox.example.com.",
+        "order": 0
+      },
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "In NetBox, your user menu → API Tokens → Add a token. A read-only token is enough. Tokens that start with nbt_ are sent as Bearer, older ones as Token.",
+        "secret": true,
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Only read objects changed on or after this day. Leave empty to read everything.",
+        "format": "date",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.api_token ?? '') | trim }}",
+    "base": "{{ ((config.base_url ?? '') | trim) | match('^(.*?)(/api)?/*$', 1) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.base | matches('^https?://')) }}",
+      "message": "Give the address of your NetBox, starting with https://."
+    },
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a NetBox API token (your user menu → API Tokens)."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}/api",
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "{{ if(vars.token | matches('^nbt_'), concat('Bearer ', vars.token), concat('Token ', vars.token)) }}"
+    },
+    "error": [
+      "{{ response.detail }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/dcim/sites/",
+      "query": {
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "NetBox refused the API token ({{ error ?? 'forbidden' }})."
+      }
+    ],
+    "success": "Connected to NetBox ({{ response.count }} sites)."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "results",
+    "paginate": {
+      "type": "offset",
+      "size": 1000
+    },
+    "incremental": {
+      "cursor": "last_updated",
+      "start": "{{ config.start_date ?? null }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "sites",
+      "request": {
+        "path": "/dcim/sites/",
+        "query": {
+          "limit": 1000,
+          "offset": "{{ page.offset }}",
+          "ordering": "id",
+          "last_updated__gte": "{{ start | iso }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "slug": "string",
+        "status": {
+          "type": "string",
+          "from": "status.value"
+        },
+        "region_id": {
+          "type": "integer",
+          "from": "region.id"
+        },
+        "group_id": {
+          "type": "integer",
+          "from": "group.id"
+        },
+        "tenant_id": {
+          "type": "integer",
+          "from": "tenant.id"
+        },
+        "facility": "string",
+        "time_zone": "string",
+        "physical_address": "string",
+        "latitude": "number",
+        "longitude": "number",
+        "description": "string",
+        "custom_fields": {
+          "type": "json",
+          "from": "custom_fields"
+        },
+        "tags": {
+          "type": "json",
+          "from": "tags"
+        },
+        "created": "timestamp",
+        "last_updated": "timestamp"
+      }
+    },
+    {
+      "name": "racks",
+      "request": {
+        "path": "/dcim/racks/",
+        "query": {
+          "limit": 1000,
+          "offset": "{{ page.offset }}",
+          "ordering": "id",
+          "last_updated__gte": "{{ start | iso }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "site_id": {
+          "type": "integer",
+          "from": "site.id"
+        },
+        "location_id": {
+          "type": "integer",
+          "from": "location.id"
+        },
+        "tenant_id": {
+          "type": "integer",
+          "from": "tenant.id"
+        },
+        "status": {
+          "type": "string",
+          "from": "status.value"
+        },
+        "role_id": {
+          "type": "integer",
+          "from": "role.id"
+        },
+        "serial": "string",
+        "asset_tag": "string",
+        "u_height": "number",
+        "description": "string",
+        "custom_fields": {
+          "type": "json",
+          "from": "custom_fields"
+        },
+        "tags": {
+          "type": "json",
+          "from": "tags"
+        },
+        "created": "timestamp",
+        "last_updated": "timestamp"
+      }
+    },
+    {
+      "name": "devices",
+      "request": {
+        "path": "/dcim/devices/",
+        "query": {
+          "limit": 1000,
+          "offset": "{{ page.offset }}",
+          "ordering": "id",
+          "last_updated__gte": "{{ start | iso }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "device_type_id": {
+          "type": "integer",
+          "from": "device_type.id"
+        },
+        "device_model": {
+          "type": "string",
+          "from": "device_type.model"
+        },
+        "role_id": {
+          "type": "integer",
+          "from": "role.id"
+        },
+        "site_id": {
+          "type": "integer",
+          "from": "site.id"
+        },
+        "location_id": {
+          "type": "integer",
+          "from": "location.id"
+        },
+        "rack_id": {
+          "type": "integer",
+          "from": "rack.id"
+        },
+        "position": "number",
+        "face": {
+          "type": "string",
+          "from": "face.value"
+        },
+        "tenant_id": {
+          "type": "integer",
+          "from": "tenant.id"
+        },
+        "platform_id": {
+          "type": "integer",
+          "from": "platform.id"
+        },
+        "serial": "string",
+        "asset_tag": "string",
+        "status": {
+          "type": "string",
+          "from": "status.value"
+        },
+        "primary_ip": {
+          "type": "string",
+          "from": "primary_ip.address"
+        },
+        "description": "string",
+        "custom_fields": {
+          "type": "json",
+          "from": "custom_fields"
+        },
+        "tags": {
+          "type": "json",
+          "from": "tags"
+        },
+        "created": "timestamp",
+        "last_updated": "timestamp"
+      }
+    },
+    {
+      "name": "prefixes",
+      "request": {
+        "path": "/ipam/prefixes/",
+        "query": {
+          "limit": 1000,
+          "offset": "{{ page.offset }}",
+          "ordering": "id",
+          "last_updated__gte": "{{ start | iso }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "prefix": "string",
+        "family": {
+          "type": "integer",
+          "from": "family.value"
+        },
+        "vrf_id": {
+          "type": "integer",
+          "from": "vrf.id"
+        },
+        "tenant_id": {
+          "type": "integer",
+          "from": "tenant.id"
+        },
+        "vlan_id": {
+          "type": "integer",
+          "from": "vlan.id"
+        },
+        "status": {
+          "type": "string",
+          "from": "status.value"
+        },
+        "role_id": {
+          "type": "integer",
+          "from": "role.id"
+        },
+        "is_pool": "boolean",
+        "mark_utilized": "boolean",
+        "description": "string",
+        "custom_fields": {
+          "type": "json",
+          "from": "custom_fields"
+        },
+        "tags": {
+          "type": "json",
+          "from": "tags"
+        },
+        "created": "timestamp",
+        "last_updated": "timestamp"
+      }
+    },
+    {
+      "name": "ip_addresses",
+      "request": {
+        "path": "/ipam/ip-addresses/",
+        "query": {
+          "limit": 1000,
+          "offset": "{{ page.offset }}",
+          "ordering": "id",
+          "last_updated__gte": "{{ start | iso }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "address": "string",
+        "family": {
+          "type": "integer",
+          "from": "family.value"
+        },
+        "vrf_id": {
+          "type": "integer",
+          "from": "vrf.id"
+        },
+        "tenant_id": {
+          "type": "integer",
+          "from": "tenant.id"
+        },
+        "status": {
+          "type": "string",
+          "from": "status.value"
+        },
+        "role": {
+          "type": "string",
+          "from": "role.value"
+        },
+        "assigned_object_type": "string",
+        "assigned_object_id": "integer",
+        "dns_name": "string",
+        "description": "string",
+        "custom_fields": {
+          "type": "json",
+          "from": "custom_fields"
+        },
+        "tags": {
+          "type": "json",
+          "from": "tags"
+        },
+        "created": "timestamp",
+        "last_updated": "timestamp"
+      }
+    },
+    {
+      "name": "vlans",
+      "request": {
+        "path": "/ipam/vlans/",
+        "query": {
+          "limit": 1000,
+          "offset": "{{ page.offset }}",
+          "ordering": "id",
+          "last_updated__gte": "{{ start | iso }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "vid": "integer",
+        "name": "string",
+        "site_id": {
+          "type": "integer",
+          "from": "site.id"
+        },
+        "group_id": {
+          "type": "integer",
+          "from": "group.id"
+        },
+        "tenant_id": {
+          "type": "integer",
+          "from": "tenant.id"
+        },
+        "status": {
+          "type": "string",
+          "from": "status.value"
+        },
+        "role_id": {
+          "type": "integer",
+          "from": "role.id"
+        },
+        "description": "string",
+        "custom_fields": {
+          "type": "json",
+          "from": "custom_fields"
+        },
+        "tags": {
+          "type": "json",
+          "from": "tags"
+        },
+        "created": "timestamp",
+        "last_updated": "timestamp"
+      }
+    },
+    {
+      "name": "tenants",
+      "request": {
+        "path": "/tenancy/tenants/",
+        "query": {
+          "limit": 1000,
+          "offset": "{{ page.offset }}",
+          "ordering": "id",
+          "last_updated__gte": "{{ start | iso }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "slug": "string",
+        "group_id": {
+          "type": "integer",
+          "from": "group.id"
+        },
+        "description": "string",
+        "custom_fields": {
+          "type": "json",
+          "from": "custom_fields"
+        },
+        "tags": {
+          "type": "json",
+          "from": "tags"
+        },
+        "created": "timestamp",
+        "last_updated": "timestamp"
+      }
+    },
+    {
+      "name": "virtual_machines",
+      "request": {
+        "path": "/virtualization/virtual-machines/",
+        "query": {
+          "limit": 1000,
+          "offset": "{{ page.offset }}",
+          "ordering": "id",
+          "last_updated__gte": "{{ start | iso }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "status": {
+          "type": "string",
+          "from": "status.value"
+        },
+        "site_id": {
+          "type": "integer",
+          "from": "site.id"
+        },
+        "cluster_id": {
+          "type": "integer",
+          "from": "cluster.id"
+        },
+        "role_id": {
+          "type": "integer",
+          "from": "role.id"
+        },
+        "tenant_id": {
+          "type": "integer",
+          "from": "tenant.id"
+        },
+        "platform_id": {
+          "type": "integer",
+          "from": "platform.id"
+        },
+        "vcpus": "number",
+        "memory": "integer",
+        "disk": "integer",
+        "description": "string",
+        "custom_fields": {
+          "type": "json",
+          "from": "custom_fields"
+        },
+        "tags": {
+          "type": "json",
+          "from": "tags"
+        },
+        "created": "timestamp",
+        "last_updated": "timestamp"
+      }
+    }
+  ]
+}
