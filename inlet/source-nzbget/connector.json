@@ -1,0 +1,564 @@
+{
+  "inlet": 1,
+  "type": "source-nzbget",
+  "displayName": "NZBGet",
+  "description": "Reads the status, download queue, history and news server volumes of an NZBGet downloader.",
+  "icon": {
+    "badge": "NZ",
+    "color": "#2e7d32"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-nzbget",
+  "spec": {
+    "type": "object",
+    "title": "NZBGet",
+    "required": [
+      "url",
+      "username",
+      "password"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "NZBGet address",
+        "description": "The address of the NZBGet web interface, such as http://192.168.1.30:6789.",
+        "order": 0
+      },
+      "username": {
+        "type": "string",
+        "title": "Username",
+        "description": "ControlUsername (or RestrictedUsername) from Settings → Security.",
+        "order": 1
+      },
+      "password": {
+        "type": "string",
+        "title": "Password",
+        "description": "The password that goes with that username.",
+        "secret": true,
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)(/jsonrpc)?/*$', 1) }}",
+    "user": "{{ (config.username ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the NZBGet address, starting with http:// or https://."
+    },
+    {
+      "when": "{{ not vars.user }}",
+      "message": "Enter the NZBGet username."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}",
+    "auth": {
+      "type": "basic",
+      "username": "{{ vars.user }}",
+      "password": "{{ config.password ?? '' }}"
+    },
+    "error": [
+      "{{ response.error.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "method": "POST",
+      "path": "/jsonrpc",
+      "json": {
+        "version": "1.1",
+        "id": 1,
+        "method": "version",
+        "params": []
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "NZBGet refused the username and password; check them in Settings → Security."
+      },
+      {
+        "status": 404,
+        "message": "No NZBGet JSON-RPC API at that address."
+      }
+    ],
+    "fail": [
+      {
+        "when": "{{ response.error }}",
+        "message": "NZBGet answered with an error: {{ response.error.message ?? \"\" }}."
+      }
+    ],
+    "success": "Connected to NZBGet {{ response.result ?? \"\" }}."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "records": "result",
+    "primaryKey": "nzb_id"
+  },
+  "streams": [
+    {
+      "name": "status",
+      "request": {
+        "method": "POST",
+        "path": "/jsonrpc",
+        "json": {
+          "version": "1.1",
+          "id": 1,
+          "method": "status",
+          "params": []
+        }
+      },
+      "records": "{{ [response.result] }}",
+      "primaryKey": "server_time",
+      "columns": {
+        "server_time": {
+          "type": "timestamp",
+          "from": "ServerTime"
+        },
+        "remaining_size_mb": {
+          "type": "integer",
+          "from": "RemainingSizeMB"
+        },
+        "downloaded_size_mb": {
+          "type": "integer",
+          "from": "DownloadedSizeMB"
+        },
+        "month_size_mb": {
+          "type": "integer",
+          "from": "MonthSizeMB"
+        },
+        "day_size_mb": {
+          "type": "integer",
+          "from": "DaySizeMB"
+        },
+        "article_cache_mb": {
+          "type": "integer",
+          "from": "ArticleCacheMB"
+        },
+        "download_rate": {
+          "type": "integer",
+          "from": "DownloadRate"
+        },
+        "average_download_rate": {
+          "type": "integer",
+          "from": "AverageDownloadRate"
+        },
+        "download_limit": {
+          "type": "integer",
+          "from": "DownloadLimit"
+        },
+        "thread_count": {
+          "type": "integer",
+          "from": "ThreadCount"
+        },
+        "par_job_count": {
+          "type": "integer",
+          "from": "ParJobCount"
+        },
+        "post_job_count": {
+          "type": "integer",
+          "from": "PostJobCount"
+        },
+        "url_count": {
+          "type": "integer",
+          "from": "UrlCount"
+        },
+        "up_time_sec": {
+          "type": "integer",
+          "from": "UpTimeSec"
+        },
+        "download_time_sec": {
+          "type": "integer",
+          "from": "DownloadTimeSec"
+        },
+        "download_paused": {
+          "type": "boolean",
+          "from": "DownloadPaused"
+        },
+        "post_paused": {
+          "type": "boolean",
+          "from": "PostPaused"
+        },
+        "scan_paused": {
+          "type": "boolean",
+          "from": "ScanPaused"
+        },
+        "server_stand_by": {
+          "type": "boolean",
+          "from": "ServerStandBy"
+        },
+        "free_disk_space_mb": {
+          "type": "integer",
+          "from": "FreeDiskSpaceMB"
+        },
+        "feed_active": {
+          "type": "boolean",
+          "from": "FeedActive"
+        },
+        "news_servers": {
+          "type": "json",
+          "from": "NewsServers"
+        }
+      }
+    },
+    {
+      "name": "queue",
+      "request": {
+        "method": "POST",
+        "path": "/jsonrpc",
+        "json": {
+          "version": "1.1",
+          "id": 1,
+          "method": "listgroups",
+          "params": []
+        }
+      },
+      "columns": {
+        "nzb_id": {
+          "type": "integer",
+          "from": "NZBID"
+        },
+        "kind": {
+          "type": "string",
+          "from": "Kind"
+        },
+        "category": {
+          "type": "string",
+          "from": "Category"
+        },
+        "status": {
+          "type": "string",
+          "from": "Status"
+        },
+        "file_size_mb": {
+          "type": "integer",
+          "from": "FileSizeMB"
+        },
+        "file_count": {
+          "type": "integer",
+          "from": "FileCount"
+        },
+        "downloaded_size_mb": {
+          "type": "integer",
+          "from": "DownloadedSizeMB"
+        },
+        "download_time_sec": {
+          "type": "integer",
+          "from": "DownloadTimeSec"
+        },
+        "post_total_time_sec": {
+          "type": "integer",
+          "from": "PostTotalTimeSec"
+        },
+        "health": {
+          "type": "integer",
+          "from": "Health"
+        },
+        "critical_health": {
+          "type": "integer",
+          "from": "CriticalHealth"
+        },
+        "par_status": {
+          "type": "string",
+          "from": "ParStatus"
+        },
+        "unpack_status": {
+          "type": "string",
+          "from": "UnpackStatus"
+        },
+        "move_status": {
+          "type": "string",
+          "from": "MoveStatus"
+        },
+        "script_status": {
+          "type": "string",
+          "from": "ScriptStatus"
+        },
+        "delete_status": {
+          "type": "string",
+          "from": "DeleteStatus"
+        },
+        "mark_status": {
+          "type": "string",
+          "from": "MarkStatus"
+        },
+        "min_post_time": {
+          "type": "timestamp",
+          "from": "MinPostTime"
+        },
+        "max_post_time": {
+          "type": "timestamp",
+          "from": "MaxPostTime"
+        },
+        "total_articles": {
+          "type": "integer",
+          "from": "TotalArticles"
+        },
+        "success_articles": {
+          "type": "integer",
+          "from": "SuccessArticles"
+        },
+        "failed_articles": {
+          "type": "integer",
+          "from": "FailedArticles"
+        },
+        "dest_dir": {
+          "type": "string",
+          "from": "DestDir"
+        },
+        "final_dir": {
+          "type": "string",
+          "from": "FinalDir"
+        },
+        "dupe_key": {
+          "type": "string",
+          "from": "DupeKey"
+        },
+        "dupe_score": {
+          "type": "integer",
+          "from": "DupeScore"
+        },
+        "dupe_mode": {
+          "type": "string",
+          "from": "DupeMode"
+        },
+        "nzb_name": {
+          "type": "string",
+          "from": "NZBName"
+        },
+        "remaining_size_mb": {
+          "type": "integer",
+          "from": "RemainingSizeMB"
+        },
+        "paused_size_mb": {
+          "type": "integer",
+          "from": "PausedSizeMB"
+        },
+        "remaining_file_count": {
+          "type": "integer",
+          "from": "RemainingFileCount"
+        },
+        "max_priority": {
+          "type": "integer",
+          "from": "MaxPriority"
+        },
+        "active_downloads": {
+          "type": "integer",
+          "from": "ActiveDownloads"
+        },
+        "post_info_text": {
+          "type": "string",
+          "from": "PostInfoText"
+        },
+        "parameters": {
+          "type": "json",
+          "from": "Parameters"
+        }
+      }
+    },
+    {
+      "name": "history",
+      "request": {
+        "method": "POST",
+        "path": "/jsonrpc",
+        "json": {
+          "version": "1.1",
+          "id": 1,
+          "method": "history",
+          "params": [
+            false
+          ]
+        }
+      },
+      "columns": {
+        "nzb_id": {
+          "type": "integer",
+          "from": "NZBID"
+        },
+        "kind": {
+          "type": "string",
+          "from": "Kind"
+        },
+        "category": {
+          "type": "string",
+          "from": "Category"
+        },
+        "status": {
+          "type": "string",
+          "from": "Status"
+        },
+        "file_size_mb": {
+          "type": "integer",
+          "from": "FileSizeMB"
+        },
+        "file_count": {
+          "type": "integer",
+          "from": "FileCount"
+        },
+        "downloaded_size_mb": {
+          "type": "integer",
+          "from": "DownloadedSizeMB"
+        },
+        "download_time_sec": {
+          "type": "integer",
+          "from": "DownloadTimeSec"
+        },
+        "post_total_time_sec": {
+          "type": "integer",
+          "from": "PostTotalTimeSec"
+        },
+        "health": {
+          "type": "integer",
+          "from": "Health"
+        },
+        "critical_health": {
+          "type": "integer",
+          "from": "CriticalHealth"
+        },
+        "par_status": {
+          "type": "string",
+          "from": "ParStatus"
+        },
+        "unpack_status": {
+          "type": "string",
+          "from": "UnpackStatus"
+        },
+        "move_status": {
+          "type": "string",
+          "from": "MoveStatus"
+        },
+        "script_status": {
+          "type": "string",
+          "from": "ScriptStatus"
+        },
+        "delete_status": {
+          "type": "string",
+          "from": "DeleteStatus"
+        },
+        "mark_status": {
+          "type": "string",
+          "from": "MarkStatus"
+        },
+        "min_post_time": {
+          "type": "timestamp",
+          "from": "MinPostTime"
+        },
+        "max_post_time": {
+          "type": "timestamp",
+          "from": "MaxPostTime"
+        },
+        "total_articles": {
+          "type": "integer",
+          "from": "TotalArticles"
+        },
+        "success_articles": {
+          "type": "integer",
+          "from": "SuccessArticles"
+        },
+        "failed_articles": {
+          "type": "integer",
+          "from": "FailedArticles"
+        },
+        "dest_dir": {
+          "type": "string",
+          "from": "DestDir"
+        },
+        "final_dir": {
+          "type": "string",
+          "from": "FinalDir"
+        },
+        "dupe_key": {
+          "type": "string",
+          "from": "DupeKey"
+        },
+        "dupe_score": {
+          "type": "integer",
+          "from": "DupeScore"
+        },
+        "dupe_mode": {
+          "type": "string",
+          "from": "DupeMode"
+        },
+        "name": {
+          "type": "string",
+          "from": "Name"
+        },
+        "history_time": {
+          "type": "timestamp",
+          "from": "HistoryTime"
+        },
+        "url_status": {
+          "type": "string",
+          "from": "UrlStatus"
+        },
+        "ex_par_status": {
+          "type": "string",
+          "from": "ExParStatus"
+        },
+        "message_count": {
+          "type": "integer",
+          "from": "MessageCount"
+        },
+        "deleted": {
+          "type": "boolean",
+          "from": "Deleted"
+        },
+        "parameters": {
+          "type": "json",
+          "from": "Parameters"
+        }
+      }
+    },
+    {
+      "name": "server_volumes",
+      "request": {
+        "method": "POST",
+        "path": "/jsonrpc",
+        "json": {
+          "version": "1.1",
+          "id": 1,
+          "method": "servervolumes",
+          "params": []
+        }
+      },
+      "primaryKey": "server_id",
+      "columns": {
+        "server_id": {
+          "type": "integer",
+          "from": "ServerID"
+        },
+        "data_time": {
+          "type": "timestamp",
+          "from": "DataTime"
+        },
+        "first_day": {
+          "type": "integer",
+          "from": "FirstDay"
+        },
+        "total_size_mb": {
+          "type": "integer",
+          "from": "TotalSizeMB"
+        },
+        "custom_size_mb": {
+          "type": "integer",
+          "from": "CustomSizeMB"
+        },
+        "custom_time": {
+          "type": "timestamp",
+          "from": "CustomTime"
+        },
+        "bytes_per_days": {
+          "type": "json",
+          "from": "BytesPerDays"
+        }
+      }
+    }
+  ]
+}
