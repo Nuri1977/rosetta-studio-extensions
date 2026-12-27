@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-jenkins",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Jenkins",
+  "description": "A Jenkins source for Rosetta Inlet: reads the jobs, recent builds, agents, views and build queue of a Jenkins server.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

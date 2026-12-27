@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-jellyfin",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Jellyfin",
+  "description": "A Jellyfin source for Rosetta Inlet: reads the library items, libraries, users, devices, sessions and activity log of a Jellyfin server.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

@@ -1,0 +1,202 @@
+{
+  "inlet": 1,
+  "type": "source-dolibarr",
+  "displayName": "Dolibarr",
+  "description": "Reads the third parties, contacts, products, invoices, sales orders and users of a Dolibarr ERP & CRM.",
+  "icon": {
+    "badge": "DO",
+    "color": "#263c5c"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-dolibarr",
+  "spec": {
+    "type": "object",
+    "title": "Dolibarr",
+    "required": [
+      "base_url",
+      "api_key"
+    ],
+    "properties": {
+      "base_url": {
+        "type": "string",
+        "title": "Dolibarr address",
+        "description": "The address you open Dolibarr at, such as https://erp.example.com or https://example.com/dolibarr.",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "In Dolibarr, the API/Web services module must be on; then a user card → Edit → API key (generate one). The user needs read rights on third parties, products, invoices, orders and users.",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "base": "{{ ((config.base_url ?? '') | trim) | match('^(.*?)(/api(/index\\.php)?)?/*$', 1) }}",
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.base | matches('^https?://')) }}",
+      "message": "Give the address of your Dolibarr, starting with https://."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Dolibarr API key (a user card → Edit → API key)."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}/api/index.php",
+    "auth": {
+      "type": "header",
+      "name": "DOLAPIKEY",
+      "value": "{{ vars.key }}"
+    },
+    "error": "{{ response.error.message }}"
+  },
+  "check": {
+    "request": {
+      "path": "/status"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Dolibarr refused the API key ({{ error ?? 'access denied' }})."
+      },
+      {
+        "status": 404,
+        "message": "Dolibarr has no API at this address; check the address and that the API/Web services module is on."
+      }
+    ],
+    "success": "Connected to Dolibarr {{ response.success.dolibarr_version }}."
+  },
+  "streams": [
+    {
+      "name": "thirdparties",
+      "read": "readThirdparties",
+      "primaryKey": "id",
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "name_alias": "string",
+        "client": "integer",
+        "fournisseur": "integer",
+        "code_client": "string",
+        "code_fournisseur": "string",
+        "email": "string",
+        "phone": "string",
+        "town": "string",
+        "zip": "string",
+        "country_code": "string",
+        "tva_intra": "string",
+        "status": "integer",
+        "date_creation": "timestamp",
+        "date_modification": "timestamp"
+      }
+    },
+    {
+      "name": "contacts",
+      "read": "readContacts",
+      "primaryKey": "id",
+      "columns": {
+        "id": "integer",
+        "socid": "integer",
+        "firstname": "string",
+        "lastname": "string",
+        "email": "string",
+        "phone_pro": "string",
+        "poste": "string",
+        "statut": "integer",
+        "date_creation": "timestamp",
+        "date_modification": "timestamp"
+      }
+    },
+    {
+      "name": "products",
+      "read": "readProducts",
+      "primaryKey": "id",
+      "columns": {
+        "id": "integer",
+        "ref": "string",
+        "label": "string",
+        "type": "integer",
+        "price": "number",
+        "price_ttc": "number",
+        "tva_tx": "number",
+        "status": "integer",
+        "status_buy": "integer",
+        "stock_reel": "number",
+        "barcode": "string",
+        "date_creation": "timestamp",
+        "date_modification": "timestamp"
+      }
+    },
+    {
+      "name": "invoices",
+      "read": "readInvoices",
+      "primaryKey": "id",
+      "columns": {
+        "id": "integer",
+        "ref": "string",
+        "ref_client": "string",
+        "socid": "integer",
+        "type": "integer",
+        "status": "integer",
+        "paye": "integer",
+        "total_ht": "number",
+        "total_tva": "number",
+        "total_ttc": "number",
+        "multicurrency_code": "string",
+        "date": "timestamp",
+        "date_lim_reglement": "timestamp",
+        "lines": "json",
+        "date_creation": "timestamp",
+        "date_modification": "timestamp"
+      }
+    },
+    {
+      "name": "orders",
+      "read": "readOrders",
+      "primaryKey": "id",
+      "columns": {
+        "id": "integer",
+        "ref": "string",
+        "ref_client": "string",
+        "socid": "integer",
+        "status": "integer",
+        "billed": "integer",
+        "total_ht": "number",
+        "total_tva": "number",
+        "total_ttc": "number",
+        "multicurrency_code": "string",
+        "date_commande": "timestamp",
+        "delivery_date": "timestamp",
+        "lines": "json",
+        "date_creation": "timestamp",
+        "date_modification": "timestamp"
+      }
+    },
+    {
+      "name": "users",
+      "read": "readUsers",
+      "primaryKey": "id",
+      "columns": {
+        "id": "integer",
+        "login": "string",
+        "firstname": "string",
+        "lastname": "string",
+        "email": "string",
+        "job": "string",
+        "admin": "integer",
+        "employee": "integer",
+        "statut": "integer",
+        "datec": "timestamp",
+        "datem": "timestamp",
+        "datelastlogin": "timestamp"
+      }
+    }
+  ]
+}

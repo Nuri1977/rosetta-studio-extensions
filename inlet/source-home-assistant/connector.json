@@ -1,0 +1,217 @@
+{
+  "inlet": 1,
+  "type": "source-home-assistant",
+  "displayName": "Home Assistant",
+  "description": "Reads the entity states, logbook, services, event types and configuration of a Home Assistant instance.",
+  "icon": {
+    "badge": "HA",
+    "color": "#18bcf2"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-home-assistant",
+  "spec": {
+    "type": "object",
+    "title": "Home Assistant",
+    "required": [
+      "base_url",
+      "access_token"
+    ],
+    "properties": {
+      "base_url": {
+        "type": "string",
+        "title": "Home Assistant address",
+        "description": "The address you open Home Assistant at from where Studio runs, such as https://home.example.com or https://abc.ui.nabu.casa.",
+        "order": 0
+      },
+      "access_token": {
+        "type": "string",
+        "title": "Long-lived access token",
+        "description": "In Home Assistant, your profile (bottom left) → Security → Long-lived access tokens → Create token.",
+        "secret": true,
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Logbook since",
+        "description": "The first sync reads the logbook from this date (YYYY-MM-DD); later syncs read only new entries. Empty means the last 10 days (Home Assistant keeps 10 days by default).",
+        "format": "date",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "base": "{{ ((config.base_url ?? '') | trim) | match('^(.*?)(/api)?/*$', 1) }}",
+    "token": "{{ (config.access_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.base | matches('^https?://')) }}",
+      "message": "Give the address of your Home Assistant, starting with https://."
+    },
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a Home Assistant long-lived access token (profile → Security)."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}/api",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": "{{ response.message }}"
+  },
+  "check": {
+    "request": {
+      "path": "/config"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Home Assistant refused the access token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Home Assistant {{ response.version }} ({{ response.location_name }})."
+  },
+  "defaults": {
+    "records": "",
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "states",
+      "request": {
+        "path": "/states"
+      },
+      "primaryKey": "entity_id",
+      "columns": {
+        "entity_id": "string",
+        "domain": {
+          "type": "string",
+          "value": "{{ record.entity_id | before('.') }}"
+        },
+        "state": "string",
+        "friendly_name": {
+          "type": "string",
+          "from": "attributes.friendly_name"
+        },
+        "unit_of_measurement": {
+          "type": "string",
+          "from": "attributes.unit_of_measurement"
+        },
+        "device_class": {
+          "type": "string",
+          "from": "attributes.device_class"
+        },
+        "attributes": "json",
+        "last_changed": "timestamp",
+        "last_updated": "timestamp",
+        "last_reported": "timestamp",
+        "context_id": {
+          "type": "string",
+          "from": "context.id"
+        }
+      }
+    },
+    {
+      "name": "logbook",
+      "request": {
+        "path": "/logbook/{{ slice.start | iso }}",
+        "query": {
+          "end_time": "{{ slice.end | iso }}"
+        }
+      },
+      "slices": {
+        "type": "time_windows",
+        "from": "{{ start }}",
+        "to": "{{ now }}",
+        "step": "1d"
+      },
+      "incremental": {
+        "cursor": "when",
+        "start": "{{ config.start_date or (now | minus('10d') | date) }}",
+        "filter": true
+      },
+      "primaryKey": [
+        "when",
+        "entity_id",
+        "name",
+        "message"
+      ],
+      "columns": {
+        "when": "timestamp",
+        "entity_id": {
+          "type": "string",
+          "value": "{{ record.entity_id ?? '' }}"
+        },
+        "name": {
+          "type": "string",
+          "value": "{{ record.name ?? '' }}"
+        },
+        "message": {
+          "type": "string",
+          "value": "{{ record.message ?? '' }}"
+        },
+        "state": "string",
+        "domain": "string",
+        "icon": "string",
+        "context_user_id": "string",
+        "context_event_type": "string",
+        "context_domain": "string",
+        "context_service": "string",
+        "context_entity_id": "string"
+      }
+    },
+    {
+      "name": "services",
+      "request": {
+        "path": "/services"
+      },
+      "primaryKey": "domain",
+      "columns": {
+        "domain": "string",
+        "service_names": {
+          "type": "json",
+          "value": "{{ record.services | keys }}"
+        },
+        "services": "json"
+      }
+    },
+    {
+      "name": "event_types",
+      "request": {
+        "path": "/events"
+      },
+      "primaryKey": "event",
+      "columns": {
+        "event": "string",
+        "listener_count": "integer"
+      }
+    },
+    {
+      "name": "config",
+      "request": {
+        "path": "/config"
+      },
+      "primaryKey": "location_name",
+      "columns": {
+        "location_name": "string",
+        "version": "string",
+        "time_zone": "string",
+        "country": "string",
+        "currency": "string",
+        "language": "string",
+        "elevation": "integer",
+        "unit_system": "json",
+        "state": "string",
+        "safe_mode": "boolean",
+        "recovery_mode": "boolean",
+        "components": "json"
+      }
+    }
+  ]
+}

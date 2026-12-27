@@ -1,0 +1,282 @@
+{
+  "inlet": 1,
+  "type": "source-immich",
+  "displayName": "Immich",
+  "description": "Reads the assets (photos and videos), albums, people, tags and users of an Immich server.",
+  "icon": {
+    "badge": "IM",
+    "color": "#4250af"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-immich",
+  "spec": {
+    "type": "object",
+    "title": "Immich",
+    "required": [
+      "base_url",
+      "api_key"
+    ],
+    "properties": {
+      "base_url": {
+        "type": "string",
+        "title": "Immich address",
+        "description": "The address you open Immich at, such as https://photos.example.com.",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "In Immich, your avatar → Account Settings → API Keys → New API Key. Read permissions on assets, albums, people, tags and users are enough.",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "base": "{{ ((config.base_url ?? '') | trim) | match('^(.*?)(/api)?/*$', 1) }}",
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.base | matches('^https?://')) }}",
+      "message": "Give the address of your Immich, starting with https://."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste an Immich API key (Account Settings → API Keys)."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}/api",
+    "auth": {
+      "type": "header",
+      "name": "x-api-key",
+      "value": "{{ vars.key }}"
+    },
+    "error": "{{ response.message }}"
+  },
+  "check": {
+    "request": {
+      "path": "/users/me"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Immich refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Immich as {{ response.email }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "",
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "assets",
+      "request": {
+        "method": "POST",
+        "path": "/search/metadata",
+        "json": {
+          "page": "{{ (page.token or 1) | int }}",
+          "size": 250,
+          "updatedAfter": "{{ start }}",
+          "withDeleted": true
+        }
+      },
+      "records": "assets.items",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.assets.nextPage }}"
+      },
+      "incremental": {
+        "cursor": "updated_at",
+        "start": "1970-01-01T00:00:00.000Z",
+        "filter": true
+      },
+      "columns": {
+        "id": "string",
+        "type": "string",
+        "owner_id": {
+          "type": "string",
+          "from": "ownerId"
+        },
+        "device_id": {
+          "type": "string",
+          "from": "deviceId"
+        },
+        "library_id": {
+          "type": "string",
+          "from": "libraryId"
+        },
+        "original_file_name": {
+          "type": "string",
+          "from": "originalFileName"
+        },
+        "original_mime_type": {
+          "type": "string",
+          "from": "originalMimeType"
+        },
+        "file_created_at": {
+          "type": "timestamp",
+          "from": "fileCreatedAt"
+        },
+        "file_modified_at": {
+          "type": "timestamp",
+          "from": "fileModifiedAt"
+        },
+        "local_date_time": {
+          "type": "timestamp",
+          "from": "localDateTime"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        },
+        "is_favorite": {
+          "type": "boolean",
+          "from": "isFavorite"
+        },
+        "is_archived": {
+          "type": "boolean",
+          "from": "isArchived"
+        },
+        "is_trashed": {
+          "type": "boolean",
+          "from": "isTrashed"
+        },
+        "visibility": "string",
+        "duration": "string",
+        "checksum": "string"
+      }
+    },
+    {
+      "name": "albums",
+      "request": {
+        "path": "/albums"
+      },
+      "columns": {
+        "id": "string",
+        "album_name": {
+          "type": "string",
+          "from": "albumName"
+        },
+        "description": "string",
+        "owner_id": {
+          "type": "string",
+          "from": "ownerId"
+        },
+        "asset_count": {
+          "type": "integer",
+          "from": "assetCount"
+        },
+        "shared": "boolean",
+        "has_shared_link": {
+          "type": "boolean",
+          "from": "hasSharedLink"
+        },
+        "is_activity_enabled": {
+          "type": "boolean",
+          "from": "isActivityEnabled"
+        },
+        "start_date": {
+          "type": "timestamp",
+          "from": "startDate"
+        },
+        "end_date": {
+          "type": "timestamp",
+          "from": "endDate"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "people",
+      "request": {
+        "path": "/people",
+        "query": {
+          "page": "{{ page.number }}",
+          "size": 500,
+          "withHidden": "true"
+        }
+      },
+      "records": "people",
+      "paginate": {
+        "type": "page_number",
+        "size": 500,
+        "stop": "{{ not response.hasNextPage }}"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "birth_date": {
+          "type": "date",
+          "from": "birthDate"
+        },
+        "is_hidden": {
+          "type": "boolean",
+          "from": "isHidden"
+        },
+        "is_favorite": {
+          "type": "boolean",
+          "from": "isFavorite"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "tags",
+      "request": {
+        "path": "/tags"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "value": "string",
+        "color": "string",
+        "parent_id": {
+          "type": "string",
+          "from": "parentId"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "users",
+      "request": {
+        "path": "/users"
+      },
+      "columns": {
+        "id": "string",
+        "email": "string",
+        "name": "string",
+        "avatar_color": {
+          "type": "string",
+          "from": "avatarColor"
+        }
+      }
+    }
+  ]
+}
