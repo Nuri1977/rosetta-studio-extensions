@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-syncro",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Syncro",
+  "description": "A Syncro source for Rosetta Inlet: reads the customers, contacts, tickets, invoices and assets of a Syncro (SyncroMSP) account.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

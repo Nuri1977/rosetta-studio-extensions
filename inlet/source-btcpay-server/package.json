@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-btcpay-server",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: BTCPay Server",
+  "description": "A BTCPay Server source for Rosetta Inlet: reads the stores, invoices, payment requests and pull payments of a BTCPay Server.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

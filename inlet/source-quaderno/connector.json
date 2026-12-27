@@ -1,0 +1,209 @@
+{
+  "inlet": 1,
+  "type": "source-quaderno",
+  "displayName": "Quaderno",
+  "description": "Reads the contacts, invoices, credit notes and items of a Quaderno account.",
+  "icon": {
+    "badge": "QU",
+    "color": "#3b5bdb"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-quaderno",
+  "spec": {
+    "type": "object",
+    "title": "Quaderno",
+    "required": [
+      "account",
+      "api_key"
+    ],
+    "properties": {
+      "account": {
+        "type": "string",
+        "title": "Account",
+        "description": "The first part of your Quaderno API address: for https://mycompany.quadernoapp.com/api, enter mycompany.",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "Private API key",
+        "description": "Your private key from Profile → API keys in Quaderno.",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "account": "{{ (config.account ?? '') | trim | lower | host | match('^([a-z0-9-]+)(\\.quadernoapp\\.com)?$', 1) }}",
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.account }}",
+      "message": "The account is the first part of your Quaderno address, such as mycompany for mycompany.quadernoapp.com."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Enter a Quaderno private API key."
+    }
+  ],
+  "requester": {
+    "base": "https://{{ vars.account }}.quadernoapp.com/api",
+    "auth": {
+      "type": "basic",
+      "username": "{{ vars.key }}",
+      "password": "x"
+    },
+    "error": [
+      "{{ response.error }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/contacts",
+      "query": {
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "Quaderno refused the API key ({{ error ?? \"unauthorized\" }})."
+      },
+      {
+        "status": 404,
+        "message": "Quaderno found no account at that address ({{ error ?? \"not found\" }})."
+      }
+    ],
+    "success": "Connected to Quaderno."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "",
+    "paginate": {
+      "type": "token",
+      "token": "{{ page.lastRecord.id }}",
+      "stop": "{{ (response | length) < 100 }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "contacts",
+      "request": {
+        "path": "/contacts",
+        "query": {
+          "limit": 100,
+          "created_before": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "kind": "string",
+        "first_name": "string",
+        "last_name": "string",
+        "full_name": "string",
+        "email": "string",
+        "phone_1": "string",
+        "street_line_1": "string",
+        "city": "string",
+        "postal_code": "string",
+        "region": "string",
+        "country": "string",
+        "tax_id": "string",
+        "language": "string",
+        "processor": "string",
+        "processor_id": "string",
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "name": "invoices",
+      "request": {
+        "path": "/invoices",
+        "query": {
+          "limit": 100,
+          "created_before": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "number": "string",
+        "issue_date": "date",
+        "state": "string",
+        "currency": "string",
+        "subtotal_cents": "integer",
+        "total_cents": "integer",
+        "contact_id": {
+          "type": "integer",
+          "from": "contact.id"
+        },
+        "contact_name": {
+          "type": "string",
+          "from": "contact.full_name"
+        },
+        "country": "string",
+        "tax_id": "string",
+        "payment_method": "string",
+        "processor": "string",
+        "processor_id": "string",
+        "permalink": "string",
+        "created_at": "timestamp",
+        "due_date": "date",
+        "po_number": "string"
+      }
+    },
+    {
+      "name": "credits",
+      "request": {
+        "path": "/credits",
+        "query": {
+          "limit": 100,
+          "created_before": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "number": "string",
+        "issue_date": "date",
+        "state": "string",
+        "currency": "string",
+        "subtotal_cents": "integer",
+        "total_cents": "integer",
+        "contact_id": {
+          "type": "integer",
+          "from": "contact.id"
+        },
+        "contact_name": {
+          "type": "string",
+          "from": "contact.full_name"
+        },
+        "country": "string",
+        "tax_id": "string",
+        "payment_method": "string",
+        "processor": "string",
+        "processor_id": "string",
+        "permalink": "string",
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "name": "items",
+      "request": {
+        "path": "/items",
+        "query": {
+          "limit": 100,
+          "created_before": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "code": "string",
+        "name": "string",
+        "unit_cost": "number",
+        "kind": "string",
+        "tax_class": "string",
+        "stock": "integer",
+        "created_at": "timestamp"
+      }
+    }
+  ]
+}

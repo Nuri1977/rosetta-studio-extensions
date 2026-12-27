@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-halopsa",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: HaloPSA",
+  "description": "A HaloPSA source for Rosetta Inlet: reads the tickets, clients, users, agents and assets of a HaloPSA instance.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

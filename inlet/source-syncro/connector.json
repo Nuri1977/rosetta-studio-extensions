@@ -1,0 +1,236 @@
+{
+  "inlet": 1,
+  "type": "source-syncro",
+  "displayName": "Syncro",
+  "description": "Reads the customers, contacts, tickets, invoices and assets of a Syncro (SyncroMSP) account.",
+  "icon": {
+    "badge": "SY",
+    "color": "#0f9d58"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-syncro",
+  "spec": {
+    "type": "object",
+    "title": "Syncro",
+    "required": [
+      "subdomain",
+      "api_token"
+    ],
+    "properties": {
+      "subdomain": {
+        "type": "string",
+        "title": "Subdomain",
+        "description": "The first part of your Syncro address: for mycompany.syncromsp.com, enter mycompany.",
+        "order": 0
+      },
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "An API token from Admin → API → API Tokens, with permission to list customers, contacts, tickets, invoices and assets.",
+        "secret": true,
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read tickets and invoices changed from this date on in the first sync, such as 2026-01-01. Leave empty for all of them.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "sub": "{{ (config.subdomain ?? '') | trim | lower | host | match('^([a-z0-9-]+)(\\.syncromsp\\.com)?$', 1) }}",
+    "token": "{{ (config.api_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.sub }}",
+      "message": "The subdomain is the first part of your Syncro address, such as mycompany for mycompany.syncromsp.com."
+    },
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Enter a Syncro API token."
+    }
+  ],
+  "requester": {
+    "base": "https://{{ vars.sub }}.syncromsp.com/api/v1",
+    "auth": {
+      "type": "query",
+      "name": "api_key",
+      "value": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.error }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/customers",
+      "query": {
+        "page": 1
+      }
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "Syncro refused the API token ({{ error ?? \"unauthorized\" }})."
+      },
+      {
+        "status": 403,
+        "message": "This Syncro API token may not list customers ({{ error ?? \"forbidden\" }})."
+      }
+    ],
+    "success": "Connected to Syncro."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "paginate": {
+      "type": "page_number",
+      "size": 25,
+      "startAt": 1,
+      "stop": "{{ response.meta.page >= response.meta.total_pages }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "customers",
+      "request": {
+        "path": "/customers",
+        "query": {
+          "page": "{{ page.number }}"
+        }
+      },
+      "records": "customers",
+      "columns": {
+        "id": "integer",
+        "business_name": "string",
+        "firstname": "string",
+        "lastname": "string",
+        "fullname": "string",
+        "email": "string",
+        "phone": "string",
+        "mobile": "string",
+        "address": "string",
+        "city": "string",
+        "state": "string",
+        "zip": "string",
+        "disabled": "boolean",
+        "no_email": "boolean",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "contacts",
+      "request": {
+        "path": "/contacts",
+        "query": {
+          "page": "{{ page.number }}"
+        }
+      },
+      "records": "contacts",
+      "columns": {
+        "id": "integer",
+        "customer_id": "integer",
+        "name": "string",
+        "email": "string",
+        "phone": "string",
+        "mobile": "string",
+        "title": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "tickets",
+      "request": {
+        "path": "/tickets",
+        "query": {
+          "page": "{{ page.number }}",
+          "since_updated_at": "{{ if(start, start | iso, null) }}"
+        }
+      },
+      "records": "tickets",
+      "incremental": {
+        "cursor": "updated_at",
+        "start": "{{ config.start_date }}",
+        "filter": true
+      },
+      "columns": {
+        "id": "integer",
+        "number": "integer",
+        "subject": "string",
+        "status": "string",
+        "problem_type": "string",
+        "priority": "string",
+        "customer_id": "integer",
+        "customer_name": {
+          "type": "string",
+          "from": "customer_business_then_name"
+        },
+        "contact_id": "integer",
+        "user_id": "integer",
+        "location_id": "integer",
+        "due_date": "timestamp",
+        "resolved_at": "timestamp",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "invoices",
+      "request": {
+        "path": "/invoices",
+        "query": {
+          "page": "{{ page.number }}",
+          "since_updated_at": "{{ if(start, start | iso, null) }}"
+        }
+      },
+      "records": "invoices",
+      "incremental": {
+        "cursor": "updated_at",
+        "start": "{{ config.start_date }}",
+        "filter": true
+      },
+      "columns": {
+        "id": "integer",
+        "number": "string",
+        "customer_id": "integer",
+        "customer_name": {
+          "type": "string",
+          "from": "customer_business_then_name"
+        },
+        "ticket_id": "integer",
+        "date": "date",
+        "due_date": "date",
+        "subtotal": "number",
+        "tax": "number",
+        "total": "number",
+        "is_paid": "boolean",
+        "verified_paid": "boolean",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "assets",
+      "request": {
+        "path": "/customer_assets",
+        "query": {
+          "page": "{{ page.number }}"
+        }
+      },
+      "records": "assets",
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "customer_id": "integer",
+        "asset_type": "string",
+        "asset_serial": "string",
+        "properties": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    }
+  ]
+}

@@ -1,0 +1,245 @@
+{
+  "inlet": 1,
+  "type": "source-halopsa",
+  "displayName": "HaloPSA",
+  "description": "Reads the tickets, clients, users, agents and assets of a HaloPSA instance.",
+  "icon": {
+    "badge": "HP",
+    "color": "#e5003e"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-halopsa",
+  "spec": {
+    "type": "object",
+    "title": "HaloPSA",
+    "required": [
+      "url",
+      "client_id",
+      "client_secret"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Instance address",
+        "description": "The address of your HaloPSA instance, such as https://mycompany.halopsa.com.",
+        "order": 0
+      },
+      "client_id": {
+        "type": "string",
+        "title": "Client ID",
+        "description": "From an API application under Configuration → Integrations → HaloPSA API → View Applications, with the Client ID and Secret (Services) sign-in method.",
+        "order": 1
+      },
+      "client_secret": {
+        "type": "string",
+        "title": "Client secret",
+        "description": "The secret of that application.",
+        "secret": true,
+        "order": 2
+      },
+      "tenant": {
+        "type": "string",
+        "title": "Tenant",
+        "description": "Only for a hosted instance that shows a tenant name on the HaloPSA API page; leave empty otherwise.",
+        "order": 3
+      },
+      "scope": {
+        "type": "string",
+        "title": "Scope",
+        "default": "all",
+        "description": "The permissions to ask for. all works for most applications; a read-only application can use read:tickets read:customers read:assets.",
+        "order": 4
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://[^?#]*?)(?:/api|/auth)?/*$', 1) }}",
+    "id": "{{ (config.client_id ?? '') | trim }}",
+    "tenant": "{{ (config.tenant ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the address of your HaloPSA instance, starting with https://."
+    },
+    {
+      "when": "{{ not vars.id }}",
+      "message": "Enter the client ID of a HaloPSA API application."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/api",
+    "auth": {
+      "type": "client_credentials",
+      "tokenUrl": "{{ vars.url }}/auth/token{{ if(vars.tenant, concat('?tenant=', vars.tenant | urlencode), '') }}",
+      "clientId": "{{ vars.id }}",
+      "clientSecret": "{{ config.client_secret }}",
+      "scope": "{{ (config.scope ?? '') | trim | default('all') }}"
+    },
+    "error": [
+      "{{ response.ClassName }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/Agent/me"
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "HaloPSA refused the application ({{ error ?? \"unauthorized\" }})."
+      },
+      {
+        "status": 403,
+        "message": "This HaloPSA application may not read agents ({{ error ?? \"forbidden\" }})."
+      }
+    ],
+    "success": "Connected to HaloPSA as {{ response.name }}."
+  },
+  "defaults": {
+    "primaryKey": "id"
+  },
+  "templates": {
+    "paged": {
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "startAt": 1,
+        "stop": "{{ response.page_no * response.page_size >= response.record_count }}"
+      }
+    }
+  },
+  "streams": [
+    {
+      "name": "tickets",
+      "use": "paged",
+      "request": {
+        "path": "/Tickets",
+        "query": {
+          "pageinate": true,
+          "page_size": 100,
+          "page_no": "{{ page.number }}"
+        }
+      },
+      "records": "tickets",
+      "columns": {
+        "id": "integer",
+        "summary": "string",
+        "status_id": "integer",
+        "tickettype_id": "integer",
+        "priority_id": "integer",
+        "client_id": "integer",
+        "client_name": "string",
+        "site_id": "integer",
+        "site_name": "string",
+        "user_id": "integer",
+        "user_name": "string",
+        "agent_id": "integer",
+        "team": "string",
+        "category_1": "string",
+        "sla_id": "integer",
+        "onhold": "boolean",
+        "dateoccurred": "timestamp",
+        "deadlinedate": "timestamp",
+        "respondbydate": "timestamp",
+        "fixbydate": "timestamp",
+        "lastactiondate": "timestamp",
+        "last_update": "timestamp"
+      }
+    },
+    {
+      "name": "clients",
+      "use": "paged",
+      "request": {
+        "path": "/Client",
+        "query": {
+          "pageinate": true,
+          "page_size": 100,
+          "page_no": "{{ page.number }}"
+        }
+      },
+      "records": "clients",
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "toplevel_id": "integer",
+        "toplevel_name": "string",
+        "inactive": "boolean",
+        "website": "string",
+        "main_phone": "string",
+        "accountmanagertech": "integer"
+      }
+    },
+    {
+      "name": "users",
+      "use": "paged",
+      "request": {
+        "path": "/Users",
+        "query": {
+          "pageinate": true,
+          "page_size": 100,
+          "page_no": "{{ page.number }}"
+        }
+      },
+      "records": "users",
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "firstname": "string",
+        "surname": "string",
+        "emailaddress": "string",
+        "phonenumber": "string",
+        "client_id": "integer",
+        "client_name": "string",
+        "site_id": "integer",
+        "site_name": "string",
+        "inactive": "boolean",
+        "isimportantcontact": "boolean"
+      }
+    },
+    {
+      "name": "agents",
+      "request": {
+        "path": "/Agent",
+        "query": {
+          "includeenabled": true,
+          "includedisabled": true
+        }
+      },
+      "records": "",
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "email": "string",
+        "team": "string",
+        "isdisabled": "boolean",
+        "is_agent": "boolean"
+      }
+    },
+    {
+      "name": "assets",
+      "use": "paged",
+      "request": {
+        "path": "/Asset",
+        "query": {
+          "pageinate": true,
+          "page_size": 100,
+          "page_no": "{{ page.number }}"
+        }
+      },
+      "records": "assets",
+      "columns": {
+        "id": "integer",
+        "inventory_number": "string",
+        "key_field": "string",
+        "assettype_id": "integer",
+        "assettype_name": "string",
+        "client_id": "integer",
+        "client_name": "string",
+        "site_id": "integer",
+        "site_name": "string",
+        "inactive": "boolean"
+      }
+    }
+  ]
+}

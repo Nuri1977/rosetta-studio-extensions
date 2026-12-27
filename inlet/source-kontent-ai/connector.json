@@ -1,0 +1,259 @@
+{
+  "inlet": 1,
+  "type": "source-kontent-ai",
+  "displayName": "Kontent.ai",
+  "description": "Reads the published content items, content types, taxonomies and languages of a Kontent.ai environment.",
+  "icon": {
+    "badge": "KA",
+    "color": "#f05a22"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-kontent-ai",
+  "spec": {
+    "type": "object",
+    "title": "Kontent.ai",
+    "required": [
+      "environment_id"
+    ],
+    "properties": {
+      "environment_id": {
+        "type": "string",
+        "title": "Environment ID",
+        "description": "The ID of the environment, from Environment settings → General in Kontent.ai.",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "Delivery API key",
+        "description": "Only when secure access is on for the Delivery API: a Delivery API key from Project settings → API keys. Leave empty for an environment whose published content is open.",
+        "secret": true,
+        "order": 1
+      },
+      "language": {
+        "type": "string",
+        "title": "Language",
+        "description": "The codename of the language to read items in, such as en-US. Leave empty for the default language.",
+        "order": 2
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read items changed from this date on in the first sync, such as 2026-01-01. Leave empty for every item.",
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "env": "{{ (config.environment_id ?? '') | trim }}",
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "lang": "{{ (config.language ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.env }}",
+      "message": "Enter the Kontent.ai environment ID."
+    }
+  ],
+  "requester": {
+    "base": "https://deliver.kontent.ai/{{ vars.env }}",
+    "auth": {
+      "type": "switch",
+      "on": "{{ if(vars.key, 'key', 'open') }}",
+      "cases": {
+        "key": {
+          "type": "bearer",
+          "token": "{{ vars.key }}"
+        },
+        "open": {
+          "type": "none"
+        }
+      }
+    },
+    "error": [
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/languages",
+      "query": {
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "Kontent.ai refused the Delivery API key ({{ error ?? \"unauthorized\" }})."
+      },
+      {
+        "status": 403,
+        "message": "Kontent.ai refused the Delivery API key ({{ error ?? \"forbidden\" }})."
+      },
+      {
+        "status": 404,
+        "message": "Kontent.ai found no environment with that ID ({{ error ?? \"not found\" }})."
+      }
+    ],
+    "success": "Connected to Kontent.ai."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "paginate": {
+      "type": "offset",
+      "size": 100
+    }
+  },
+  "streams": [
+    {
+      "name": "items",
+      "primaryKey": [
+        "id",
+        "language"
+      ],
+      "request": {
+        "path": "/items",
+        "query": {
+          "limit": 100,
+          "skip": "{{ page.offset }}",
+          "depth": 0,
+          "order": "system.last_modified[asc]",
+          "language": "{{ vars.lang or null }}",
+          "system.last_modified[gt]": "{{ if(start, start | iso, null) }}"
+        }
+      },
+      "records": "items",
+      "incremental": {
+        "cursor": "last_modified",
+        "start": "{{ config.start_date }}",
+        "filter": true
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "system.id"
+        },
+        "name": {
+          "type": "string",
+          "from": "system.name"
+        },
+        "codename": {
+          "type": "string",
+          "from": "system.codename"
+        },
+        "language": {
+          "type": "string",
+          "from": "system.language"
+        },
+        "type": {
+          "type": "string",
+          "from": "system.type"
+        },
+        "collection": {
+          "type": "string",
+          "from": "system.collection"
+        },
+        "workflow": {
+          "type": "string",
+          "from": "system.workflow"
+        },
+        "workflow_step": {
+          "type": "string",
+          "from": "system.workflow_step"
+        },
+        "sitemap_locations": {
+          "type": "json",
+          "from": "system.sitemap_locations"
+        },
+        "last_modified": {
+          "type": "timestamp",
+          "from": "system.last_modified"
+        },
+        "elements": "json"
+      }
+    },
+    {
+      "name": "types",
+      "request": {
+        "path": "/types",
+        "query": {
+          "limit": 100,
+          "skip": "{{ page.offset }}"
+        }
+      },
+      "records": "types",
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "system.id"
+        },
+        "name": {
+          "type": "string",
+          "from": "system.name"
+        },
+        "codename": {
+          "type": "string",
+          "from": "system.codename"
+        },
+        "last_modified": {
+          "type": "timestamp",
+          "from": "system.last_modified"
+        },
+        "elements": "json"
+      }
+    },
+    {
+      "name": "taxonomies",
+      "request": {
+        "path": "/taxonomies",
+        "query": {
+          "limit": 100,
+          "skip": "{{ page.offset }}"
+        }
+      },
+      "records": "taxonomies",
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "system.id"
+        },
+        "name": {
+          "type": "string",
+          "from": "system.name"
+        },
+        "codename": {
+          "type": "string",
+          "from": "system.codename"
+        },
+        "last_modified": {
+          "type": "timestamp",
+          "from": "system.last_modified"
+        },
+        "terms": "json"
+      }
+    },
+    {
+      "name": "languages",
+      "request": {
+        "path": "/languages",
+        "query": {
+          "limit": 100,
+          "skip": "{{ page.offset }}"
+        }
+      },
+      "records": "languages",
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "system.id"
+        },
+        "name": {
+          "type": "string",
+          "from": "system.name"
+        },
+        "codename": {
+          "type": "string",
+          "from": "system.codename"
+        }
+      }
+    }
+  ]
+}

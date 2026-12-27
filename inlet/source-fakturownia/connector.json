@@ -1,0 +1,196 @@
+{
+  "inlet": 1,
+  "type": "source-fakturownia",
+  "displayName": "Fakturownia",
+  "description": "Reads the invoices, clients, products and payments of a Fakturownia account.",
+  "icon": {
+    "badge": "FA",
+    "color": "#1a73b8"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-fakturownia",
+  "spec": {
+    "type": "object",
+    "title": "Fakturownia",
+    "required": [
+      "domain",
+      "api_token"
+    ],
+    "properties": {
+      "domain": {
+        "type": "string",
+        "title": "Account",
+        "description": "The first part of your Fakturownia address: for mycompany.fakturownia.pl, enter mycompany.",
+        "order": 0
+      },
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "The API authorization code from Settings → Account settings → Integration.",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "domain": "{{ (config.domain ?? '') | trim | lower | host | match('^([a-z0-9-]+)(\\.fakturownia\\.pl)?$', 1) }}",
+    "token": "{{ (config.api_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.domain }}",
+      "message": "The account is the first part of your Fakturownia address, such as mycompany for mycompany.fakturownia.pl."
+    },
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Enter a Fakturownia API token."
+    }
+  ],
+  "requester": {
+    "base": "https://{{ vars.domain }}.fakturownia.pl",
+    "auth": {
+      "type": "query",
+      "name": "api_token",
+      "value": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/clients.json",
+      "query": {
+        "page": 1,
+        "per_page": 1
+      }
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "Fakturownia refused the API token ({{ error ?? \"unauthorized\" }})."
+      },
+      {
+        "status": 404,
+        "message": "Fakturownia found no account at that address ({{ error ?? \"not found\" }})."
+      }
+    ],
+    "success": "Connected to Fakturownia."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "",
+    "paginate": {
+      "type": "page_number",
+      "size": 100,
+      "startAt": 1
+    }
+  },
+  "streams": [
+    {
+      "name": "invoices",
+      "request": {
+        "path": "/invoices.json",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": 100,
+          "period": "all"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "kind": "string",
+        "number": "string",
+        "status": "string",
+        "sell_date": "date",
+        "issue_date": "date",
+        "payment_to": "date",
+        "paid_date": "date",
+        "client_id": "integer",
+        "buyer_name": "string",
+        "buyer_tax_no": "string",
+        "price_net": "number",
+        "price_tax": "number",
+        "price_gross": "number",
+        "paid": "number",
+        "currency": "string",
+        "payment_type": "string",
+        "lang": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "clients",
+      "request": {
+        "path": "/clients.json",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": 100
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "shortcut": "string",
+        "tax_no": "string",
+        "email": "string",
+        "phone": "string",
+        "street": "string",
+        "city": "string",
+        "post_code": "string",
+        "country": "string",
+        "company": "boolean",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "products",
+      "request": {
+        "path": "/products.json",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": 100
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "code": "string",
+        "price_net": "number",
+        "tax": "string",
+        "price_gross": "number",
+        "currency": "string",
+        "quantity_unit": "string",
+        "service": "boolean",
+        "disabled": "boolean",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "payments",
+      "request": {
+        "path": "/payments.json",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": 100
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "price": "number",
+        "paid": "boolean",
+        "paid_date": "date",
+        "currency": "string",
+        "invoice_id": "integer",
+        "provider": "string",
+        "description": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    }
+  ]
+}
