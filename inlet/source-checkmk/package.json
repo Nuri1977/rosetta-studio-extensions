@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-checkmk",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Checkmk",
+  "description": "A Checkmk source for Rosetta Inlet: reads the hosts, folders, host groups and the current host and service states of a Checkmk site.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
