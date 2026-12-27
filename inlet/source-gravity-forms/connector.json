@@ -1,0 +1,178 @@
+{
+  "inlet": 1,
+  "type": "source-gravity-forms",
+  "displayName": "Gravity Forms",
+  "description": "Reads the forms and form entries of a WordPress site that runs Gravity Forms.",
+  "icon": {
+    "badge": "GF",
+    "color": "#f15a2b"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-gravity-forms",
+  "spec": {
+    "type": "object",
+    "title": "Gravity Forms",
+    "required": [
+      "site_url",
+      "consumer_key",
+      "consumer_secret"
+    ],
+    "properties": {
+      "site_url": {
+        "type": "string",
+        "title": "Site address",
+        "description": "The address of the WordPress site, such as https://www.example.com (Gravity Forms 2.4 or later, REST API v2 on).",
+        "order": 0
+      },
+      "consumer_key": {
+        "type": "string",
+        "title": "Consumer key",
+        "description": "Forms, Settings, REST API: add a key with read access and copy the consumer key. A WordPress user name also works here, with an application password below.",
+        "order": 1
+      },
+      "consumer_secret": {
+        "type": "string",
+        "title": "Consumer secret",
+        "description": "The consumer secret shown with the key (or the application password).",
+        "secret": true,
+        "order": 2
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read entries made on or after this day (YYYY-MM-DD). Empty for all of them.",
+        "format": "date",
+        "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$",
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.site_url ?? '') | trim | replace('/wp-json', '') | replace('/wp-admin', '') | match('^(https?://[^?#]*[^/?#])/*$', 1) }}",
+    "key": "{{ (config.consumer_key ?? '') | trim }}",
+    "secret": "{{ (config.consumer_secret ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "The site address is a web address such as https://www.example.com."
+    },
+    {
+      "when": "{{ not vars.key or not vars.secret }}",
+      "message": "Fill in the consumer key and secret (Forms, Settings, REST API)."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/wp-json/gf/v2",
+    "auth": {
+      "type": "basic",
+      "username": "{{ vars.key }}",
+      "password": "{{ vars.secret }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.code }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/forms"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Gravity Forms ({{ vars.url | host }}) refused the key ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 404,
+        "message": "No Gravity Forms REST API at {{ vars.url }} ({{ error ?? \"not found\" }}). Check the address, and that the REST API is on (Forms, Settings, REST API)."
+      }
+    ],
+    "success": "Connected to Gravity Forms at {{ vars.url | host }} ({{ response | length }} forms)."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "paginate": {
+      "type": "none"
+    },
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "forms",
+      "records": {
+        "hook": "formList"
+      },
+      "request": {
+        "path": "/forms"
+      },
+      "columns": {
+        "id": "integer",
+        "title": "string",
+        "entries": "integer"
+      }
+    },
+    {
+      "name": "entries",
+      "records": "entries",
+      "request": {
+        "path": "/entries",
+        "query": {
+          "paging[page_size]": 100,
+          "paging[current_page]": "{{ page.number }}",
+          "sorting[key]": "id",
+          "sorting[direction]": "ASC",
+          "search": "{\"status\":\"active\",\"start_date\":\"{{ start | date }}\"}"
+        }
+      },
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "startAt": 1
+      },
+      "incremental": {
+        "cursor": "created_at",
+        "start": "{{ config.start_date or '2010-01-01' }}",
+        "lookback": "1d",
+        "filter": true
+      },
+      "columns": {
+        "id": "integer",
+        "form_id": "integer",
+        "post_id": "integer",
+        "status": "string",
+        "created_by": "integer",
+        "created_at": {
+          "type": "timestamp",
+          "value": "{{ if(record.date_created, concat(record.date_created | replace(' ', 'T'), 'Z')) }}"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "value": "{{ if(record.date_updated, concat(record.date_updated | replace(' ', 'T'), 'Z')) }}"
+        },
+        "is_starred": {
+          "type": "boolean",
+          "value": "{{ record.is_starred == '1' or record.is_starred == 1 or record.is_starred == true }}"
+        },
+        "is_read": {
+          "type": "boolean",
+          "value": "{{ record.is_read == '1' or record.is_read == 1 or record.is_read == true }}"
+        },
+        "ip": "string",
+        "source_url": "string",
+        "user_agent": "string",
+        "currency": "string",
+        "payment_status": "string",
+        "payment_amount": "number",
+        "payment_method": "string",
+        "transaction_id": "string",
+        "answers": {
+          "type": "json",
+          "value": "{{ answers(record) }}"
+        }
+      }
+    }
+  ]
+}
