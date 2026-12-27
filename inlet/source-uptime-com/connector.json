@@ -1,0 +1,176 @@
+{
+  "inlet": 1,
+  "type": "source-uptime-com",
+  "displayName": "Uptime.com",
+  "description": "Reads the checks, alerts, outages, check tags and contacts of an Uptime.com account.",
+  "icon": {
+    "badge": "UP",
+    "color": "#1aaa55"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-uptime-com",
+  "spec": {
+    "type": "object",
+    "title": "Uptime.com",
+    "required": [
+      "token"
+    ],
+    "properties": {
+      "token": {
+        "type": "string",
+        "title": "API token",
+        "description": "In Uptime.com, Settings → API → Get API token.",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste an Uptime.com API token (Settings → API)."
+    }
+  ],
+  "requester": {
+    "base": "https://uptime.com/api/v1",
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "Token {{ vars.token }}"
+    },
+    "error": [
+      "{{ response.messages.detail }}",
+      "{{ response.detail }}",
+      "{{ response.messages.errors }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/checks/",
+      "query": {
+        "page_size": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Uptime.com refused the API token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Uptime.com ({{ response.count }} checks)."
+  },
+  "defaults": {
+    "primaryKey": "pk",
+    "records": "results",
+    "paginate": {
+      "type": "next_url",
+      "url": "{{ response.next }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "checks",
+      "request": {
+        "path": "/checks/",
+        "query": {
+          "page_size": 250
+        }
+      },
+      "columns": {
+        "pk": "integer",
+        "name": "string",
+        "check_type": "string",
+        "msp_address": "string",
+        "msp_interval": "integer",
+        "msp_sensitivity": "integer",
+        "msp_threshold": "integer",
+        "is_paused": "boolean",
+        "state_is_up": "boolean",
+        "state_changed_at": "timestamp",
+        "monitoring_service_type": "string",
+        "locations": "json",
+        "tags": "json",
+        "contact_groups": "json",
+        "created_at": "timestamp",
+        "modified_at": "timestamp"
+      }
+    },
+    {
+      "name": "alerts",
+      "request": {
+        "path": "/alerts/",
+        "query": {
+          "page_size": 250
+        }
+      },
+      "columns": {
+        "pk": "integer",
+        "created_at": "timestamp",
+        "check_pk": "integer",
+        "check_name": "string",
+        "check_type": "string",
+        "check_address": "string",
+        "state": "string",
+        "output": "string",
+        "location": "string",
+        "ignored": "boolean",
+        "resolved": "boolean"
+      }
+    },
+    {
+      "name": "outages",
+      "request": {
+        "path": "/outages/",
+        "query": {
+          "page_size": 250
+        }
+      },
+      "columns": {
+        "pk": "integer",
+        "created_at": "timestamp",
+        "resolved_at": "timestamp",
+        "duration_secs": "integer",
+        "check_pk": "integer",
+        "check_name": "string",
+        "check_type": "string",
+        "check_address": "string",
+        "state_is_up": "boolean",
+        "ignored": "boolean",
+        "num_locations_down": "integer",
+        "all_alerts": "json"
+      }
+    },
+    {
+      "name": "check_tags",
+      "request": {
+        "path": "/check-tags/",
+        "query": {
+          "page_size": 250
+        }
+      },
+      "columns": {
+        "pk": "integer",
+        "tag": "string",
+        "color_hex": "string"
+      }
+    },
+    {
+      "name": "contacts",
+      "request": {
+        "path": "/contacts/",
+        "query": {
+          "page_size": 250
+        }
+      },
+      "columns": {
+        "pk": "integer",
+        "name": "string"
+      }
+    }
+  ]
+}
