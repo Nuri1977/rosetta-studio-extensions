@@ -1,0 +1,160 @@
+{
+  "inlet": 1,
+  "type": "source-nethunt-crm",
+  "displayName": "NetHunt CRM",
+  "description": "Reads the folders, folder fields and records of a NetHunt CRM workspace.",
+  "icon": {
+    "badge": "NH",
+    "color": "#1a73e8"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-nethunt-crm",
+  "spec": {
+    "type": "object",
+    "title": "NetHunt CRM",
+    "required": [
+      "email",
+      "api_key"
+    ],
+    "properties": {
+      "email": {
+        "type": "string",
+        "title": "Email",
+        "description": "The email address you sign in to NetHunt CRM with.",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "Your NetHunt API key: in NetHunt CRM, Settings → Integrations → API key.",
+        "secret": true,
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "Read records created on or after this day (YYYY-MM-DD). Empty for all of them.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "email": "{{ (config.email ?? '') | trim }}",
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.email }}",
+      "message": "Fill in the email address you sign in to NetHunt CRM with."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a NetHunt API key."
+    }
+  ],
+  "requester": {
+    "base": "https://nethunt.com/api/v1/zapier",
+    "auth": {
+      "type": "basic",
+      "username": "{{ vars.email }}",
+      "password": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.error }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/triggers/readable-folder"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "NetHunt CRM refused the email and API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to NetHunt CRM as {{ vars.email }}."
+  },
+  "defaults": {
+    "records": "",
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "folders",
+      "primaryKey": "id",
+      "request": {
+        "path": "/triggers/readable-folder"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string"
+      }
+    },
+    {
+      "name": "folder_fields",
+      "primaryKey": [
+        "folder_id",
+        "name"
+      ],
+      "slices": {
+        "type": "parent",
+        "stream": "folders"
+      },
+      "request": {
+        "path": "/triggers/folder-field/{{ slice.parent.id }}"
+      },
+      "columns": {
+        "folder_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "name": "string"
+      }
+    },
+    {
+      "name": "records",
+      "primaryKey": "id",
+      "dedupe": true,
+      "slices": {
+        "type": "parent",
+        "stream": "folders"
+      },
+      "incremental": {
+        "cursor": "created_at",
+        "start": "{{ config.start_date or '2000-01-01' }}",
+        "floor": "{{ config.start_date }}",
+        "filter": true
+      },
+      "request": {
+        "path": "/triggers/new-record/{{ slice.parent.id }}",
+        "query": {
+          "since": "{{ start | iso }}",
+          "limit": "1000"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "folder_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "folder_name": {
+          "type": "string",
+          "value": "{{ slice.parent.name }}"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "fields": "json"
+      }
+    }
+  ]
+}

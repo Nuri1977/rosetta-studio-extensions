@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-nethunt-crm",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: NetHunt CRM",
+  "description": "A NetHunt CRM source for Rosetta Inlet: reads the folders, folder fields and records of a NetHunt CRM workspace.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
