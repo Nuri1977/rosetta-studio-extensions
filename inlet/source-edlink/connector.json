@@ -1,0 +1,213 @@
+{
+  "inlet": 1,
+  "type": "source-edlink",
+  "displayName": "Edlink",
+  "description": "Reads the districts, schools, classes, people and enrollments that an Edlink integration shares.",
+  "icon": {
+    "badge": "ED",
+    "color": "#006aff"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-edlink",
+  "spec": {
+    "type": "object",
+    "title": "Edlink",
+    "required": [
+      "access_token"
+    ],
+    "properties": {
+      "access_token": {
+        "type": "string",
+        "title": "Integration access token",
+        "description": "The integration's access token, from the Edlink dashboard: Integrations → the integration → Access token.",
+        "secret": true,
+        "order": 0
+      },
+      "page_size": {
+        "type": "integer",
+        "title": "Page size",
+        "description": "Records per page (the $first parameter).",
+        "default": 1000,
+        "minimum": 1,
+        "maximum": 10000,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.access_token ?? '') | trim }}",
+    "size": "{{ config.page_size ?? 1000 }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste an Edlink integration access token."
+    }
+  ],
+  "requester": {
+    "base": "https://ed.link/api/v2/graph",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response[\"$errors\"][0].message }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/districts",
+      "query": {
+        "$first": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Edlink refused the access token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Edlink."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "$data",
+    "paginate": {
+      "type": "next_url",
+      "url": "{{ response[\"$next\"] }}"
+    },
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "districts",
+      "request": {
+        "path": "/districts",
+        "query": {
+          "$first": "{{ vars.size }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "created_date": "timestamp",
+        "updated_date": "timestamp",
+        "name": "string",
+        "locale": "string",
+        "time_zone": "string",
+        "picture_url": "string",
+        "location": "json",
+        "identifiers": "json",
+        "properties": "json"
+      }
+    },
+    {
+      "name": "schools",
+      "request": {
+        "path": "/schools",
+        "query": {
+          "$first": "{{ vars.size }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "created_date": "timestamp",
+        "updated_date": "timestamp",
+        "name": "string",
+        "district_id": "string",
+        "locale": "string",
+        "time_zone": "string",
+        "picture_url": "string",
+        "grade_levels": "json",
+        "address": "json",
+        "identifiers": "json",
+        "properties": "json"
+      }
+    },
+    {
+      "name": "classes",
+      "request": {
+        "path": "/classes",
+        "query": {
+          "$first": "{{ vars.size }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "created_date": "timestamp",
+        "updated_date": "timestamp",
+        "name": "string",
+        "description": "string",
+        "state": "string",
+        "school_id": "string",
+        "district_id": "string",
+        "course_id": "string",
+        "session_ids": "json",
+        "subjects": "json",
+        "grade_levels": "json",
+        "periods": "json",
+        "locale": "string",
+        "time_zone": "string",
+        "picture_url": "string",
+        "identifiers": "json",
+        "properties": "json"
+      }
+    },
+    {
+      "name": "people",
+      "request": {
+        "path": "/people",
+        "query": {
+          "$first": "{{ vars.size }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "created_date": "timestamp",
+        "updated_date": "timestamp",
+        "first_name": "string",
+        "middle_name": "string",
+        "last_name": "string",
+        "display_name": "string",
+        "email": "string",
+        "phone": "string",
+        "roles": "json",
+        "locale": "string",
+        "time_zone": "string",
+        "graduation_year": "integer",
+        "grade_levels": "json",
+        "district_id": "string",
+        "school_ids": "json",
+        "picture_url": "string",
+        "identifiers": "json",
+        "properties": "json"
+      }
+    },
+    {
+      "name": "enrollments",
+      "request": {
+        "path": "/enrollments",
+        "query": {
+          "$first": "{{ vars.size }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "created_date": "timestamp",
+        "updated_date": "timestamp",
+        "role": "string",
+        "primary": "boolean",
+        "state": "string",
+        "start_date": "date",
+        "end_date": "date",
+        "class_id": "string",
+        "section_id": "string",
+        "person_id": "string",
+        "identifiers": "json",
+        "properties": "json"
+      }
+    }
+  ]
+}
