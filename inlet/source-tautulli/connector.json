@@ -1,0 +1,227 @@
+{
+  "inlet": 1,
+  "type": "source-tautulli",
+  "displayName": "Tautulli",
+  "description": "Reads the watch history, users, libraries and recently added items that Tautulli keeps for a Plex Media Server.",
+  "icon": {
+    "badge": "TA",
+    "color": "#e5a00d"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-tautulli",
+  "spec": {
+    "type": "object",
+    "title": "Tautulli",
+    "required": [
+      "url",
+      "api_key"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Server address",
+        "description": "The address you open Tautulli at, such as http://192.168.1.10:8181 (with the HTTP root if you set one).",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "In Tautulli, Settings → Web Interface → API (turn on the API and show the key).",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)/*$', 1) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the Tautulli server address, starting with http:// or https://."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste the Tautulli API key."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}",
+    "auth": {
+      "type": "query",
+      "name": "apikey",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/api/v2",
+      "query": {
+        "cmd": "get_tautulli_info"
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          400,
+          401
+        ],
+        "message": "Tautulli refused the API key ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 404,
+        "message": "No Tautulli API at that address."
+      }
+    ],
+    "fail": [
+      {
+        "when": "{{ response.response.result != 'success' }}",
+        "message": "Tautulli refused the request ({{ response.response.message ?? 'no message' }})."
+      }
+    ],
+    "success": "Connected to Tautulli {{ response.response.data.tautulli_version }}."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "history",
+      "primaryKey": "id",
+      "request": {
+        "path": "/api/v2",
+        "query": {
+          "cmd": "get_history",
+          "length": 100,
+          "start": "{{ page.offset }}",
+          "order_column": "date",
+          "order_dir": "asc",
+          "after": "{{ start | minus_days(1) | date }}"
+        }
+      },
+      "records": "response.data.data",
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "incremental": {
+        "cursor": "date",
+        "filter": true
+      },
+      "columns": {
+        "id": "integer",
+        "reference_id": "integer",
+        "row_id": "integer",
+        "date": "timestamp",
+        "started": "timestamp",
+        "stopped": "timestamp",
+        "duration": "integer",
+        "paused_counter": "integer",
+        "user_id": "integer",
+        "user": "string",
+        "friendly_name": "string",
+        "platform": "string",
+        "product": "string",
+        "player": "string",
+        "ip_address": "string",
+        "live": "boolean",
+        "media_type": "string",
+        "rating_key": "integer",
+        "parent_rating_key": "integer",
+        "grandparent_rating_key": "integer",
+        "full_title": "string",
+        "title": "string",
+        "parent_title": "string",
+        "grandparent_title": "string",
+        "year": "integer",
+        "media_index": "integer",
+        "parent_media_index": "integer",
+        "watched_status": "number",
+        "percent_complete": "integer",
+        "transcode_decision": "string",
+        "group_count": "integer"
+      }
+    },
+    {
+      "name": "users",
+      "primaryKey": "user_id",
+      "request": {
+        "path": "/api/v2",
+        "query": {
+          "cmd": "get_users"
+        }
+      },
+      "records": "response.data",
+      "columns": {
+        "user_id": "integer",
+        "row_id": "integer",
+        "username": "string",
+        "friendly_name": "string",
+        "email": "string",
+        "is_active": "boolean",
+        "is_admin": "boolean",
+        "is_home_user": "boolean",
+        "is_allow_sync": "boolean",
+        "is_restricted": "boolean",
+        "do_notify": "boolean",
+        "keep_history": "boolean",
+        "allow_guest": "boolean",
+        "shared_libraries": "json"
+      }
+    },
+    {
+      "name": "libraries",
+      "primaryKey": "section_id",
+      "request": {
+        "path": "/api/v2",
+        "query": {
+          "cmd": "get_libraries"
+        }
+      },
+      "records": "response.data",
+      "columns": {
+        "section_id": "integer",
+        "section_name": "string",
+        "section_type": "string",
+        "agent": "string",
+        "count": "integer",
+        "parent_count": "integer",
+        "child_count": "integer",
+        "is_active": "boolean"
+      }
+    },
+    {
+      "name": "recently_added",
+      "primaryKey": "rating_key",
+      "request": {
+        "path": "/api/v2",
+        "query": {
+          "cmd": "get_recently_added",
+          "count": 100
+        }
+      },
+      "records": "response.data.recently_added",
+      "columns": {
+        "rating_key": "integer",
+        "parent_rating_key": "integer",
+        "grandparent_rating_key": "integer",
+        "added_at": "timestamp",
+        "media_type": "string",
+        "title": "string",
+        "parent_title": "string",
+        "grandparent_title": "string",
+        "full_title": "string",
+        "year": "integer",
+        "media_index": "integer",
+        "parent_media_index": "integer",
+        "section_id": "integer",
+        "library_name": "string"
+      }
+    }
+  ]
+}

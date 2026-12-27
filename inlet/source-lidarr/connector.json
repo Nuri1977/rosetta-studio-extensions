@@ -1,0 +1,355 @@
+{
+  "inlet": 1,
+  "type": "source-lidarr",
+  "displayName": "Lidarr",
+  "description": "Reads the artists, albums, download history, queue, quality profiles and tags of a Lidarr server.",
+  "icon": {
+    "badge": "LI",
+    "color": "#00a65b"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-lidarr",
+  "spec": {
+    "type": "object",
+    "title": "Lidarr",
+    "required": [
+      "url",
+      "api_key"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Server address",
+        "description": "The address you open Lidarr at, such as http://192.168.1.10:8686 (with the URL base if you set one).",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "In Lidarr, Settings → General → Security → API Key.",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)/*$', 1) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the Lidarr server address, starting with http:// or https://."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste the Lidarr API key."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}",
+    "auth": {
+      "type": "header",
+      "name": "X-Api-Key",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/api/v1/system/status"
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "Lidarr refused the API key."
+      },
+      {
+        "status": 404,
+        "message": "No Lidarr API at that address; check the address and its URL base."
+      }
+    ],
+    "fail": [
+      {
+        "when": "{{ response.appName != 'Lidarr' }}",
+        "message": "That address answers, but it is not Lidarr."
+      }
+    ],
+    "success": "Connected to Lidarr {{ response.version }}."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "primaryKey": "id"
+  },
+  "streams": [
+    {
+      "name": "artists",
+      "request": {
+        "path": "/api/v1/artist"
+      },
+      "records": "",
+      "columns": {
+        "id": "integer",
+        "artist_name": {
+          "type": "string",
+          "from": "artistName"
+        },
+        "sort_name": {
+          "type": "string",
+          "from": "sortName"
+        },
+        "foreign_artist_id": {
+          "type": "string",
+          "from": "foreignArtistId"
+        },
+        "status": "string",
+        "ended": "boolean",
+        "artist_type": {
+          "type": "string",
+          "from": "artistType"
+        },
+        "disambiguation": "string",
+        "overview": "string",
+        "monitored": "boolean",
+        "monitor_new_items": {
+          "type": "string",
+          "from": "monitorNewItems"
+        },
+        "quality_profile_id": {
+          "type": "integer",
+          "from": "qualityProfileId"
+        },
+        "metadata_profile_id": {
+          "type": "integer",
+          "from": "metadataProfileId"
+        },
+        "path": "string",
+        "root_folder_path": {
+          "type": "string",
+          "from": "rootFolderPath"
+        },
+        "genres": "json",
+        "tags": "json",
+        "statistics": "json",
+        "ratings": "json",
+        "added": "timestamp"
+      }
+    },
+    {
+      "name": "albums",
+      "request": {
+        "path": "/api/v1/album"
+      },
+      "records": "",
+      "columns": {
+        "id": "integer",
+        "artist_id": {
+          "type": "integer",
+          "from": "artistId"
+        },
+        "title": "string",
+        "disambiguation": "string",
+        "foreign_album_id": {
+          "type": "string",
+          "from": "foreignAlbumId"
+        },
+        "album_type": {
+          "type": "string",
+          "from": "albumType"
+        },
+        "secondary_types": {
+          "type": "json",
+          "from": "secondaryTypes"
+        },
+        "monitored": "boolean",
+        "any_release_ok": {
+          "type": "boolean",
+          "from": "anyReleaseOk"
+        },
+        "profile_id": {
+          "type": "integer",
+          "from": "profileId"
+        },
+        "duration": "integer",
+        "medium_count": {
+          "type": "integer",
+          "from": "mediumCount"
+        },
+        "release_date": {
+          "type": "timestamp",
+          "from": "releaseDate"
+        },
+        "genres": "json",
+        "statistics": "json",
+        "ratings": "json",
+        "added": "timestamp"
+      }
+    },
+    {
+      "name": "history",
+      "request": {
+        "path": "/api/v1/history",
+        "query": {
+          "page": "{{ page.number }}",
+          "pageSize": 100,
+          "sortKey": "date",
+          "sortDirection": "descending"
+        }
+      },
+      "records": "records",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "startAt": 1,
+        "stop": "{{ response.page * response.pageSize >= response.totalRecords or (response.records | length) == 0 or (response.records[-1].date | unix) < ((start ?? '1970-01-01T00:00:00Z') | unix) }}"
+      },
+      "incremental": {
+        "cursor": "date",
+        "filter": true
+      },
+      "columns": {
+        "id": "integer",
+        "artist_id": {
+          "type": "integer",
+          "from": "artistId"
+        },
+        "album_id": {
+          "type": "integer",
+          "from": "albumId"
+        },
+        "track_id": {
+          "type": "integer",
+          "from": "trackId"
+        },
+        "source_title": {
+          "type": "string",
+          "from": "sourceTitle"
+        },
+        "event_type": {
+          "type": "string",
+          "from": "eventType"
+        },
+        "date": "timestamp",
+        "download_id": {
+          "type": "string",
+          "from": "downloadId"
+        },
+        "quality": "json",
+        "custom_formats": {
+          "type": "json",
+          "from": "customFormats"
+        },
+        "custom_format_score": {
+          "type": "integer",
+          "from": "customFormatScore"
+        },
+        "quality_cutoff_not_met": {
+          "type": "boolean",
+          "from": "qualityCutoffNotMet"
+        },
+        "data": "json"
+      }
+    },
+    {
+      "name": "queue",
+      "request": {
+        "path": "/api/v1/queue",
+        "query": {
+          "page": "{{ page.number }}",
+          "pageSize": 100
+        }
+      },
+      "records": "records",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "startAt": 1,
+        "stop": "{{ response.page * response.pageSize >= response.totalRecords }}"
+      },
+      "columns": {
+        "id": "integer",
+        "artist_id": {
+          "type": "integer",
+          "from": "artistId"
+        },
+        "album_id": {
+          "type": "integer",
+          "from": "albumId"
+        },
+        "title": "string",
+        "status": "string",
+        "tracked_download_status": {
+          "type": "string",
+          "from": "trackedDownloadStatus"
+        },
+        "tracked_download_state": {
+          "type": "string",
+          "from": "trackedDownloadState"
+        },
+        "protocol": "string",
+        "download_client": {
+          "type": "string",
+          "from": "downloadClient"
+        },
+        "indexer": "string",
+        "size": "number",
+        "sizeleft": "number",
+        "timeleft": "string",
+        "estimated_completion_time": {
+          "type": "timestamp",
+          "from": "estimatedCompletionTime"
+        },
+        "added": "timestamp",
+        "quality": "json",
+        "error_message": {
+          "type": "string",
+          "from": "errorMessage"
+        }
+      }
+    },
+    {
+      "name": "quality_profiles",
+      "request": {
+        "path": "/api/v1/qualityprofile"
+      },
+      "records": "",
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "upgrade_allowed": {
+          "type": "boolean",
+          "from": "upgradeAllowed"
+        },
+        "cutoff": "integer",
+        "min_format_score": {
+          "type": "integer",
+          "from": "minFormatScore"
+        },
+        "cutoff_format_score": {
+          "type": "integer",
+          "from": "cutoffFormatScore"
+        },
+        "items": "json",
+        "format_items": {
+          "type": "json",
+          "from": "formatItems"
+        }
+      }
+    },
+    {
+      "name": "tags",
+      "request": {
+        "path": "/api/v1/tag"
+      },
+      "records": "",
+      "columns": {
+        "id": "integer",
+        "label": "string"
+      }
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-radarr",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Radarr",
+  "description": "A Radarr source for Rosetta Inlet: reads the movies, download history, queue, quality profiles and tags of a Radarr server.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

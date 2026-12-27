@@ -1,0 +1,352 @@
+{
+  "inlet": 1,
+  "type": "source-komga",
+  "displayName": "Komga",
+  "description": "Reads the libraries, series, books, collections and read lists of a Komga comics and ebook server.",
+  "icon": {
+    "badge": "KO",
+    "color": "#005ed3"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-komga",
+  "spec": {
+    "type": "object",
+    "title": "Komga",
+    "required": [
+      "url",
+      "api_key"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Server address",
+        "description": "The address you open Komga at, such as http://192.168.1.10:25600.",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "In Komga, Account Settings → API Keys → Generate API key (Komga 1.14 or later).",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)/*$', 1) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the Komga server address, starting with http:// or https://."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Komga API key."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/api",
+    "auth": {
+      "type": "header",
+      "name": "X-API-Key",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/v2/users/me"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Komga refused the API key ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 404,
+        "message": "No Komga API at that address."
+      }
+    ],
+    "success": "Connected to Komga as {{ response.email }}."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "primaryKey": "id"
+  },
+  "streams": [
+    {
+      "name": "libraries",
+      "request": {
+        "path": "/v1/libraries"
+      },
+      "records": "",
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "root": "string",
+        "unavailable": "boolean",
+        "scan_interval": {
+          "type": "string",
+          "from": "scanInterval"
+        },
+        "import_comic_info_book": {
+          "type": "boolean",
+          "from": "importComicInfoBook"
+        },
+        "import_epub_book": {
+          "type": "boolean",
+          "from": "importEpubBook"
+        },
+        "series_cover": {
+          "type": "string",
+          "from": "seriesCover"
+        },
+        "oneshots_directory": {
+          "type": "string",
+          "from": "oneshotsDirectory"
+        }
+      }
+    },
+    {
+      "name": "series",
+      "request": {
+        "path": "/v1/series",
+        "query": {
+          "page": "{{ page.number }}",
+          "size": 100,
+          "sort": "createdDate,asc"
+        }
+      },
+      "records": "content",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "startAt": 0,
+        "stop": "{{ response.last }}"
+      },
+      "columns": {
+        "id": "string",
+        "library_id": {
+          "type": "string",
+          "from": "libraryId"
+        },
+        "name": "string",
+        "url": "string",
+        "books_count": {
+          "type": "integer",
+          "from": "booksCount"
+        },
+        "books_read_count": {
+          "type": "integer",
+          "from": "booksReadCount"
+        },
+        "books_unread_count": {
+          "type": "integer",
+          "from": "booksUnreadCount"
+        },
+        "books_in_progress_count": {
+          "type": "integer",
+          "from": "booksInProgressCount"
+        },
+        "status": {
+          "type": "string",
+          "from": "metadata.status"
+        },
+        "title": {
+          "type": "string",
+          "from": "metadata.title"
+        },
+        "publisher": {
+          "type": "string",
+          "from": "metadata.publisher"
+        },
+        "language": {
+          "type": "string",
+          "from": "metadata.language"
+        },
+        "age_rating": {
+          "type": "integer",
+          "from": "metadata.ageRating"
+        },
+        "metadata": "json",
+        "books_metadata": {
+          "type": "json",
+          "from": "booksMetadata"
+        },
+        "deleted": "boolean",
+        "oneshot": "boolean",
+        "created": "timestamp",
+        "last_modified": {
+          "type": "timestamp",
+          "from": "lastModified"
+        },
+        "file_last_modified": {
+          "type": "timestamp",
+          "from": "fileLastModified"
+        }
+      }
+    },
+    {
+      "name": "books",
+      "request": {
+        "path": "/v1/books",
+        "query": {
+          "page": "{{ page.number }}",
+          "size": 100,
+          "sort": "createdDate,asc"
+        }
+      },
+      "records": "content",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "startAt": 0,
+        "stop": "{{ response.last }}"
+      },
+      "columns": {
+        "id": "string",
+        "series_id": {
+          "type": "string",
+          "from": "seriesId"
+        },
+        "series_title": {
+          "type": "string",
+          "from": "seriesTitle"
+        },
+        "library_id": {
+          "type": "string",
+          "from": "libraryId"
+        },
+        "name": "string",
+        "url": "string",
+        "number": "integer",
+        "size_bytes": {
+          "type": "integer",
+          "from": "sizeBytes"
+        },
+        "media_type": {
+          "type": "string",
+          "from": "media.mediaType"
+        },
+        "media_status": {
+          "type": "string",
+          "from": "media.status"
+        },
+        "pages_count": {
+          "type": "integer",
+          "from": "media.pagesCount"
+        },
+        "title": {
+          "type": "string",
+          "from": "metadata.title"
+        },
+        "release_date": {
+          "type": "date",
+          "from": "metadata.releaseDate"
+        },
+        "metadata": "json",
+        "read_progress": {
+          "type": "json",
+          "from": "readProgress"
+        },
+        "deleted": "boolean",
+        "oneshot": "boolean",
+        "file_hash": {
+          "type": "string",
+          "from": "fileHash"
+        },
+        "created": "timestamp",
+        "last_modified": {
+          "type": "timestamp",
+          "from": "lastModified"
+        },
+        "file_last_modified": {
+          "type": "timestamp",
+          "from": "fileLastModified"
+        }
+      }
+    },
+    {
+      "name": "collections",
+      "request": {
+        "path": "/v1/collections",
+        "query": {
+          "page": "{{ page.number }}",
+          "size": 100,
+          "sort": "createdDate,asc"
+        }
+      },
+      "records": "content",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "startAt": 0,
+        "stop": "{{ response.last }}"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "ordered": "boolean",
+        "series_ids": {
+          "type": "json",
+          "from": "seriesIds"
+        },
+        "filtered": "boolean",
+        "created_date": {
+          "type": "timestamp",
+          "from": "createdDate"
+        },
+        "last_modified_date": {
+          "type": "timestamp",
+          "from": "lastModifiedDate"
+        }
+      }
+    },
+    {
+      "name": "read_lists",
+      "request": {
+        "path": "/v1/readlists",
+        "query": {
+          "page": "{{ page.number }}",
+          "size": 100,
+          "sort": "createdDate,asc"
+        }
+      },
+      "records": "content",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "startAt": 0,
+        "stop": "{{ response.last }}"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "summary": "string",
+        "ordered": "boolean",
+        "book_ids": {
+          "type": "json",
+          "from": "bookIds"
+        },
+        "filtered": "boolean",
+        "created_date": {
+          "type": "timestamp",
+          "from": "createdDate"
+        },
+        "last_modified_date": {
+          "type": "timestamp",
+          "from": "lastModifiedDate"
+        }
+      }
+    }
+  ]
+}

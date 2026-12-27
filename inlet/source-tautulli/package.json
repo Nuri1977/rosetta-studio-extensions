@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-tautulli",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Tautulli",
+  "description": "A Tautulli source for Rosetta Inlet: reads the watch history, users, libraries and recently added items that Tautulli keeps for a Plex Media Server.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
