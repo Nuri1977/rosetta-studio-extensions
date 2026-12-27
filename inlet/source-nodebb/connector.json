@@ -1,0 +1,271 @@
+{
+  "inlet": 1,
+  "type": "source-nodebb",
+  "displayName": "NodeBB",
+  "description": "Reads the categories, topics, posts, users, groups and tags of a NodeBB forum.",
+  "icon": {
+    "badge": "NB",
+    "color": "#3e4a5a"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-nodebb",
+  "spec": {
+    "type": "object",
+    "title": "NodeBB",
+    "required": [
+      "url",
+      "token"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Forum address",
+        "description": "The address of your NodeBB forum, such as https://forum.example.com.",
+        "order": 0
+      },
+      "token": {
+        "type": "string",
+        "title": "API token",
+        "description": "A token from the admin panel: Settings → API Access → Create Token (a user token, or a master token with a user ID).",
+        "secret": true,
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read posts from this date on the first sync, such as 2026-01-01. Leave empty for every post.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)(/api)?/*$', 1) }}",
+    "token": "{{ (config.token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the forum address, starting with http:// or https://."
+    },
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Enter a NodeBB API token."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/api",
+    "headers": {
+      "Authorization": "Bearer {{ vars.token }}"
+    },
+    "error": [
+      "{{ response.status.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "method": "POST",
+      "path": "/v3/ping"
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "NodeBB refused the API token ({{ error ?? \"not authorised\" }}); make a new one under Settings → API Access."
+      },
+      {
+        "status": 404,
+        "message": "No NodeBB API at that address."
+      }
+    ],
+    "success": "Connected to NodeBB as user {{ response.response.uid ?? \"\" }}."
+  },
+  "defaults": {
+    "primaryKey": "id"
+  },
+  "streams": [
+    {
+      "name": "categories",
+      "request": {
+        "path": "/categories"
+      },
+      "records": "categories",
+      "primaryKey": "cid",
+      "columns": {
+        "cid": "integer",
+        "name": "string",
+        "description": "string",
+        "slug": "string",
+        "parent_cid": {
+          "type": "integer",
+          "from": "parentCid"
+        },
+        "order": "integer",
+        "disabled": "boolean",
+        "link": "string",
+        "icon": "string",
+        "topic_count": "integer",
+        "post_count": "integer",
+        "total_topic_count": {
+          "type": "integer",
+          "from": "totalTopicCount"
+        },
+        "total_post_count": {
+          "type": "integer",
+          "from": "totalPostCount"
+        },
+        "children": "json"
+      }
+    },
+    {
+      "name": "topics",
+      "request": {
+        "path": "/recent",
+        "query": {
+          "page": "{{ page.number }}"
+        }
+      },
+      "records": "topics",
+      "paginate": {
+        "type": "page_number",
+        "size": 1,
+        "stop": "{{ (response.pagination.currentPage ?? 1) >= (response.pagination.pageCount ?? 1) }}"
+      },
+      "primaryKey": "tid",
+      "columns": {
+        "tid": "integer",
+        "cid": "integer",
+        "uid": "integer",
+        "title": "string",
+        "slug": "string",
+        "main_pid": {
+          "type": "integer",
+          "from": "mainPid"
+        },
+        "postcount": "integer",
+        "viewcount": "integer",
+        "postercount": "integer",
+        "upvotes": "integer",
+        "downvotes": "integer",
+        "votes": "integer",
+        "deleted": "boolean",
+        "locked": "boolean",
+        "pinned": "boolean",
+        "tags": {
+          "type": "json",
+          "value": "{{ (record.tags ?? []) | map('value') }}"
+        },
+        "timestamp": "timestamp",
+        "lastposttime": "timestamp"
+      }
+    },
+    {
+      "name": "posts",
+      "request": {
+        "path": "/topic/{{ slice.parent.tid }}",
+        "query": {
+          "page": "{{ page.number }}"
+        }
+      },
+      "records": "posts",
+      "paginate": {
+        "type": "page_number",
+        "size": 1,
+        "stop": "{{ (response.pagination.currentPage ?? 1) >= (response.pagination.pageCount ?? 1) }}"
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "topics",
+        "where": "{{ not start or record.lastposttime >= start }}"
+      },
+      "primaryKey": "pid",
+      "incremental": {
+        "cursor": "timestamp",
+        "start": "{{ config.start_date }}",
+        "filter": true
+      },
+      "columns": {
+        "pid": "integer",
+        "tid": "integer",
+        "uid": "integer",
+        "username": {
+          "type": "string",
+          "from": "user.username"
+        },
+        "content": "string",
+        "index": "integer",
+        "votes": "integer",
+        "upvotes": "integer",
+        "downvotes": "integer",
+        "deleted": "boolean",
+        "timestamp": "timestamp",
+        "edited": {
+          "type": "timestamp",
+          "value": "{{ if(record.edited, record.edited, null) }}"
+        }
+      }
+    },
+    {
+      "name": "users",
+      "request": {
+        "path": "/users",
+        "query": {
+          "page": "{{ page.number }}"
+        }
+      },
+      "records": "users",
+      "paginate": {
+        "type": "page_number",
+        "size": 1,
+        "stop": "{{ (response.pagination.currentPage ?? 1) >= (response.pagination.pageCount ?? 1) }}"
+      },
+      "primaryKey": "uid",
+      "columns": {
+        "uid": "integer",
+        "username": "string",
+        "userslug": "string",
+        "status": "string",
+        "postcount": "integer",
+        "reputation": "integer",
+        "banned": "boolean",
+        "joindate": "timestamp",
+        "lastonline": "timestamp"
+      }
+    },
+    {
+      "name": "groups",
+      "request": {
+        "path": "/groups"
+      },
+      "records": "groups",
+      "primaryKey": "slug",
+      "columns": {
+        "slug": "string",
+        "name": "string",
+        "description": "string",
+        "member_count": {
+          "type": "integer",
+          "from": "memberCount"
+        },
+        "private": "boolean",
+        "hidden": "boolean",
+        "system": "boolean",
+        "user_title": {
+          "type": "string",
+          "from": "userTitle"
+        },
+        "createtime": "timestamp"
+      }
+    },
+    {
+      "name": "tags",
+      "request": {
+        "path": "/tags"
+      },
+      "records": "tags",
+      "primaryKey": "value",
+      "columns": {
+        "value": "string",
+        "score": "integer"
+      }
+    }
+  ]
+}
