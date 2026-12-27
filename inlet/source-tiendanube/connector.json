@@ -1,0 +1,250 @@
+{
+  "inlet": 1,
+  "type": "source-tiendanube",
+  "displayName": "Tiendanube (Nuvemshop)",
+  "description": "Reads the products, orders, customers, categories and coupons of a Tiendanube (Nuvemshop) store.",
+  "icon": {
+    "badge": "TN",
+    "color": "#2c3357"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-tiendanube",
+  "spec": {
+    "type": "object",
+    "title": "Tiendanube (Nuvemshop)",
+    "required": [
+      "store_id",
+      "access_token"
+    ],
+    "properties": {
+      "store_id": {
+        "type": "string",
+        "title": "Store ID",
+        "description": "The number of the store (user_id), given with the access token when the app is installed.",
+        "pattern": "^\\s*\\d+\\s*$",
+        "order": 0
+      },
+      "access_token": {
+        "type": "string",
+        "title": "Access token",
+        "description": "The access token of an app installed in the store, with read access to products, orders, customers and coupons. Sent in the Authentication header.",
+        "secret": true,
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read products, orders and customers changed on or after this day (YYYY-MM-DD). Empty for all of them.",
+        "format": "date",
+        "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "store": "{{ (config.store_id ?? '') | trim }}",
+    "token": "{{ (config.access_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.store or not vars.token }}",
+      "message": "Fill in the store ID and an access token."
+    }
+  ],
+  "requester": {
+    "base": "https://api.tiendanube.com/v1/{{ vars.store }}",
+    "headers": {
+      "User-Agent": "Rosetta Studio Inlet (https://github.com/Nuri1977/rosetta-studio-extensions)"
+    },
+    "auth": {
+      "type": "header",
+      "name": "Authentication",
+      "value": "bearer {{ vars.token }}"
+    },
+    "error": [
+      "{{ response.description }}",
+      "{{ response.message }}",
+      "{{ response.error_description }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/store"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Tiendanube refused the access token ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 404,
+        "message": "No Tiendanube store {{ vars.store }} ({{ error ?? \"not found\" }})."
+      }
+    ],
+    "success": "Connected to the Tiendanube store {{ response.original_domain ?? vars.store }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "",
+    "paginate": {
+      "type": "link_header"
+    },
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "products",
+      "request": {
+        "path": "/products",
+        "query": {
+          "per_page": 200,
+          "updated_at_min": "{{ start | iso }}"
+        }
+      },
+      "incremental": {
+        "cursor": "updated_at",
+        "start": "{{ config.start_date or '2010-01-01' }}",
+        "lookback": "1h"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "json",
+        "description": "json",
+        "handle": "json",
+        "published": "boolean",
+        "free_shipping": "boolean",
+        "requires_shipping": "boolean",
+        "canonical_url": "string",
+        "brand": "string",
+        "tags": "string",
+        "category_ids": {
+          "type": "json",
+          "value": "{{ (record.categories ?? []) | map(\"id\") }}"
+        },
+        "variants": "json",
+        "images": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "orders",
+      "request": {
+        "path": "/orders",
+        "query": {
+          "per_page": 200,
+          "status": "any",
+          "updated_at_min": "{{ start | iso }}"
+        }
+      },
+      "incremental": {
+        "cursor": "updated_at",
+        "start": "{{ config.start_date or '2010-01-01' }}",
+        "lookback": "1h"
+      },
+      "columns": {
+        "id": "integer",
+        "number": "integer",
+        "token": "string",
+        "contact_email": "string",
+        "contact_name": "string",
+        "customer_id": {
+          "type": "integer",
+          "from": "customer.id"
+        },
+        "status": "string",
+        "payment_status": "string",
+        "shipping_status": "string",
+        "currency": "string",
+        "language": "string",
+        "gateway": "string",
+        "subtotal": "number",
+        "discount": "number",
+        "shipping_cost_customer": "number",
+        "total": "number",
+        "total_usd": "number",
+        "products": "json",
+        "shipping_address": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp",
+        "paid_at": "timestamp",
+        "closed_at": "timestamp",
+        "cancelled_at": "timestamp"
+      }
+    },
+    {
+      "name": "customers",
+      "request": {
+        "path": "/customers",
+        "query": {
+          "per_page": 200,
+          "updated_at_min": "{{ start | iso }}"
+        }
+      },
+      "incremental": {
+        "cursor": "updated_at",
+        "start": "{{ config.start_date or '2010-01-01' }}",
+        "lookback": "1h"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "email": "string",
+        "phone": "string",
+        "identification": "string",
+        "note": "string",
+        "total_spent": "number",
+        "total_spent_currency": "string",
+        "last_order_id": "integer",
+        "active": "boolean",
+        "accepts_marketing": "boolean",
+        "default_address": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "categories",
+      "request": {
+        "path": "/categories",
+        "query": {
+          "per_page": 200
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "json",
+        "handle": "json",
+        "parent": "integer",
+        "subcategories": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "coupons",
+      "request": {
+        "path": "/coupons",
+        "query": {
+          "per_page": 200
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "code": "string",
+        "type": "string",
+        "value": "number",
+        "valid": "boolean",
+        "used": "integer",
+        "max_uses": "integer",
+        "start_date": "date",
+        "end_date": "date",
+        "min_price": "number",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    }
+  ]
+}
