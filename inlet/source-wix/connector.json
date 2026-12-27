@@ -1,0 +1,348 @@
+{
+  "inlet": 1,
+  "type": "source-wix",
+  "displayName": "Wix",
+  "description": "Reads the contacts, store products, product collections and orders of a Wix site.",
+  "icon": {
+    "badge": "WX",
+    "color": "#116dff"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-wix",
+  "spec": {
+    "type": "object",
+    "title": "Wix",
+    "required": [
+      "api_key",
+      "site_id"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "In your Wix account (not the site), API Keys Manager → Generate API Key, with read permissions for Contacts, Wix Stores and eCommerce on the site.",
+        "secret": true,
+        "order": 0
+      },
+      "site_id": {
+        "type": "string",
+        "title": "Site ID",
+        "description": "The id in the address of the site's dashboard (manage.wix.com/dashboard/<site id>/...).",
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Orders since",
+        "description": "The first sync reads orders changed from this date (YYYY-MM-DD); later syncs read only orders made or changed since. Empty means the last 365 days.",
+        "format": "date",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "site": "{{ ((config.site_id ?? '') | trim) | match('([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})', 1) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Wix API key (API Keys Manager in your Wix account)."
+    },
+    {
+      "when": "{{ not vars.site }}",
+      "message": "Give the site ID, the id in the address of the site's dashboard (manage.wix.com/dashboard/<site id>)."
+    }
+  ],
+  "requester": {
+    "base": "https://www.wixapis.com",
+    "headers": {
+      "wix-site-id": "{{ vars.site }}"
+    },
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.details.applicationError.description }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/site-properties/v4/properties"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Wix refused the API key or site ID ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to the Wix site {{ response.properties.siteDisplayName ?? vars.site }}."
+  },
+  "streams": [
+    {
+      "name": "contacts",
+      "request": {
+        "path": "/contacts/v4/contacts",
+        "query": {
+          "paging.limit": 1000,
+          "paging.offset": "{{ page.offset }}"
+        }
+      },
+      "records": "contacts",
+      "primaryKey": "id",
+      "paginate": {
+        "type": "offset",
+        "size": 1000
+      },
+      "columns": {
+        "id": "string",
+        "revision": "integer",
+        "source_type": {
+          "type": "string",
+          "from": "source.sourceType"
+        },
+        "first_name": {
+          "type": "string",
+          "from": "info.name.first"
+        },
+        "last_name": {
+          "type": "string",
+          "from": "info.name.last"
+        },
+        "email": {
+          "type": "string",
+          "from": "primaryInfo.email"
+        },
+        "phone": {
+          "type": "string",
+          "from": "primaryInfo.phone"
+        },
+        "company": {
+          "type": "string",
+          "from": "info.company"
+        },
+        "job_title": {
+          "type": "string",
+          "from": "info.jobTitle"
+        },
+        "labels": {
+          "type": "json",
+          "from": "info.labelKeys.items"
+        },
+        "last_activity_type": {
+          "type": "string",
+          "from": "lastActivity.activityType"
+        },
+        "last_activity_date": {
+          "type": "timestamp",
+          "from": "lastActivity.activityDate"
+        },
+        "created_date": {
+          "type": "timestamp",
+          "from": "createdDate"
+        },
+        "updated_date": {
+          "type": "timestamp",
+          "from": "updatedDate"
+        }
+      }
+    },
+    {
+      "name": "products",
+      "request": {
+        "method": "POST",
+        "path": "/stores/v1/products/query",
+        "json": {
+          "query": {
+            "paging": {
+              "limit": 100,
+              "offset": "{{ page.offset }}"
+            }
+          }
+        }
+      },
+      "records": "products",
+      "primaryKey": "id",
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "slug": "string",
+        "sku": "string",
+        "visible": "boolean",
+        "product_type": {
+          "type": "string",
+          "from": "productType"
+        },
+        "brand": "string",
+        "price": {
+          "type": "number",
+          "from": "price.price"
+        },
+        "currency": {
+          "type": "string",
+          "from": "price.currency"
+        },
+        "in_stock": {
+          "type": "boolean",
+          "from": "stock.inStock"
+        },
+        "quantity": {
+          "type": "integer",
+          "from": "stock.quantity"
+        },
+        "inventory_status": {
+          "type": "string",
+          "from": "stock.inventoryStatus"
+        },
+        "collection_ids": {
+          "type": "json",
+          "from": "collectionIds"
+        },
+        "last_updated": {
+          "type": "timestamp",
+          "from": "lastUpdated"
+        },
+        "created_date": {
+          "type": "timestamp",
+          "from": "createdDate"
+        }
+      }
+    },
+    {
+      "name": "collections",
+      "request": {
+        "method": "POST",
+        "path": "/stores/v1/collections/query",
+        "json": {
+          "query": {
+            "paging": {
+              "limit": 100,
+              "offset": "{{ page.offset }}"
+            }
+          }
+        }
+      },
+      "records": "collections",
+      "primaryKey": "id",
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "slug": "string",
+        "visible": "boolean",
+        "number_of_products": {
+          "type": "integer",
+          "from": "numberOfProducts"
+        },
+        "description": "string"
+      }
+    },
+    {
+      "name": "orders",
+      "request": {
+        "method": "POST",
+        "path": "/ecom/v1/orders/search",
+        "json": {
+          "search": {
+            "cursorPaging": {
+              "limit": 100,
+              "cursor": "{{ page.token }}"
+            },
+            "filter": {
+              "updatedDate": {
+                "$gte": "{{ start | iso }}"
+              }
+            },
+            "sort": [
+              {
+                "fieldName": "updatedDate",
+                "order": "ASC"
+              }
+            ]
+          }
+        }
+      },
+      "records": "orders",
+      "primaryKey": "id",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.metadata.cursors.next }}",
+        "stop": "{{ not response.metadata.hasNext }}"
+      },
+      "incremental": {
+        "cursor": "updated_date",
+        "start": "{{ config.start_date or (now | minus('365d') | date) }}",
+        "sorted": true
+      },
+      "columns": {
+        "id": "string",
+        "number": "string",
+        "status": "string",
+        "payment_status": {
+          "type": "string",
+          "from": "paymentStatus"
+        },
+        "fulfillment_status": {
+          "type": "string",
+          "from": "fulfillmentStatus"
+        },
+        "currency": "string",
+        "buyer_contact_id": {
+          "type": "string",
+          "from": "buyerInfo.contactId"
+        },
+        "buyer_email": {
+          "type": "string",
+          "from": "buyerInfo.email"
+        },
+        "subtotal": {
+          "type": "number",
+          "from": "priceSummary.subtotal.amount"
+        },
+        "shipping": {
+          "type": "number",
+          "from": "priceSummary.shipping.amount"
+        },
+        "tax": {
+          "type": "number",
+          "from": "priceSummary.tax.amount"
+        },
+        "discount": {
+          "type": "number",
+          "from": "priceSummary.discount.amount"
+        },
+        "total": {
+          "type": "number",
+          "from": "priceSummary.total.amount"
+        },
+        "line_item_count": {
+          "type": "integer",
+          "value": "{{ record.lineItems | length }}"
+        },
+        "line_items": {
+          "type": "json",
+          "from": "lineItems"
+        },
+        "created_date": {
+          "type": "timestamp",
+          "from": "createdDate"
+        },
+        "updated_date": {
+          "type": "timestamp",
+          "from": "updatedDate"
+        }
+      }
+    }
+  ]
+}
