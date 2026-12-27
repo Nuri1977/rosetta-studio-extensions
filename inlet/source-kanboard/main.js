@@ -1,5 +1,5 @@
 'use strict';
-// Main half of the LibreNMS source for Rosetta Inlet. The connector is
+// Main half of the Kanboard source for Rosetta Inlet. The connector is
 // a config file (connector.json) that the Inlet core's connector engine runs; the core (rosetta-studio.inlet)
 // 0.2.0 or later must be installed and switched on first.
 
