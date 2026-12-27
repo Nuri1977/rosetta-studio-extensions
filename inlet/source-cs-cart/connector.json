@@ -1,0 +1,227 @@
+{
+  "inlet": 1,
+  "type": "source-cs-cart",
+  "displayName": "CS-Cart",
+  "description": "Reads the products, orders, users and categories of a CS-Cart or Multi-Vendor store.",
+  "icon": {
+    "badge": "CS",
+    "color": "#0f5aa7"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-cs-cart",
+  "spec": {
+    "type": "object",
+    "title": "CS-Cart",
+    "required": [
+      "store_url",
+      "email",
+      "api_key"
+    ],
+    "properties": {
+      "store_url": {
+        "type": "string",
+        "title": "Store address",
+        "description": "The address of the store, such as https://shop.example.com (the API is under /api).",
+        "order": 0
+      },
+      "email": {
+        "type": "string",
+        "title": "Admin email",
+        "description": "The email address of the administrator the API key belongs to.",
+        "order": 1
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "Administration, Administrators, edit the administrator, API access tab: turn on API access and copy the key.",
+        "secret": true,
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.store_url ?? '') | trim | replace('/api/2.0', '') | replace('/api', '') | match('^(https?://[^?#]*[^/?#])/*$', 1) }}",
+    "email": "{{ (config.email ?? '') | trim }}",
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "The store address is a web address such as https://shop.example.com."
+    },
+    {
+      "when": "{{ not vars.email or not vars.key }}",
+      "message": "Fill in the admin email and the API key."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/api/2.0",
+    "auth": {
+      "type": "basic",
+      "username": "{{ vars.email }}",
+      "password": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/products",
+      "query": {
+        "items_per_page": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "CS-Cart ({{ vars.url | host }}) refused the email and API key ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 404,
+        "message": "No CS-Cart API at {{ vars.url }}/api ({{ error ?? \"not found\" }})."
+      }
+    ],
+    "success": "Connected to the CS-Cart store at {{ vars.url | host }} ({{ response.params.total_items ?? 0 }} products)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "page_number",
+      "size": 100,
+      "startAt": 1
+    },
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "products",
+      "primaryKey": "product_id",
+      "records": "products",
+      "request": {
+        "path": "/products",
+        "query": {
+          "items_per_page": 100,
+          "page": "{{ page.number }}",
+          "sort_by": "product_id",
+          "sort_order": "asc"
+        }
+      },
+      "columns": {
+        "product_id": "integer",
+        "product": "string",
+        "product_code": "string",
+        "product_type": "string",
+        "status": "string",
+        "company_id": "integer",
+        "price": "number",
+        "list_price": "number",
+        "amount": "integer",
+        "weight": "number",
+        "main_category": "integer",
+        "category_ids": "json",
+        "seo_name": "string",
+        "created_at": {
+          "type": "timestamp",
+          "from": "timestamp"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updated_timestamp"
+        }
+      }
+    },
+    {
+      "name": "orders",
+      "primaryKey": "order_id",
+      "records": "orders",
+      "request": {
+        "path": "/orders",
+        "query": {
+          "items_per_page": 100,
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "order_id": "integer",
+        "parent_order_id": "integer",
+        "is_parent_order": "string",
+        "issuer_id": "integer",
+        "user_id": "integer",
+        "company_id": "integer",
+        "status": "string",
+        "total": "number",
+        "firstname": "string",
+        "lastname": "string",
+        "email": "string",
+        "phone": "string",
+        "company": "string",
+        "placed_at": {
+          "type": "timestamp",
+          "from": "timestamp"
+        }
+      }
+    },
+    {
+      "name": "users",
+      "primaryKey": "user_id",
+      "records": "users",
+      "request": {
+        "path": "/users",
+        "query": {
+          "items_per_page": 100,
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "user_id": "integer",
+        "user_login": "string",
+        "user_type": "string",
+        "status": "string",
+        "is_root": "string",
+        "company_id": "integer",
+        "company": "string",
+        "firstname": "string",
+        "lastname": "string",
+        "email": "string",
+        "created_at": {
+          "type": "timestamp",
+          "from": "timestamp"
+        },
+        "last_login_at": {
+          "type": "timestamp",
+          "value": "{{ if(record.last_login and record.last_login != '0', record.last_login) }}"
+        }
+      }
+    },
+    {
+      "name": "categories",
+      "primaryKey": "category_id",
+      "records": "categories",
+      "request": {
+        "path": "/categories",
+        "query": {
+          "items_per_page": 100,
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "category_id": "integer",
+        "parent_id": "integer",
+        "category": "string",
+        "status": "string",
+        "position": "integer",
+        "product_count": "integer",
+        "company_id": "integer",
+        "id_path": "string",
+        "seo_name": "string",
+        "created_at": {
+          "type": "timestamp",
+          "from": "timestamp"
+        }
+      }
+    }
+  ]
+}
