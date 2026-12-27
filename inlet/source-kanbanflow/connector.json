@@ -1,0 +1,192 @@
+{
+  "inlet": 1,
+  "type": "source-kanbanflow",
+  "displayName": "KanbanFlow",
+  "description": "Reads the columns, swimlanes, users and tasks of a KanbanFlow board.",
+  "icon": {
+    "badge": "KF",
+    "color": "#3a87ad"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-kanbanflow",
+  "spec": {
+    "type": "object",
+    "title": "KanbanFlow",
+    "required": [
+      "api_token"
+    ],
+    "properties": {
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "A board API token: on the board, Menu → Settings → API & Webhooks → Add API token. A token reads one board.",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.api_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a KanbanFlow API token."
+    }
+  ],
+  "requester": {
+    "base": "https://kanbanflow.com/api/v1",
+    "auth": {
+      "type": "basic",
+      "username": "apiToken",
+      "password": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.errors[0].message }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/board"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "KanbanFlow refused the API token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to the KanbanFlow board {{ response.name }}."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "columns",
+      "records": "columns",
+      "primaryKey": "unique_id",
+      "request": {
+        "path": "/board"
+      },
+      "columns": {
+        "unique_id": {
+          "type": "string",
+          "from": "uniqueId"
+        },
+        "name": "string",
+        "board_id": {
+          "type": "string",
+          "value": "{{ response._id }}"
+        }
+      }
+    },
+    {
+      "name": "swimlanes",
+      "records": "swimlanes",
+      "primaryKey": "unique_id",
+      "request": {
+        "path": "/board"
+      },
+      "columns": {
+        "unique_id": {
+          "type": "string",
+          "from": "uniqueId"
+        },
+        "name": "string"
+      }
+    },
+    {
+      "name": "users",
+      "records": "",
+      "primaryKey": "id",
+      "request": {
+        "path": "/users"
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "_id"
+        },
+        "full_name": {
+          "type": "string",
+          "from": "fullName"
+        },
+        "email": "string"
+      }
+    },
+    {
+      "name": "tasks",
+      "primaryKey": "id",
+      "dedupe": true,
+      "slices": {
+        "type": "parent",
+        "stream": "columns"
+      },
+      "records": {
+        "path": "",
+        "each": "tasks"
+      },
+      "paginate": {
+        "type": "token",
+        "token": "{{ response[0].nextTaskId }}"
+      },
+      "request": {
+        "path": "/tasks",
+        "query": {
+          "columnId": "{{ slice.parent.unique_id }}",
+          "limit": "100",
+          "startTaskId": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "_id"
+        },
+        "name": "string",
+        "description": "string",
+        "color": "string",
+        "column_id": {
+          "type": "string",
+          "from": "columnId"
+        },
+        "column_name": {
+          "type": "string",
+          "value": "{{ parent.columnName }}"
+        },
+        "swimlane_id": {
+          "type": "string",
+          "from": "swimlaneId"
+        },
+        "responsible_user_id": {
+          "type": "string",
+          "from": "responsibleUserId"
+        },
+        "total_seconds_spent": {
+          "type": "integer",
+          "from": "totalSecondsSpent"
+        },
+        "total_seconds_estimate": {
+          "type": "integer",
+          "from": "totalSecondsEstimate"
+        },
+        "grouping_date": {
+          "type": "date",
+          "from": "groupingDate"
+        },
+        "dates": "json",
+        "sub_tasks": {
+          "type": "json",
+          "from": "subTasks"
+        },
+        "labels": "json",
+        "collaborators": "json"
+      }
+    }
+  ]
+}
