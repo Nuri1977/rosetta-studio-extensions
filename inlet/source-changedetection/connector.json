@@ -1,0 +1,164 @@
+{
+  "inlet": 1,
+  "type": "source-changedetection",
+  "displayName": "Changedetection.io",
+  "description": "Reads the watches, tags, change history and system information of a changedetection.io server.",
+  "icon": {
+    "badge": "CD",
+    "color": "#3056d3"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-changedetection",
+  "spec": {
+    "type": "object",
+    "title": "Changedetection.io",
+    "required": [
+      "url",
+      "api_key"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Server address",
+        "description": "The address you open changedetection.io at, such as http://192.168.1.10:5000, or your hosted address.",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "In changedetection.io, Settings → API → the API key (API access must be switched on).",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)/*$', 1) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the changedetection.io server address, starting with http:// or https://."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste the changedetection.io API key."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/api/v1",
+    "auth": {
+      "type": "header",
+      "name": "x-api-key",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/systeminfo"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "changedetection.io refused the API key ({{ error ?? 'invalid' }})."
+      },
+      {
+        "status": 404,
+        "message": "No changedetection.io API at that address."
+      }
+    ],
+    "success": "Connected to changedetection.io {{ response.version }} ({{ response.watch_count }} watches)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "primaryKey": "uuid"
+  },
+  "streams": [
+    {
+      "name": "watches",
+      "request": {
+        "path": "/watch"
+      },
+      "records": {
+        "hook": "entries"
+      },
+      "columns": {
+        "uuid": "string",
+        "url": "string",
+        "title": "string",
+        "last_checked": "timestamp",
+        "last_changed": "timestamp",
+        "last_error": "string",
+        "viewed": "boolean",
+        "link": "string"
+      }
+    },
+    {
+      "name": "tags",
+      "request": {
+        "path": "/tags"
+      },
+      "records": {
+        "hook": "entries"
+      },
+      "columns": {
+        "uuid": "string",
+        "title": "string",
+        "date_created": "timestamp",
+        "notification_muted": "boolean",
+        "notification_urls": "json"
+      }
+    },
+    {
+      "name": "watch_history",
+      "slices": {
+        "type": "parent",
+        "stream": "watches"
+      },
+      "request": {
+        "path": "/watch/{{ slice.parent.uuid }}/history"
+      },
+      "records": {
+        "hook": "history"
+      },
+      "primaryKey": [
+        "watch_uuid",
+        "changed_at"
+      ],
+      "columns": {
+        "watch_uuid": "string",
+        "changed_at": "timestamp",
+        "snapshot": "string"
+      }
+    },
+    {
+      "name": "system_info",
+      "request": {
+        "path": "/systeminfo"
+      },
+      "records": "",
+      "primaryKey": "server",
+      "columns": {
+        "server": {
+          "type": "string",
+          "value": "{{ vars.url }}"
+        },
+        "version": "string",
+        "watch_count": "integer",
+        "tag_count": "integer",
+        "queue_size": "integer",
+        "overdue_watches": "json",
+        "uptime": "number"
+      }
+    }
+  ]
+}
