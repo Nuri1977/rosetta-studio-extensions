@@ -1,0 +1,218 @@
+{
+  "inlet": 1,
+  "type": "source-mailcow",
+  "displayName": "mailcow",
+  "description": "Reads the domains, mailboxes, aliases, resources, domain admins and relay hosts of a mailcow mail server.",
+  "icon": {
+    "badge": "MC",
+    "color": "#ffbb00"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-mailcow",
+  "spec": {
+    "type": "object",
+    "title": "mailcow",
+    "required": [
+      "url",
+      "api_key"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "mailcow address",
+        "description": "The address of your mailcow server, such as https://mail.example.com.",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "A read-only API key from System → Configuration → Access → API (allow this computer's address there).",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)(/api/v1)?/*$', 1) }}",
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the mailcow address, starting with http:// or https://."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Enter a mailcow API key."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/api/v1",
+    "headers": {
+      "X-API-Key": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.msg }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/get/status/version"
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "mailcow refused the API key ({{ error ?? \"authentication failed\" }}); check the key and that this computer's address is allowed for it."
+      },
+      {
+        "status": 404,
+        "message": "No mailcow API at that address."
+      }
+    ],
+    "fail": [
+      {
+        "when": "{{ response.type == 'error' }}",
+        "message": "mailcow answered with an error: {{ response.msg }}."
+      }
+    ],
+    "success": "Connected to mailcow {{ response.version ?? \"\" }}."
+  },
+  "defaults": {
+    "primaryKey": "id"
+  },
+  "streams": [
+    {
+      "name": "domains",
+      "request": {
+        "path": "/get/domain/all"
+      },
+      "records": "{{ if(response | type == 'array', response, []) }}",
+      "primaryKey": "domain_name",
+      "columns": {
+        "domain_name": "string",
+        "description": "string",
+        "active": "boolean",
+        "backupmx": "boolean",
+        "relay_all_recipients": "boolean",
+        "relayhost": "string",
+        "aliases_in_domain": "integer",
+        "mboxes_in_domain": "integer",
+        "max_num_aliases_for_domain": "integer",
+        "max_num_mboxes_for_domain": "integer",
+        "def_quota_for_mbox": "integer",
+        "max_quota_for_mbox": "integer",
+        "max_quota_for_domain": "integer",
+        "quota_used_in_domain": "integer",
+        "bytes_total": "integer",
+        "msgs_total": "integer",
+        "tags": "json",
+        "created": "string",
+        "modified": "string"
+      }
+    },
+    {
+      "name": "mailboxes",
+      "request": {
+        "path": "/get/mailbox/all"
+      },
+      "records": "{{ if(response | type == 'array', response, []) }}",
+      "primaryKey": "username",
+      "columns": {
+        "username": "string",
+        "domain": "string",
+        "local_part": "string",
+        "name": "string",
+        "active": "boolean",
+        "quota": "integer",
+        "quota_used": "integer",
+        "percent_in_use": "number",
+        "messages": "integer",
+        "spam_aliases": "integer",
+        "percent_class": "string",
+        "last_imap_login": {
+          "type": "timestamp",
+          "value": "{{ if(record.last_imap_login, record.last_imap_login, null) }}"
+        },
+        "last_smtp_login": {
+          "type": "timestamp",
+          "value": "{{ if(record.last_smtp_login, record.last_smtp_login, null) }}"
+        },
+        "last_pop3_login": {
+          "type": "timestamp",
+          "value": "{{ if(record.last_pop3_login, record.last_pop3_login, null) }}"
+        },
+        "tags": "json",
+        "created": "string",
+        "modified": "string"
+      }
+    },
+    {
+      "name": "aliases",
+      "request": {
+        "path": "/get/alias/all"
+      },
+      "records": "{{ if(response | type == 'array', response, []) }}",
+      "columns": {
+        "id": "integer",
+        "address": "string",
+        "goto": "string",
+        "domain": "string",
+        "active": "boolean",
+        "is_catch_all": "boolean",
+        "sogo_visible": "boolean",
+        "private_comment": "string",
+        "public_comment": "string",
+        "created": "string",
+        "modified": "string"
+      }
+    },
+    {
+      "name": "resources",
+      "request": {
+        "path": "/get/resource/all"
+      },
+      "records": "{{ if(response | type == 'array', response, []) }}",
+      "primaryKey": "name",
+      "columns": {
+        "name": "string",
+        "local_part": "string",
+        "domain": "string",
+        "kind": "string",
+        "description": "string",
+        "multiple_bookings": "integer",
+        "active": "boolean"
+      }
+    },
+    {
+      "name": "domain_admins",
+      "request": {
+        "path": "/get/domain-admin/all"
+      },
+      "records": "{{ if(response | type == 'array', response, []) }}",
+      "primaryKey": "username",
+      "columns": {
+        "username": "string",
+        "active": "boolean",
+        "tfa_active": "boolean",
+        "selected_domains": "json",
+        "unselected_domains": "json",
+        "created": "string",
+        "modified": "string"
+      }
+    },
+    {
+      "name": "relayhosts",
+      "request": {
+        "path": "/get/relayhost/all"
+      },
+      "records": "{{ if(response | type == 'array', response, []) }}",
+      "columns": {
+        "id": "integer",
+        "hostname": "string",
+        "username": "string",
+        "used_by_domains": "string",
+        "used_by_mailboxes": "string",
+        "active": "boolean"
+      }
+    }
+  ]
+}
