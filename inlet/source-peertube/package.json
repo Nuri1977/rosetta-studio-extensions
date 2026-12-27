@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-peertube",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: PeerTube",
+  "description": "A PeerTube source for Rosetta Inlet: reads the public videos, channels, playlists and comments of a PeerTube account on any instance.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
