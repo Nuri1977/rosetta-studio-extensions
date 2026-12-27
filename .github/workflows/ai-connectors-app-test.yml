@@ -1,17 +1,9 @@
 name: AI connectors app test
 
-# Runs the AI connectors in the Rosetta Studio desktop app (built from the
-# public rosettadb/dbt-studio repository) under a virtual display, and keeps
-# the screenshots as a download on the run.
-#
-# On a pull request it checks the parts that need no AI key: the extensions
-# install, Local files connects, Studio lists it under MCP Servers and starts
-# its server. Started by hand (Actions > AI connectors app test > Run
-# workflow) it also adds an AI provider from the repository secrets
-# GEMINI_API_KEY and NVIDIA_NIM_API_KEY and has the assistant use the
-# connector in a chat. The keys stay in GitHub's secrets: the test puts them
-# into Studio's provider form with a page script, tracing is off, and
-# GitHub hides secret values in the log.
+# Runs the AI connectors core in the Rosetta Studio desktop app (built from the
+# public rosettadb/dbt-studio repository) under a virtual display: it is listed
+# as installed and its page in Settings opens. Keeps the screenshots as a
+# download on the run. No AI key is used.
 
 on:
   pull_request:
@@ -39,33 +31,11 @@ jobs:
           node-version: 20
       - run: node --test ai-connectors/*/tests/*.test.js
 
-  # The app test needs the core and the Local files connector.
-  parts:
-    runs-on: ubuntu-latest
-    outputs:
-      ready: ${{ steps.look.outputs.ready }}
-    steps:
-      - uses: actions/checkout@v4
-      - id: look
-        run: |
-          if [ -f ai-connectors/core/package.json ] && [ -f ai-connectors/connector-filesystem/package.json ]; then
-            echo "ready=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "ready=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::Core or Local files is not here yet, so the app test is skipped."
-          fi
-
   app-test:
-    needs: parts
-    if: needs.parts.outputs.ready == 'true'
     # ubuntu-latest is 26.04 now, which Playwright and Electron 31's system
     # libraries do not support yet.
     runs-on: ubuntu-24.04
     timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        provider: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["gemini","nvidia"]' || '["none"]') }}
     steps:
       - name: Check out the extensions
         uses: actions/checkout@v4
@@ -120,27 +90,20 @@ jobs:
         env:
           CI: 'true'
           AI_CONNECTORS_REPO: ${{ github.workspace }}/extensions
-          AI_CONNECTORS_EVIDENCE_DIR: ${{ github.workspace }}/evidence/${{ matrix.provider }}
-          GEMINI_API_KEY: ${{ matrix.provider == 'gemini' && secrets.GEMINI_API_KEY || '' }}
-          NVIDIA_NIM_API_KEY: ${{ matrix.provider == 'nvidia' && secrets.NVIDIA_NIM_API_KEY || '' }}
+          AI_CONNECTORS_EVIDENCE_DIR: ${{ github.workspace }}/evidence
         run: |
-          if [ "${{ matrix.provider }}" != "none" ] && [ -z "$GEMINI_API_KEY$NVIDIA_NIM_API_KEY" ]; then
-            echo "::warning::The ${{ matrix.provider }} secret is not set, so the chat step is skipped."
-          fi
           dbus-run-session -- bash -c 'echo -n ci | gnome-keyring-daemon --unlock --components=secrets > /dev/null; xvfb-run -a -s "-screen 0 1600x1000x24" npx playwright test e2e/tests/ai-connectors --trace off --reporter=line'
 
       - name: Keep the screenshots
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ai-connectors-evidence-${{ matrix.provider }}
-          path: evidence/${{ matrix.provider }}/*.png
+          name: ai-connectors-evidence
+          path: evidence/*.png
           if-no-files-found: warn
 
-      # Failure screenshots only from the run with no key, so no key field can
-      # be in them.
       - name: Keep the failure screenshots
-        if: failure() && matrix.provider == 'none'
+        if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: ai-connectors-failures

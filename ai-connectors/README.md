@@ -47,4 +47,4 @@ api.subscriptions.push(connectors.registerConnector(require('./connector.json'),
 
 ## Testing
 
-`npm test` runs the unit tests. [e2e/](e2e) has a test in the desktop app, which the **AI connectors app test** workflow runs on pull requests that touch `ai-connectors/`. Started by hand, it also tries a chat with the repository secrets `GEMINI_API_KEY` and `NVIDIA_NIM_API_KEY`.
+`npm test` runs the unit tests. [e2e/](e2e) has a test in the desktop app, which the **AI connectors app test** workflow runs on pull requests that touch `ai-connectors/`.
