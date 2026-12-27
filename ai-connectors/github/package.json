@@ -9,8 +9,9 @@
     "rosettaStudio": ">=2.0.0"
   },
   "main": "main.js",
-  "renderer": "renderer.js",
-  "extensionDependencies": [],
+  "extensionDependencies": [
+    "rosetta-studio.ai-connectors"
+  ],
   "requiresRestart": false,
   "license": "MIT",
   "scripts": {

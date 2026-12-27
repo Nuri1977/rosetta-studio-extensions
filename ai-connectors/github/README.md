@@ -4,9 +4,9 @@ Lets Studio's AI assistant work on GitHub in every chat: read and change reposit
 
 ## Install
 
-1. **Settings → Extensions → Install from file**, pick `rosetta-studio.github-<version>.zip` from this repository's `dist/` folder, and switch it on.
+1. **Settings → Extensions → Install from file**: first `rosetta-studio.ai-connectors-<version>.zip` (the [core](../core)), then `rosetta-studio.github-<version>.zip`, both from this repository's `dist/` folder. Switch both on.
 2. Create a [fine-grained token](https://github.com/settings/personal-access-tokens/new) for the repositories the assistant may use, with these repository permissions: Contents, Issues and Pull requests set to **Read and write**, and Metadata. Set them to **Read-only** if it should never change anything.
-3. **Settings → AI connectors → GitHub**: paste the token and press **Save**. The token is checked with GitHub first.
+3. **Settings → AI connectors**: under GitHub, paste the token, press **Save** and switch GitHub on. The token is checked with GitHub first.
 4. **Settings → AI Settings → MCP Servers**, press **Connect** next to GitHub. Studio does not connect MCP servers by itself, so do this again after a restart.
 5. Ask in any chat, for example: *Use the GitHub tools to list the last 3 commits of my-name/my-repo.*
 
@@ -33,7 +33,7 @@ When there is no answer, or the prompt cannot be shown, nothing is changed. When
 
 ## Where the token and the data go
 
-- The token is kept in the system's keystore. It is not written to `mcp.config.json`, and the settings page can replace or remove it but not show it. It is given to the extension's own process (`bridge.js`) when you press Connect, and sent only to GitHub. After replacing or removing it, press Disconnect.
+- The token is kept in the system's keystore. It is not written to `mcp.config.json`, and the settings page can replace or remove it but not show it. It is given to the core's own process when you press Connect, and sent only to GitHub.
 - Studio does not show why a server failed to connect. If Connect does nothing, save the token again to see what GitHub says.
 - What the assistant reads is sent to the AI provider you chose. That includes the content of private repositories the token can read.
 - Issues, comments and files can be written by other people, and may contain text meant to mislead the assistant. Keep that in mind before using Autopilot with a token that can write.
@@ -41,5 +41,5 @@ When there is no answer, or the prompt cannot be shown, nothing is changed. When
 
 ## Tested
 
-- Unit tests for the token, the bridge, the prompt and refused changes.
+- Unit tests for the definition here, and for the token, the connection, the prompt and refused changes in the [core](../core).
 - Against GitHub's server from the Rosetta Studio 2.0.0 desktop app on Linux; screenshots in [`evidence/`](evidence). On that machine a proxy put the real token into the requests, so the keystore held a placeholder.
