@@ -1,0 +1,225 @@
+{
+  "inlet": 1,
+  "type": "source-metabase",
+  "displayName": "Metabase",
+  "description": "Reads the questions, dashboards, collections, databases, tables and users of a Metabase.",
+  "icon": {
+    "badge": "MB",
+    "color": "#509ee3"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-metabase",
+  "spec": {
+    "type": "object",
+    "title": "Metabase",
+    "required": [
+      "api_key",
+      "server_url"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "In Metabase, Admin settings → Settings → Authentication → API keys → Create API key (Metabase 49 or later).",
+        "secret": true,
+        "order": 0
+      },
+      "server_url": {
+        "type": "string",
+        "title": "Server",
+        "description": "The address of your Metabase, such as https://metabase.example.com or https://example.metabaseapp.com.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "server": "{{ ((config.server_url ?? '') | trim) | replace('/api', '') | match('^(.*?)/*$', 1) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Metabase API key (Admin settings → Authentication → API keys)."
+    },
+    {
+      "when": "{{ not vars.server }}",
+      "message": "Fill in the address of your Metabase."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.server }}/api",
+    "auth": {
+      "type": "header",
+      "name": "x-api-key",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/user/current"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Metabase refused the API key ({{ error ?? 'unauthenticated' }})."
+      }
+    ],
+    "success": "Connected to Metabase as {{ response.common_name }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "",
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "cards",
+      "request": {
+        "path": "/card",
+        "query": {
+          "f": "all"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "description": "string",
+        "type": "string",
+        "display": "string",
+        "query_type": "string",
+        "collection_id": "integer",
+        "database_id": "integer",
+        "table_id": "integer",
+        "creator_id": "integer",
+        "archived": "boolean",
+        "view_count": "integer",
+        "dataset_query": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp",
+        "last_used_at": "timestamp"
+      }
+    },
+    {
+      "name": "dashboards",
+      "request": {
+        "path": "/dashboard",
+        "query": {
+          "f": "all"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "description": "string",
+        "collection_id": "integer",
+        "creator_id": "integer",
+        "archived": "boolean",
+        "view_count": "integer",
+        "position": "integer",
+        "made_public_by_id": "integer",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "collections",
+      "records": {
+        "path": "",
+        "where": "{{ record.id != 'root' }}"
+      },
+      "request": {
+        "path": "/collection"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "description": "string",
+        "slug": "string",
+        "location": "string",
+        "namespace": "string",
+        "type": "string",
+        "authority_level": "string",
+        "personal_owner_id": "integer",
+        "archived": "boolean",
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "name": "databases",
+      "records": "data",
+      "request": {
+        "path": "/database"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "engine": "string",
+        "description": "string",
+        "is_sample": "boolean",
+        "is_full_sync": "boolean",
+        "is_on_demand": "boolean",
+        "auto_run_queries": "boolean",
+        "timezone": "string",
+        "initial_sync_status": "string",
+        "cache_ttl": "integer",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "tables",
+      "request": {
+        "path": "/table"
+      },
+      "columns": {
+        "id": "integer",
+        "db_id": "integer",
+        "schema": "string",
+        "name": "string",
+        "display_name": "string",
+        "description": "string",
+        "entity_type": "string",
+        "visibility_type": "string",
+        "active": "boolean",
+        "initial_sync_status": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "users",
+      "records": "data",
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "request": {
+        "path": "/user",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "email": "string",
+        "first_name": "string",
+        "last_name": "string",
+        "common_name": "string",
+        "is_superuser": "boolean",
+        "is_active": "boolean",
+        "sso_source": "string",
+        "date_joined": "timestamp",
+        "last_login": "timestamp",
+        "updated_at": "timestamp"
+      }
+    }
+  ]
+}
