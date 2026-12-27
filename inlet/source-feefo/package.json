@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-feefo",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Feefo",
+  "description": "A Feefo source for Rosetta Inlet: reads the public service and product reviews of a Feefo merchant.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
