@@ -1,0 +1,375 @@
+{
+  "inlet": 1,
+  "type": "source-meraki",
+  "displayName": "Cisco Meraki",
+  "description": "Reads the organizations, networks, devices, device statuses, inventory, admins and configuration changes of a Cisco Meraki organization.",
+  "icon": {
+    "badge": "MK",
+    "color": "#00a85a"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-meraki",
+  "spec": {
+    "type": "object",
+    "title": "Cisco Meraki",
+    "required": [
+      "api_key",
+      "organization_id"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "A Meraki Dashboard API key, made under My profile → API access in the Meraki dashboard.",
+        "secret": true,
+        "order": 0
+      },
+      "organization_id": {
+        "type": "string",
+        "title": "Organization ID",
+        "description": "The ID of the organization to read, shown at the bottom of the dashboard page or by GET /organizations.",
+        "order": 1
+      },
+      "base_url": {
+        "type": "string",
+        "title": "API address",
+        "description": "The Dashboard API address. Change it only for a regional cloud, such as https://api.meraki.cn/api/v1 in China.",
+        "default": "https://api.meraki.com/api/v1",
+        "order": 2
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Changes from",
+        "format": "date",
+        "description": "The first sync reads configuration changes made on or after this day. Meraki keeps up to 365 days. Leave empty for the last 365 days.",
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "org": "{{ (config.organization_id ?? '') | trim }}",
+    "base": "{{ (config.base_url or 'https://api.meraki.com/api/v1') | trim | match('^(https?://.*?)/*$', 1) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.org }}",
+      "message": "Enter the Meraki organization ID."
+    },
+    {
+      "when": "{{ not vars.base }}",
+      "message": "Enter the API address, starting with https://."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.errors | join('; ') }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/organizations/{{ vars.org | urlencode }}"
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "Meraki refused the API key ({{ error ?? 'invalid API key' }})."
+      },
+      {
+        "status": 404,
+        "message": "No organization with that ID that this key can read."
+      }
+    ],
+    "success": "Connected to the Meraki organization {{ response.name }}."
+  },
+  "defaults": {
+    "records": "",
+    "paginate": {
+      "type": "link_header"
+    }
+  },
+  "streams": [
+    {
+      "name": "organizations",
+      "request": {
+        "path": "/organizations",
+        "query": {
+          "perPage": 1000
+        }
+      },
+      "primaryKey": "id",
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "url": "string",
+        "api_enabled": {
+          "type": "boolean",
+          "from": "api.enabled"
+        },
+        "licensing_model": {
+          "type": "string",
+          "from": "licensing.model"
+        },
+        "cloud_region": {
+          "type": "string",
+          "from": "cloud.region.name"
+        },
+        "management_details": {
+          "type": "json",
+          "from": "management.details"
+        }
+      }
+    },
+    {
+      "name": "networks",
+      "request": {
+        "path": "/organizations/{{ vars.org | urlencode }}/networks",
+        "query": {
+          "perPage": 1000
+        }
+      },
+      "primaryKey": "id",
+      "columns": {
+        "id": "string",
+        "organization_id": {
+          "type": "string",
+          "from": "organizationId"
+        },
+        "name": "string",
+        "product_types": {
+          "type": "json",
+          "from": "productTypes"
+        },
+        "time_zone": {
+          "type": "string",
+          "from": "timeZone"
+        },
+        "tags": "json",
+        "notes": "string",
+        "url": "string",
+        "is_bound_to_config_template": {
+          "type": "boolean",
+          "from": "isBoundToConfigTemplate"
+        },
+        "config_template_id": {
+          "type": "string",
+          "from": "configTemplateId"
+        }
+      }
+    },
+    {
+      "name": "devices",
+      "request": {
+        "path": "/organizations/{{ vars.org | urlencode }}/devices",
+        "query": {
+          "perPage": 1000
+        }
+      },
+      "primaryKey": "serial",
+      "columns": {
+        "serial": "string",
+        "name": "string",
+        "mac": "string",
+        "network_id": {
+          "type": "string",
+          "from": "networkId"
+        },
+        "product_type": {
+          "type": "string",
+          "from": "productType"
+        },
+        "model": "string",
+        "address": "string",
+        "lat": "number",
+        "lng": "number",
+        "notes": "string",
+        "tags": "json",
+        "lan_ip": {
+          "type": "string",
+          "from": "lanIp"
+        },
+        "firmware": "string",
+        "configuration_updated_at": {
+          "type": "timestamp",
+          "from": "configurationUpdatedAt"
+        }
+      }
+    },
+    {
+      "name": "device_statuses",
+      "request": {
+        "path": "/organizations/{{ vars.org | urlencode }}/devices/statuses",
+        "query": {
+          "perPage": 1000
+        }
+      },
+      "primaryKey": "serial",
+      "columns": {
+        "serial": "string",
+        "name": "string",
+        "mac": "string",
+        "network_id": {
+          "type": "string",
+          "from": "networkId"
+        },
+        "status": "string",
+        "public_ip": {
+          "type": "string",
+          "from": "publicIp"
+        },
+        "lan_ip": {
+          "type": "string",
+          "from": "lanIp"
+        },
+        "gateway": "string",
+        "product_type": {
+          "type": "string",
+          "from": "productType"
+        },
+        "model": "string",
+        "last_reported_at": {
+          "type": "timestamp",
+          "from": "lastReportedAt"
+        }
+      }
+    },
+    {
+      "name": "inventory",
+      "request": {
+        "path": "/organizations/{{ vars.org | urlencode }}/inventory/devices",
+        "query": {
+          "perPage": 1000
+        }
+      },
+      "primaryKey": "serial",
+      "columns": {
+        "serial": "string",
+        "mac": "string",
+        "network_id": {
+          "type": "string",
+          "from": "networkId"
+        },
+        "model": "string",
+        "name": "string",
+        "product_type": {
+          "type": "string",
+          "from": "productType"
+        },
+        "order_number": {
+          "type": "string",
+          "from": "orderNumber"
+        },
+        "claimed_at": {
+          "type": "timestamp",
+          "from": "claimedAt"
+        },
+        "license_expiration_date": {
+          "type": "timestamp",
+          "from": "licenseExpirationDate"
+        },
+        "country_code": {
+          "type": "string",
+          "from": "countryCode"
+        }
+      }
+    },
+    {
+      "name": "admins",
+      "request": {
+        "path": "/organizations/{{ vars.org | urlencode }}/admins"
+      },
+      "paginate": {
+        "type": "none"
+      },
+      "primaryKey": "id",
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "email": "string",
+        "org_access": {
+          "type": "string",
+          "from": "orgAccess"
+        },
+        "account_status": {
+          "type": "string",
+          "from": "accountStatus"
+        },
+        "two_factor_auth_enabled": {
+          "type": "boolean",
+          "from": "twoFactorAuthEnabled"
+        },
+        "has_api_key": {
+          "type": "boolean",
+          "from": "hasApiKey"
+        },
+        "last_active": {
+          "type": "timestamp",
+          "from": "lastActive"
+        },
+        "authentication_method": {
+          "type": "string",
+          "from": "authenticationMethod"
+        },
+        "networks": "json",
+        "tags": "json"
+      }
+    },
+    {
+      "name": "configuration_changes",
+      "request": {
+        "path": "/organizations/{{ vars.org | urlencode }}/configurationChanges",
+        "query": {
+          "perPage": 5000,
+          "t0": "{{ start and start | iso or null }}"
+        }
+      },
+      "primaryKey": "id",
+      "incremental": {
+        "cursor": "ts",
+        "start": "{{ config.start_date or null }}"
+      },
+      "dedupe": true,
+      "columns": {
+        "id": {
+          "type": "string",
+          "value": "{{ concat(record.ts, '|', record.adminId ?? '', '|', record.networkId ?? '', '|', record.page ?? '', '|', record.label ?? '') }}"
+        },
+        "ts": "timestamp",
+        "admin_id": {
+          "type": "string",
+          "from": "adminId"
+        },
+        "admin_name": {
+          "type": "string",
+          "from": "adminName"
+        },
+        "admin_email": {
+          "type": "string",
+          "from": "adminEmail"
+        },
+        "network_id": {
+          "type": "string",
+          "from": "networkId"
+        },
+        "network_name": {
+          "type": "string",
+          "from": "networkName"
+        },
+        "page": "string",
+        "label": "string",
+        "old_value": {
+          "type": "string",
+          "from": "oldValue"
+        },
+        "new_value": {
+          "type": "string",
+          "from": "newValue"
+        }
+      }
+    }
+  ]
+}
