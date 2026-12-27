@@ -1,0 +1,172 @@
+{
+  "inlet": 1,
+  "type": "source-linkding",
+  "displayName": "linkding",
+  "description": "Reads the bookmarks, archived bookmarks and tags of a linkding server.",
+  "icon": {
+    "badge": "LD",
+    "color": "#5856e0"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-linkding",
+  "spec": {
+    "type": "object",
+    "title": "linkding",
+    "required": [
+      "api_token",
+      "server_url"
+    ],
+    "properties": {
+      "api_token": {
+        "type": "string",
+        "title": "REST API token",
+        "description": "In linkding, Settings → Integrations → REST API.",
+        "secret": true,
+        "order": 0
+      },
+      "server_url": {
+        "type": "string",
+        "title": "Server",
+        "description": "The address of your linkding, such as https://links.example.com.",
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "The first sync reads bookmarks changed on or after this day. Leave empty to read them all.",
+        "format": "date",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.api_token ?? '') | trim }}",
+    "server": "{{ ((config.server_url ?? '') | trim) | replace('/api', '') | match('^(.*?)/*$', 1) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a linkding REST API token (Settings → Integrations)."
+    },
+    {
+      "when": "{{ not vars.server }}",
+      "message": "Fill in the address of your linkding."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.server }}/api",
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "Token {{ vars.token }}"
+    },
+    "error": [
+      "{{ response.detail }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/tags/",
+      "query": {
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "linkding refused the API token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to linkding ({{ response.count }} tags)."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "results",
+    "paginate": {
+      "type": "next_url",
+      "url": "{{ response.next }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "bookmarks",
+      "request": {
+        "path": "/bookmarks/",
+        "query": {
+          "limit": 100,
+          "modified_since": "{{ start | iso }}"
+        }
+      },
+      "incremental": {
+        "cursor": "date_modified",
+        "start": "{{ config.start_date ?? null }}"
+      },
+      "columns": {
+        "id": "integer",
+        "url": "string",
+        "title": "string",
+        "description": "string",
+        "notes": "string",
+        "website_title": "string",
+        "website_description": "string",
+        "web_archive_snapshot_url": "string",
+        "favicon_url": "string",
+        "preview_image_url": "string",
+        "is_archived": "boolean",
+        "unread": "boolean",
+        "shared": "boolean",
+        "tag_names": "json",
+        "date_added": "timestamp",
+        "date_modified": "timestamp"
+      }
+    },
+    {
+      "name": "archived_bookmarks",
+      "request": {
+        "path": "/bookmarks/archived/",
+        "query": {
+          "limit": 100,
+          "modified_since": "{{ start | iso }}"
+        }
+      },
+      "incremental": {
+        "cursor": "date_modified",
+        "start": "{{ config.start_date ?? null }}"
+      },
+      "columns": {
+        "id": "integer",
+        "url": "string",
+        "title": "string",
+        "description": "string",
+        "notes": "string",
+        "website_title": "string",
+        "website_description": "string",
+        "web_archive_snapshot_url": "string",
+        "favicon_url": "string",
+        "preview_image_url": "string",
+        "is_archived": "boolean",
+        "unread": "boolean",
+        "shared": "boolean",
+        "tag_names": "json",
+        "date_added": "timestamp",
+        "date_modified": "timestamp"
+      }
+    },
+    {
+      "name": "tags",
+      "request": {
+        "path": "/tags/",
+        "query": {
+          "limit": 100
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "date_added": "timestamp"
+      }
+    }
+  ]
+}
