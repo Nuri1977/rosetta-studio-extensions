@@ -1,0 +1,249 @@
+{
+  "inlet": 1,
+  "type": "source-meilisearch",
+  "displayName": "Meilisearch",
+  "description": "Reads the indexes, index stats, tasks and API keys of a Meilisearch instance (not the documents).",
+  "icon": {
+    "badge": "ME",
+    "color": "#ff5caa"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-meilisearch",
+  "spec": {
+    "type": "object",
+    "title": "Meilisearch",
+    "required": [
+      "url",
+      "api_key"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Instance address",
+        "description": "Such as http://localhost:7700, or the address of a Meilisearch Cloud project.",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "The default admin API key (or the master key) of the instance. A key with fewer actions can read only what it allows.",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)/*$', 1) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the Meilisearch address, starting with http:// or https://."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Meilisearch API key."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/version"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Meilisearch refused the API key ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 404,
+        "message": "No Meilisearch API at that address."
+      }
+    ],
+    "success": "Connected to Meilisearch {{ response.pkgVersion }}."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "primaryKey": "uid"
+  },
+  "streams": [
+    {
+      "name": "indexes",
+      "request": {
+        "path": "/indexes",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "records": "results",
+      "paginate": {
+        "type": "offset",
+        "size": 100,
+        "stop": "{{ response.offset + response.limit >= response.total }}"
+      },
+      "columns": {
+        "uid": "string",
+        "primary_key": {
+          "type": "string",
+          "from": "primaryKey"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "index_stats",
+      "primaryKey": "index_uid",
+      "request": {
+        "path": "/indexes/{{ slice.parent.uid | urlencode }}/stats"
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "indexes"
+      },
+      "records": "",
+      "columns": {
+        "index_uid": {
+          "type": "string",
+          "value": "{{ slice.parent.uid }}"
+        },
+        "number_of_documents": {
+          "type": "integer",
+          "from": "numberOfDocuments"
+        },
+        "raw_document_db_size": {
+          "type": "integer",
+          "from": "rawDocumentDbSize"
+        },
+        "avg_document_size": {
+          "type": "integer",
+          "from": "avgDocumentSize"
+        },
+        "is_indexing": {
+          "type": "boolean",
+          "from": "isIndexing"
+        },
+        "number_of_embeddings": {
+          "type": "integer",
+          "from": "numberOfEmbeddings"
+        },
+        "number_of_embedded_documents": {
+          "type": "integer",
+          "from": "numberOfEmbeddedDocuments"
+        },
+        "field_distribution": {
+          "type": "json",
+          "from": "fieldDistribution"
+        }
+      }
+    },
+    {
+      "name": "tasks",
+      "request": {
+        "path": "/tasks",
+        "query": {
+          "limit": 100,
+          "from": "{{ page.token }}",
+          "afterEnqueuedAt": "{{ start }}"
+        }
+      },
+      "records": "results",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.next }}"
+      },
+      "incremental": {
+        "cursor": "enqueued_at",
+        "lookback": "1d"
+      },
+      "columns": {
+        "uid": "integer",
+        "batch_uid": {
+          "type": "integer",
+          "from": "batchUid"
+        },
+        "index_uid": {
+          "type": "string",
+          "from": "indexUid"
+        },
+        "status": "string",
+        "type": "string",
+        "canceled_by": {
+          "type": "integer",
+          "from": "canceledBy"
+        },
+        "details": "json",
+        "error": "json",
+        "duration": "string",
+        "enqueued_at": {
+          "type": "timestamp",
+          "from": "enqueuedAt"
+        },
+        "started_at": {
+          "type": "timestamp",
+          "from": "startedAt"
+        },
+        "finished_at": {
+          "type": "timestamp",
+          "from": "finishedAt"
+        }
+      }
+    },
+    {
+      "name": "keys",
+      "request": {
+        "path": "/keys",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "records": "results",
+      "paginate": {
+        "type": "offset",
+        "size": 100,
+        "stop": "{{ response.offset + response.limit >= response.total }}"
+      },
+      "columns": {
+        "uid": "string",
+        "name": "string",
+        "description": "string",
+        "actions": "json",
+        "indexes": "json",
+        "expires_at": {
+          "type": "timestamp",
+          "from": "expiresAt"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    }
+  ]
+}
