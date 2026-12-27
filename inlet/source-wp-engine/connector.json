@@ -1,0 +1,198 @@
+{
+  "inlet": 1,
+  "type": "source-wp-engine",
+  "displayName": "WP Engine",
+  "description": "Reads the accounts, sites, installs (environments), account users and domains of a WP Engine customer.",
+  "icon": {
+    "badge": "WP",
+    "color": "#0ecad4"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-wp-engine",
+  "spec": {
+    "type": "object",
+    "title": "WP Engine",
+    "required": [
+      "username",
+      "password"
+    ],
+    "properties": {
+      "username": {
+        "type": "string",
+        "title": "API username",
+        "description": "In the WP Engine User Portal, API Access (after it is turned on for the account): Generate credentials, the API username (a user ID).",
+        "order": 0
+      },
+      "password": {
+        "type": "string",
+        "title": "API password",
+        "description": "The API password generated with it (shown once).",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "user": "{{ (config.username ?? '') | trim }}",
+    "pass": "{{ (config.password ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.user or not vars.pass }}",
+      "message": "Give the WP Engine API username and password (User Portal → API Access)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.wpengineapi.com/v1",
+    "auth": {
+      "type": "basic",
+      "username": "{{ vars.user }}",
+      "password": "{{ vars.pass }}"
+    },
+    "error": [
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/user"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "WP Engine refused the API credentials ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to WP Engine as {{ response.email }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "results",
+    "paginate": {
+      "type": "offset",
+      "size": 100
+    }
+  },
+  "streams": [
+    {
+      "name": "accounts",
+      "request": {
+        "path": "/accounts",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string"
+      }
+    },
+    {
+      "name": "sites",
+      "request": {
+        "path": "/sites",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "account_id": {
+          "type": "string",
+          "from": "account.id"
+        },
+        "group_name": "string",
+        "tags": "json",
+        "installs": "json"
+      }
+    },
+    {
+      "name": "installs",
+      "request": {
+        "path": "/installs",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "account_id": {
+          "type": "string",
+          "from": "account.id"
+        },
+        "site_id": {
+          "type": "string",
+          "from": "site.id"
+        },
+        "environment": "string",
+        "status": "string",
+        "php_version": "string",
+        "cname": "string",
+        "primary_domain": "string",
+        "is_multisite": "boolean",
+        "stable_ips": "json"
+      }
+    },
+    {
+      "name": "account_users",
+      "request": {
+        "path": "/accounts/{{ slice.parent.id }}/account_users",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "accounts"
+      },
+      "primaryKey": [
+        "account_id",
+        "user_id"
+      ],
+      "columns": {
+        "user_id": "string",
+        "account_id": "string",
+        "first_name": "string",
+        "last_name": "string",
+        "email": "string",
+        "invite_accepted": "boolean",
+        "mfa_enabled": "boolean",
+        "roles": "string",
+        "last_owner": "boolean"
+      }
+    },
+    {
+      "name": "domains",
+      "request": {
+        "path": "/installs/{{ slice.parent.id }}/domains",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "installs"
+      },
+      "columns": {
+        "id": "string",
+        "install_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "name": "string",
+        "primary": "boolean",
+        "duplicate": "boolean",
+        "redirects_to": "json"
+      }
+    }
+  ]
+}
