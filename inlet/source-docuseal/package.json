@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-docuseal",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: DocuSeal",
+  "description": "A DocuSeal source for Rosetta Inlet: reads the templates, submissions and submitters of a DocuSeal account, in the cloud or on your own server.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
