@@ -1,0 +1,453 @@
+{
+  "inlet": 1,
+  "type": "source-spree",
+  "displayName": "Spree Commerce",
+  "description": "Reads the orders, products, variants, users and taxons of a Spree Commerce store through its Platform API.",
+  "icon": {
+    "badge": "SP",
+    "color": "#000000"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-spree",
+  "spec": {
+    "type": "object",
+    "title": "Spree Commerce",
+    "required": [
+      "url",
+      "client_id",
+      "client_secret"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Store address",
+        "description": "The address of your Spree store, such as https://shop.example.com.",
+        "order": 0
+      },
+      "client_id": {
+        "type": "string",
+        "title": "Client ID",
+        "description": "The Client ID of an OAuth application with the admin scope: Admin → Integrations (or Settings) → OAuth applications / API keys.",
+        "order": 1
+      },
+      "client_secret": {
+        "type": "string",
+        "title": "Client secret",
+        "description": "The Client secret of that application.",
+        "secret": true,
+        "order": 2
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read orders, products, variants and users changed from this date on in the first sync, such as 2026-01-01. Leave empty for all.",
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "base": "{{ (config.url ?? '') | trim | match('^(https?://[^/?#]+)', 1) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.base }}",
+      "message": "Fill in the address of your Spree store, starting with https://."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}",
+    "headers": {
+      "accept": "application/vnd.api+json"
+    },
+    "auth": {
+      "type": "client_credentials",
+      "tokenUrl": "{{ vars.base }}/spree_oauth/token",
+      "clientId": "{{ (config.client_id ?? '') | trim }}",
+      "clientSecret": "{{ (config.client_secret ?? '') | trim }}",
+      "scope": "admin",
+      "sendAs": "body"
+    },
+    "error": [
+      "{{ response.error_description }}",
+      "{{ response.error }}",
+      "{{ response.errors | map('detail') | first }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/api/v2/platform/taxonomies",
+      "query": {
+        "per_page": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Spree refused the client ID or secret ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 404,
+        "message": "No Spree Platform API at that address."
+      }
+    ],
+    "success": "Connected to the Spree Platform API of {{ vars.base }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "data",
+    "paginate": {
+      "type": "next_url",
+      "url": "{{ response.links.next or null }}"
+    },
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "orders",
+      "request": {
+        "path": "/api/v2/platform/orders",
+        "query": {
+          "per_page": 100,
+          "filter[updated_at_gteq]": "{{ start | iso }}",
+          "sort": "updated_at"
+        }
+      },
+      "incremental": {
+        "cursor": "updated_at",
+        "start": "{{ config.start_date }}",
+        "filter": true
+      },
+      "columns": {
+        "id": "string",
+        "relationships": "json",
+        "number": {
+          "type": "string",
+          "from": "attributes.number"
+        },
+        "state": {
+          "type": "string",
+          "from": "attributes.state"
+        },
+        "email": {
+          "type": "string",
+          "from": "attributes.email"
+        },
+        "currency": {
+          "type": "string",
+          "from": "attributes.currency"
+        },
+        "item_count": {
+          "type": "integer",
+          "from": "attributes.item_count"
+        },
+        "item_total": {
+          "type": "string",
+          "from": "attributes.item_total"
+        },
+        "adjustment_total": {
+          "type": "string",
+          "from": "attributes.adjustment_total"
+        },
+        "promo_total": {
+          "type": "string",
+          "from": "attributes.promo_total"
+        },
+        "tax_total": {
+          "type": "string",
+          "from": "attributes.tax_total"
+        },
+        "ship_total": {
+          "type": "string",
+          "from": "attributes.ship_total"
+        },
+        "total": {
+          "type": "string",
+          "from": "attributes.total"
+        },
+        "payment_total": {
+          "type": "string",
+          "from": "attributes.payment_total"
+        },
+        "payment_state": {
+          "type": "string",
+          "from": "attributes.payment_state"
+        },
+        "shipment_state": {
+          "type": "string",
+          "from": "attributes.shipment_state"
+        },
+        "considered_risky": {
+          "type": "boolean",
+          "from": "attributes.considered_risky"
+        },
+        "channel": {
+          "type": "string",
+          "from": "attributes.channel"
+        },
+        "completed_at": {
+          "type": "timestamp",
+          "from": "attributes.completed_at"
+        },
+        "canceled_at": {
+          "type": "timestamp",
+          "from": "attributes.canceled_at"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "attributes.created_at"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "attributes.updated_at"
+        }
+      }
+    },
+    {
+      "name": "products",
+      "request": {
+        "path": "/api/v2/platform/products",
+        "query": {
+          "per_page": 100,
+          "filter[updated_at_gteq]": "{{ start | iso }}",
+          "sort": "updated_at"
+        }
+      },
+      "incremental": {
+        "cursor": "updated_at",
+        "start": "{{ config.start_date }}",
+        "filter": true
+      },
+      "columns": {
+        "id": "string",
+        "relationships": "json",
+        "name": {
+          "type": "string",
+          "from": "attributes.name"
+        },
+        "slug": {
+          "type": "string",
+          "from": "attributes.slug"
+        },
+        "description": {
+          "type": "string",
+          "from": "attributes.description"
+        },
+        "status": {
+          "type": "string",
+          "from": "attributes.status"
+        },
+        "available_on": {
+          "type": "timestamp",
+          "from": "attributes.available_on"
+        },
+        "discontinue_on": {
+          "type": "timestamp",
+          "from": "attributes.discontinue_on"
+        },
+        "meta_title": {
+          "type": "string",
+          "from": "attributes.meta_title"
+        },
+        "meta_description": {
+          "type": "string",
+          "from": "attributes.meta_description"
+        },
+        "promotionable": {
+          "type": "boolean",
+          "from": "attributes.promotionable"
+        },
+        "deleted_at": {
+          "type": "timestamp",
+          "from": "attributes.deleted_at"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "attributes.created_at"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "attributes.updated_at"
+        }
+      }
+    },
+    {
+      "name": "variants",
+      "request": {
+        "path": "/api/v2/platform/variants",
+        "query": {
+          "per_page": 100,
+          "filter[updated_at_gteq]": "{{ start | iso }}",
+          "sort": "updated_at"
+        }
+      },
+      "incremental": {
+        "cursor": "updated_at",
+        "start": "{{ config.start_date }}",
+        "filter": true
+      },
+      "columns": {
+        "id": "string",
+        "relationships": "json",
+        "sku": {
+          "type": "string",
+          "from": "attributes.sku"
+        },
+        "barcode": {
+          "type": "string",
+          "from": "attributes.barcode"
+        },
+        "is_master": {
+          "type": "boolean",
+          "from": "attributes.is_master"
+        },
+        "price": {
+          "type": "string",
+          "from": "attributes.price"
+        },
+        "currency": {
+          "type": "string",
+          "from": "attributes.currency"
+        },
+        "cost_price": {
+          "type": "string",
+          "from": "attributes.cost_price"
+        },
+        "weight": {
+          "type": "string",
+          "from": "attributes.weight"
+        },
+        "position": {
+          "type": "integer",
+          "from": "attributes.position"
+        },
+        "track_inventory": {
+          "type": "boolean",
+          "from": "attributes.track_inventory"
+        },
+        "discontinue_on": {
+          "type": "timestamp",
+          "from": "attributes.discontinue_on"
+        },
+        "deleted_at": {
+          "type": "timestamp",
+          "from": "attributes.deleted_at"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "attributes.created_at"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "attributes.updated_at"
+        }
+      }
+    },
+    {
+      "name": "users",
+      "request": {
+        "path": "/api/v2/platform/users",
+        "query": {
+          "per_page": 100,
+          "filter[updated_at_gteq]": "{{ start | iso }}",
+          "sort": "updated_at"
+        }
+      },
+      "incremental": {
+        "cursor": "updated_at",
+        "start": "{{ config.start_date }}",
+        "filter": true
+      },
+      "columns": {
+        "id": "string",
+        "relationships": "json",
+        "email": {
+          "type": "string",
+          "from": "attributes.email"
+        },
+        "first_name": {
+          "type": "string",
+          "from": "attributes.first_name"
+        },
+        "last_name": {
+          "type": "string",
+          "from": "attributes.last_name"
+        },
+        "accepts_email_marketing": {
+          "type": "boolean",
+          "from": "attributes.accepts_email_marketing"
+        },
+        "completed_orders": {
+          "type": "integer",
+          "from": "attributes.completed_orders"
+        },
+        "store_credits": {
+          "type": "json",
+          "from": "attributes.store_credits"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "attributes.created_at"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "attributes.updated_at"
+        }
+      }
+    },
+    {
+      "name": "taxons",
+      "request": {
+        "path": "/api/v2/platform/taxons",
+        "query": {
+          "per_page": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "relationships": "json",
+        "name": {
+          "type": "string",
+          "from": "attributes.name"
+        },
+        "permalink": {
+          "type": "string",
+          "from": "attributes.permalink"
+        },
+        "pretty_name": {
+          "type": "string",
+          "from": "attributes.pretty_name"
+        },
+        "position": {
+          "type": "integer",
+          "from": "attributes.position"
+        },
+        "depth": {
+          "type": "integer",
+          "from": "attributes.depth"
+        },
+        "is_root": {
+          "type": "boolean",
+          "from": "attributes.is_root"
+        },
+        "is_leaf": {
+          "type": "boolean",
+          "from": "attributes.is_leaf"
+        },
+        "description": {
+          "type": "string",
+          "from": "attributes.description"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "attributes.created_at"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "attributes.updated_at"
+        }
+      }
+    }
+  ]
+}
