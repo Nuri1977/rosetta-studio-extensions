@@ -1,0 +1,201 @@
+{
+  "inlet": 1,
+  "type": "source-aiven",
+  "displayName": "Aiven",
+  "description": "Reads the projects, services, project members, VPCs and integration endpoints of an Aiven organization.",
+  "icon": {
+    "badge": "AI",
+    "color": "#ff3554"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-aiven",
+  "spec": {
+    "type": "object",
+    "title": "Aiven",
+    "required": [
+      "api_token"
+    ],
+    "properties": {
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "In the Aiven Console, your user menu → Tokens → Generate token, or an application user's token. It reads every project it can see.",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste an Aiven API token (user menu → Tokens)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.aiven.io/v1",
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "aivenv1 {{ vars.key }}"
+    },
+    "error": [
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/me"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Aiven refused the API token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to Aiven as {{ response.user.user }}."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "projects",
+      "request": {
+        "path": "/project"
+      },
+      "records": "projects",
+      "primaryKey": "project_name",
+      "columns": {
+        "project_name": "string",
+        "account_id": "string",
+        "organization_id": "string",
+        "billing_group_id": "string",
+        "default_cloud": "string",
+        "estimated_balance": "string",
+        "payment_method": "string",
+        "country_code": "string",
+        "tags": "json",
+        "tech_emails": "json"
+      }
+    },
+    {
+      "name": "services",
+      "request": {
+        "path": "/project/{{ slice.parent.project_name }}/service"
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "projects"
+      },
+      "records": "services",
+      "primaryKey": [
+        "project",
+        "service_name"
+      ],
+      "columns": {
+        "project": {
+          "type": "string",
+          "value": "{{ slice.parent.project_name }}"
+        },
+        "service_name": "string",
+        "service_type": "string",
+        "state": "string",
+        "plan": "string",
+        "cloud_name": "string",
+        "node_count": "integer",
+        "disk_space_mb": "integer",
+        "termination_protection": "boolean",
+        "project_vpc_id": "string",
+        "tags": "json",
+        "create_time": "timestamp",
+        "update_time": "timestamp"
+      }
+    },
+    {
+      "name": "project_users",
+      "request": {
+        "path": "/project/{{ slice.parent.project_name }}/users"
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "projects"
+      },
+      "records": "users",
+      "primaryKey": [
+        "project",
+        "user_email"
+      ],
+      "columns": {
+        "project": {
+          "type": "string",
+          "value": "{{ slice.parent.project_name }}"
+        },
+        "user_email": "string",
+        "real_name": "string",
+        "member_type": "string",
+        "billing_contact": "boolean",
+        "team_id": "string",
+        "team_name": "string",
+        "create_time": "timestamp"
+      }
+    },
+    {
+      "name": "vpcs",
+      "request": {
+        "path": "/project/{{ slice.parent.project_name }}/vpcs"
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "projects"
+      },
+      "records": "vpcs",
+      "primaryKey": [
+        "project",
+        "project_vpc_id"
+      ],
+      "columns": {
+        "project": {
+          "type": "string",
+          "value": "{{ slice.parent.project_name }}"
+        },
+        "project_vpc_id": "string",
+        "cloud_name": "string",
+        "network_cidr": "string",
+        "state": "string",
+        "create_time": "timestamp",
+        "update_time": "timestamp"
+      }
+    },
+    {
+      "name": "integration_endpoints",
+      "request": {
+        "path": "/project/{{ slice.parent.project_name }}/integration_endpoint"
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "projects"
+      },
+      "records": "service_integration_endpoints",
+      "primaryKey": [
+        "project",
+        "endpoint_id"
+      ],
+      "columns": {
+        "project": {
+          "type": "string",
+          "value": "{{ slice.parent.project_name }}"
+        },
+        "endpoint_id": "string",
+        "endpoint_name": "string",
+        "endpoint_type": "string"
+      }
+    }
+  ]
+}
