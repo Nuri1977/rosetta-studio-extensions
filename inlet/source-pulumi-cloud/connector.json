@@ -1,0 +1,278 @@
+{
+  "inlet": 1,
+  "type": "source-pulumi-cloud",
+  "displayName": "Pulumi Cloud",
+  "description": "Reads the stacks, stack updates, members and teams of a Pulumi Cloud organization.",
+  "icon": {
+    "badge": "PU",
+    "color": "#8a3391"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-pulumi-cloud",
+  "spec": {
+    "type": "object",
+    "title": "Pulumi Cloud",
+    "required": [
+      "organization",
+      "access_token"
+    ],
+    "properties": {
+      "organization": {
+        "type": "string",
+        "title": "Organization",
+        "description": "The organization name as it shows in the Pulumi Cloud address: acme for app.pulumi.com/acme.",
+        "order": 0
+      },
+      "access_token": {
+        "type": "string",
+        "title": "Access token",
+        "description": "A Pulumi access token: a personal token (Personal settings → Access tokens) or an organization token (Organization settings → Access tokens). Members and teams need an admin token.",
+        "secret": true,
+        "order": 1
+      },
+      "api_url": {
+        "type": "string",
+        "title": "API address",
+        "description": "For self-hosted Pulumi Cloud only: the address of its API. Empty for https://api.pulumi.com.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "org": "{{ (config.organization ?? '') | trim | replace('https://app.pulumi.com/', '') | match('^([A-Za-z0-9._-]+)/*$', 1) }}",
+    "key": "{{ (config.access_token ?? '') | trim }}",
+    "base": "{{ ((config.api_url ?? '') | trim | match('^(https?://[^/?#]+)', 1)) or 'https://api.pulumi.com' }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.org }}",
+      "message": "Fill in the Pulumi organization name (acme for app.pulumi.com/acme)."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Pulumi access token."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}/api",
+    "headers": {
+      "accept": "application/vnd.pulumi+8"
+    },
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "token {{ vars.key }}"
+    },
+    "error": [
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/user/stacks",
+      "query": {
+        "organization": "{{ vars.org }}"
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Pulumi Cloud refused the access token ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 404,
+        "message": "No Pulumi organization named {{ vars.org }} for this token."
+      }
+    ],
+    "success": "Connected to Pulumi Cloud organization {{ vars.org }}."
+  },
+  "defaults": {
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "stacks",
+      "records": "stacks",
+      "primaryKey": [
+        "project_name",
+        "stack_name"
+      ],
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.continuationToken or null }}"
+      },
+      "request": {
+        "path": "/user/stacks",
+        "query": {
+          "organization": "{{ vars.org }}",
+          "continuationToken": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "org_name": {
+          "type": "string",
+          "from": "orgName"
+        },
+        "project_name": {
+          "type": "string",
+          "from": "projectName"
+        },
+        "stack_name": {
+          "type": "string",
+          "from": "stackName"
+        },
+        "last_update": {
+          "type": "timestamp",
+          "from": "lastUpdate"
+        },
+        "resource_count": {
+          "type": "integer",
+          "from": "resourceCount"
+        }
+      }
+    },
+    {
+      "name": "stack_updates",
+      "records": "updates",
+      "primaryKey": [
+        "project_name",
+        "stack_name",
+        "version"
+      ],
+      "slices": {
+        "type": "parent",
+        "stream": "stacks"
+      },
+      "paginate": {
+        "type": "page_number",
+        "startAt": 1,
+        "stop": "{{ page.number * response.itemsPerPage >= response.total }}"
+      },
+      "request": {
+        "path": "/stacks/{{ vars.org }}/{{ slice.parent.project_name }}/{{ slice.parent.stack_name }}/updates",
+        "query": {
+          "output-type": "service",
+          "pageSize": 100,
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "project_name": {
+          "type": "string",
+          "value": "{{ slice.parent.project_name }}"
+        },
+        "stack_name": {
+          "type": "string",
+          "value": "{{ slice.parent.stack_name }}"
+        },
+        "version": "integer",
+        "update_id": {
+          "type": "string",
+          "from": "updateID"
+        },
+        "kind": {
+          "type": "string",
+          "from": "info.kind"
+        },
+        "result": {
+          "type": "string",
+          "from": "info.result"
+        },
+        "message": {
+          "type": "string",
+          "from": "info.message"
+        },
+        "start_time": {
+          "type": "timestamp",
+          "from": "info.startTime"
+        },
+        "end_time": {
+          "type": "timestamp",
+          "from": "info.endTime"
+        },
+        "resource_changes": {
+          "type": "json",
+          "from": "info.resourceChanges"
+        },
+        "environment": {
+          "type": "json",
+          "from": "info.environment"
+        },
+        "requested_by": {
+          "type": "string",
+          "from": "requestedBy.githubLogin"
+        },
+        "github_commit_info": {
+          "type": "json",
+          "from": "githubCommitInfo"
+        }
+      }
+    },
+    {
+      "name": "members",
+      "records": "members",
+      "primaryKey": "github_login",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.continuationToken or null }}"
+      },
+      "request": {
+        "path": "/orgs/{{ vars.org }}/members",
+        "query": {
+          "type": "backend",
+          "continuationToken": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "github_login": {
+          "type": "string",
+          "from": "user.githubLogin"
+        },
+        "name": {
+          "type": "string",
+          "from": "user.name"
+        },
+        "email": {
+          "type": "string",
+          "from": "user.email"
+        },
+        "role": "string",
+        "created": "timestamp",
+        "known_to_pulumi": {
+          "type": "boolean",
+          "from": "knownToPulumi"
+        },
+        "virtual_admin": {
+          "type": "boolean",
+          "from": "virtualAdmin"
+        }
+      }
+    },
+    {
+      "name": "teams",
+      "records": "teams",
+      "primaryKey": "name",
+      "paginate": {
+        "type": "none"
+      },
+      "request": {
+        "path": "/orgs/{{ vars.org }}/teams"
+      },
+      "columns": {
+        "name": "string",
+        "kind": "string",
+        "display_name": {
+          "type": "string",
+          "from": "displayName"
+        },
+        "description": "string",
+        "user_role": {
+          "type": "string",
+          "from": "userRole"
+        }
+      }
+    }
+  ]
+}
