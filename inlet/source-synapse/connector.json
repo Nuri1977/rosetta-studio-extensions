@@ -1,0 +1,205 @@
+{
+  "inlet": 1,
+  "type": "source-synapse",
+  "displayName": "Matrix Synapse",
+  "description": "Reads the users, rooms, event reports and federation destinations of a Matrix Synapse homeserver through its admin API.",
+  "icon": {
+    "badge": "MX",
+    "color": "#0dbd8b"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-synapse",
+  "spec": {
+    "type": "object",
+    "title": "Matrix Synapse",
+    "required": [
+      "url",
+      "access_token"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Homeserver address",
+        "description": "The client address of your Synapse homeserver, such as https://matrix.example.com.",
+        "order": 0
+      },
+      "access_token": {
+        "type": "string",
+        "title": "Admin access token",
+        "description": "The access token of a server admin user (in Element: Settings → Help & About → Access Token).",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)(/_synapse/admin)?/*$', 1) }}",
+    "token": "{{ (config.access_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the homeserver address, starting with http:// or https://."
+    },
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Enter the access token of a server admin."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.error }}",
+      "{{ response.errcode }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/_synapse/admin/v2/users",
+      "query": {
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "Synapse refused the access token ({{ error ?? \"unknown token\" }}); it may have been logged out."
+      },
+      {
+        "status": 403,
+        "message": "This user is not a Synapse server admin ({{ error ?? \"forbidden\" }})."
+      },
+      {
+        "status": 404,
+        "message": "No Synapse admin API at that address (it may only be open on an internal address)."
+      }
+    ],
+    "success": "Connected to the Synapse admin API."
+  },
+  "defaults": {
+    "primaryKey": "id"
+  },
+  "streams": [
+    {
+      "name": "users",
+      "request": {
+        "path": "/_synapse/admin/v2/users",
+        "query": {
+          "limit": 100,
+          "from": "{{ page.token }}",
+          "guests": true,
+          "deactivated": true
+        }
+      },
+      "records": "users",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.next_token }}"
+      },
+      "primaryKey": "name",
+      "columns": {
+        "name": "string",
+        "displayname": "string",
+        "user_type": "string",
+        "is_guest": "boolean",
+        "admin": "boolean",
+        "deactivated": "boolean",
+        "erased": "boolean",
+        "shadow_banned": "boolean",
+        "locked": "boolean",
+        "approved": "boolean",
+        "avatar_url": "string",
+        "creation_ts": "timestamp",
+        "last_seen_ts": "timestamp"
+      }
+    },
+    {
+      "name": "rooms",
+      "request": {
+        "path": "/_synapse/admin/v1/rooms",
+        "query": {
+          "limit": 100,
+          "from": "{{ page.token }}"
+        }
+      },
+      "records": "rooms",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.next_batch }}"
+      },
+      "primaryKey": "room_id",
+      "columns": {
+        "room_id": "string",
+        "name": "string",
+        "canonical_alias": "string",
+        "topic": "string",
+        "joined_members": "integer",
+        "joined_local_members": "integer",
+        "joined_local_devices": "integer",
+        "state_events": "integer",
+        "version": "string",
+        "creator": "string",
+        "encryption": "string",
+        "federatable": "boolean",
+        "public": "boolean",
+        "join_rules": "string",
+        "guest_access": "string",
+        "history_visibility": "string",
+        "room_type": "string"
+      }
+    },
+    {
+      "name": "event_reports",
+      "request": {
+        "path": "/_synapse/admin/v1/event_reports",
+        "query": {
+          "limit": 100,
+          "from": "{{ page.token }}"
+        }
+      },
+      "records": "event_reports",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.next_token }}"
+      },
+      "columns": {
+        "id": "integer",
+        "received_ts": "timestamp",
+        "room_id": "string",
+        "name": "string",
+        "canonical_alias": "string",
+        "event_id": "string",
+        "user_id": "string",
+        "sender": "string",
+        "reason": "string",
+        "score": "integer"
+      }
+    },
+    {
+      "name": "destinations",
+      "request": {
+        "path": "/_synapse/admin/v1/federation/destinations",
+        "query": {
+          "limit": 100,
+          "from": "{{ page.token }}"
+        }
+      },
+      "records": "destinations",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.next_token }}"
+      },
+      "primaryKey": "destination",
+      "columns": {
+        "destination": "string",
+        "retry_last_ts": "timestamp",
+        "retry_interval": "integer",
+        "failure_ts": "timestamp",
+        "last_successful_stream_ordering": "integer"
+      }
+    }
+  ]
+}

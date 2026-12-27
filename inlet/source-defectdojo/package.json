@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-defectdojo",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: DefectDojo",
+  "description": "A DefectDojo source for Rosetta Inlet: reads the product types, products, engagements, tests, findings, endpoints and users of a DefectDojo server.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

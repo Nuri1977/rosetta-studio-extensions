@@ -1,0 +1,388 @@
+{
+  "inlet": 1,
+  "type": "source-request-tracker",
+  "displayName": "Request Tracker",
+  "description": "Reads the tickets, queues, users, groups and custom fields of a Request Tracker (RT) server through its REST 2.0 API.",
+  "icon": {
+    "badge": "RT",
+    "color": "#a31f34"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-request-tracker",
+  "spec": {
+    "type": "object",
+    "title": "Request Tracker",
+    "required": [
+      "url",
+      "token"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "RT address",
+        "description": "The address of your RT server, such as https://rt.example.com (RT 5 or RT 4.4 with the REST 2 API).",
+        "order": 0
+      },
+      "token": {
+        "type": "string",
+        "title": "Auth token",
+        "description": "A token from Logged in as → Settings → Auth Tokens → Create.",
+        "secret": true,
+        "order": 1
+      },
+      "ticket_query": {
+        "type": "string",
+        "title": "Ticket search",
+        "description": "A TicketSQL search that limits the tickets read, such as Queue = 'General'. Leave empty for every ticket the token's user may see.",
+        "order": 2
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read tickets updated since this date on the first sync, such as 2026-01-01. Leave empty for all of them.",
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)(/REST/2\\.0)?/*$', 1) }}",
+    "token": "{{ (config.token ?? '') | trim }}",
+    "q": "{{ if(config.ticket_query | trim, '(' + (config.ticket_query | trim) + ') AND ', '') }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the RT address, starting with http:// or https://."
+    },
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Enter an RT auth token."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/REST/2.0",
+    "headers": {
+      "Authorization": "token {{ vars.token }}"
+    },
+    "error": [
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/rt"
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "Request Tracker refused the auth token ({{ error ?? \"unauthorized\" }}); make a new one under Settings → Auth Tokens."
+      },
+      {
+        "status": 404,
+        "message": "No RT REST 2.0 API at that address."
+      }
+    ],
+    "success": "Connected to Request Tracker {{ response.Version ?? \"\" }}."
+  },
+  "defaults": {
+    "primaryKey": "id"
+  },
+  "streams": [
+    {
+      "name": "tickets",
+      "request": {
+        "path": "/tickets",
+        "query": {
+          "fields": "Subject,Status,Queue,Owner,Requestor,Creator,Type,Priority,InitialPriority,FinalPriority,TimeEstimated,TimeWorked,TimeLeft,Created,LastUpdated,Started,Resolved,Due",
+          "per_page": 100,
+          "page": "{{ page.number }}",
+          "query": "{{ vars.q }}{{ if(start, \"LastUpdated >= '\" + (start | date) + \"'\", 'id > 0') }}",
+          "orderby": "LastUpdated",
+          "order": "ASC"
+        }
+      },
+      "records": "items",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "stop": "{{ (response.page ?? 1) >= (response.pages ?? 1) }}"
+      },
+      "incremental": {
+        "cursor": "last_updated",
+        "start": "{{ config.start_date }}",
+        "lookback": "1d",
+        "filter": true
+      },
+      "columns": {
+        "id": "integer",
+        "subject": {
+          "type": "string",
+          "from": "Subject"
+        },
+        "status": {
+          "type": "string",
+          "from": "Status"
+        },
+        "type": {
+          "type": "string",
+          "from": "Type"
+        },
+        "queue_id": {
+          "type": "integer",
+          "from": "Queue.id"
+        },
+        "owner": {
+          "type": "string",
+          "from": "Owner.id"
+        },
+        "creator": {
+          "type": "string",
+          "from": "Creator.id"
+        },
+        "requestors": {
+          "type": "json",
+          "value": "{{ (record.Requestor ?? []) | map('id') }}"
+        },
+        "priority": {
+          "type": "integer",
+          "from": "Priority"
+        },
+        "initial_priority": {
+          "type": "integer",
+          "from": "InitialPriority"
+        },
+        "final_priority": {
+          "type": "integer",
+          "from": "FinalPriority"
+        },
+        "time_estimated": {
+          "type": "integer",
+          "from": "TimeEstimated"
+        },
+        "time_worked": {
+          "type": "integer",
+          "from": "TimeWorked"
+        },
+        "time_left": {
+          "type": "integer",
+          "from": "TimeLeft"
+        },
+        "started": {
+          "type": "timestamp",
+          "value": "{{ if((record.Started ?? '') | matches('^1970'), null, record.Started) }}"
+        },
+        "resolved": {
+          "type": "timestamp",
+          "value": "{{ if((record.Resolved ?? '') | matches('^1970'), null, record.Resolved) }}"
+        },
+        "due": {
+          "type": "timestamp",
+          "value": "{{ if((record.Due ?? '') | matches('^1970'), null, record.Due) }}"
+        },
+        "created": {
+          "type": "timestamp",
+          "from": "Created"
+        },
+        "last_updated": {
+          "type": "timestamp",
+          "from": "LastUpdated"
+        }
+      }
+    },
+    {
+      "name": "queues",
+      "request": {
+        "path": "/queues/all",
+        "query": {
+          "fields": "Name,Description,Lifecycle,CorrespondAddress,CommentAddress,SLADisabled,Disabled,Created,LastUpdated",
+          "per_page": 100,
+          "page": "{{ page.number }}"
+        }
+      },
+      "records": "items",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "stop": "{{ (response.page ?? 1) >= (response.pages ?? 1) }}"
+      },
+      "columns": {
+        "id": "integer",
+        "name": {
+          "type": "string",
+          "from": "Name"
+        },
+        "description": {
+          "type": "string",
+          "from": "Description"
+        },
+        "lifecycle": {
+          "type": "string",
+          "from": "Lifecycle"
+        },
+        "correspond_address": {
+          "type": "string",
+          "from": "CorrespondAddress"
+        },
+        "comment_address": {
+          "type": "string",
+          "from": "CommentAddress"
+        },
+        "disabled": {
+          "type": "boolean",
+          "from": "Disabled"
+        },
+        "created": {
+          "type": "timestamp",
+          "from": "Created"
+        },
+        "last_updated": {
+          "type": "timestamp",
+          "from": "LastUpdated"
+        }
+      }
+    },
+    {
+      "name": "users",
+      "request": {
+        "path": "/users",
+        "query": {
+          "fields": "Name,RealName,EmailAddress,Organization,Privileged,Disabled,Lang,Timezone,Created,LastUpdated",
+          "per_page": 100,
+          "page": "{{ page.number }}"
+        }
+      },
+      "records": "items",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "stop": "{{ (response.page ?? 1) >= (response.pages ?? 1) }}"
+      },
+      "columns": {
+        "id": "integer",
+        "name": {
+          "type": "string",
+          "from": "Name"
+        },
+        "real_name": {
+          "type": "string",
+          "from": "RealName"
+        },
+        "email_address": {
+          "type": "string",
+          "from": "EmailAddress"
+        },
+        "organization": {
+          "type": "string",
+          "from": "Organization"
+        },
+        "privileged": {
+          "type": "boolean",
+          "from": "Privileged"
+        },
+        "disabled": {
+          "type": "boolean",
+          "from": "Disabled"
+        },
+        "lang": {
+          "type": "string",
+          "from": "Lang"
+        },
+        "timezone": {
+          "type": "string",
+          "from": "Timezone"
+        },
+        "created": {
+          "type": "timestamp",
+          "from": "Created"
+        },
+        "last_updated": {
+          "type": "timestamp",
+          "from": "LastUpdated"
+        }
+      }
+    },
+    {
+      "name": "groups",
+      "request": {
+        "path": "/groups",
+        "query": {
+          "fields": "Name,Description,Domain,Disabled",
+          "per_page": 100,
+          "page": "{{ page.number }}"
+        }
+      },
+      "records": "items",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "stop": "{{ (response.page ?? 1) >= (response.pages ?? 1) }}"
+      },
+      "columns": {
+        "id": "integer",
+        "name": {
+          "type": "string",
+          "from": "Name"
+        },
+        "description": {
+          "type": "string",
+          "from": "Description"
+        },
+        "domain": {
+          "type": "string",
+          "from": "Domain"
+        },
+        "disabled": {
+          "type": "boolean",
+          "from": "Disabled"
+        }
+      }
+    },
+    {
+      "name": "custom_fields",
+      "request": {
+        "path": "/customfields",
+        "query": {
+          "fields": "Name,Description,Type,LookupType,MaxValues,EntryHint,Disabled",
+          "per_page": 100,
+          "page": "{{ page.number }}"
+        }
+      },
+      "records": "items",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "stop": "{{ (response.page ?? 1) >= (response.pages ?? 1) }}"
+      },
+      "columns": {
+        "id": "integer",
+        "name": {
+          "type": "string",
+          "from": "Name"
+        },
+        "description": {
+          "type": "string",
+          "from": "Description"
+        },
+        "type": {
+          "type": "string",
+          "from": "Type"
+        },
+        "lookup_type": {
+          "type": "string",
+          "from": "LookupType"
+        },
+        "max_values": {
+          "type": "integer",
+          "from": "MaxValues"
+        },
+        "entry_hint": {
+          "type": "string",
+          "from": "EntryHint"
+        },
+        "disabled": {
+          "type": "boolean",
+          "from": "Disabled"
+        }
+      }
+    }
+  ]
+}

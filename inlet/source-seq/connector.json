@@ -1,0 +1,353 @@
+{
+  "inlet": 1,
+  "type": "source-seq",
+  "displayName": "Seq",
+  "description": "Reads the log events, signals, saved SQL queries, dashboards, alerts and users of a Seq server.",
+  "icon": {
+    "badge": "SQ",
+    "color": "#3f71ad"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-seq",
+  "spec": {
+    "type": "object",
+    "title": "Seq",
+    "required": [
+      "url",
+      "api_key"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Seq address",
+        "description": "The address of your Seq server, such as https://seq.example.com or http://localhost:5341.",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "An API key with the Read permission, from your user menu → API keys → Add API key.",
+        "secret": true,
+        "order": 1
+      },
+      "filter": {
+        "type": "string",
+        "title": "Event filter",
+        "description": "A Seq filter that limits the events read, such as @Level = 'Error'. Leave empty for every event.",
+        "order": 2
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read events from this date on the first sync, such as 2026-12-01. Leave empty for every event Seq keeps.",
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)(/api)?/*$', 1) }}",
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the Seq address, starting with http:// or https://."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Enter a Seq API key."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/api",
+    "headers": {
+      "X-Seq-ApiKey": "{{ vars.key }}",
+      "Accept": "application/json"
+    },
+    "error": [
+      "{{ response.Error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/users/current"
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "Seq refused the API key ({{ error ?? \"unauthorized\" }})."
+      },
+      {
+        "status": 403,
+        "message": "This Seq API key may not read ({{ error ?? \"forbidden\" }}); give it the Read permission."
+      },
+      {
+        "status": 404,
+        "message": "No Seq API at that address."
+      }
+    ],
+    "success": "Connected to Seq as {{ response.Username ?? \"\" }}."
+  },
+  "defaults": {
+    "primaryKey": "id"
+  },
+  "streams": [
+    {
+      "name": "events",
+      "request": {
+        "path": "/events",
+        "query": {
+          "count": 500,
+          "render": true,
+          "filter": "{{ (config.filter ?? '') | trim | default(null) }}",
+          "fromDateUtc": "{{ start }}",
+          "afterId": "{{ page.token }}"
+        }
+      },
+      "records": "",
+      "paginate": {
+        "type": "token",
+        "token": "{{ page.lastRecord.Id }}"
+      },
+      "incremental": {
+        "cursor": "timestamp",
+        "start": "{{ config.start_date }}",
+        "filter": true
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "Id"
+        },
+        "timestamp": {
+          "type": "timestamp",
+          "from": "Timestamp"
+        },
+        "level": {
+          "type": "string",
+          "from": "Level"
+        },
+        "message": {
+          "type": "string",
+          "from": "RenderedMessage"
+        },
+        "event_type": {
+          "type": "string",
+          "from": "EventType"
+        },
+        "exception": {
+          "type": "string",
+          "from": "Exception"
+        },
+        "message_template_tokens": {
+          "type": "json",
+          "from": "MessageTemplateTokens"
+        },
+        "properties": {
+          "type": "json",
+          "value": "{{ record.Properties ?? [] }}"
+        }
+      }
+    },
+    {
+      "name": "signals",
+      "request": {
+        "path": "/signals",
+        "query": {
+          "shared": true
+        }
+      },
+      "records": "",
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "Id"
+        },
+        "title": {
+          "type": "string",
+          "from": "Title"
+        },
+        "description": {
+          "type": "string",
+          "from": "Description"
+        },
+        "filters": {
+          "type": "json",
+          "from": "Filters"
+        },
+        "columns": {
+          "type": "json",
+          "from": "Columns"
+        },
+        "grouping": {
+          "type": "string",
+          "from": "Grouping"
+        },
+        "explicit_group_name": {
+          "type": "string",
+          "from": "ExplicitGroupName"
+        },
+        "is_protected": {
+          "type": "boolean",
+          "from": "IsProtected"
+        },
+        "owner_id": {
+          "type": "string",
+          "from": "OwnerId"
+        }
+      }
+    },
+    {
+      "name": "sql_queries",
+      "request": {
+        "path": "/sqlqueries",
+        "query": {
+          "shared": true
+        }
+      },
+      "records": "",
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "Id"
+        },
+        "title": {
+          "type": "string",
+          "from": "Title"
+        },
+        "description": {
+          "type": "string",
+          "from": "Description"
+        },
+        "sql": {
+          "type": "string",
+          "from": "Sql"
+        },
+        "is_protected": {
+          "type": "boolean",
+          "from": "IsProtected"
+        },
+        "owner_id": {
+          "type": "string",
+          "from": "OwnerId"
+        }
+      }
+    },
+    {
+      "name": "dashboards",
+      "request": {
+        "path": "/dashboards",
+        "query": {
+          "shared": true
+        }
+      },
+      "records": "",
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "Id"
+        },
+        "title": {
+          "type": "string",
+          "from": "Title"
+        },
+        "is_protected": {
+          "type": "boolean",
+          "from": "IsProtected"
+        },
+        "owner_id": {
+          "type": "string",
+          "from": "OwnerId"
+        },
+        "signal_expression": {
+          "type": "json",
+          "from": "SignalExpression"
+        },
+        "charts": {
+          "type": "json",
+          "from": "Charts"
+        }
+      }
+    },
+    {
+      "name": "alerts",
+      "request": {
+        "path": "/alerts",
+        "query": {
+          "shared": true
+        }
+      },
+      "records": "",
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "Id"
+        },
+        "title": {
+          "type": "string",
+          "from": "Title"
+        },
+        "description": {
+          "type": "string",
+          "from": "Description"
+        },
+        "is_disabled": {
+          "type": "boolean",
+          "from": "IsDisabled"
+        },
+        "is_protected": {
+          "type": "boolean",
+          "from": "IsProtected"
+        },
+        "owner_id": {
+          "type": "string",
+          "from": "OwnerId"
+        },
+        "where": {
+          "type": "string",
+          "from": "Where"
+        },
+        "time_grouping": {
+          "type": "string",
+          "from": "TimeGrouping"
+        },
+        "notification_level": {
+          "type": "string",
+          "from": "NotificationLevel"
+        }
+      }
+    },
+    {
+      "name": "users",
+      "request": {
+        "path": "/users"
+      },
+      "records": "",
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "Id"
+        },
+        "username": {
+          "type": "string",
+          "from": "Username"
+        },
+        "display_name": {
+          "type": "string",
+          "from": "DisplayName"
+        },
+        "email_address": {
+          "type": "string",
+          "from": "EmailAddress"
+        },
+        "role_ids": {
+          "type": "json",
+          "from": "RoleIds"
+        },
+        "must_change_password": {
+          "type": "boolean",
+          "from": "MustChangePassword"
+        }
+      }
+    }
+  ]
+}

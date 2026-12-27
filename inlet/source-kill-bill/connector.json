@@ -1,0 +1,568 @@
+{
+  "inlet": 1,
+  "type": "source-kill-bill",
+  "displayName": "Kill Bill",
+  "description": "Reads the accounts, bundles, subscriptions, invoices, payments, payment transactions and payment methods of a Kill Bill tenant.",
+  "icon": {
+    "badge": "KB",
+    "color": "#2b6e9e"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-kill-bill",
+  "spec": {
+    "type": "object",
+    "title": "Kill Bill",
+    "required": [
+      "url",
+      "username",
+      "password",
+      "api_key",
+      "api_secret"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Kill Bill address",
+        "description": "The address of your Kill Bill server, such as https://killbill.example.com or http://127.0.0.1:8080.",
+        "order": 0
+      },
+      "username": {
+        "type": "string",
+        "title": "Username",
+        "description": "A Kill Bill user, such as admin, whose role may read accounts, invoices and payments.",
+        "order": 1
+      },
+      "password": {
+        "type": "string",
+        "title": "Password",
+        "description": "That user's password.",
+        "secret": true,
+        "order": 2
+      },
+      "api_key": {
+        "type": "string",
+        "title": "Tenant API key",
+        "description": "The API key of the tenant to read (set when the tenant was made).",
+        "order": 3
+      },
+      "api_secret": {
+        "type": "string",
+        "title": "Tenant API secret",
+        "description": "The API secret of that tenant.",
+        "secret": true,
+        "order": 4
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)(/1\\.0/kb)?/*$', 1) }}",
+    "user": "{{ (config.username ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the Kill Bill address, starting with http:// or https://."
+    },
+    {
+      "when": "{{ not vars.user or not config.password }}",
+      "message": "Enter a Kill Bill username and password."
+    },
+    {
+      "when": "{{ not (config.api_key ?? '') | trim or not config.api_secret }}",
+      "message": "Enter the tenant API key and secret."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}",
+    "headers": {
+      "X-Killbill-ApiKey": "{{ (config.api_key ?? '') | trim }}",
+      "X-Killbill-ApiSecret": "{{ config.api_secret }}"
+    },
+    "auth": {
+      "type": "basic",
+      "username": "{{ vars.user }}",
+      "password": "{{ config.password }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.causeMessage }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/1.0/kb/accounts/pagination",
+      "query": {
+        "offset": 0,
+        "limit": 1,
+        "audit": "NONE"
+      }
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "Kill Bill refused the username, password or tenant key and secret ({{ error ?? \"unauthorized\" }})."
+      },
+      {
+        "status": 403,
+        "message": "This Kill Bill user may not read accounts ({{ error ?? \"forbidden\" }})."
+      },
+      {
+        "status": 404,
+        "message": "No Kill Bill API at that address."
+      }
+    ],
+    "success": "Connected to Kill Bill."
+  },
+  "defaults": {
+    "records": ""
+  },
+  "streams": [
+    {
+      "name": "accounts",
+      "request": {
+        "path": "/1.0/kb/accounts/pagination",
+        "query": {
+          "offset": "{{ page.offset }}",
+          "limit": 100,
+          "audit": "NONE",
+          "accountWithBalance": true
+        }
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "primaryKey": "account_id",
+      "columns": {
+        "account_id": {
+          "type": "string",
+          "from": "accountId"
+        },
+        "external_key": {
+          "type": "string",
+          "from": "externalKey"
+        },
+        "name": "string",
+        "first_name_length": {
+          "type": "integer",
+          "from": "firstNameLength"
+        },
+        "email": "string",
+        "company": "string",
+        "currency": "string",
+        "bill_cycle_day_local": {
+          "type": "integer",
+          "from": "billCycleDayLocal"
+        },
+        "parent_account_id": {
+          "type": "string",
+          "from": "parentAccountId"
+        },
+        "is_payment_delegated_to_parent": {
+          "type": "boolean",
+          "from": "isPaymentDelegatedToParent"
+        },
+        "payment_method_id": {
+          "type": "string",
+          "from": "paymentMethodId"
+        },
+        "reference_time": {
+          "type": "timestamp",
+          "from": "referenceTime"
+        },
+        "time_zone": {
+          "type": "string",
+          "from": "timeZone"
+        },
+        "address1": "string",
+        "address2": "string",
+        "city": "string",
+        "state": "string",
+        "postal_code": {
+          "type": "string",
+          "from": "postalCode"
+        },
+        "country": "string",
+        "locale": "string",
+        "phone": "string",
+        "notes": "string",
+        "is_migrated": {
+          "type": "boolean",
+          "from": "isMigrated"
+        },
+        "account_balance": {
+          "type": "number",
+          "from": "accountBalance"
+        },
+        "account_cba": {
+          "type": "number",
+          "from": "accountCBA"
+        }
+      }
+    },
+    {
+      "name": "bundles",
+      "request": {
+        "path": "/1.0/kb/bundles/pagination",
+        "query": {
+          "offset": "{{ page.offset }}",
+          "limit": 100,
+          "audit": "NONE"
+        }
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "primaryKey": "bundle_id",
+      "columns": {
+        "bundle_id": {
+          "type": "string",
+          "from": "bundleId"
+        },
+        "account_id": {
+          "type": "string",
+          "from": "accountId"
+        },
+        "external_key": {
+          "type": "string",
+          "from": "externalKey"
+        }
+      }
+    },
+    {
+      "name": "subscriptions",
+      "request": {
+        "path": "/1.0/kb/bundles/pagination",
+        "query": {
+          "offset": "{{ page.offset }}",
+          "limit": 100,
+          "audit": "NONE"
+        }
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "records": {
+        "path": "",
+        "each": "subscriptions"
+      },
+      "primaryKey": "subscription_id",
+      "columns": {
+        "subscription_id": {
+          "type": "string",
+          "from": "subscriptionId"
+        },
+        "bundle_id": {
+          "type": "string",
+          "from": "bundleId"
+        },
+        "account_id": {
+          "type": "string",
+          "from": "accountId"
+        },
+        "external_key": {
+          "type": "string",
+          "from": "externalKey"
+        },
+        "product_name": {
+          "type": "string",
+          "from": "productName"
+        },
+        "product_category": {
+          "type": "string",
+          "from": "productCategory"
+        },
+        "billing_period": {
+          "type": "string",
+          "from": "billingPeriod"
+        },
+        "phase_type": {
+          "type": "string",
+          "from": "phaseType"
+        },
+        "price_list": {
+          "type": "string",
+          "from": "priceList"
+        },
+        "plan_name": {
+          "type": "string",
+          "from": "planName"
+        },
+        "state": "string",
+        "source_type": {
+          "type": "string",
+          "from": "sourceType"
+        },
+        "quantity": "integer",
+        "start_date": {
+          "type": "date",
+          "from": "startDate"
+        },
+        "billing_start_date": {
+          "type": "date",
+          "from": "billingStartDate"
+        },
+        "billing_end_date": {
+          "type": "date",
+          "from": "billingEndDate"
+        },
+        "charged_through_date": {
+          "type": "date",
+          "from": "chargedThroughDate"
+        },
+        "cancelled_date": {
+          "type": "date",
+          "from": "cancelledDate"
+        },
+        "bill_cycle_day_local": {
+          "type": "integer",
+          "from": "billCycleDayLocal"
+        }
+      }
+    },
+    {
+      "name": "invoices",
+      "request": {
+        "path": "/1.0/kb/invoices/pagination",
+        "query": {
+          "offset": "{{ page.offset }}",
+          "limit": 100,
+          "audit": "NONE",
+          "withItems": true
+        }
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "primaryKey": "invoice_id",
+      "columns": {
+        "invoice_id": {
+          "type": "string",
+          "from": "invoiceId"
+        },
+        "invoice_number": {
+          "type": "string",
+          "from": "invoiceNumber"
+        },
+        "account_id": {
+          "type": "string",
+          "from": "accountId"
+        },
+        "invoice_date": {
+          "type": "date",
+          "from": "invoiceDate"
+        },
+        "target_date": {
+          "type": "date",
+          "from": "targetDate"
+        },
+        "amount": "number",
+        "balance": "number",
+        "credit_adj": {
+          "type": "number",
+          "from": "creditAdj"
+        },
+        "refund_adj": {
+          "type": "number",
+          "from": "refundAdj"
+        },
+        "currency": "string",
+        "status": "string",
+        "is_parent_invoice": {
+          "type": "boolean",
+          "from": "isParentInvoice"
+        },
+        "parent_invoice_id": {
+          "type": "string",
+          "from": "parentInvoiceId"
+        },
+        "parent_account_id": {
+          "type": "string",
+          "from": "parentAccountId"
+        },
+        "items": "json"
+      }
+    },
+    {
+      "name": "payments",
+      "request": {
+        "path": "/1.0/kb/payments/pagination",
+        "query": {
+          "offset": "{{ page.offset }}",
+          "limit": 100,
+          "audit": "NONE",
+          "withPluginInfo": false,
+          "withAttempts": false
+        }
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "primaryKey": "payment_id",
+      "columns": {
+        "payment_id": {
+          "type": "string",
+          "from": "paymentId"
+        },
+        "payment_number": {
+          "type": "string",
+          "from": "paymentNumber"
+        },
+        "payment_external_key": {
+          "type": "string",
+          "from": "paymentExternalKey"
+        },
+        "account_id": {
+          "type": "string",
+          "from": "accountId"
+        },
+        "payment_method_id": {
+          "type": "string",
+          "from": "paymentMethodId"
+        },
+        "auth_amount": {
+          "type": "number",
+          "from": "authAmount"
+        },
+        "captured_amount": {
+          "type": "number",
+          "from": "capturedAmount"
+        },
+        "purchased_amount": {
+          "type": "number",
+          "from": "purchasedAmount"
+        },
+        "refunded_amount": {
+          "type": "number",
+          "from": "refundedAmount"
+        },
+        "credited_amount": {
+          "type": "number",
+          "from": "creditedAmount"
+        },
+        "currency": "string",
+        "is_auth_voided": {
+          "type": "boolean",
+          "from": "isAuthVoided"
+        }
+      }
+    },
+    {
+      "name": "payment_transactions",
+      "request": {
+        "path": "/1.0/kb/payments/pagination",
+        "query": {
+          "offset": "{{ page.offset }}",
+          "limit": 100,
+          "audit": "NONE",
+          "withPluginInfo": false,
+          "withAttempts": false
+        }
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "records": {
+        "path": "",
+        "each": "transactions"
+      },
+      "primaryKey": "transaction_id",
+      "columns": {
+        "transaction_id": {
+          "type": "string",
+          "from": "transactionId"
+        },
+        "transaction_external_key": {
+          "type": "string",
+          "from": "transactionExternalKey"
+        },
+        "payment_id": {
+          "type": "string",
+          "from": "paymentId"
+        },
+        "payment_external_key": {
+          "type": "string",
+          "from": "paymentExternalKey"
+        },
+        "transaction_type": {
+          "type": "string",
+          "from": "transactionType"
+        },
+        "amount": "number",
+        "currency": "string",
+        "effective_date": {
+          "type": "timestamp",
+          "from": "effectiveDate"
+        },
+        "processed_amount": {
+          "type": "number",
+          "from": "processedAmount"
+        },
+        "processed_currency": {
+          "type": "string",
+          "from": "processedCurrency"
+        },
+        "status": "string",
+        "gateway_error_code": {
+          "type": "string",
+          "from": "gatewayErrorCode"
+        },
+        "gateway_error_msg": {
+          "type": "string",
+          "from": "gatewayErrorMsg"
+        },
+        "first_payment_reference_id": {
+          "type": "string",
+          "from": "firstPaymentReferenceId"
+        },
+        "second_payment_reference_id": {
+          "type": "string",
+          "from": "secondPaymentReferenceId"
+        }
+      }
+    },
+    {
+      "name": "payment_methods",
+      "request": {
+        "path": "/1.0/kb/paymentMethods/pagination",
+        "query": {
+          "offset": "{{ page.offset }}",
+          "limit": 100,
+          "audit": "NONE",
+          "withPluginInfo": false
+        }
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "primaryKey": "payment_method_id",
+      "columns": {
+        "payment_method_id": {
+          "type": "string",
+          "from": "paymentMethodId"
+        },
+        "external_key": {
+          "type": "string",
+          "from": "externalKey"
+        },
+        "account_id": {
+          "type": "string",
+          "from": "accountId"
+        },
+        "is_default": {
+          "type": "boolean",
+          "from": "isDefault"
+        },
+        "plugin_name": {
+          "type": "string",
+          "from": "pluginName"
+        }
+      }
+    }
+  ]
+}
