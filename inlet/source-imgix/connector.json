@@ -1,0 +1,228 @@
+{
+  "inlet": 1,
+  "type": "source-imgix",
+  "displayName": "imgix",
+  "description": "Reads the sources and the asset catalog (Asset Manager) of an imgix account.",
+  "icon": {
+    "badge": "IX",
+    "color": "#2a7ef5"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-imgix",
+  "spec": {
+    "type": "object",
+    "title": "imgix",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "An imgix API key with the Sources and Asset Browse permissions: Dashboard → API keys → Generate key.",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste an imgix API key."
+    }
+  ],
+  "requester": {
+    "base": "https://api.imgix.com/api/v1",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.key }}"
+    },
+    "headers": {
+      "accept": "application/vnd.api+json"
+    },
+    "error": [
+      "{{ response.errors | map(\"detail\") | join(\", \") }}",
+      "{{ response.errors | map(\"title\") | join(\", \") }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/sources",
+      "query": {
+        "page[size]": "1"
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "imgix refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to imgix."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "data"
+  },
+  "streams": [
+    {
+      "name": "sources",
+      "paginate": {
+        "type": "page_number",
+        "startAt": 0,
+        "size": 100,
+        "stop": "{{ not response.meta.pagination.hasNextPage }}"
+      },
+      "request": {
+        "path": "/sources",
+        "query": {
+          "page[number]": "{{ page.number }}",
+          "page[size]": "100"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": {
+          "type": "string",
+          "from": "attributes.name"
+        },
+        "enabled": {
+          "type": "boolean",
+          "from": "attributes.enabled"
+        },
+        "date_deployed": {
+          "type": "timestamp",
+          "from": "attributes.date_deployed"
+        },
+        "deployment_status": {
+          "type": "string",
+          "from": "attributes.deployment_status"
+        },
+        "deployment_type": {
+          "type": "string",
+          "from": "attributes.deployment.type"
+        },
+        "deployment": {
+          "type": "json",
+          "from": "attributes.deployment"
+        }
+      }
+    },
+    {
+      "name": "assets",
+      "slices": {
+        "type": "parent",
+        "stream": "sources"
+      },
+      "dedupe": true,
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.meta.cursor.next ?? response.cursor.next }}",
+        "stop": "{{ not (response.meta.cursor.hasMore ?? response.cursor.hasMore) }}"
+      },
+      "request": {
+        "path": "/sources/{{ slice.parent.id }}/assets",
+        "query": {
+          "page[limit]": "500",
+          "page[cursor]": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "source_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "origin_path": {
+          "type": "string",
+          "from": "attributes.origin_path"
+        },
+        "name": {
+          "type": "string",
+          "from": "attributes.name"
+        },
+        "description": {
+          "type": "string",
+          "from": "attributes.description"
+        },
+        "content_type": {
+          "type": "string",
+          "from": "attributes.content_type"
+        },
+        "media_kind": {
+          "type": "string",
+          "from": "attributes.media_kind"
+        },
+        "file_size": {
+          "type": "integer",
+          "from": "attributes.file_size"
+        },
+        "media_width": {
+          "type": "integer",
+          "from": "attributes.media_width"
+        },
+        "media_height": {
+          "type": "integer",
+          "from": "attributes.media_height"
+        },
+        "face_count": {
+          "type": "integer",
+          "from": "attributes.face_count"
+        },
+        "has_frames": {
+          "type": "boolean",
+          "from": "attributes.has_frames"
+        },
+        "tags": {
+          "type": "json",
+          "from": "attributes.tags"
+        },
+        "categories": {
+          "type": "json",
+          "from": "attributes.categories"
+        },
+        "custom_fields": {
+          "type": "json",
+          "from": "attributes.custom_fields"
+        },
+        "colors": {
+          "type": "json",
+          "from": "attributes.colors"
+        },
+        "uploaded_by": {
+          "type": "string",
+          "from": "attributes.uploaded_by"
+        },
+        "uploaded_by_api": {
+          "type": "boolean",
+          "from": "attributes.uploaded_by_api"
+        },
+        "warning_adult": {
+          "type": "integer",
+          "from": "attributes.warning_adult"
+        },
+        "warning_racy": {
+          "type": "integer",
+          "from": "attributes.warning_racy"
+        },
+        "warning_violence": {
+          "type": "integer",
+          "from": "attributes.warning_violence"
+        },
+        "date_created": {
+          "type": "timestamp",
+          "from": "attributes.date_created"
+        },
+        "date_modified": {
+          "type": "timestamp",
+          "from": "attributes.date_modified"
+        }
+      }
+    }
+  ]
+}
