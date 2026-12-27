@@ -1,0 +1,243 @@
+{
+  "inlet": 1,
+  "type": "source-huntress",
+  "displayName": "Huntress",
+  "description": "Reads the organizations, agents, incident reports, summary reports and billing reports of a Huntress account.",
+  "icon": {
+    "badge": "HU",
+    "color": "#1f2a44"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-huntress",
+  "spec": {
+    "type": "object",
+    "title": "Huntress",
+    "required": [
+      "api_key",
+      "api_secret"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "In the Huntress portal, your account menu → API Credentials → Setup / Generate. Starts with hk_.",
+        "order": 0
+      },
+      "api_secret": {
+        "type": "string",
+        "title": "API secret",
+        "description": "The secret key shown once beside the API key.",
+        "secret": true,
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Only read incident reports changed on or after this day. Leave empty to read them all.",
+        "format": "date",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "secret": "{{ (config.api_secret ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key or not vars.secret }}",
+      "message": "Paste a Huntress API key and secret (account menu → API Credentials)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.huntress.io/v1",
+    "auth": {
+      "type": "basic",
+      "username": "{{ vars.key }}",
+      "password": "{{ vars.secret }}"
+    },
+    "error": [
+      "{{ response.error }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/account"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Huntress refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Huntress ({{ response.account.name }})."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "paginate": {
+      "type": "token",
+      "token": "{{ response.pagination.next_page_token }}",
+      "stop": "{{ not response.pagination.next_page_token }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "organizations",
+      "records": "organizations",
+      "request": {
+        "path": "/organizations",
+        "query": {
+          "limit": 500,
+          "page_token": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "account_id": "integer",
+        "name": "string",
+        "key": "string",
+        "notify_emails": {
+          "type": "json",
+          "from": "notify_emails"
+        },
+        "microsoft_365_tenant_id": "string",
+        "agents_count": "integer",
+        "incident_reports_count": "integer",
+        "logs_sources_count": "integer",
+        "microsoft_365_users_count": "integer",
+        "billable_identity_count": "integer",
+        "sat_learner_count": "integer",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "agents",
+      "records": "agents",
+      "request": {
+        "path": "/agents",
+        "query": {
+          "limit": 500,
+          "page_token": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "account_id": "integer",
+        "organization_id": "integer",
+        "hostname": "string",
+        "domain_name": "string",
+        "platform": "string",
+        "os": "string",
+        "version": "string",
+        "arch": "string",
+        "win_build_number": "integer",
+        "serial_number": "string",
+        "ipv4_address": "string",
+        "external_ip": "string",
+        "mac_addresses": {
+          "type": "json",
+          "from": "mac_addresses"
+        },
+        "defender_status": "string",
+        "defender_substatus": "string",
+        "defender_policy_status": "string",
+        "firewall_status": "string",
+        "last_callback_at": "timestamp",
+        "last_survey_at": "timestamp",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "incident_reports",
+      "records": "incident_reports",
+      "request": {
+        "path": "/incident_reports",
+        "query": {
+          "limit": 500,
+          "page_token": "{{ page.token }}",
+          "updated_at_min": "{{ start | iso }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "account_id": "integer",
+        "organization_id": "integer",
+        "agent_id": "integer",
+        "platform": "string",
+        "severity": "string",
+        "status": "string",
+        "subject": "string",
+        "summary": "string",
+        "body": "string",
+        "indicator_types": {
+          "type": "json",
+          "from": "indicator_types"
+        },
+        "indicator_counts": {
+          "type": "json",
+          "from": "indicator_counts"
+        },
+        "remediations": {
+          "type": "json",
+          "from": "remediations"
+        },
+        "sent_at": "timestamp",
+        "closed_at": "timestamp",
+        "status_updated_at": "timestamp",
+        "updated_at": "timestamp"
+      },
+      "incremental": {
+        "cursor": "updated_at",
+        "start": "{{ config.start_date ?? null }}",
+        "filter": true
+      }
+    },
+    {
+      "name": "reports",
+      "records": "reports",
+      "request": {
+        "path": "/reports",
+        "query": {
+          "limit": 500,
+          "page_token": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "organization_id": "integer",
+        "type": "string",
+        "period": "string",
+        "url": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "billing_reports",
+      "records": "billing_reports",
+      "request": {
+        "path": "/billing_reports",
+        "query": {
+          "limit": 500,
+          "page_token": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "plan": "string",
+        "quantity": "integer",
+        "amount": "integer",
+        "currency_type": "string",
+        "status": "string",
+        "receipt": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    }
+  ]
+}

@@ -1,0 +1,328 @@
+{
+  "inlet": 1,
+  "type": "source-katana",
+  "displayName": "Katana MRP",
+  "description": "Reads the products, materials, variants, customers, suppliers, locations, sales orders, manufacturing orders and purchase orders of a Katana account.",
+  "icon": {
+    "badge": "KA",
+    "color": "#1a1a1a"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-katana",
+  "spec": {
+    "type": "object",
+    "title": "Katana MRP",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "In Katana, Settings → API → Add new API key. It reads the whole account.",
+        "secret": true,
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Only read records changed on or after this day. Leave empty to read everything.",
+        "format": "date",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a Katana API key (Settings → API)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.katanamrp.com/v1",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/products",
+      "query": {
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Katana refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Katana MRP."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "data",
+    "paginate": {
+      "type": "page_number",
+      "size": 250,
+      "startAt": 1
+    },
+    "request": {
+      "query": {
+        "page": "{{ page.number }}",
+        "limit": 250,
+        "updated_at_min": "{{ start | iso }}"
+      }
+    },
+    "incremental": {
+      "cursor": "updated_at",
+      "start": "{{ config.start_date ?? null }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "products",
+      "request": {
+        "path": "/products"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "uom": "string",
+        "category_name": "string",
+        "is_sellable": "boolean",
+        "is_producible": "boolean",
+        "is_purchasable": "boolean",
+        "is_auto_assembly": "boolean",
+        "batch_tracked": "boolean",
+        "serial_tracked": "boolean",
+        "default_supplier_id": "integer",
+        "purchase_uom": "string",
+        "purchase_uom_conversion_rate": "number",
+        "additional_info": "string",
+        "variants": {
+          "type": "json",
+          "from": "variants"
+        },
+        "archived_at": "timestamp",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "materials",
+      "request": {
+        "path": "/materials"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "uom": "string",
+        "category_name": "string",
+        "is_sellable": "boolean",
+        "batch_tracked": "boolean",
+        "default_supplier_id": "integer",
+        "purchase_uom": "string",
+        "purchase_uom_conversion_rate": "number",
+        "additional_info": "string",
+        "variants": {
+          "type": "json",
+          "from": "variants"
+        },
+        "archived_at": "timestamp",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "variants",
+      "request": {
+        "path": "/variants"
+      },
+      "columns": {
+        "id": "integer",
+        "sku": "string",
+        "type": "string",
+        "product_id": "integer",
+        "material_id": "integer",
+        "sales_price": "number",
+        "purchase_price": "number",
+        "internal_barcode": "string",
+        "registered_barcode": "string",
+        "supplier_item_codes": {
+          "type": "json",
+          "from": "supplier_item_codes"
+        },
+        "lead_time": "integer",
+        "minimum_order_quantity": "number",
+        "config_attributes": {
+          "type": "json",
+          "from": "config_attributes"
+        },
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "customers",
+      "request": {
+        "path": "/customers"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "first_name": "string",
+        "last_name": "string",
+        "company": "string",
+        "email": "string",
+        "phone": "string",
+        "currency": "string",
+        "category": "string",
+        "reference_id": "string",
+        "discount_rate": "number",
+        "default_billing_id": "integer",
+        "default_shipping_id": "integer",
+        "comment": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "suppliers",
+      "request": {
+        "path": "/suppliers"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "email": "string",
+        "phone": "string",
+        "currency": "string",
+        "comment": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "locations",
+      "request": {
+        "path": "/locations"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "legal_name": "string",
+        "address_id": "integer",
+        "is_primary": "boolean",
+        "sales_allowed": "boolean",
+        "purchase_allowed": "boolean",
+        "manufacturing_allowed": "boolean",
+        "address": {
+          "type": "json",
+          "from": "address"
+        },
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "sales_orders",
+      "request": {
+        "path": "/sales_orders"
+      },
+      "columns": {
+        "id": "integer",
+        "order_no": "string",
+        "customer_id": "integer",
+        "location_id": "integer",
+        "status": "string",
+        "source": "string",
+        "currency": "string",
+        "conversion_rate": "number",
+        "total": "number",
+        "total_in_base_currency": "number",
+        "customer_ref": "string",
+        "production_status": "string",
+        "invoicing_status": "string",
+        "ecommerce_order_type": "string",
+        "ecommerce_store_name": "string",
+        "ecommerce_order_id": "string",
+        "additional_info": "string",
+        "sales_order_rows": {
+          "type": "json",
+          "from": "sales_order_rows"
+        },
+        "order_created_date": "timestamp",
+        "delivery_date": "timestamp",
+        "picked_date": "timestamp",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "manufacturing_orders",
+      "request": {
+        "path": "/manufacturing_orders"
+      },
+      "columns": {
+        "id": "integer",
+        "order_no": "string",
+        "status": "string",
+        "variant_id": "integer",
+        "location_id": "integer",
+        "sales_order_id": "integer",
+        "planned_quantity": "number",
+        "actual_quantity": "number",
+        "is_linked_to_sales_order": "boolean",
+        "ingredient_availability": "string",
+        "total_cost": "number",
+        "total_actual_time": "number",
+        "total_planned_time": "number",
+        "additional_info": "string",
+        "order_created_date": "timestamp",
+        "production_deadline_date": "timestamp",
+        "done_date": "timestamp",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "purchase_orders",
+      "request": {
+        "path": "/purchase_orders"
+      },
+      "columns": {
+        "id": "integer",
+        "order_no": "string",
+        "status": "string",
+        "billing_status": "string",
+        "last_document_status": "string",
+        "entity_type": "string",
+        "supplier_id": "integer",
+        "location_id": "integer",
+        "currency": "string",
+        "total": "number",
+        "total_in_base_currency": "number",
+        "ingredient_availability": "string",
+        "additional_info": "string",
+        "purchase_order_rows": {
+          "type": "json",
+          "from": "purchase_order_rows"
+        },
+        "order_created_date": "timestamp",
+        "expected_arrival_date": "timestamp",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    }
+  ]
+}

@@ -1,0 +1,245 @@
+{
+  "inlet": 1,
+  "type": "source-kandji",
+  "displayName": "Kandji",
+  "description": "Reads the devices, blueprints, users and audit log of a Kandji tenant.",
+  "icon": {
+    "badge": "KJ",
+    "color": "#1c7c54"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-kandji",
+  "spec": {
+    "type": "object",
+    "title": "Kandji",
+    "required": [
+      "subdomain",
+      "api_token",
+      "region"
+    ],
+    "properties": {
+      "subdomain": {
+        "type": "string",
+        "title": "Subdomain",
+        "description": "The first part of your Kandji address: acme for acme.kandji.io.",
+        "order": 0
+      },
+      "region": {
+        "type": "string",
+        "title": "Region",
+        "description": "Where your tenant is hosted. Settings → Access → API URL shows it: .api.kandji.io is us, .api.eu.kandji.io is eu.",
+        "enum": [
+          "us",
+          "eu"
+        ],
+        "default": "us",
+        "order": 1
+      },
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "In Kandji, Settings → Access → API Token → Add Token, then Configure API Permissions: tick the device, blueprint, user and audit log reads.",
+        "secret": true,
+        "order": 2
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read audit log events from this day on. Leave empty for the last 30 days.",
+        "format": "date",
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.api_token ?? '') | trim }}",
+    "sub": "{{ (config.subdomain ?? '') | trim | lower | host | match('^([a-z0-9-]+)', 1) }}",
+    "domain": "{{ if(config.region == 'eu', 'api.eu.kandji.io', 'api.kandji.io') }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.sub }}",
+      "message": "Give your Kandji subdomain, the first part of your address (acme for acme.kandji.io)."
+    },
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a Kandji API token (Settings → Access → API Token)."
+    }
+  ],
+  "requester": {
+    "base": "https://{{ vars.sub }}.{{ vars.domain }}/api/v1",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.detail }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/devices",
+      "query": {
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Kandji refused the API token ({{ error ?? 'forbidden' }}). Check the token and its API permissions."
+      },
+      {
+        "status": 404,
+        "message": "Kandji has no tenant at {{ vars.sub }}.{{ vars.domain }}; check the subdomain and region."
+      }
+    ],
+    "success": "Connected to Kandji ({{ vars.sub }})."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "results",
+    "request": {
+      "query": {
+        "limit": 300,
+        "offset": "{{ page.offset }}"
+      }
+    }
+  },
+  "streams": [
+    {
+      "name": "devices",
+      "records": "",
+      "primaryKey": "device_id",
+      "request": {
+        "path": "/devices"
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 300
+      },
+      "columns": {
+        "device_id": "string",
+        "device_name": "string",
+        "model": "string",
+        "serial_number": "string",
+        "platform": "string",
+        "os_version": "string",
+        "asset_tag": "string",
+        "blueprint_id": "string",
+        "blueprint_name": "string",
+        "user_id": {
+          "type": "string",
+          "from": "user.id"
+        },
+        "user_email": {
+          "type": "string",
+          "from": "user.email"
+        },
+        "mdm_enabled": "boolean",
+        "agent_installed": "boolean",
+        "agent_version": "string",
+        "is_missing": "boolean",
+        "is_removed": "boolean",
+        "lost_mode_status": "string",
+        "tags": {
+          "type": "json",
+          "from": "tags"
+        },
+        "last_check_in": "timestamp",
+        "first_enrollment": "timestamp",
+        "last_enrollment": "timestamp"
+      }
+    },
+    {
+      "name": "blueprints",
+      "request": {
+        "path": "/blueprints"
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 300
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "description": "string",
+        "color": "string",
+        "icon": "string",
+        "computers_count": "integer",
+        "enrollment_code_active": {
+          "type": "boolean",
+          "from": "enrollment_code.is_active"
+        }
+      }
+    },
+    {
+      "name": "users",
+      "request": {
+        "path": "/users"
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 300
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "email": "string",
+        "active": "boolean",
+        "archived": "boolean",
+        "deprecated_user": "boolean",
+        "department": "string",
+        "job_title": "string",
+        "device_count": "integer",
+        "integration_type": {
+          "type": "string",
+          "from": "integration.type"
+        },
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "audit_events",
+      "request": {
+        "path": "/audit/events",
+        "query": {
+          "limit": 500,
+          "sort_by": "occurred_at",
+          "start_date": "{{ start | iso }}",
+          "offset": null
+        }
+      },
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response.next }}"
+      },
+      "incremental": {
+        "cursor": "occurred_at",
+        "start": "{{ config.start_date ?? (now | minus_days(30)) }}",
+        "sorted": true
+      },
+      "columns": {
+        "id": "string",
+        "action": "string",
+        "occurred_at": "timestamp",
+        "actor_id": "string",
+        "actor_type": "string",
+        "target_id": "string",
+        "target_type": "string",
+        "target_component": "string",
+        "new_state": {
+          "type": "json",
+          "from": "new_state"
+        },
+        "metadata": {
+          "type": "json",
+          "from": "metadata"
+        }
+      }
+    }
+  ]
+}
