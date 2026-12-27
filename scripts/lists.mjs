@@ -6,15 +6,11 @@
 // description, version, category, engines.rosettaStudio) and listing.json
 // (the table text, and any registry field that differs from the defaults).
 //
-//   node scripts/lists.mjs          write the files
+//   node scripts/lists.mjs          write the four files
 //   node scripts/lists.mjs --check  exit 1 if any of them is out of date
 //
 // After a pull request is merged, the Lists workflow runs this on main and
 // commits the result, so a pull request leaves these files alone.
-//
-// The AI connectors work the same way, from ai-connectors/<folder>/: their
-// entries of registry.json (category ai-connector) and their tables in
-// README.md, ai-connectors/README.md and EVIDENCE.md.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -64,38 +60,7 @@ export function inletFolders(base = root) {
     || a.folder.localeCompare(b.folder));
 }
 
-// Every AI connector folder with a package.json, by display name, in the same
-// shape. listing.json holds the table text: "readme" (what it adds) and
-// "key" (the key or token it needs, or "no").
-export function aiConnectorFolders(base = root) {
-  const dir = path.join(base, 'ai-connectors');
-  if (!fs.existsSync(dir)) return [];
-  const out = [];
-  for (const folder of fs.readdirSync(dir)) {
-    const manifestPath = path.join(dir, folder, 'package.json');
-    if (!fs.existsSync(manifestPath)) continue;
-    const listingPath = path.join(dir, folder, 'listing.json');
-    const problems = [];
-    let listing = {};
-    if (!fs.existsSync(listingPath)) problems.push('listing.json missing (copy one from another connector)');
-    else {
-      listing = readJson(listingPath);
-      if (!listing.readme) problems.push('listing.json needs "readme" (the README.md table text)');
-      if (!listing.key) problems.push('listing.json needs "key" (the key or token it needs, or "no")');
-      const extra = Object.keys(listing.registry || {}).filter((key) => !REGISTRY_OVERRIDES.includes(key));
-      if (extra.length) problems.push(`listing.json "registry" may only set ${REGISTRY_OVERRIDES.join(', ')} (not ${extra.join(', ')})`);
-      const text = JSON.stringify(listing);
-      if (text.includes('|') || text.includes('\\n')) problems.push('listing.json text may not contain | or line breaks (it goes in a table)');
-    }
-    const evidenceDir = path.join(dir, folder, 'evidence');
-    const evidence = fs.existsSync(evidenceDir) ? fs.readdirSync(evidenceDir).filter((file) => file.endsWith('.png')).sort() : [];
-    out.push({ parent: 'ai-connectors', folder, manifest: readJson(manifestPath), listing, evidence, problems });
-  }
-  return out.sort((a, b) => String(a.manifest.displayName).localeCompare(String(b.manifest.displayName), 'en', { sensitivity: 'base', numeric: true })
-    || a.folder.localeCompare(b.folder));
-}
-
-function registryEntry({ parent = 'inlet', folder, manifest, listing }) {
+function registryEntry({ folder, manifest, listing }) {
   const id = `${manifest.publisher}.${manifest.name}`;
   const own = listing.registry || {};
   return {
@@ -106,7 +71,7 @@ function registryEntry({ parent = 'inlet', folder, manifest, listing }) {
     version: manifest.version,
     tier: own.tier || REGISTRY_DEFAULTS.tier,
     category: manifest.category,
-    path: `${parent}/${folder}`,
+    path: `inlet/${folder}`,
     download: `dist/${id}-${manifest.version}.zip`,
     studio: manifest.engines && manifest.engines.rosettaStudio,
     author: own.author || REGISTRY_DEFAULTS.author,
@@ -114,29 +79,24 @@ function registryEntry({ parent = 'inlet', folder, manifest, listing }) {
   };
 }
 
-// The list with the entries of one category replaced by the built ones, in the
-// same place (at the end when there were none).
-function replaceEntries(list, category, parent, built) {
-  const isOurs = (entry) => entry.category === category || String(entry.path || '').startsWith(`${parent}/`);
-  let at = list.findIndex(isOurs);
-  const others = list.filter((entry) => !isOurs(entry));
-  if (at < 0) at = others.length;
-  else at = list.slice(0, at).filter((entry) => !isOurs(entry)).length;
-  return [...others.slice(0, at), ...built, ...others.slice(at)];
-}
-
-// registry.json as it should be: the committed file with its Inlet and AI
-// connector entries replaced by ones built from the folders.
+// registry.json as it should be: the committed file with its Inlet entries
+// replaced by ones built from the folders, in the same place.
 export function buildRegistry(base = root) {
   const registry = readJson(path.join(base, 'registry.json'));
-  const inlet = replaceEntries(registry.extensions || [], 'ingestion', 'inlet', inletFolders(base).map(registryEntry));
-  registry.extensions = replaceEntries(inlet, 'ai-connector', 'ai-connectors', aiConnectorFolders(base).map(registryEntry));
+  const inlet = inletFolders(base).map(registryEntry);
+  const isInlet = (entry) => entry.category === 'ingestion' || String(entry.path || '').startsWith('inlet/');
+  const list = registry.extensions || [];
+  let at = list.findIndex(isInlet);
+  const others = list.filter((entry) => !isInlet(entry));
+  if (at < 0) at = others.length;
+  else at = list.slice(0, at).filter((entry) => !isInlet(entry)).length;
+  registry.extensions = [...others.slice(0, at), ...inlet, ...others.slice(at)];
   return registry;
 }
 
 const row = (cells) => `|${cells.map((cell) => (cell ? ` ${cell} ` : ' ')).join('|')}|`;
 
-const INLET_TABLES = {
+const TABLES = {
   'README.md': {
     header: ['Extension', 'Id', 'Tier', 'Adds'],
     row: (item, entry) => [`[${entry.displayName}](inlet/${item.folder})`, `\`${entry.id}\``, entry.tier, item.listing.readme],
@@ -150,47 +110,27 @@ const INLET_TABLES = {
     row: (item, entry) => [`[${entry.displayName}](inlet/${item.folder})`, `\`inlet/${item.folder}\``, ...TESTING_KEYS.map((key) => (item.listing.testing || {})[key] || '')],
   },
 };
-const EVIDENCE_TEXT = (item, base) => item.evidence
-  .map((file) => `[${file.replace(/^\d+-|\.png$/g, '').replace(/-/g, ' ')}](${base}${item.folder}/evidence/${file})`).join(', ');
-const AI_TABLES = {
-  'README.md': {
-    header: ['Extension', 'Id', 'Tier', 'Adds'],
-    row: (item, entry) => [`[${entry.displayName}](ai-connectors/${item.folder})`, `\`${entry.id}\``, entry.tier, item.listing.readme],
-  },
-  'ai-connectors/README.md': {
-    header: ['Extension', 'Folder', 'Needs a key'],
-    row: (item, entry) => [`[${entry.displayName}](${item.folder})`, `\`ai-connectors/${item.folder}\``, item.listing.key],
-  },
-  'EVIDENCE.md': {
-    header: ['AI connector', 'Screenshots'],
-    row: (item, entry) => [`[${entry.displayName}](ai-connectors/${item.folder})`, EVIDENCE_TEXT(item, 'ai-connectors/')],
-  },
-};
 const START = '<!-- inlet-list start: built by `npm run lists` from each inlet/<folder>/listing.json; edit those, not this table -->';
 const END = '<!-- inlet-list end -->';
-const AI_START = '<!-- ai-connector-list start: built by `npm run lists` from each ai-connectors/<folder>; edit those, not this table -->';
-const AI_END = '<!-- ai-connector-list end -->';
 
 // { 'registry.json': text, 'README.md': text, ... } as they should be.
 export function buildFiles(base = root) {
+  const items = inletFolders(base);
   const files = { 'registry.json': `${JSON.stringify(buildRegistry(base), null, 2)}\n` };
-  const fill = (tables, items, START, END) => Object.entries(tables).forEach(([file, table]) => {
-    const text = files[file] ?? fs.readFileSync(path.join(base, file), 'utf8');
+  for (const [file, table] of Object.entries(TABLES)) {
+    const text = fs.readFileSync(path.join(base, file), 'utf8');
     const start = text.indexOf(START);
     const end = text.indexOf(END);
     if (start < 0 || end < start) throw new Error(`${file}: the ${START} … ${END} markers are missing`);
     const lines = [row(table.header), row(table.header.map(() => '---')).replace(/ /g, ''), ...items.map((item) => row(table.row(item, registryEntry(item))))];
     files[file] = `${text.slice(0, start)}${START}\n${lines.join('\n')}\n${text.slice(end)}`;
-  });
-  fill(INLET_TABLES, inletFolders(base), START, END);
-  fill(AI_TABLES, aiConnectorFolders(base), AI_START, AI_END);
+  }
   return files;
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const check = process.argv.includes('--check');
-  const problems = [...inletFolders(), ...aiConnectorFolders()]
-    .flatMap((item) => item.problems.map((text) => `${item.parent || 'inlet'}/${item.folder}: ${text}`));
+  const problems = inletFolders().flatMap((item) => item.problems.map((text) => `inlet/${item.folder}: ${text}`));
   if (problems.length) {
     console.error(problems.map((line) => `- ${line}`).join('\n'));
     process.exit(1);
@@ -206,5 +146,5 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     console.error(`Out of date: ${stale.join(', ')} (run npm run lists)`);
     process.exit(1);
   }
-  console.log(stale.length ? `Updated ${stale.join(', ')}` : 'The lists are up to date');
+  console.log(stale.length ? `Updated ${stale.join(', ')}` : 'The Inlet lists are up to date');
 }
