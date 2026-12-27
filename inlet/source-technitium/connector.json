@@ -1,0 +1,336 @@
+{
+  "inlet": 1,
+  "type": "source-technitium",
+  "displayName": "Technitium DNS",
+  "description": "Reads the zones, zone records, DHCP leases, installed apps and dashboard totals of a Technitium DNS Server.",
+  "icon": {
+    "badge": "TD",
+    "color": "#1f5fa6"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-technitium",
+  "spec": {
+    "type": "object",
+    "title": "Technitium DNS",
+    "required": [
+      "url",
+      "token"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Web console address",
+        "description": "The address of the Technitium DNS Server web console, such as http://dns.example.com:5380.",
+        "order": 0
+      },
+      "token": {
+        "type": "string",
+        "title": "API token",
+        "description": "A non-expiring API token, made from your user menu → Create API Token in the web console.",
+        "secret": true,
+        "order": 1
+      },
+      "stats_period": {
+        "type": "string",
+        "title": "Dashboard period",
+        "description": "The period the dashboard totals cover: LastHour, LastDay, LastWeek, LastMonth or LastYear.",
+        "default": "LastDay",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)(/api)?/*$', 1) }}",
+    "token": "{{ (config.token ?? '') | trim }}",
+    "period": "{{ ((config.stats_period ?? '') | trim) or 'LastDay' }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the Technitium DNS web console address, starting with http:// or https://."
+    },
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Enter a Technitium DNS API token."
+    },
+    {
+      "when": "{{ not (vars.period | matches('^Last(Hour|Day|Week|Month|Year)$')) }}",
+      "message": "The dashboard period must be LastHour, LastDay, LastWeek, LastMonth or LastYear."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/api",
+    "auth": {
+      "type": "query",
+      "name": "token",
+      "value": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.errorMessage }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/zones/list"
+    },
+    "fail": [
+      {
+        "when": "{{ response.status == 'invalid-token' }}",
+        "message": "Technitium DNS refused the API token; make a new one from your user menu → Create API Token."
+      },
+      {
+        "when": "{{ response.status != 'ok' }}",
+        "message": "Technitium DNS answered: {{ response.errorMessage ?? response.status }}."
+      }
+    ],
+    "success": "Connected to Technitium DNS; it has {{ (response.response.zones ?? []) | length }} zones on the first page."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "zones",
+      "request": {
+        "path": "/zones/list",
+        "query": {
+          "pageNumber": "{{ page.number }}",
+          "zonesPerPage": 100
+        }
+      },
+      "records": "{{ techOk(response).zones }}",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "startAt": 1,
+        "stop": "{{ not response.response.totalPages or response.response.pageNumber >= response.response.totalPages }}"
+      },
+      "primaryKey": "name",
+      "columns": {
+        "name": "string",
+        "type": "string",
+        "internal": "boolean",
+        "disabled": "boolean",
+        "dnssec_status": {
+          "type": "string",
+          "from": "dnssecStatus"
+        },
+        "soa_serial": {
+          "type": "integer",
+          "from": "soaSerial"
+        },
+        "catalog": "string",
+        "expiry": "timestamp",
+        "is_expired": {
+          "type": "boolean",
+          "from": "isExpired"
+        },
+        "sync_failed": {
+          "type": "boolean",
+          "from": "syncFailed"
+        },
+        "notify_failed": {
+          "type": "boolean",
+          "from": "notifyFailed"
+        },
+        "last_modified": {
+          "type": "timestamp",
+          "from": "lastModified"
+        }
+      }
+    },
+    {
+      "name": "zone_records",
+      "slices": {
+        "type": "parent",
+        "stream": "zones",
+        "where": "{{ not record.internal }}"
+      },
+      "request": {
+        "path": "/zones/records/get",
+        "query": {
+          "domain": "{{ slice.parent.name }}",
+          "zone": "{{ slice.parent.name }}",
+          "listZone": "true"
+        }
+      },
+      "records": "{{ techOk(response).records }}",
+      "primaryKey": [
+        "zone",
+        "name",
+        "type",
+        "rdata_text"
+      ],
+      "columns": {
+        "zone": {
+          "type": "string",
+          "value": "{{ slice.parent.name }}"
+        },
+        "name": "string",
+        "type": "string",
+        "ttl": "integer",
+        "disabled": "boolean",
+        "rdata_text": {
+          "type": "string",
+          "value": "{{ record.rData | json }}"
+        },
+        "r_data": {
+          "type": "json",
+          "from": "rData"
+        },
+        "dnssec_status": {
+          "type": "string",
+          "from": "dnssecStatus"
+        },
+        "comments": "string",
+        "expiry_ttl": {
+          "type": "integer",
+          "from": "expiryTtl"
+        },
+        "last_used_on": {
+          "type": "timestamp",
+          "from": "lastUsedOn"
+        },
+        "last_modified": {
+          "type": "timestamp",
+          "from": "lastModified"
+        }
+      }
+    },
+    {
+      "name": "dhcp_leases",
+      "request": {
+        "path": "/dhcp/leases/list"
+      },
+      "records": "{{ techOk(response).leases }}",
+      "primaryKey": [
+        "scope",
+        "hardware_address"
+      ],
+      "columns": {
+        "scope": "string",
+        "type": "string",
+        "hardware_address": {
+          "type": "string",
+          "from": "hardwareAddress"
+        },
+        "client_identifier": {
+          "type": "string",
+          "from": "clientIdentifier"
+        },
+        "address": "string",
+        "host_name": {
+          "type": "string",
+          "from": "hostName"
+        },
+        "lease_obtained": {
+          "type": "string",
+          "description": "As Technitium writes it, in the server's own format and time zone"
+        },
+        "lease_expires": {
+          "type": "string",
+          "description": "As Technitium writes it, in the server's own format and time zone"
+        }
+      }
+    },
+    {
+      "name": "apps",
+      "request": {
+        "path": "/apps/list"
+      },
+      "records": "{{ techOk(response).apps }}",
+      "primaryKey": "name",
+      "columns": {
+        "name": "string",
+        "version": "string",
+        "dns_apps": {
+          "type": "json",
+          "from": "dnsApps"
+        }
+      }
+    },
+    {
+      "name": "dashboard_totals",
+      "request": {
+        "path": "/dashboard/stats/get",
+        "query": {
+          "type": "{{ vars.period }}"
+        }
+      },
+      "records": "{{ [techOk(response).stats] }}",
+      "primaryKey": "period",
+      "columns": {
+        "period": {
+          "type": "string",
+          "value": "{{ vars.period }}"
+        },
+        "total_queries": {
+          "type": "integer",
+          "from": "totalQueries"
+        },
+        "total_no_error": {
+          "type": "integer",
+          "from": "totalNoError"
+        },
+        "total_server_failure": {
+          "type": "integer",
+          "from": "totalServerFailure"
+        },
+        "total_nx_domain": {
+          "type": "integer",
+          "from": "totalNxDomain"
+        },
+        "total_refused": {
+          "type": "integer",
+          "from": "totalRefused"
+        },
+        "total_authoritative": {
+          "type": "integer",
+          "from": "totalAuthoritative"
+        },
+        "total_recursive": {
+          "type": "integer",
+          "from": "totalRecursive"
+        },
+        "total_cached": {
+          "type": "integer",
+          "from": "totalCached"
+        },
+        "total_blocked": {
+          "type": "integer",
+          "from": "totalBlocked"
+        },
+        "total_dropped": {
+          "type": "integer",
+          "from": "totalDropped"
+        },
+        "total_clients": {
+          "type": "integer",
+          "from": "totalClients"
+        },
+        "zones": "integer",
+        "cached_entries": {
+          "type": "integer",
+          "from": "cachedEntries"
+        },
+        "allowed_zones": {
+          "type": "integer",
+          "from": "allowedZones"
+        },
+        "blocked_zones": {
+          "type": "integer",
+          "from": "blockedZones"
+        },
+        "allow_list_zones": {
+          "type": "integer",
+          "from": "allowListZones"
+        },
+        "block_list_zones": {
+          "type": "integer",
+          "from": "blockListZones"
+        }
+      }
+    }
+  ]
+}
