@@ -1,0 +1,375 @@
+{
+  "inlet": 1,
+  "type": "source-datocms",
+  "displayName": "DatoCMS",
+  "description": "Reads the models, fields, records, uploads, collaborators and environments of a DatoCMS project.",
+  "icon": {
+    "badge": "DA",
+    "color": "#ff7751"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-datocms",
+  "spec": {
+    "type": "object",
+    "title": "DatoCMS",
+    "required": [
+      "api_token"
+    ],
+    "properties": {
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "In DatoCMS, Project settings → API tokens. Use a token whose role may use the Content Management API (the read-only token is not enough).",
+        "secret": true,
+        "order": 0
+      },
+      "environment": {
+        "type": "string",
+        "title": "Environment",
+        "description": "The sandbox environment to read. Leave empty for the primary environment.",
+        "order": 1
+      },
+      "published_only": {
+        "type": "boolean",
+        "title": "Published versions only",
+        "description": "Read the published version of each record instead of the latest draft.",
+        "default": false,
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.api_token ?? '') | trim }}",
+    "env": "{{ (config.environment ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a DatoCMS API token (Project settings → API tokens)."
+    }
+  ],
+  "requester": {
+    "base": "https://site-api.datocms.com",
+    "headers": {
+      "X-Api-Version": "3",
+      "X-Environment": "{{ vars.env or null }}"
+    },
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.data[0].attributes.code }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/site"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "DatoCMS refused the API token ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 404,
+        "message": "DatoCMS has no environment {{ vars.env }} ({{ error }})."
+      }
+    ],
+    "success": "Signed in to the DatoCMS project {{ response.data.attributes.name }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "data",
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "models",
+      "request": {
+        "path": "/item-types"
+      },
+      "columns": {
+        "id": "string",
+        "name": {
+          "type": "string",
+          "from": "attributes.name"
+        },
+        "api_key": {
+          "type": "string",
+          "from": "attributes.api_key"
+        },
+        "singleton": {
+          "type": "boolean",
+          "from": "attributes.singleton"
+        },
+        "sortable": {
+          "type": "boolean",
+          "from": "attributes.sortable"
+        },
+        "tree": {
+          "type": "boolean",
+          "from": "attributes.tree"
+        },
+        "modular_block": {
+          "type": "boolean",
+          "from": "attributes.modular_block"
+        },
+        "draft_mode_active": {
+          "type": "boolean",
+          "from": "attributes.draft_mode_active"
+        },
+        "all_locales_required": {
+          "type": "boolean",
+          "from": "attributes.all_locales_required"
+        }
+      }
+    },
+    {
+      "name": "fields",
+      "slices": {
+        "type": "parent",
+        "stream": "models"
+      },
+      "request": {
+        "path": "/item-types/{{ slice.parent.id }}/fields"
+      },
+      "columns": {
+        "id": "string",
+        "model_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "label": {
+          "type": "string",
+          "from": "attributes.label"
+        },
+        "api_key": {
+          "type": "string",
+          "from": "attributes.api_key"
+        },
+        "field_type": {
+          "type": "string",
+          "from": "attributes.field_type"
+        },
+        "localized": {
+          "type": "boolean",
+          "from": "attributes.localized"
+        },
+        "position": {
+          "type": "integer",
+          "from": "attributes.position"
+        },
+        "hint": {
+          "type": "string",
+          "from": "attributes.hint"
+        },
+        "validators": {
+          "type": "json",
+          "from": "attributes.validators"
+        }
+      }
+    },
+    {
+      "name": "records",
+      "paginate": {
+        "type": "offset",
+        "size": 500
+      },
+      "request": {
+        "path": "/items",
+        "query": {
+          "page[limit]": 500,
+          "page[offset]": "{{ page.offset }}",
+          "version": "{{ if(config.published_only, 'published', 'current') }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "model_id": {
+          "type": "string",
+          "from": "relationships.item_type.data.id"
+        },
+        "creator_id": {
+          "type": "string",
+          "from": "relationships.creator.data.id"
+        },
+        "status": {
+          "type": "string",
+          "from": "meta.status"
+        },
+        "is_valid": {
+          "type": "boolean",
+          "from": "meta.is_valid"
+        },
+        "current_version": {
+          "type": "string",
+          "from": "meta.current_version"
+        },
+        "fields": {
+          "type": "json",
+          "from": "attributes"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "meta.created_at"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "meta.updated_at"
+        },
+        "published_at": {
+          "type": "timestamp",
+          "from": "meta.published_at"
+        },
+        "first_published_at": {
+          "type": "timestamp",
+          "from": "meta.first_published_at"
+        }
+      }
+    },
+    {
+      "name": "uploads",
+      "paginate": {
+        "type": "offset",
+        "size": 500
+      },
+      "request": {
+        "path": "/uploads",
+        "query": {
+          "page[limit]": 500,
+          "page[offset]": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "filename": {
+          "type": "string",
+          "from": "attributes.filename"
+        },
+        "basename": {
+          "type": "string",
+          "from": "attributes.basename"
+        },
+        "url": {
+          "type": "string",
+          "from": "attributes.url"
+        },
+        "path": {
+          "type": "string",
+          "from": "attributes.path"
+        },
+        "format": {
+          "type": "string",
+          "from": "attributes.format"
+        },
+        "mime_type": {
+          "type": "string",
+          "from": "attributes.mime_type"
+        },
+        "size": {
+          "type": "integer",
+          "from": "attributes.size"
+        },
+        "width": {
+          "type": "integer",
+          "from": "attributes.width"
+        },
+        "height": {
+          "type": "integer",
+          "from": "attributes.height"
+        },
+        "is_image": {
+          "type": "boolean",
+          "from": "attributes.is_image"
+        },
+        "author": {
+          "type": "string",
+          "from": "attributes.author"
+        },
+        "copyright": {
+          "type": "string",
+          "from": "attributes.copyright"
+        },
+        "notes": {
+          "type": "string",
+          "from": "attributes.notes"
+        },
+        "tags": {
+          "type": "json",
+          "from": "attributes.tags"
+        },
+        "default_field_metadata": {
+          "type": "json",
+          "from": "attributes.default_field_metadata"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "attributes.created_at"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "attributes.updated_at"
+        }
+      }
+    },
+    {
+      "name": "collaborators",
+      "request": {
+        "path": "/users"
+      },
+      "columns": {
+        "id": "string",
+        "email": {
+          "type": "string",
+          "from": "attributes.email"
+        },
+        "first_name": {
+          "type": "string",
+          "from": "attributes.first_name"
+        },
+        "last_name": {
+          "type": "string",
+          "from": "attributes.last_name"
+        },
+        "is_active": {
+          "type": "boolean",
+          "from": "attributes.is_active"
+        },
+        "role_id": {
+          "type": "string",
+          "from": "relationships.role.data.id"
+        }
+      }
+    },
+    {
+      "name": "environments",
+      "request": {
+        "path": "/environments"
+      },
+      "columns": {
+        "id": "string",
+        "primary": {
+          "type": "boolean",
+          "from": "meta.primary"
+        },
+        "status": {
+          "type": "string",
+          "from": "meta.status"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "meta.created_at"
+        },
+        "last_data_change_at": {
+          "type": "timestamp",
+          "from": "meta.last_data_change_at"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,268 @@
+{
+  "inlet": 1,
+  "type": "source-civo",
+  "displayName": "Civo",
+  "description": "Reads the instances, Kubernetes clusters, networks, firewalls, volumes and load balancers of a Civo account, region by region.",
+  "icon": {
+    "badge": "CI",
+    "color": "#239dff"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-civo",
+  "spec": {
+    "type": "object",
+    "title": "Civo",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "In the Civo dashboard, your profile → Settings → Profile → Security, or Account → API keys.",
+        "secret": true,
+        "order": 0
+      },
+      "regions": {
+        "type": "string",
+        "title": "Regions",
+        "description": "The Civo regions to read, separated by commas, such as LON1, FRA1, NYC1, PHX1.",
+        "default": "LON1",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "regions": "{{ (config.regions or 'LON1') | upper | split(',') }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Civo API key (Settings → Profile → Security)."
+    },
+    {
+      "when": "{{ not vars.regions }}",
+      "message": "Name at least one Civo region, such as LON1."
+    }
+  ],
+  "requester": {
+    "base": "https://api.civo.com/v2",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.reason }}",
+      "{{ response.code }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/quota"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Civo refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to Civo ({{ response.instance_count_usage }} of {{ response.instance_count_limit }} instances in use)."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "",
+    "paginate": {
+      "type": "none"
+    },
+    "slices": {
+      "type": "list",
+      "values": "{{ vars.regions }}"
+    },
+    "request": {
+      "query": {
+        "region": "{{ slice.value }}"
+      }
+    }
+  },
+  "streams": [
+    {
+      "name": "instances",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "stop": "{{ response.page >= response.pages }}"
+      },
+      "records": "items",
+      "request": {
+        "query": {
+          "region": "{{ slice.value }}",
+          "per_page": 100,
+          "page": "{{ page.number }}"
+        },
+        "path": "/instances"
+      },
+      "columns": {
+        "id": "string",
+        "hostname": "string",
+        "region": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "account_id": "string",
+        "size": "string",
+        "status": "string",
+        "source_type": "string",
+        "source_id": "string",
+        "network_id": "string",
+        "firewall_id": "string",
+        "initial_user": "string",
+        "public_ip": "string",
+        "private_ip": "string",
+        "cpu_cores": "integer",
+        "ram_mb": "integer",
+        "disk_gb": "integer",
+        "tags": {
+          "type": "json",
+          "from": "tags"
+        },
+        "notes": "string",
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "name": "kubernetes_clusters",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "stop": "{{ response.page >= response.pages }}"
+      },
+      "records": "items",
+      "request": {
+        "query": {
+          "region": "{{ slice.value }}",
+          "per_page": 100,
+          "page": "{{ page.number }}"
+        },
+        "path": "/kubernetes/clusters"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "region": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "version": "string",
+        "kubernetes_version": "string",
+        "status": "string",
+        "ready": "boolean",
+        "cluster_type": "string",
+        "num_target_nodes": "integer",
+        "target_nodes_size": "string",
+        "api_endpoint": "string",
+        "master_ip": "string",
+        "dns_entry": "string",
+        "network_id": "string",
+        "firewall_id": "string",
+        "pools": {
+          "type": "json",
+          "from": "pools"
+        },
+        "installed_applications": {
+          "type": "json",
+          "from": "installed_applications"
+        },
+        "built_at": "timestamp",
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "name": "networks",
+      "request": {
+        "path": "/networks"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "label": "string",
+        "region": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "default": "boolean",
+        "cidr": "string",
+        "status": "string",
+        "ipv4_enabled": "boolean",
+        "ipv6_enabled": "boolean"
+      }
+    },
+    {
+      "name": "firewalls",
+      "request": {
+        "path": "/firewalls"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "region": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "network_id": "string",
+        "rules_count": "integer",
+        "instance_count": "integer",
+        "cluster_count": "integer",
+        "loadbalancer_count": "integer"
+      }
+    },
+    {
+      "name": "volumes",
+      "request": {
+        "path": "/volumes"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "region": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "network_id": "string",
+        "cluster_id": "string",
+        "instance_id": "string",
+        "mountpoint": "string",
+        "size_gigabytes": "integer",
+        "status": "string",
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "name": "load_balancers",
+      "request": {
+        "path": "/loadbalancers"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "region": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "algorithm": "string",
+        "network_id": "string",
+        "firewall_id": "string",
+        "cluster_id": "string",
+        "public_ip": "string",
+        "private_ip": "string",
+        "state": "string",
+        "backends": {
+          "type": "json",
+          "from": "backends"
+        }
+      }
+    }
+  ]
+}

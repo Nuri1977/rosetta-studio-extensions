@@ -1,0 +1,360 @@
+{
+  "inlet": 1,
+  "type": "source-humanitix",
+  "displayName": "Humanitix",
+  "description": "Reads the events, orders, tickets and tags of a Humanitix organiser account.",
+  "icon": {
+    "badge": "HX",
+    "color": "#e8505b"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-humanitix",
+  "spec": {
+    "type": "object",
+    "title": "Humanitix",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "In the Humanitix console, Account → Advanced → API key. Give it read access to Events, Orders and Tickets.",
+        "secret": true,
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "The first sync reads orders and tickets changed on or after this day. Leave empty to read them all.",
+        "format": "date",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Humanitix API key (Account → Advanced → API key)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.humanitix.com/v1",
+    "auth": {
+      "type": "header",
+      "name": "x-api-key",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/events",
+      "query": {
+        "page": 1,
+        "pageSize": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Humanitix refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to Humanitix ({{ response.total }} events)."
+  },
+  "defaults": {
+    "primaryKey": "_id",
+    "paginate": {
+      "type": "page_number",
+      "size": 100
+    },
+    "request": {
+      "query": {
+        "page": "{{ page.number }}",
+        "pageSize": 100
+      }
+    }
+  },
+  "streams": [
+    {
+      "name": "events",
+      "records": "events",
+      "request": {
+        "path": "/events"
+      },
+      "columns": {
+        "_id": "string",
+        "organiser_id": {
+          "type": "string",
+          "from": "organiserId"
+        },
+        "user_id": {
+          "type": "string",
+          "from": "userId"
+        },
+        "name": "string",
+        "slug": "string",
+        "url": "string",
+        "category": "string",
+        "classification": {
+          "type": "json",
+          "from": "classification"
+        },
+        "currency": "string",
+        "public": "boolean",
+        "published": "boolean",
+        "suspend_sales": {
+          "type": "boolean",
+          "from": "suspendSales"
+        },
+        "marked_as_sold_out": {
+          "type": "boolean",
+          "from": "markedAsSoldOut"
+        },
+        "total_capacity": {
+          "type": "integer",
+          "from": "totalCapacity"
+        },
+        "timezone": "string",
+        "start_date": {
+          "type": "timestamp",
+          "from": "startDate"
+        },
+        "end_date": {
+          "type": "timestamp",
+          "from": "endDate"
+        },
+        "tag_ids": {
+          "type": "json",
+          "from": "tagIds"
+        },
+        "ticket_types": {
+          "type": "json",
+          "from": "ticketTypes"
+        },
+        "dates": {
+          "type": "json",
+          "from": "dates"
+        },
+        "event_location": {
+          "type": "json",
+          "from": "eventLocation"
+        },
+        "is_archived": {
+          "type": "boolean",
+          "from": "isArchived"
+        },
+        "published_at": {
+          "type": "timestamp",
+          "from": "publishedAt"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "orders",
+      "records": "orders",
+      "slices": {
+        "type": "parent",
+        "stream": "events"
+      },
+      "request": {
+        "path": "/events/{{ slice.parent._id }}/orders",
+        "query": {
+          "since": "{{ start | iso }}"
+        }
+      },
+      "incremental": {
+        "cursor": "updated_at",
+        "start": "{{ config.start_date or '2015-01-01' }}"
+      },
+      "columns": {
+        "_id": "string",
+        "event_id": {
+          "type": "string",
+          "value": "{{ slice.parent._id }}"
+        },
+        "event_date_id": {
+          "type": "string",
+          "from": "eventDateId"
+        },
+        "order_name": {
+          "type": "string",
+          "from": "orderName"
+        },
+        "status": "string",
+        "financial_status": {
+          "type": "string",
+          "from": "financialStatus"
+        },
+        "currency": "string",
+        "first_name": {
+          "type": "string",
+          "from": "firstName"
+        },
+        "last_name": {
+          "type": "string",
+          "from": "lastName"
+        },
+        "email": "string",
+        "organisation": "string",
+        "payment_type": {
+          "type": "string",
+          "from": "paymentType"
+        },
+        "payment_gateway": {
+          "type": "string",
+          "from": "paymentGateway"
+        },
+        "sales_channel": {
+          "type": "string",
+          "from": "salesChannel"
+        },
+        "manual_order": {
+          "type": "boolean",
+          "from": "manualOrder"
+        },
+        "totals": {
+          "type": "json",
+          "from": "totals"
+        },
+        "discounts": {
+          "type": "json",
+          "from": "discounts"
+        },
+        "completed_at": {
+          "type": "timestamp",
+          "from": "completedAt"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "tickets",
+      "records": "tickets",
+      "slices": {
+        "type": "parent",
+        "stream": "events"
+      },
+      "request": {
+        "path": "/events/{{ slice.parent._id }}/tickets",
+        "query": {
+          "since": "{{ start | iso }}"
+        }
+      },
+      "incremental": {
+        "cursor": "updated_at",
+        "start": "{{ config.start_date or '2015-01-01' }}"
+      },
+      "columns": {
+        "_id": "string",
+        "event_id": {
+          "type": "string",
+          "value": "{{ slice.parent._id }}"
+        },
+        "order_id": {
+          "type": "string",
+          "from": "orderId"
+        },
+        "order_name": {
+          "type": "string",
+          "from": "orderName"
+        },
+        "event_date_id": {
+          "type": "string",
+          "from": "eventDateId"
+        },
+        "number": "integer",
+        "status": "string",
+        "first_name": {
+          "type": "string",
+          "from": "firstName"
+        },
+        "last_name": {
+          "type": "string",
+          "from": "lastName"
+        },
+        "organisation": "string",
+        "ticket_type_id": {
+          "type": "string",
+          "from": "ticketTypeId"
+        },
+        "ticket_type_name": {
+          "type": "string",
+          "from": "ticketTypeName"
+        },
+        "currency": "string",
+        "price": "number",
+        "discount": "number",
+        "net_price": {
+          "type": "number",
+          "from": "netPrice"
+        },
+        "fee": "number",
+        "total": "number",
+        "check_in": {
+          "type": "json",
+          "from": "checkIn"
+        },
+        "cancelled_at": {
+          "type": "timestamp",
+          "from": "cancelledAt"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "tags",
+      "records": "tags",
+      "request": {
+        "path": "/tags"
+      },
+      "columns": {
+        "_id": "string",
+        "name": "string",
+        "user_id": {
+          "type": "string",
+          "from": "userId"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    }
+  ]
+}

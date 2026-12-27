@@ -1,0 +1,215 @@
+{
+  "inlet": 1,
+  "type": "source-bugzilla",
+  "displayName": "Bugzilla",
+  "description": "Reads the bugs, products and components of a Bugzilla server.",
+  "icon": {
+    "badge": "BZ",
+    "color": "#a81d1d"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-bugzilla",
+  "spec": {
+    "type": "object",
+    "title": "Bugzilla",
+    "required": [
+      "base_url"
+    ],
+    "properties": {
+      "base_url": {
+        "type": "string",
+        "title": "Bugzilla address",
+        "description": "The address you open Bugzilla at, such as https://bugzilla.example.com. Needs Bugzilla 5.0 or later with the REST API.",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "In Bugzilla, Preferences → API Keys → Generate a new API key. Leave empty to read only public bugs.",
+        "secret": true,
+        "order": 1
+      },
+      "products": {
+        "type": "string",
+        "title": "Products",
+        "description": "Read only the bugs of these products, separated by commas. Leave empty for every product you can see.",
+        "order": 2
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "The first sync reads bugs changed on or after this day. Leave empty to read them all (a large public Bugzilla holds many).",
+        "format": "date",
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "base": "{{ (config.base_url ?? '') | trim | match('^(.*?)(/rest)?/*$', 1) }}",
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "products": "{{ (config.products ?? '') | split(',') }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.base | matches('^https?://')) }}",
+      "message": "Fill in the Bugzilla address, starting with https:// (such as https://bugzilla.example.com)."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}/rest",
+    "headers": {
+      "X-BUGZILLA-API-KEY": "{{ vars.key or null }}"
+    },
+    "auth": {
+      "type": "none"
+    },
+    "error": [
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "{{ if(vars.key, '/whoami', '/version') }}"
+    },
+    "errors": [
+      {
+        "status": [
+          400,
+          401,
+          403
+        ],
+        "message": "Bugzilla refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "{{ if(response.name, 'Signed in to Bugzilla as ' + (response.real_name or response.name) + '.', 'Reached Bugzilla ' + response.version + ' without an API key (public bugs only).') }}"
+  },
+  "defaults": {
+    "primaryKey": "id"
+  },
+  "streams": [
+    {
+      "name": "bugs",
+      "records": "bugs",
+      "paginate": {
+        "type": "offset",
+        "size": 500
+      },
+      "request": {
+        "path": "/bug",
+        "query": {
+          "product": "{{ vars.products or null }}",
+          "last_change_time": "{{ start | iso | replace('.000Z', 'Z') }}",
+          "order": "bug_id",
+          "limit": 500,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "incremental": {
+        "cursor": "last_change_time",
+        "start": "{{ config.start_date or '1998-01-01' }}"
+      },
+      "columns": {
+        "id": "integer",
+        "summary": "string",
+        "product": "string",
+        "component": "string",
+        "version": "string",
+        "status": "string",
+        "resolution": "string",
+        "is_open": "boolean",
+        "severity": "string",
+        "priority": "string",
+        "platform": "string",
+        "op_sys": "string",
+        "target_milestone": "string",
+        "assigned_to": "string",
+        "creator": "string",
+        "qa_contact": "string",
+        "whiteboard": "string",
+        "keywords": {
+          "type": "json",
+          "from": "keywords"
+        },
+        "cc": {
+          "type": "json",
+          "from": "cc"
+        },
+        "depends_on": {
+          "type": "json",
+          "from": "depends_on"
+        },
+        "blocks": {
+          "type": "json",
+          "from": "blocks"
+        },
+        "dupe_of": "integer",
+        "url": "string",
+        "creation_time": "timestamp",
+        "last_change_time": "timestamp"
+      }
+    },
+    {
+      "name": "products",
+      "records": "products",
+      "paginate": {
+        "type": "none"
+      },
+      "request": {
+        "path": "/product",
+        "query": {
+          "type": "accessible",
+          "include_fields": "id,name,description,is_active,classification,default_milestone,has_unconfirmed,versions,milestones"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "description": "string",
+        "is_active": "boolean",
+        "classification": "string",
+        "default_milestone": "string",
+        "has_unconfirmed": "boolean",
+        "versions": {
+          "type": "json",
+          "from": "versions"
+        },
+        "milestones": {
+          "type": "json",
+          "from": "milestones"
+        }
+      }
+    },
+    {
+      "name": "components",
+      "records": {
+        "path": "products",
+        "each": "components"
+      },
+      "paginate": {
+        "type": "none"
+      },
+      "request": {
+        "path": "/product",
+        "query": {
+          "type": "accessible",
+          "include_fields": "id,name,components"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "product_id": {
+          "type": "integer",
+          "value": "{{ parent.id }}"
+        },
+        "product": {
+          "type": "string",
+          "value": "{{ parent.name }}"
+        },
+        "name": "string",
+        "description": "string",
+        "is_active": "boolean",
+        "default_assigned_to": "string",
+        "default_qa_contact": "string"
+      }
+    }
+  ]
+}

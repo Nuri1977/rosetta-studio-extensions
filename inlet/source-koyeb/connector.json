@@ -1,0 +1,234 @@
+{
+  "inlet": 1,
+  "type": "source-koyeb",
+  "displayName": "Koyeb",
+  "description": "Reads the apps, services, deployments, instances, domains and secrets list of a Koyeb organization.",
+  "icon": {
+    "badge": "KO",
+    "color": "#121212"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-koyeb",
+  "spec": {
+    "type": "object",
+    "title": "Koyeb",
+    "required": [
+      "api_token"
+    ],
+    "properties": {
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "In the Koyeb control panel, Organization settings → API → Create API access token. It reads the organization it was made in.",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.api_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a Koyeb API access token (Organization settings → API)."
+    }
+  ],
+  "requester": {
+    "base": "https://app.koyeb.com/v1",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/account/profile"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Koyeb refused the API token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to Koyeb as {{ response.user.name ?? response.user.email }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "paginate": {
+      "type": "offset",
+      "size": 100
+    },
+    "request": {
+      "query": {
+        "limit": 100,
+        "offset": "{{ page.offset }}"
+      }
+    }
+  },
+  "streams": [
+    {
+      "name": "apps",
+      "records": "apps",
+      "request": {
+        "path": "/apps"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "organization_id": "string",
+        "status": "string",
+        "messages": {
+          "type": "json",
+          "from": "messages"
+        },
+        "domains": {
+          "type": "json",
+          "from": "domains"
+        },
+        "created_at": "timestamp",
+        "updated_at": "timestamp",
+        "started_at": "timestamp",
+        "succeeded_at": "timestamp",
+        "paused_at": "timestamp",
+        "resumed_at": "timestamp",
+        "terminated_at": "timestamp"
+      }
+    },
+    {
+      "name": "services",
+      "records": "services",
+      "request": {
+        "path": "/services"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "type": "string",
+        "organization_id": "string",
+        "app_id": "string",
+        "status": "string",
+        "messages": {
+          "type": "json",
+          "from": "messages"
+        },
+        "version": "string",
+        "active_deployment_id": "string",
+        "latest_deployment_id": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp",
+        "started_at": "timestamp",
+        "succeeded_at": "timestamp",
+        "paused_at": "timestamp",
+        "resumed_at": "timestamp",
+        "terminated_at": "timestamp"
+      }
+    },
+    {
+      "name": "deployments",
+      "records": "deployments",
+      "request": {
+        "path": "/deployments"
+      },
+      "columns": {
+        "id": "string",
+        "organization_id": "string",
+        "app_id": "string",
+        "service_id": "string",
+        "parent_id": "string",
+        "child_id": "string",
+        "status": "string",
+        "messages": {
+          "type": "json",
+          "from": "messages"
+        },
+        "definition": {
+          "type": "json",
+          "from": "definition"
+        },
+        "version": "string",
+        "deployment_group": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp",
+        "allocated_at": "timestamp",
+        "started_at": "timestamp",
+        "succeeded_at": "timestamp",
+        "terminated_at": "timestamp"
+      }
+    },
+    {
+      "name": "instances",
+      "records": "instances",
+      "request": {
+        "path": "/instances"
+      },
+      "columns": {
+        "id": "string",
+        "organization_id": "string",
+        "app_id": "string",
+        "service_id": "string",
+        "regional_deployment_id": "string",
+        "allocation_id": "string",
+        "type": "string",
+        "replica_index": "integer",
+        "region": "string",
+        "datacenter": "string",
+        "status": "string",
+        "messages": {
+          "type": "json",
+          "from": "messages"
+        },
+        "created_at": "timestamp",
+        "updated_at": "timestamp",
+        "started_at": "timestamp",
+        "succeeded_at": "timestamp",
+        "terminated_at": "timestamp"
+      }
+    },
+    {
+      "name": "domains",
+      "records": "domains",
+      "request": {
+        "path": "/domains"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "organization_id": "string",
+        "app_id": "string",
+        "status": "string",
+        "type": "string",
+        "deployment_group": "string",
+        "intended_cname": "string",
+        "messages": {
+          "type": "json",
+          "from": "messages"
+        },
+        "version": "string",
+        "verified_at": "timestamp",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "secrets",
+      "records": "secrets",
+      "request": {
+        "path": "/secrets"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "organization_id": "string",
+        "type": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    }
+  ]
+}

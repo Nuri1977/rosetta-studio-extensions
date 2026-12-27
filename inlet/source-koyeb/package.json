@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-koyeb",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Koyeb",
+  "description": "A Koyeb source for Rosetta Inlet: reads the apps, services, deployments, instances, domains and secrets list of a Koyeb organization.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
