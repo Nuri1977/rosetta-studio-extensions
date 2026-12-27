@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-fleetio",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Fleetio",
+  "description": "A Fleetio source for Rosetta Inlet: reads the vehicles, contacts, issues, fuel entries and service entries of a Fleetio account.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
