@@ -1,0 +1,436 @@
+{
+  "inlet": 1,
+  "type": "source-maxio",
+  "displayName": "Maxio Advanced Billing",
+  "description": "Reads the customers, subscriptions, products, invoices and events of a Maxio Advanced Billing (formerly Chargify) site.",
+  "icon": {
+    "badge": "MX",
+    "color": "#2f2a95"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-maxio",
+  "spec": {
+    "type": "object",
+    "title": "Maxio Advanced Billing",
+    "required": [
+      "subdomain",
+      "api_key"
+    ],
+    "properties": {
+      "subdomain": {
+        "type": "string",
+        "title": "Site subdomain",
+        "description": "The first part of your site address: acme for acme.chargify.com.",
+        "order": 0
+      },
+      "region": {
+        "type": "string",
+        "title": "Region",
+        "description": "Where the site is hosted: us (chargify.com) or eu (eu.chargify.com).",
+        "enum": [
+          "us",
+          "eu"
+        ],
+        "default": "us",
+        "order": 1
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "An API key of the site: Config → Integrations → API keys. It reads everything on the site.",
+        "secret": true,
+        "order": 2
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read customers, subscriptions, invoices and events changed from this date on in the first sync, such as 2026-01-01. Leave empty for all.",
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "sub": "{{ (config.subdomain ?? '') | trim | lower | host | match('^([a-z0-9-]+)(\\\\.(eu\\\\.)?chargify\\\\.com)?$', 1) }}",
+    "host": "{{ if(config.region == 'eu', 'eu.chargify.com', 'chargify.com') }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.sub }}",
+      "message": "The site subdomain is the first part of your site address, such as acme for acme.chargify.com."
+    }
+  ],
+  "requester": {
+    "base": "https://{{ vars.sub }}.{{ vars.host }}",
+    "auth": {
+      "type": "basic",
+      "username": "{{ (config.api_key ?? '') | trim }}",
+      "password": "x"
+    },
+    "error": [
+      "{{ response.errors | join('; ') }}",
+      "{{ response.errors }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/products.json",
+      "query": {
+        "per_page": 1
+      }
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "Maxio refused the API key ({{ error ?? 'access denied' }})."
+      },
+      {
+        "status": 404,
+        "message": "No Maxio site at that subdomain and region."
+      }
+    ],
+    "success": "Connected to the Maxio site {{ vars.sub }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "",
+    "paginate": {
+      "type": "page_number",
+      "size": 200,
+      "startAt": 1
+    },
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "customers",
+      "request": {
+        "path": "/customers.json",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": 200,
+          "direction": "asc",
+          "date_field": "{{ if(start, 'updated_at', null) }}",
+          "start_datetime": "{{ start | iso }}"
+        }
+      },
+      "incremental": {
+        "cursor": "updated_at",
+        "start": "{{ config.start_date }}",
+        "filter": true
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "customer.id"
+        },
+        "first_name": {
+          "type": "string",
+          "from": "customer.first_name"
+        },
+        "last_name": {
+          "type": "string",
+          "from": "customer.last_name"
+        },
+        "email": {
+          "type": "string",
+          "from": "customer.email"
+        },
+        "organization": {
+          "type": "string",
+          "from": "customer.organization"
+        },
+        "reference": {
+          "type": "string",
+          "from": "customer.reference"
+        },
+        "city": {
+          "type": "string",
+          "from": "customer.city"
+        },
+        "state": {
+          "type": "string",
+          "from": "customer.state"
+        },
+        "country": {
+          "type": "string",
+          "from": "customer.country"
+        },
+        "zip": {
+          "type": "string",
+          "from": "customer.zip"
+        },
+        "vat_number": {
+          "type": "string",
+          "from": "customer.vat_number"
+        },
+        "parent_id": {
+          "type": "integer",
+          "from": "customer.parent_id"
+        },
+        "portal_customer_created_at": {
+          "type": "timestamp",
+          "from": "customer.portal_customer_created_at"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "customer.created_at"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "customer.updated_at"
+        }
+      }
+    },
+    {
+      "name": "subscriptions",
+      "request": {
+        "path": "/subscriptions.json",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": 200,
+          "direction": "asc",
+          "date_field": "{{ if(start, 'updated_at', null) }}",
+          "start_datetime": "{{ start | iso }}"
+        }
+      },
+      "incremental": {
+        "cursor": "updated_at",
+        "start": "{{ config.start_date }}",
+        "filter": true
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "subscription.id"
+        },
+        "state": {
+          "type": "string",
+          "from": "subscription.state"
+        },
+        "customer_id": {
+          "type": "integer",
+          "from": "subscription.customer.id"
+        },
+        "product_id": {
+          "type": "integer",
+          "from": "subscription.product.id"
+        },
+        "product_handle": {
+          "type": "string",
+          "from": "subscription.product.handle"
+        },
+        "balance_in_cents": {
+          "type": "integer",
+          "from": "subscription.balance_in_cents"
+        },
+        "total_revenue_in_cents": {
+          "type": "integer",
+          "from": "subscription.total_revenue_in_cents"
+        },
+        "product_price_in_cents": {
+          "type": "integer",
+          "from": "subscription.product_price_in_cents"
+        },
+        "currency": {
+          "type": "string",
+          "from": "subscription.currency"
+        },
+        "payment_collection_method": {
+          "type": "string",
+          "from": "subscription.payment_collection_method"
+        },
+        "current_period_started_at": {
+          "type": "timestamp",
+          "from": "subscription.current_period_started_at"
+        },
+        "current_period_ends_at": {
+          "type": "timestamp",
+          "from": "subscription.current_period_ends_at"
+        },
+        "next_assessment_at": {
+          "type": "timestamp",
+          "from": "subscription.next_assessment_at"
+        },
+        "trial_ended_at": {
+          "type": "timestamp",
+          "from": "subscription.trial_ended_at"
+        },
+        "activated_at": {
+          "type": "timestamp",
+          "from": "subscription.activated_at"
+        },
+        "canceled_at": {
+          "type": "timestamp",
+          "from": "subscription.canceled_at"
+        },
+        "cancel_at_end_of_period": {
+          "type": "boolean",
+          "from": "subscription.cancel_at_end_of_period"
+        },
+        "coupon_codes": {
+          "type": "json",
+          "from": "subscription.coupon_codes"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "subscription.created_at"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "subscription.updated_at"
+        }
+      }
+    },
+    {
+      "name": "products",
+      "request": {
+        "path": "/products.json",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": 200,
+          "include_archived": true
+        }
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "product.id"
+        },
+        "name": {
+          "type": "string",
+          "from": "product.name"
+        },
+        "handle": {
+          "type": "string",
+          "from": "product.handle"
+        },
+        "description": {
+          "type": "string",
+          "from": "product.description"
+        },
+        "price_in_cents": {
+          "type": "integer",
+          "from": "product.price_in_cents"
+        },
+        "interval": {
+          "type": "integer",
+          "from": "product.interval"
+        },
+        "interval_unit": {
+          "type": "string",
+          "from": "product.interval_unit"
+        },
+        "trial_price_in_cents": {
+          "type": "integer",
+          "from": "product.trial_price_in_cents"
+        },
+        "product_family_id": {
+          "type": "integer",
+          "from": "product.product_family.id"
+        },
+        "product_family": {
+          "type": "string",
+          "from": "product.product_family.name"
+        },
+        "archived_at": {
+          "type": "timestamp",
+          "from": "product.archived_at"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "product.created_at"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "product.updated_at"
+        }
+      }
+    },
+    {
+      "name": "invoices",
+      "primaryKey": "uid",
+      "records": "invoices",
+      "request": {
+        "path": "/invoices.json",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": 200,
+          "direction": "asc",
+          "date_field": "{{ if(start, 'updated_at', null) }}",
+          "start_datetime": "{{ start | iso }}"
+        }
+      },
+      "incremental": {
+        "cursor": "updated_at",
+        "start": "{{ config.start_date }}",
+        "filter": true
+      },
+      "columns": {
+        "uid": "string",
+        "number": "string",
+        "status": "string",
+        "customer_id": "integer",
+        "subscription_id": "integer",
+        "issue_date": "date",
+        "due_date": "date",
+        "paid_date": "date",
+        "currency": "string",
+        "subtotal_amount": "string",
+        "tax_amount": "string",
+        "total_amount": "string",
+        "paid_amount": "string",
+        "due_amount": "string",
+        "line_items": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "events",
+      "request": {
+        "path": "/events.json",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": 200,
+          "direction": "asc",
+          "date_field": "{{ if(start, 'created_at', null) }}",
+          "start_datetime": "{{ start | iso }}"
+        }
+      },
+      "incremental": {
+        "cursor": "created_at",
+        "start": "{{ config.start_date }}",
+        "filter": true
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "event.id"
+        },
+        "key": {
+          "type": "string",
+          "from": "event.key"
+        },
+        "message": {
+          "type": "string",
+          "from": "event.message"
+        },
+        "subscription_id": {
+          "type": "integer",
+          "from": "event.subscription_id"
+        },
+        "customer_id": {
+          "type": "integer",
+          "from": "event.customer_id"
+        },
+        "event_specific_data": {
+          "type": "json",
+          "from": "event.event_specific_data"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "event.created_at"
+        }
+      }
+    }
+  ]
+}
