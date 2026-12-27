@@ -1,0 +1,45 @@
+# AI connectors
+
+Connectors for Studio's built-in AI assistant. Each one is an extension that adds an MCP server with the tools of one app or data source, listed under **Settings → AI Settings → MCP Servers**. Nothing in Studio itself has to change for them.
+
+<!-- ai-connector-list start: built by `npm run lists` from each ai-connectors/<folder>; edit those, not this table -->
+| Extension | Folder | Needs a key |
+|---|---|---|
+| [Rosetta AI connectors](core) | `ai-connectors/core` | no |
+<!-- ai-connector-list end -->
+
+## Adding a connector
+
+Add only its folder `ai-connectors/<name>/` and its zip in `dist/` (`npm run pack -- ai-connectors/<name>`). `category` in its `package.json` is `ai-connector`. Its `listing.json` has the text for the lists: `readme` (what it adds) and `key` (the key or token it needs, or `no`). Its screenshots go in `evidence/`.
+
+Leave `registry.json`, `README.md`, `EVIDENCE.md` and the table above alone: the Lists workflow builds them from the folders after merge, so pull requests for different connectors don't clash.
+
+## What a connector is
+
+A definition that plugs into the [core](core), as an Inlet source does. The core gives it its place on the **AI connectors** page in Settings, keeps its keys, runs its server and asks before changes. A connector lists `rosetta-studio.ai-connectors` in `extensionDependencies` and has a `connector.json` and a short `main.js`; copy an existing folder.
+
+```json
+{
+  "id": "example",
+  "name": "Example",
+  "description": "What it does.",
+  "server": { "url": "https://mcp.example.com/", "headers": { "Authorization": "Bearer {token}" } },
+  "target": "{owner}/{repo}",
+  "settings": [{ "key": "token", "label": "Example token", "type": "secret", "required": true, "help": "What it must be allowed to do.", "link": "https://example.com/tokens" }]
+}
+```
+
+- `server.url` is a hosted MCP server. `server.script` is a server file in the connector's folder, run on the Node inside Studio's Electron (Node 20), so users need no Node or npx. `server.command` runs a program instead. The last two take `args` and `env`.
+- Setting types are `text`, `secret` (kept in Studio's keystore) and `folders`. `{key}` in `headers`, `args` or `env` is replaced by the setting's value; `{folders}` alone in an argument becomes one argument per folder. A secret may not be in `args`.
+- `target` names the arguments that say what a tool changes. "Allow for this chat" covers the same tool on the same target; without them, only the one call.
+
+## Keys and changes
+
+- Keys and tokens go in Studio's keystore. They are in the server entry only while the server starts, because Studio shows that entry to its window. A key of a hosted server is checked with the server before it is saved.
+- **Studio itself asks nothing before an MCP tool runs, in Ask mode as well.** For a hosted server the core asks first, with Studio's own Allow or Deny prompt, before every tool the server does not mark as read-only. It does not ask in Autopilot.
+- For `server.script` and `server.command` the core does **not** ask. Use them only for tools that change nothing, or have the server ask itself.
+- Hosted servers that need an OAuth sign-in wait for OAuth support.
+
+## Testing
+
+`npm test` runs the unit tests. [e2e/](e2e) has a test in the desktop app, which the **AI connectors app test** workflow runs on pull requests that touch `ai-connectors/`.

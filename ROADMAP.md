@@ -3,7 +3,7 @@
 Long-term plan and work schedule for this registry. Written December 16, 2026.
 The same plan lives as a Google Doc in the rosetta-studio-plan folder: [Rosetta Studio Extensions roadmap](https://docs.google.com/document/d/17gWBfhqg6wQW8MYObVLV2nYoMTFJZAkF4MtEFdb_Cts/edit).
 
-The registry is split into categories, one per kind of extension. Today there are two: **Database** (`database`, database connections in `extensions/`) and **Ingestion** (`ingestion`, Rosetta Inlet in `inlet/`). Other categories (screens, agent tools, file views, tools) get their own part of this roadmap when work on them starts.
+The registry is split into categories, one per kind of extension. Today there are three: **Database** (`database`, database connections in `extensions/`), **Ingestion** (`ingestion`, Rosetta Inlet in `inlet/`) and **AI connectors** (`ai-connector`, MCP servers in `ai-connectors/`). Other categories (screens, agent tools, file views, tools) get their own part of this roadmap when work on them starts.
 
 ## Database (`database`)
 
