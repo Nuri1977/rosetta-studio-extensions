@@ -1,0 +1,185 @@
+{
+  "inlet": 1,
+  "type": "source-retool",
+  "displayName": "Retool",
+  "description": "Reads the users, groups, apps and folders of a Retool organization.",
+  "icon": {
+    "badge": "RT",
+    "color": "#3d3d3d"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-retool",
+  "spec": {
+    "type": "object",
+    "title": "Retool",
+    "required": [
+      "domain",
+      "api_token"
+    ],
+    "properties": {
+      "domain": {
+        "type": "string",
+        "title": "Retool address",
+        "description": "The address of your Retool organization, such as acme.retool.com, or the host of a self-hosted Retool.",
+        "order": 0
+      },
+      "api_token": {
+        "type": "string",
+        "title": "API access token",
+        "description": "A Retool API token: Settings → Retool API → Create new, with the read scopes for users, groups, apps and folders.",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "host": "{{ (config.domain ?? '') | trim | lower | host }}",
+    "key": "{{ (config.api_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.host }}",
+      "message": "Fill in your Retool address, such as acme.retool.com."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Retool API access token (Settings → Retool API)."
+    }
+  ],
+  "requester": {
+    "base": "https://{{ vars.host }}/api/v2",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/users",
+      "query": {
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Retool refused the API token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Retool: {{ response.total_count ?? 0 }} users."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "dedupe": true,
+    "paginate": {
+      "type": "token",
+      "token": "{{ response.next_token }}",
+      "stop": "{{ not response.has_more or not response.next_token }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "users",
+      "records": "data",
+      "request": {
+        "path": "/users",
+        "query": {
+          "limit": 100,
+          "next_token": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "legacy_id": "string",
+        "email": "string",
+        "first_name": "string",
+        "last_name": "string",
+        "active": "boolean",
+        "is_admin": "boolean",
+        "user_type": "string",
+        "two_factor_auth_enabled": "boolean",
+        "metadata": "json",
+        "created_at": "timestamp",
+        "last_active": "timestamp"
+      }
+    },
+    {
+      "name": "groups",
+      "records": "data",
+      "request": {
+        "path": "/groups",
+        "query": {
+          "limit": 100,
+          "next_token": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "legacy_id": "integer",
+        "name": "string",
+        "members": "json",
+        "universal_app_access": "string",
+        "universal_resource_access": "string",
+        "universal_workflow_access": "string",
+        "universal_query_library_access": "string",
+        "user_list_access": "boolean",
+        "audit_log_access": "boolean",
+        "unpublished_release_access": "boolean",
+        "usage_analytics_access": "boolean",
+        "account_details_access": "boolean",
+        "landing_page_app_id": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "apps",
+      "records": "data",
+      "request": {
+        "path": "/apps",
+        "query": {
+          "limit": 100,
+          "next_token": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "legacy_id": "string",
+        "name": "string",
+        "description": "string",
+        "folder_id": "string",
+        "protected": "boolean",
+        "synced": "boolean",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "folders",
+      "records": "data",
+      "request": {
+        "path": "/folders",
+        "query": {
+          "limit": 100,
+          "next_token": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "legacy_id": "string",
+        "name": "string",
+        "parent_folder_id": "string",
+        "is_system_folder": "boolean",
+        "folder_type": "string",
+        "created_at": "timestamp",
+        "last_updated_at": "timestamp"
+      }
+    }
+  ]
+}
