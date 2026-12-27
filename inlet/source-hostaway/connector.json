@@ -1,0 +1,309 @@
+{
+  "inlet": 1,
+  "type": "source-hostaway",
+  "displayName": "Hostaway",
+  "description": "Reads the listings, reservations and conversations of a Hostaway account.",
+  "icon": {
+    "badge": "HA",
+    "color": "#ff6a3d"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-hostaway",
+  "spec": {
+    "type": "object",
+    "title": "Hostaway",
+    "required": [
+      "account_id",
+      "api_key"
+    ],
+    "properties": {
+      "account_id": {
+        "type": "string",
+        "title": "Account ID",
+        "description": "Your Hostaway account ID: Settings → Hostaway API → Create (it is the client ID).",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "The API key shown once when the Hostaway API credentials are made (the client secret).",
+        "secret": true,
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read reservations with activity on or after this day (YYYY-MM-DD). Empty for all of them.",
+        "format": "date",
+        "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "id": "{{ (config.account_id ?? '') | trim }}",
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.id or not vars.key }}",
+      "message": "Paste the Hostaway account ID and API key (Settings → Hostaway API)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.hostaway.com/v1",
+    "headers": {
+      "Cache-control": "no-cache"
+    },
+    "auth": {
+      "type": "client_credentials",
+      "tokenUrl": "https://api.hostaway.com/v1/accessTokens",
+      "clientId": "{{ vars.id }}",
+      "clientSecret": "{{ vars.key }}",
+      "scope": "general",
+      "sendAs": "body"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error_description }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/listings",
+      "query": {
+        "limit": 1,
+        "offset": 0
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          400,
+          401,
+          403
+        ],
+        "message": "Hostaway refused the credentials ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "fail": [
+      {
+        "when": "{{ response.status == 'fail' }}",
+        "message": "Hostaway answered with an error: {{ response.message ?? 'unknown' }}."
+      }
+    ],
+    "success": "Connected to Hostaway: {{ response.count ?? 0 }} listings."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "result",
+    "dedupe": true,
+    "paginate": {
+      "type": "offset",
+      "size": 100
+    }
+  },
+  "streams": [
+    {
+      "name": "listings",
+      "request": {
+        "path": "/listings",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "external_listing_name": {
+          "type": "string",
+          "from": "externalListingName"
+        },
+        "internal_listing_name": {
+          "type": "string",
+          "from": "internalListingName"
+        },
+        "address": "string",
+        "city": "string",
+        "country": "string",
+        "country_code": {
+          "type": "string",
+          "from": "countryCode"
+        },
+        "lat": "number",
+        "lng": "number",
+        "person_capacity": {
+          "type": "integer",
+          "from": "personCapacity"
+        },
+        "bedrooms_number": {
+          "type": "integer",
+          "from": "bedroomsNumber"
+        },
+        "bathrooms_number": {
+          "type": "number",
+          "from": "bathroomsNumber"
+        },
+        "price": "number",
+        "currency_code": {
+          "type": "string",
+          "from": "currencyCode"
+        },
+        "time_zone_name": {
+          "type": "string",
+          "from": "timeZoneName"
+        },
+        "check_in_time_start": {
+          "type": "integer",
+          "from": "checkInTimeStart"
+        },
+        "check_out_time": {
+          "type": "integer",
+          "from": "checkOutTime"
+        },
+        "is_archived": {
+          "type": "boolean",
+          "from": "isArchived"
+        }
+      }
+    },
+    {
+      "name": "reservations",
+      "request": {
+        "path": "/reservations",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}",
+          "sortOrder": "latestActivityDesc",
+          "latestActivityStart": "{{ start | date }}"
+        }
+      },
+      "incremental": {
+        "cursor": "latest_activity_on",
+        "start": "{{ config.start_date or '2000-01-01' }}",
+        "filter": true
+      },
+      "columns": {
+        "id": "integer",
+        "listing_map_id": {
+          "type": "integer",
+          "from": "listingMapId"
+        },
+        "channel_id": {
+          "type": "integer",
+          "from": "channelId"
+        },
+        "channel_name": {
+          "type": "string",
+          "from": "channelName"
+        },
+        "reservation_id": {
+          "type": "string",
+          "from": "reservationId"
+        },
+        "hostaway_reservation_id": {
+          "type": "string",
+          "from": "hostawayReservationId"
+        },
+        "channel_reservation_id": {
+          "type": "string",
+          "from": "channelReservationId"
+        },
+        "guest_name": {
+          "type": "string",
+          "from": "guestName"
+        },
+        "guest_email": {
+          "type": "string",
+          "from": "guestEmail"
+        },
+        "guest_country": {
+          "type": "string",
+          "from": "guestCountry"
+        },
+        "number_of_guests": {
+          "type": "integer",
+          "from": "numberOfGuests"
+        },
+        "adults": "integer",
+        "children": "integer",
+        "arrival_date": {
+          "type": "date",
+          "from": "arrivalDate"
+        },
+        "departure_date": {
+          "type": "date",
+          "from": "departureDate"
+        },
+        "nights": "integer",
+        "total_price": {
+          "type": "number",
+          "from": "totalPrice"
+        },
+        "currency": "string",
+        "status": "string",
+        "payment_status": {
+          "type": "string",
+          "from": "paymentStatus"
+        },
+        "reservation_date": {
+          "type": "timestamp",
+          "from": "reservationDate"
+        },
+        "inserted_on": {
+          "type": "timestamp",
+          "from": "insertedOn"
+        },
+        "updated_on": {
+          "type": "timestamp",
+          "from": "updatedOn"
+        },
+        "latest_activity_on": {
+          "type": "timestamp",
+          "from": "latestActivityOn"
+        }
+      }
+    },
+    {
+      "name": "conversations",
+      "request": {
+        "path": "/conversations",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "listing_map_id": {
+          "type": "integer",
+          "from": "listingMapId"
+        },
+        "reservation_id": {
+          "type": "integer",
+          "from": "reservationId"
+        },
+        "recipient_name": {
+          "type": "string",
+          "from": "recipientName"
+        },
+        "is_archived": {
+          "type": "boolean",
+          "from": "isArchived"
+        },
+        "is_read": {
+          "type": "boolean",
+          "from": "isRead"
+        },
+        "message_received_on": {
+          "type": "timestamp",
+          "from": "messageReceivedOn"
+        },
+        "message_sent_on": {
+          "type": "timestamp",
+          "from": "messageSentOn"
+        }
+      }
+    }
+  ]
+}
