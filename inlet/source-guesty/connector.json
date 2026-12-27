@@ -1,0 +1,292 @@
+{
+  "inlet": 1,
+  "type": "source-guesty",
+  "displayName": "Guesty",
+  "description": "Reads the listings, reservations and guests of a Guesty account.",
+  "icon": {
+    "badge": "GU",
+    "color": "#0f6ae8"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-guesty",
+  "spec": {
+    "type": "object",
+    "title": "Guesty",
+    "required": [
+      "client_id",
+      "client_secret"
+    ],
+    "properties": {
+      "client_id": {
+        "type": "string",
+        "title": "Client ID",
+        "description": "From Guesty: Integrations → API & webhooks → New secret token (Open API).",
+        "order": 0
+      },
+      "client_secret": {
+        "type": "string",
+        "title": "Client secret",
+        "description": "Shown once when the Open API token is made.",
+        "secret": true,
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read reservations changed on or after this day (YYYY-MM-DD). Empty for all of them.",
+        "format": "date",
+        "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "id": "{{ (config.client_id ?? '') | trim }}",
+    "secret": "{{ (config.client_secret ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.id or not vars.secret }}",
+      "message": "Paste the client ID and client secret of a Guesty Open API token."
+    }
+  ],
+  "requester": {
+    "base": "https://open-api.guesty.com/v1",
+    "auth": {
+      "type": "client_credentials",
+      "tokenUrl": "https://open-api.guesty.com/oauth2/token",
+      "clientId": "{{ vars.id }}",
+      "clientSecret": "{{ vars.secret }}",
+      "scope": "open-api",
+      "sendAs": "body"
+    },
+    "error": [
+      "{{ response.error.message }}",
+      "{{ response.message }}",
+      "{{ response.error_description }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/listings",
+      "query": {
+        "limit": 1,
+        "skip": 0,
+        "fields": "title"
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          400,
+          401,
+          403
+        ],
+        "message": "Guesty refused the credentials ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Guesty: {{ response.count ?? 0 }} listings."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "results",
+    "dedupe": true,
+    "paginate": {
+      "type": "offset",
+      "size": 100
+    }
+  },
+  "streams": [
+    {
+      "name": "listings",
+      "request": {
+        "path": "/listings",
+        "query": {
+          "limit": 100,
+          "skip": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "_id"
+        },
+        "title": "string",
+        "nickname": "string",
+        "type": "string",
+        "active": "boolean",
+        "is_listed": {
+          "type": "boolean",
+          "from": "isListed"
+        },
+        "accommodates": "integer",
+        "bedrooms": "integer",
+        "bathrooms": "number",
+        "property_type": {
+          "type": "string",
+          "from": "propertyType"
+        },
+        "room_type": {
+          "type": "string",
+          "from": "roomType"
+        },
+        "address_full": {
+          "type": "string",
+          "from": "address.full"
+        },
+        "city": {
+          "type": "string",
+          "from": "address.city"
+        },
+        "country": {
+          "type": "string",
+          "from": "address.country"
+        },
+        "lat": {
+          "type": "number",
+          "from": "address.lat"
+        },
+        "lng": {
+          "type": "number",
+          "from": "address.lng"
+        },
+        "timezone": "string",
+        "default_check_in_time": {
+          "type": "string",
+          "from": "defaultCheckInTime"
+        },
+        "default_check_out_time": {
+          "type": "string",
+          "from": "defaultCheckOutTime"
+        },
+        "base_price": {
+          "type": "number",
+          "from": "prices.basePrice"
+        },
+        "currency": {
+          "type": "string",
+          "from": "prices.currency"
+        },
+        "tags": "json",
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        }
+      }
+    },
+    {
+      "name": "reservations",
+      "request": {
+        "path": "/reservations",
+        "query": {
+          "limit": 100,
+          "skip": "{{ page.offset }}",
+          "fields": "confirmationCode status source listingId guestId checkIn checkOut nightsCount guestsCount money createdAt lastUpdatedAt",
+          "sort": "lastUpdatedAt",
+          "filters": "[{\"field\":\"lastUpdatedAt\",\"operator\":\"$gte\",\"value\":\"{{ start | iso }}\"}]"
+        }
+      },
+      "incremental": {
+        "cursor": "last_updated_at",
+        "start": "{{ config.start_date or '2000-01-01' }}"
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "_id"
+        },
+        "confirmation_code": {
+          "type": "string",
+          "from": "confirmationCode"
+        },
+        "status": "string",
+        "source": "string",
+        "listing_id": {
+          "type": "string",
+          "from": "listingId"
+        },
+        "guest_id": {
+          "type": "string",
+          "from": "guestId"
+        },
+        "check_in": {
+          "type": "timestamp",
+          "from": "checkIn"
+        },
+        "check_out": {
+          "type": "timestamp",
+          "from": "checkOut"
+        },
+        "nights_count": {
+          "type": "integer",
+          "from": "nightsCount"
+        },
+        "guests_count": {
+          "type": "integer",
+          "from": "guestsCount"
+        },
+        "fare_accommodation": {
+          "type": "number",
+          "from": "money.fareAccommodation"
+        },
+        "total_paid": {
+          "type": "number",
+          "from": "money.totalPaid"
+        },
+        "balance_due": {
+          "type": "number",
+          "from": "money.balanceDue"
+        },
+        "host_payout": {
+          "type": "number",
+          "from": "money.hostPayout"
+        },
+        "currency": {
+          "type": "string",
+          "from": "money.currency"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "last_updated_at": {
+          "type": "timestamp",
+          "from": "lastUpdatedAt"
+        }
+      }
+    },
+    {
+      "name": "guests",
+      "request": {
+        "path": "/guests-crud",
+        "query": {
+          "limit": 100,
+          "skip": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "_id"
+        },
+        "first_name": {
+          "type": "string",
+          "from": "firstName"
+        },
+        "last_name": {
+          "type": "string",
+          "from": "lastName"
+        },
+        "full_name": {
+          "type": "string",
+          "from": "fullName"
+        },
+        "email": "string",
+        "phone": "string",
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        }
+      }
+    }
+  ]
+}
