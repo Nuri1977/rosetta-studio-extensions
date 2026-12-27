@@ -1,0 +1,116 @@
+{
+  "inlet": 1,
+  "type": "source-desec",
+  "displayName": "deSEC",
+  "description": "Reads the domains and DNS record sets of a deSEC account.",
+  "icon": {
+    "badge": "dS",
+    "color": "#1e7d32"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-desec",
+  "spec": {
+    "type": "object",
+    "title": "deSEC",
+    "required": [
+      "token"
+    ],
+    "properties": {
+      "token": {
+        "type": "string",
+        "title": "API token",
+        "description": "At desec.io, log in → Token Management → + (copy the secret when it is shown).",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a deSEC API token (Token Management)."
+    }
+  ],
+  "requester": {
+    "base": "https://desec.io/api/v1",
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "Token {{ vars.token }}"
+    },
+    "error": [
+      "{{ response.detail }}",
+      "{{ response.non_field_errors[0] }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/auth/account/"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "deSEC refused the API token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to deSEC as {{ response.email }}."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "link_header"
+    },
+    "records": ""
+  },
+  "streams": [
+    {
+      "name": "domains",
+      "primaryKey": "name",
+      "request": {
+        "path": "/domains/",
+        "query": {
+          "cursor": ""
+        }
+      },
+      "columns": {
+        "name": "string",
+        "minimum_ttl": "integer",
+        "published": "timestamp",
+        "created": "timestamp",
+        "touched": "timestamp"
+      }
+    },
+    {
+      "name": "rrsets",
+      "primaryKey": [
+        "domain",
+        "subname",
+        "type"
+      ],
+      "request": {
+        "path": "/domains/{{ slice.parent.name }}/rrsets/",
+        "query": {
+          "cursor": ""
+        }
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "domains"
+      },
+      "columns": {
+        "domain": "string",
+        "subname": "string",
+        "name": "string",
+        "type": "string",
+        "ttl": "integer",
+        "records": "json",
+        "created": "timestamp",
+        "touched": "timestamp"
+      }
+    }
+  ]
+}
