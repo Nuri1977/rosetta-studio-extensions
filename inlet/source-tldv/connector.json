@@ -1,0 +1,177 @@
+{
+  "inlet": 1,
+  "type": "source-tldv",
+  "displayName": "tl;dv",
+  "description": "Reads the recorded meetings of a tl;dv workspace and the transcript of each.",
+  "icon": {
+    "badge": "TL",
+    "color": "#5b3df5"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-tldv",
+  "spec": {
+    "type": "object",
+    "title": "tl;dv",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "An API key from tl;dv (Settings, Personal settings, API keys; on a plan with API access). Sent in the x-api-key header.",
+        "secret": true,
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read meetings held since this day (YYYY-MM-DD). Empty for one year back.",
+        "format": "date",
+        "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$",
+        "order": 1
+      },
+      "transcripts": {
+        "type": "boolean",
+        "title": "Read transcripts",
+        "description": "Also read the transcript of each meeting (one request per meeting).",
+        "default": true,
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a tl;dv API key."
+    }
+  ],
+  "requester": {
+    "base": "https://pasta.tldv.io/v1alpha1",
+    "auth": {
+      "type": "header",
+      "name": "x-api-key",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/meetings",
+      "query": {
+        "page": 1,
+        "pageSize": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "tl;dv refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to tl;dv ({{ response.total }} meetings)."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "results",
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "meetings",
+      "request": {
+        "path": "/meetings",
+        "query": {
+          "from": "{{ start | iso }}",
+          "page": "{{ page.number }}",
+          "pageSize": 50
+        }
+      },
+      "paginate": {
+        "type": "page_number",
+        "size": 50,
+        "stop": "{{ response.page >= response.pages }}"
+      },
+      "incremental": {
+        "cursor": "happened_at",
+        "start": "{{ config.start_date or (now | minus_days(365) | date) }}",
+        "filter": true
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "happened_at": {
+          "type": "timestamp",
+          "from": "happenedAt"
+        },
+        "duration": "number",
+        "url": "string",
+        "organizer_name": {
+          "type": "string",
+          "from": "organizer.name"
+        },
+        "organizer_email": {
+          "type": "string",
+          "from": "organizer.email"
+        },
+        "invitees": "json",
+        "template_label": {
+          "type": "string",
+          "from": "template.label"
+        }
+      }
+    },
+    {
+      "name": "transcript_lines",
+      "enabled": "{{ config.transcripts ?? true }}",
+      "request": {
+        "path": "/meetings/{{ slice.parent.id }}/transcript"
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "meetings",
+        "where": "{{ (record.happened_at | unix) > (start | unix) }}"
+      },
+      "records": "data",
+      "primaryKey": [
+        "meeting_id",
+        "start_time"
+      ],
+      "incremental": {
+        "cursor": "meeting_happened_at",
+        "start": "{{ config.start_date or (now | minus_days(365) | date) }}"
+      },
+      "paginate": {
+        "type": "none"
+      },
+      "columns": {
+        "meeting_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "meeting_happened_at": {
+          "type": "timestamp",
+          "value": "{{ slice.parent.happened_at }}"
+        },
+        "start_time": {
+          "type": "number",
+          "from": "startTime"
+        },
+        "end_time": {
+          "type": "number",
+          "from": "endTime"
+        },
+        "speaker": "string",
+        "text": "string"
+      }
+    }
+  ]
+}
