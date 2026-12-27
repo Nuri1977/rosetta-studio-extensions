@@ -111,3 +111,13 @@ jobs:
           name: ai-connectors-evidence-${{ matrix.provider }}
           path: evidence/${{ matrix.provider }}/*.png
           if-no-files-found: warn
+
+      # Failure screenshots only from the run with no key, so no key field can
+      # be in them.
+      - name: Keep the failure screenshots
+        if: failure() && matrix.provider == 'none'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-connectors-failures
+          path: studio/test-results/**/*.png
+          if-no-files-found: ignore

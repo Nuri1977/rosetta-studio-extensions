@@ -18,7 +18,8 @@ import * as os from 'os';
 import * as path from 'path';
 import { Page } from '@playwright/test';
 import { test as base, expect } from '../../fixtures/electron.fixture';
-import { openProjectSelection } from '../../helpers/window.helper';
+import { findStableWindow } from '../../helpers/window.helper';
+import { AppHelper } from '../../helpers/app.helper';
 import { NavigationSidebarComponent } from '../../page-objects/components/NavigationSidebar';
 import { addProviderAndChat } from './ai-connectors.chat';
 
@@ -62,8 +63,13 @@ const test = base.extend<{ demoFolder: string }>({
   demoFolder: async ({}, use) => use(makeDemoProject()),
 });
 
-const openSettings = async (electronApp: Parameters<typeof openProjectSelection>[0]) => {
-  const window = await openProjectSelection(electronApp);
+const openSettings = async (electronApp: Parameters<typeof findStableWindow>[0]) => {
+  // Studio can take a while to start on a CI machine, so wait for its
+  // sidebar rather than a fixed few seconds.
+  const window = await findStableWindow(electronApp);
+  await window.waitForLoadState('domcontentloaded');
+  await new AppHelper(electronApp, window).skipSetupIfPresent();
+  await window.getByTestId('nav-item-settings').waitFor({ state: 'visible', timeout: 120000 });
   // A desktop-sized window, so the screenshots show the whole page with
   // the Settings list docked beside it.
   await electronApp.evaluate(({ BrowserWindow }) => {
