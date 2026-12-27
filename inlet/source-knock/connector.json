@@ -1,0 +1,159 @@
+{
+  "inlet": 1,
+  "type": "source-knock",
+  "displayName": "Knock",
+  "description": "Reads the users, tenants and messages of a Knock environment.",
+  "icon": {
+    "badge": "KN",
+    "color": "#e95744"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-knock",
+  "spec": {
+    "type": "object",
+    "title": "Knock",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "Secret API key",
+        "description": "The secret key of one Knock environment (sk_…): Developers → API keys. Each environment (development, production) has its own.",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Knock secret API key (Developers → API keys)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.knock.app/v1",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.code }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/users",
+      "query": {
+        "page_size": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Knock refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Knock."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "dedupe": true,
+    "paginate": {
+      "type": "token",
+      "token": "{{ response.page_info.after }}",
+      "stop": "{{ not response.page_info.after }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "users",
+      "records": "entries",
+      "request": {
+        "path": "/users",
+        "query": {
+          "page_size": 50,
+          "after": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "email": "string",
+        "phone_number": "string",
+        "avatar": "string",
+        "timezone": "string",
+        "locale": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "tenants",
+      "records": "entries",
+      "request": {
+        "path": "/tenants",
+        "query": {
+          "page_size": 50,
+          "after": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "settings": "json",
+        "properties": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "messages",
+      "records": "entries",
+      "request": {
+        "path": "/messages",
+        "query": {
+          "page_size": 50,
+          "after": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "channel_id": "string",
+        "recipient_id": {
+          "type": "string",
+          "value": "{{ record.recipient.id ?? record.recipient }}"
+        },
+        "recipient_collection": {
+          "type": "string",
+          "from": "recipient.collection"
+        },
+        "workflow": "string",
+        "tenant": "string",
+        "status": "string",
+        "engagement_statuses": "json",
+        "source_key": {
+          "type": "string",
+          "from": "source.key"
+        },
+        "source_version_id": {
+          "type": "string",
+          "from": "source.version_id"
+        },
+        "read_at": "timestamp",
+        "seen_at": "timestamp",
+        "archived_at": "timestamp",
+        "clicked_at": "timestamp",
+        "interacted_at": "timestamp",
+        "inserted_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    }
+  ]
+}
