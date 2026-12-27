@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-lunch-money",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Lunch Money",
+  "description": "A Lunch Money source for Rosetta Inlet: reads the transactions, categories, tags, manual assets and linked accounts of a Lunch Money budget.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

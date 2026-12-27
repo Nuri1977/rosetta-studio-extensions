@@ -1,0 +1,220 @@
+{
+  "inlet": 1,
+  "type": "source-lunch-money",
+  "displayName": "Lunch Money",
+  "description": "Reads the transactions, categories, tags, manual assets and linked accounts of a Lunch Money budget.",
+  "icon": {
+    "badge": "LM",
+    "color": "#f5a623"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-lunch-money",
+  "spec": {
+    "type": "object",
+    "title": "Lunch Money",
+    "required": [
+      "access_token"
+    ],
+    "properties": {
+      "access_token": {
+        "type": "string",
+        "title": "Access token",
+        "description": "A Lunch Money access token: Settings → Developers → Request new access token. It reads the budget it was made in.",
+        "secret": true,
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "default": "2020-01-01",
+        "description": "Transactions dated before this day are not read.",
+        "order": 1
+      },
+      "lookback_days": {
+        "type": "integer",
+        "title": "Look back (days)",
+        "default": 30,
+        "description": "Each sync reads this many days again before the newest transaction date it saw, to catch edits and cleared pending ones.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.access_token ?? '') | trim }}",
+    "start": "{{ config.start_date or '2020-01-01' }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a Lunch Money access token."
+    }
+  ],
+  "requester": {
+    "base": "https://dev.lunchmoney.app/v1",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.error }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/me"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Lunch Money refused the access token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Lunch Money as {{ response.user_name }} ({{ response.budget_name }})."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "transactions",
+      "records": "transactions",
+      "dedupe": true,
+      "paginate": {
+        "type": "offset",
+        "size": 500,
+        "stop": "{{ not response.has_more }}"
+      },
+      "request": {
+        "path": "/transactions",
+        "query": {
+          "start_date": "{{ start | date }}",
+          "end_date": "{{ now | date }}",
+          "limit": "500",
+          "offset": "{{ page.offset }}",
+          "debit_as_negative": "false"
+        }
+      },
+      "incremental": {
+        "cursor": "date",
+        "start": "{{ vars.start }}",
+        "lookback": "{{ config.lookback_days ?? 30 }}d",
+        "floor": "{{ vars.start }}"
+      },
+      "columns": {
+        "id": "integer",
+        "date": "date",
+        "payee": "string",
+        "original_name": "string",
+        "amount": "number",
+        "currency": "string",
+        "to_base": "number",
+        "category_id": "integer",
+        "category_group_id": "integer",
+        "is_income": "boolean",
+        "exclude_from_budget": "boolean",
+        "exclude_from_totals": "boolean",
+        "status": "string",
+        "notes": "string",
+        "recurring_id": "integer",
+        "parent_id": "integer",
+        "has_children": "boolean",
+        "group_id": "integer",
+        "is_group": "boolean",
+        "asset_id": "integer",
+        "plaid_account_id": "integer",
+        "external_id": "string",
+        "tags": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "categories",
+      "records": "categories",
+      "request": {
+        "path": "/categories",
+        "query": {
+          "format": "flattened"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "description": "string",
+        "is_income": "boolean",
+        "exclude_from_budget": "boolean",
+        "exclude_from_totals": "boolean",
+        "archived": "boolean",
+        "archived_on": "timestamp",
+        "is_group": "boolean",
+        "group_id": "integer",
+        "order": "integer",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "tags",
+      "records": "",
+      "request": {
+        "path": "/tags"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "description": "string",
+        "archived": "boolean"
+      }
+    },
+    {
+      "name": "assets",
+      "records": "assets",
+      "request": {
+        "path": "/assets"
+      },
+      "columns": {
+        "id": "integer",
+        "type_name": "string",
+        "subtype_name": "string",
+        "name": "string",
+        "display_name": "string",
+        "balance": "number",
+        "balance_as_of": "timestamp",
+        "currency": "string",
+        "institution_name": "string",
+        "exclude_transactions": "boolean",
+        "closed_on": "date",
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "name": "plaid_accounts",
+      "records": "plaid_accounts",
+      "request": {
+        "path": "/plaid_accounts"
+      },
+      "columns": {
+        "id": "integer",
+        "date_linked": "date",
+        "name": "string",
+        "display_name": "string",
+        "type": "string",
+        "subtype": "string",
+        "mask": "string",
+        "institution_name": "string",
+        "status": "string",
+        "balance": "number",
+        "currency": "string",
+        "limit": "number",
+        "balance_last_update": "timestamp"
+      }
+    }
+  ]
+}
