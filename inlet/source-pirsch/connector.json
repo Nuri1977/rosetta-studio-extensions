@@ -1,0 +1,347 @@
+{
+  "inlet": 1,
+  "type": "source-pirsch",
+  "displayName": "Pirsch",
+  "description": "Reads the domains, daily visitor figures, and top pages, referrers, countries, browsers and operating systems of a Pirsch Analytics account.",
+  "icon": {
+    "badge": "PI",
+    "color": "#5c7cfa"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-pirsch",
+  "spec": {
+    "type": "object",
+    "title": "Pirsch",
+    "required": [
+      "access_key"
+    ],
+    "properties": {
+      "access_key": {
+        "type": "string",
+        "title": "Access key",
+        "description": "In Pirsch, Settings → Developer (or a domain's Settings → Developer) → Create client, type Access key (starts with pa_). Read access is enough.",
+        "secret": true,
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Visitors since",
+        "description": "The first sync reads daily visitor figures from this date (YYYY-MM-DD); later syncs read only recent days. Empty means the last 365 days.",
+        "format": "date",
+        "order": 1
+      },
+      "period_days": {
+        "type": "integer",
+        "title": "Top lists period (days)",
+        "description": "Pages, referrers, countries, browsers and operating systems are totals over this many days up to today.",
+        "default": 30,
+        "minimum": 1,
+        "maximum": 365,
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.access_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Pirsch access key (Settings → Developer → Create client, type Access key)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.pirsch.io/api/v1",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.error | first }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/domain"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Pirsch refused the access key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Pirsch ({{ response | length }} domains)."
+  },
+  "defaults": {
+    "records": "",
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "domains",
+      "request": {
+        "path": "/domain"
+      },
+      "primaryKey": "id",
+      "columns": {
+        "id": "string",
+        "hostname": "string",
+        "subdomain": "string",
+        "display_name": "string",
+        "organization_id": "string",
+        "public": "boolean",
+        "timezone": "string",
+        "def_time": "timestamp",
+        "mod_time": "timestamp"
+      }
+    },
+    {
+      "name": "visitors_daily",
+      "request": {
+        "path": "/statistics/visitor",
+        "query": {
+          "id": "{{ slice.parent.id }}",
+          "from": "{{ start | date }}",
+          "to": "{{ now | date }}",
+          "scale": "day"
+        }
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "domains"
+      },
+      "incremental": {
+        "cursor": "day",
+        "start": "{{ config.start_date or (now | minus('365d') | date) }}",
+        "lookback": "3d"
+      },
+      "primaryKey": [
+        "domain_id",
+        "day"
+      ],
+      "columns": {
+        "domain_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "day": "date",
+        "visitors": "integer",
+        "views": "integer",
+        "sessions": "integer",
+        "bounces": "integer",
+        "bounce_rate": "number"
+      }
+    },
+    {
+      "name": "pages",
+      "request": {
+        "path": "/statistics/page",
+        "query": {
+          "id": "{{ slice.parent.id }}",
+          "from": "{{ now | minus(concat(config.period_days ?? 30, 'd')) | date }}",
+          "to": "{{ now | date }}"
+        }
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "domains"
+      },
+      "primaryKey": [
+        "domain_id",
+        "path"
+      ],
+      "columns": {
+        "domain_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "path": {
+          "type": "string",
+          "value": "{{ record.path ?? '' }}"
+        },
+        "title": "string",
+        "views": "integer",
+        "sessions": "integer",
+        "bounces": "integer",
+        "relative_views": "number",
+        "bounce_rate": "number",
+        "average_time_spent_seconds": "integer",
+        "visitors": "integer",
+        "relative_visitors": "number",
+        "period_from": {
+          "type": "date",
+          "value": "{{ now | minus(concat(config.period_days ?? 30, 'd')) | date }}"
+        },
+        "period_to": {
+          "type": "date",
+          "value": "{{ now | date }}"
+        }
+      }
+    },
+    {
+      "name": "referrers",
+      "request": {
+        "path": "/statistics/referrer",
+        "query": {
+          "id": "{{ slice.parent.id }}",
+          "from": "{{ now | minus(concat(config.period_days ?? 30, 'd')) | date }}",
+          "to": "{{ now | date }}"
+        }
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "domains"
+      },
+      "primaryKey": [
+        "domain_id",
+        "referrer"
+      ],
+      "columns": {
+        "domain_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "referrer": {
+          "type": "string",
+          "value": "{{ record.referrer ?? '' }}"
+        },
+        "referrer_name": "string",
+        "sessions": "integer",
+        "bounces": "integer",
+        "bounce_rate": "number",
+        "visitors": "integer",
+        "relative_visitors": "number",
+        "period_from": {
+          "type": "date",
+          "value": "{{ now | minus(concat(config.period_days ?? 30, 'd')) | date }}"
+        },
+        "period_to": {
+          "type": "date",
+          "value": "{{ now | date }}"
+        }
+      }
+    },
+    {
+      "name": "countries",
+      "request": {
+        "path": "/statistics/country",
+        "query": {
+          "id": "{{ slice.parent.id }}",
+          "from": "{{ now | minus(concat(config.period_days ?? 30, 'd')) | date }}",
+          "to": "{{ now | date }}"
+        }
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "domains"
+      },
+      "primaryKey": [
+        "domain_id",
+        "country_code"
+      ],
+      "columns": {
+        "domain_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "country_code": {
+          "type": "string",
+          "value": "{{ record.country_code ?? '' }}"
+        },
+        "visitors": "integer",
+        "relative_visitors": "number",
+        "period_from": {
+          "type": "date",
+          "value": "{{ now | minus(concat(config.period_days ?? 30, 'd')) | date }}"
+        },
+        "period_to": {
+          "type": "date",
+          "value": "{{ now | date }}"
+        }
+      }
+    },
+    {
+      "name": "browsers",
+      "request": {
+        "path": "/statistics/browser",
+        "query": {
+          "id": "{{ slice.parent.id }}",
+          "from": "{{ now | minus(concat(config.period_days ?? 30, 'd')) | date }}",
+          "to": "{{ now | date }}"
+        }
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "domains"
+      },
+      "primaryKey": [
+        "domain_id",
+        "browser"
+      ],
+      "columns": {
+        "domain_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "browser": {
+          "type": "string",
+          "value": "{{ record.browser ?? '' }}"
+        },
+        "visitors": "integer",
+        "relative_visitors": "number",
+        "period_from": {
+          "type": "date",
+          "value": "{{ now | minus(concat(config.period_days ?? 30, 'd')) | date }}"
+        },
+        "period_to": {
+          "type": "date",
+          "value": "{{ now | date }}"
+        }
+      }
+    },
+    {
+      "name": "operating_systems",
+      "request": {
+        "path": "/statistics/os",
+        "query": {
+          "id": "{{ slice.parent.id }}",
+          "from": "{{ now | minus(concat(config.period_days ?? 30, 'd')) | date }}",
+          "to": "{{ now | date }}"
+        }
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "domains"
+      },
+      "primaryKey": [
+        "domain_id",
+        "os"
+      ],
+      "columns": {
+        "domain_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "os": {
+          "type": "string",
+          "value": "{{ record.os ?? '' }}"
+        },
+        "visitors": "integer",
+        "relative_visitors": "number",
+        "period_from": {
+          "type": "date",
+          "value": "{{ now | minus(concat(config.period_days ?? 30, 'd')) | date }}"
+        },
+        "period_to": {
+          "type": "date",
+          "value": "{{ now | date }}"
+        }
+      }
+    }
+  ]
+}
