@@ -1,0 +1,452 @@
+{
+  "inlet": 1,
+  "type": "source-mindbody",
+  "displayName": "Mindbody",
+  "description": "Reads the locations, programs, session types, class descriptions, classes and staff of a Mindbody site.",
+  "icon": {
+    "badge": "MB",
+    "color": "#e3592c"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-mindbody",
+  "spec": {
+    "type": "object",
+    "title": "Mindbody",
+    "required": [
+      "api_key",
+      "site_id"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "Your Mindbody developer API key: Developer portal → Account → API Credentials.",
+        "secret": true,
+        "order": 0
+      },
+      "site_id": {
+        "type": "string",
+        "title": "Site ID",
+        "description": "The business's site ID (-99 is the public sandbox site). The site owner must allow your developer account first.",
+        "order": 1
+      },
+      "staff_token": {
+        "type": "string",
+        "title": "Staff user token",
+        "description": "Optional: a staff user token (from usertoken/issue) for fields only staff can see. Empty to read the public data.",
+        "secret": true,
+        "order": 2
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read classes from this day (YYYY-MM-DD). Empty for 90 days back.",
+        "format": "date",
+        "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$",
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "site": "{{ (config.site_id ?? '') | trim }}",
+    "staff": "{{ (config.staff_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key or not vars.site }}",
+      "message": "Paste your Mindbody API key and type the site ID."
+    }
+  ],
+  "requester": {
+    "base": "https://api.mindbodyonline.com/public/v6",
+    "headers": {
+      "Api-Key": "{{ vars.key }}",
+      "SiteId": "{{ vars.site }}",
+      "Authorization": "{{ vars.staff or null }}"
+    },
+    "auth": {
+      "type": "none"
+    },
+    "error": [
+      "{{ response.Error.Message }}",
+      "{{ response.Message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/site/sites"
+    },
+    "errors": [
+      {
+        "status": [
+          400,
+          401,
+          403
+        ],
+        "message": "Mindbody refused the API key or site ID ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Mindbody site {{ response.Sites[0].Name }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "paginate": {
+      "type": "offset",
+      "size": 200,
+      "stop": "{{ (response.PaginationResponse.RequestedOffset ?? 0) + (response.PaginationResponse.PageSize ?? 0) >= (response.PaginationResponse.TotalResults ?? 0) }}"
+    },
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "locations",
+      "records": "Locations",
+      "request": {
+        "path": "/site/locations",
+        "query": {
+          "request.limit": 200,
+          "request.offset": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "Id"
+        },
+        "name": {
+          "type": "string",
+          "from": "Name"
+        },
+        "business_id": {
+          "type": "integer",
+          "from": "BusinessId"
+        },
+        "address": {
+          "type": "string",
+          "from": "Address"
+        },
+        "city": {
+          "type": "string",
+          "from": "City"
+        },
+        "state_prov_code": {
+          "type": "string",
+          "from": "StateProvCode"
+        },
+        "postal_code": {
+          "type": "string",
+          "from": "PostalCode"
+        },
+        "phone": {
+          "type": "string",
+          "from": "Phone"
+        },
+        "latitude": {
+          "type": "number",
+          "from": "Latitude"
+        },
+        "longitude": {
+          "type": "number",
+          "from": "Longitude"
+        },
+        "has_classes": {
+          "type": "boolean",
+          "from": "HasClasses"
+        },
+        "amenities": {
+          "type": "json",
+          "from": "Amenities"
+        }
+      }
+    },
+    {
+      "name": "programs",
+      "records": "Programs",
+      "request": {
+        "path": "/site/programs",
+        "query": {
+          "request.limit": 200,
+          "request.offset": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "Id"
+        },
+        "name": {
+          "type": "string",
+          "from": "Name"
+        },
+        "schedule_type": {
+          "type": "string",
+          "from": "ScheduleType"
+        },
+        "cancel_offset": {
+          "type": "integer",
+          "from": "CancelOffset"
+        },
+        "content_formats": {
+          "type": "json",
+          "from": "ContentFormats"
+        }
+      }
+    },
+    {
+      "name": "session_types",
+      "records": "SessionTypes",
+      "request": {
+        "path": "/site/sessiontypes",
+        "query": {
+          "request.limit": 200,
+          "request.offset": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "Id"
+        },
+        "name": {
+          "type": "string",
+          "from": "Name"
+        },
+        "type": {
+          "type": "string",
+          "from": "Type"
+        },
+        "program_id": {
+          "type": "integer",
+          "from": "ProgramId"
+        },
+        "default_time_length": {
+          "type": "integer",
+          "from": "DefaultTimeLength"
+        },
+        "num_deducted": {
+          "type": "integer",
+          "from": "NumDeducted"
+        },
+        "category": {
+          "type": "string",
+          "from": "Category"
+        },
+        "category_id": {
+          "type": "integer",
+          "from": "CategoryId"
+        },
+        "active": {
+          "type": "boolean",
+          "from": "Active"
+        },
+        "online_description": {
+          "type": "string",
+          "from": "OnlineDescription"
+        }
+      }
+    },
+    {
+      "name": "class_descriptions",
+      "records": "ClassDescriptions",
+      "request": {
+        "path": "/class/classdescriptions",
+        "query": {
+          "request.limit": 200,
+          "request.offset": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "Id"
+        },
+        "name": {
+          "type": "string",
+          "from": "Name"
+        },
+        "description": {
+          "type": "string",
+          "from": "Description"
+        },
+        "active": {
+          "type": "boolean",
+          "from": "Active"
+        },
+        "category": {
+          "type": "string",
+          "from": "Category"
+        },
+        "level": {
+          "type": "string",
+          "from": "Level.Name"
+        },
+        "program_id": {
+          "type": "integer",
+          "from": "Program.Id"
+        },
+        "session_type_id": {
+          "type": "integer",
+          "from": "SessionType.Id"
+        },
+        "last_updated": {
+          "type": "timestamp",
+          "from": "LastUpdated"
+        }
+      }
+    },
+    {
+      "name": "classes",
+      "records": "Classes",
+      "slices": {
+        "type": "time_windows",
+        "from": "{{ config.start_date or (now | minus_days(90) | date) }}",
+        "to": "{{ now | plus_days(30) }}",
+        "step": "30d"
+      },
+      "request": {
+        "path": "/class/classes",
+        "query": {
+          "request.limit": 200,
+          "request.offset": "{{ page.offset }}",
+          "request.startDateTime": "{{ slice.start | iso }}",
+          "request.endDateTime": "{{ slice.end | iso }}"
+        }
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "Id"
+        },
+        "class_schedule_id": {
+          "type": "integer",
+          "from": "ClassScheduleId"
+        },
+        "class_description_id": {
+          "type": "integer",
+          "from": "ClassDescription.Id"
+        },
+        "class_name": {
+          "type": "string",
+          "from": "ClassDescription.Name"
+        },
+        "location_id": {
+          "type": "integer",
+          "from": "Location.Id"
+        },
+        "staff_id": {
+          "type": "integer",
+          "from": "Staff.Id"
+        },
+        "staff_name": {
+          "type": "string",
+          "from": "Staff.DisplayName"
+        },
+        "start_date_time": {
+          "type": "timestamp",
+          "from": "StartDateTime"
+        },
+        "end_date_time": {
+          "type": "timestamp",
+          "from": "EndDateTime"
+        },
+        "max_capacity": {
+          "type": "integer",
+          "from": "MaxCapacity"
+        },
+        "web_capacity": {
+          "type": "integer",
+          "from": "WebCapacity"
+        },
+        "total_booked": {
+          "type": "integer",
+          "from": "TotalBooked"
+        },
+        "total_waitlisted": {
+          "type": "integer",
+          "from": "TotalWaitlisted"
+        },
+        "is_canceled": {
+          "type": "boolean",
+          "from": "IsCanceled"
+        },
+        "substitute": {
+          "type": "boolean",
+          "from": "Substitute"
+        },
+        "active": {
+          "type": "boolean",
+          "from": "Active"
+        },
+        "is_waitlist_available": {
+          "type": "boolean",
+          "from": "IsWaitlistAvailable"
+        },
+        "virtual_stream_link": {
+          "type": "string",
+          "from": "VirtualStreamLink"
+        },
+        "last_modified_date_time": {
+          "type": "timestamp",
+          "from": "LastModifiedDateTime"
+        }
+      }
+    },
+    {
+      "name": "staff",
+      "records": "StaffMembers",
+      "request": {
+        "path": "/staff/staff",
+        "query": {
+          "request.limit": 200,
+          "request.offset": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "Id"
+        },
+        "first_name": {
+          "type": "string",
+          "from": "FirstName"
+        },
+        "last_name": {
+          "type": "string",
+          "from": "LastName"
+        },
+        "display_name": {
+          "type": "string",
+          "from": "DisplayName"
+        },
+        "email": {
+          "type": "string",
+          "from": "Email"
+        },
+        "is_male": {
+          "type": "boolean",
+          "from": "IsMale"
+        },
+        "bio": {
+          "type": "string",
+          "from": "Bio"
+        },
+        "image_url": {
+          "type": "string",
+          "from": "ImageUrl"
+        },
+        "independent_contractor": {
+          "type": "boolean",
+          "from": "IndependentContractor"
+        },
+        "sort_order": {
+          "type": "integer",
+          "from": "SortOrder"
+        },
+        "always_allow_double_booking": {
+          "type": "boolean",
+          "from": "AlwaysAllowDoubleBooking"
+        }
+      }
+    }
+  ]
+}
