@@ -2302,6 +2302,34 @@
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
     },
     {
+      "id": "rosetta-studio.inlet-source-bloomerang",
+      "name": "inlet-source-bloomerang",
+      "displayName": "Inlet source: Bloomerang",
+      "description": "A Bloomerang source for Rosetta Inlet: reads the constituents, transactions, funds, campaigns, appeals and interactions of a Bloomerang database.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-bloomerang",
+      "download": "dist/rosetta-studio.inlet-source-bloomerang-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
+      "id": "rosetta-studio.inlet-source-bonusly",
+      "name": "inlet-source-bonusly",
+      "displayName": "Inlet source: Bonusly",
+      "description": "A Bonusly source for Rosetta Inlet: reads the bonuses, users and reward redemptions of a Bonusly company.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-bonusly",
+      "download": "dist/rosetta-studio.inlet-source-bonusly-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
       "id": "rosetta-studio.inlet-source-bookstack",
       "name": "inlet-source-bookstack",
       "displayName": "Inlet source: BookStack",
@@ -2353,6 +2381,20 @@
       "category": "ingestion",
       "path": "inlet/source-braze",
       "download": "dist/rosetta-studio.inlet-source-braze-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
+      "id": "rosetta-studio.inlet-source-breeze-chms",
+      "name": "inlet-source-breeze-chms",
+      "displayName": "Inlet source: Breeze ChMS",
+      "description": "A Breeze ChMS source for Rosetta Inlet: reads the people, tags, events, funds and contributions of a Breeze church database.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-breeze-chms",
+      "download": "dist/rosetta-studio.inlet-source-breeze-chms-0.1.0.zip",
       "studio": ">=2.0.0",
       "author": "Rosetta Studio core team",
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
@@ -3548,6 +3590,20 @@
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
     },
     {
+      "id": "rosetta-studio.inlet-source-donorbox",
+      "name": "inlet-source-donorbox",
+      "displayName": "Inlet source: Donorbox",
+      "description": "A Donorbox source for Rosetta Inlet: reads the campaigns, donations, donors, recurring plans, events and tickets of a Donorbox organization.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-donorbox",
+      "download": "dist/rosetta-studio.inlet-source-donorbox-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
       "id": "rosetta-studio.inlet-source-doppler",
       "name": "inlet-source-doppler",
       "displayName": "Inlet source: Doppler",
@@ -3851,6 +3907,20 @@
       "category": "ingestion",
       "path": "inlet/source-emqx",
       "download": "dist/rosetta-studio.inlet-source-emqx-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
+      "id": "rosetta-studio.inlet-source-env0",
+      "name": "inlet-source-env0",
+      "displayName": "Inlet source: env0",
+      "description": "An env0 source for Rosetta Inlet: reads the organizations, projects, environments and templates of an env0 account.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-env0",
+      "download": "dist/rosetta-studio.inlet-source-env0-0.1.0.zip",
       "studio": ">=2.0.0",
       "author": "Rosetta Studio core team",
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
@@ -5144,6 +5214,20 @@
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
     },
     {
+      "id": "rosetta-studio.inlet-source-hospitable",
+      "name": "inlet-source-hospitable",
+      "displayName": "Inlet source: Hospitable",
+      "description": "A Hospitable source for Rosetta Inlet: reads the properties, reservations and guest reviews of a Hospitable account.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-hospitable",
+      "download": "dist/rosetta-studio.inlet-source-hospitable-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
       "id": "rosetta-studio.inlet-source-hotjar",
       "name": "inlet-source-hotjar",
       "displayName": "Inlet source: Hotjar",
@@ -6054,6 +6138,20 @@
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
     },
     {
+      "id": "rosetta-studio.inlet-source-learnupon",
+      "name": "inlet-source-learnupon",
+      "displayName": "Inlet source: LearnUpon",
+      "description": "A LearnUpon source for Rosetta Inlet: reads the users, courses, enrollments and groups of a LearnUpon portal.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-learnupon",
+      "download": "dist/rosetta-studio.inlet-source-learnupon-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
       "id": "rosetta-studio.inlet-source-learnworlds",
       "name": "inlet-source-learnworlds",
       "displayName": "Inlet source: LearnWorlds",
@@ -6259,6 +6357,20 @@
       "category": "ingestion",
       "path": "inlet/source-listmonk",
       "download": "dist/rosetta-studio.inlet-source-listmonk-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
+      "id": "rosetta-studio.inlet-source-little-green-light",
+      "name": "inlet-source-little-green-light",
+      "displayName": "Inlet source: Little Green Light",
+      "description": "A Little Green Light source for Rosetta Inlet: reads the constituents, gifts, funds, campaigns, appeals and events of a Little Green Light account.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-little-green-light",
+      "download": "dist/rosetta-studio.inlet-source-little-green-light-0.1.0.zip",
       "studio": ">=2.0.0",
       "author": "Rosetta Studio core team",
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
@@ -7552,6 +7664,20 @@
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
     },
     {
+      "id": "rosetta-studio.inlet-source-ownerrez",
+      "name": "inlet-source-ownerrez",
+      "displayName": "Inlet source: OwnerRez",
+      "description": "An OwnerRez source for Rosetta Inlet: reads the properties, bookings and guests of an OwnerRez vacation rental account.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-ownerrez",
+      "download": "dist/rosetta-studio.inlet-source-ownerrez-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
       "id": "rosetta-studio.inlet-source-paddle",
       "name": "inlet-source-paddle",
       "displayName": "Inlet source: Paddle",
@@ -8387,6 +8513,20 @@
       "category": "ingestion",
       "path": "inlet/source-raindrop",
       "download": "dist/rosetta-studio.inlet-source-raindrop-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
+      "id": "rosetta-studio.inlet-source-raisely",
+      "name": "inlet-source-raisely",
+      "displayName": "Inlet source: Raisely",
+      "description": "A Raisely source for Rosetta Inlet: reads the campaigns, donations, fundraising profiles and users of a Raisely organisation.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-raisely",
+      "download": "dist/rosetta-studio.inlet-source-raisely-0.1.0.zip",
       "studio": ">=2.0.0",
       "author": "Rosetta Studio core team",
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
