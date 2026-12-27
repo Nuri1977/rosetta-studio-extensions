@@ -1,0 +1,316 @@
+{
+  "inlet": 1,
+  "type": "source-outline",
+  "displayName": "Outline",
+  "description": "Reads the collections, documents, users, groups and shares of an Outline knowledge base.",
+  "icon": {
+    "badge": "OL",
+    "color": "#0366d6"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-outline",
+  "spec": {
+    "type": "object",
+    "title": "Outline",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Outline address",
+        "description": "Your workspace address, such as https://acme.getoutline.com, or your own server for a self-hosted Outline.",
+        "default": "https://app.getoutline.com",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "In Outline, Settings → API & Apps (API Keys) → New API key. The key reads what your user can see.",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "base": "{{ (config.url or 'https://app.getoutline.com') | trim | match('^(.*?)/*$', 1) }}",
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste an Outline API key (Settings → API & Apps)."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}/api",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "method": "POST",
+      "path": "/auth.info",
+      "json": {}
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Outline refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to {{ response.data.team.name }} as {{ response.data.user.name }}."
+  },
+  "defaults": {
+    "primaryKey": "id"
+  },
+  "streams": [
+    {
+      "name": "collections",
+      "request": {
+        "method": "POST",
+        "path": "/collections.list",
+        "json": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "records": "data",
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "columns": {
+        "id": "string",
+        "url_id": {
+          "type": "string",
+          "from": "urlId"
+        },
+        "name": "string",
+        "description": "string",
+        "color": "string",
+        "icon": "string",
+        "index": "string",
+        "permission": "string",
+        "sharing": "boolean",
+        "sort": "json",
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        },
+        "archived_at": {
+          "type": "timestamp",
+          "from": "archivedAt"
+        },
+        "deleted_at": {
+          "type": "timestamp",
+          "from": "deletedAt"
+        }
+      }
+    },
+    {
+      "name": "documents",
+      "request": {
+        "method": "POST",
+        "path": "/documents.list",
+        "json": {
+          "limit": 100,
+          "offset": "{{ page.offset }}",
+          "sort": "createdAt",
+          "direction": "ASC"
+        }
+      },
+      "records": "data",
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "columns": {
+        "id": "string",
+        "url_id": {
+          "type": "string",
+          "from": "urlId"
+        },
+        "title": "string",
+        "text": "string",
+        "icon": "string",
+        "collection_id": {
+          "type": "string",
+          "from": "collectionId"
+        },
+        "parent_document_id": {
+          "type": "string",
+          "from": "parentDocumentId"
+        },
+        "created_by_id": {
+          "type": "string",
+          "from": "createdBy.id"
+        },
+        "updated_by_id": {
+          "type": "string",
+          "from": "updatedBy.id"
+        },
+        "revision": "integer",
+        "template": "boolean",
+        "full_width": {
+          "type": "boolean",
+          "from": "fullWidth"
+        },
+        "url": "string",
+        "published_at": {
+          "type": "timestamp",
+          "from": "publishedAt"
+        },
+        "archived_at": {
+          "type": "timestamp",
+          "from": "archivedAt"
+        },
+        "deleted_at": {
+          "type": "timestamp",
+          "from": "deletedAt"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "users",
+      "request": {
+        "method": "POST",
+        "path": "/users.list",
+        "json": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "records": "data",
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "email": "string",
+        "role": "string",
+        "is_suspended": {
+          "type": "boolean",
+          "from": "isSuspended"
+        },
+        "language": "string",
+        "timezone": "string",
+        "last_active_at": {
+          "type": "timestamp",
+          "from": "lastActiveAt"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "groups",
+      "request": {
+        "method": "POST",
+        "path": "/groups.list",
+        "json": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "records": "data.groups",
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "member_count": {
+          "type": "integer",
+          "from": "memberCount"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "shares",
+      "request": {
+        "method": "POST",
+        "path": "/shares.list",
+        "json": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "records": "data",
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "columns": {
+        "id": "string",
+        "document_title": {
+          "type": "string",
+          "from": "documentTitle"
+        },
+        "document_url": {
+          "type": "string",
+          "from": "documentUrl"
+        },
+        "url": "string",
+        "published": "boolean",
+        "include_child_documents": {
+          "type": "boolean",
+          "from": "includeChildDocuments"
+        },
+        "created_by_id": {
+          "type": "string",
+          "from": "createdBy.id"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        },
+        "last_accessed_at": {
+          "type": "timestamp",
+          "from": "lastAccessedAt"
+        }
+      }
+    }
+  ]
+}

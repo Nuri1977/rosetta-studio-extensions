@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-northflank",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Northflank",
+  "description": "A Northflank source for Rosetta Inlet: reads the projects, services, jobs and addons of a Northflank team or account.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

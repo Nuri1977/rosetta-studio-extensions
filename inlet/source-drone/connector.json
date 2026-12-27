@@ -1,0 +1,185 @@
+{
+  "inlet": 1,
+  "type": "source-drone",
+  "displayName": "Drone CI",
+  "description": "Reads the repositories, builds and cron jobs of a Drone CI server.",
+  "icon": {
+    "badge": "DR",
+    "color": "#212121"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-drone",
+  "spec": {
+    "type": "object",
+    "title": "Drone CI",
+    "required": [
+      "server_url",
+      "token"
+    ],
+    "properties": {
+      "server_url": {
+        "type": "string",
+        "title": "Server address",
+        "description": "The address of your Drone server, such as https://drone.example.com (or https://cloud.drone.io).",
+        "order": 0
+      },
+      "token": {
+        "type": "string",
+        "title": "Personal token",
+        "description": "In the Drone web interface, your user settings (avatar → User settings) → Your Personal Token.",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "base": "{{ (config.server_url ?? '') | trim | match('^(.*?)/*$', 1) }}",
+    "key": "{{ (config.token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.base }}",
+      "message": "Enter the address of your Drone server, such as https://drone.example.com."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste your Drone personal token (User settings)."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}/api",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/user"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Drone refused the token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to Drone as {{ response.login }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "repos",
+      "request": {
+        "path": "/user/repos"
+      },
+      "records": "",
+      "columns": {
+        "id": "integer",
+        "uid": "string",
+        "namespace": "string",
+        "name": "string",
+        "slug": "string",
+        "scm": "string",
+        "link": "string",
+        "git_http_url": "string",
+        "default_branch": "string",
+        "private": "boolean",
+        "visibility": "string",
+        "active": "boolean",
+        "config_path": "string",
+        "trusted": "boolean",
+        "protected": "boolean",
+        "ignore_forks": "boolean",
+        "ignore_pull_requests": "boolean",
+        "timeout": "integer",
+        "counter": "integer",
+        "synced": "timestamp",
+        "created": "timestamp",
+        "updated": "timestamp"
+      }
+    },
+    {
+      "name": "builds",
+      "request": {
+        "path": "/repos/{{ slice.parent.namespace | urlencode }}/{{ slice.parent.name | urlencode }}/builds",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": 100
+        }
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "repos",
+        "where": "{{ record.active }}"
+      },
+      "records": "",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "startAt": 1
+      },
+      "columns": {
+        "id": "integer",
+        "repo_id": "integer",
+        "number": "integer",
+        "parent": "integer",
+        "status": "string",
+        "event": "string",
+        "action": "string",
+        "trigger": "string",
+        "title": "string",
+        "message": "string",
+        "ref": "string",
+        "source": "string",
+        "target": "string",
+        "before": "string",
+        "after": "string",
+        "author_login": "string",
+        "author_name": "string",
+        "sender": "string",
+        "link": "string",
+        "deploy_to": "string",
+        "started": "timestamp",
+        "finished": "timestamp",
+        "created": "timestamp",
+        "updated": "timestamp"
+      }
+    },
+    {
+      "name": "crons",
+      "request": {
+        "path": "/repos/{{ slice.parent.namespace | urlencode }}/{{ slice.parent.name | urlencode }}/cron"
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "repos",
+        "where": "{{ record.active }}"
+      },
+      "records": "",
+      "columns": {
+        "id": "integer",
+        "repo_id": "integer",
+        "name": "string",
+        "expr": "string",
+        "branch": "string",
+        "target": "string",
+        "event": "string",
+        "disabled": "boolean",
+        "next": "timestamp",
+        "prev": "timestamp",
+        "created": "timestamp",
+        "updated": "timestamp"
+      }
+    }
+  ]
+}

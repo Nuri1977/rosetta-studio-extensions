@@ -1,0 +1,268 @@
+{
+  "inlet": 1,
+  "type": "source-erpnext",
+  "displayName": "ERPNext",
+  "description": "Reads the customers, suppliers, items, sales orders and sales invoices of an ERPNext site.",
+  "icon": {
+    "badge": "ER",
+    "color": "#0089ff"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-erpnext",
+  "spec": {
+    "type": "object",
+    "title": "ERPNext",
+    "required": [
+      "site_url",
+      "api_key",
+      "api_secret"
+    ],
+    "properties": {
+      "site_url": {
+        "type": "string",
+        "title": "Site address",
+        "description": "The address of your ERPNext site, such as https://acme.erpnext.com or your own server.",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "In ERPNext, open the user that Studio reads as (User list → the user → Settings → API Access) and click Generate Keys; the API key is shown there.",
+        "order": 1
+      },
+      "api_secret": {
+        "type": "string",
+        "title": "API secret",
+        "description": "Shown once when you click Generate Keys.",
+        "secret": true,
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "base": "{{ (config.site_url ?? '') | trim | match('^(.*?)/*$', 1) }}",
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "sec": "{{ (config.api_secret ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.base }}",
+      "message": "Enter the address of your ERPNext site, such as https://acme.erpnext.com."
+    },
+    {
+      "when": "{{ not vars.key or not vars.sec }}",
+      "message": "Paste the API key and secret of an ERPNext user (User → Settings → API Access → Generate Keys)."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}",
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "token {{ vars.key }}:{{ vars.sec }}"
+    },
+    "error": [
+      "{{ response.exception }}",
+      "{{ response.exc_type }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/api/method/frappe.auth.get_logged_user"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "ERPNext refused the API key or secret ({{ error ?? 'not permitted' }})."
+      }
+    ],
+    "success": "Signed in to ERPNext as {{ response.message }}."
+  },
+  "defaults": {
+    "primaryKey": "name"
+  },
+  "streams": [
+    {
+      "name": "customers",
+      "request": {
+        "path": "/api/resource/Customer",
+        "query": {
+          "fields": "[\"*\"]",
+          "order_by": "creation asc",
+          "limit_start": "{{ page.offset }}",
+          "limit_page_length": 100
+        }
+      },
+      "records": "data",
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "columns": {
+        "name": "string",
+        "owner": "string",
+        "creation": "string",
+        "modified": "string",
+        "modified_by": "string",
+        "docstatus": "integer",
+        "customer_name": "string",
+        "customer_type": "string",
+        "customer_group": "string",
+        "territory": "string",
+        "default_currency": "string",
+        "email_id": "string",
+        "mobile_no": "string",
+        "tax_id": "string",
+        "disabled": "boolean"
+      }
+    },
+    {
+      "name": "suppliers",
+      "request": {
+        "path": "/api/resource/Supplier",
+        "query": {
+          "fields": "[\"*\"]",
+          "order_by": "creation asc",
+          "limit_start": "{{ page.offset }}",
+          "limit_page_length": 100
+        }
+      },
+      "records": "data",
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "columns": {
+        "name": "string",
+        "owner": "string",
+        "creation": "string",
+        "modified": "string",
+        "modified_by": "string",
+        "docstatus": "integer",
+        "supplier_name": "string",
+        "supplier_type": "string",
+        "supplier_group": "string",
+        "country": "string",
+        "default_currency": "string",
+        "tax_id": "string",
+        "disabled": "boolean"
+      }
+    },
+    {
+      "name": "items",
+      "request": {
+        "path": "/api/resource/Item",
+        "query": {
+          "fields": "[\"*\"]",
+          "order_by": "creation asc",
+          "limit_start": "{{ page.offset }}",
+          "limit_page_length": 100
+        }
+      },
+      "records": "data",
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "columns": {
+        "name": "string",
+        "owner": "string",
+        "creation": "string",
+        "modified": "string",
+        "modified_by": "string",
+        "docstatus": "integer",
+        "item_code": "string",
+        "item_name": "string",
+        "item_group": "string",
+        "stock_uom": "string",
+        "is_stock_item": "boolean",
+        "is_sales_item": "boolean",
+        "is_purchase_item": "boolean",
+        "has_variants": "boolean",
+        "standard_rate": "number",
+        "valuation_rate": "number",
+        "brand": "string",
+        "description": "string",
+        "disabled": "boolean"
+      }
+    },
+    {
+      "name": "sales_orders",
+      "request": {
+        "path": "/api/resource/Sales%20Order",
+        "query": {
+          "fields": "[\"*\"]",
+          "order_by": "creation asc",
+          "limit_start": "{{ page.offset }}",
+          "limit_page_length": 100
+        }
+      },
+      "records": "data",
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "columns": {
+        "name": "string",
+        "owner": "string",
+        "creation": "string",
+        "modified": "string",
+        "modified_by": "string",
+        "docstatus": "integer",
+        "customer": "string",
+        "customer_name": "string",
+        "company": "string",
+        "transaction_date": "date",
+        "delivery_date": "date",
+        "currency": "string",
+        "total_qty": "number",
+        "net_total": "number",
+        "total_taxes_and_charges": "number",
+        "grand_total": "number",
+        "per_delivered": "number",
+        "per_billed": "number",
+        "status": "string"
+      }
+    },
+    {
+      "name": "sales_invoices",
+      "request": {
+        "path": "/api/resource/Sales%20Invoice",
+        "query": {
+          "fields": "[\"*\"]",
+          "order_by": "creation asc",
+          "limit_start": "{{ page.offset }}",
+          "limit_page_length": 100
+        }
+      },
+      "records": "data",
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "columns": {
+        "name": "string",
+        "owner": "string",
+        "creation": "string",
+        "modified": "string",
+        "modified_by": "string",
+        "docstatus": "integer",
+        "customer": "string",
+        "customer_name": "string",
+        "company": "string",
+        "posting_date": "date",
+        "due_date": "date",
+        "currency": "string",
+        "net_total": "number",
+        "total_taxes_and_charges": "number",
+        "grand_total": "number",
+        "outstanding_amount": "number",
+        "is_return": "boolean",
+        "status": "string"
+      }
+    }
+  ]
+}
