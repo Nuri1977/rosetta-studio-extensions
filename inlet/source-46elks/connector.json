@@ -1,0 +1,238 @@
+{
+  "inlet": 1,
+  "type": "source-46elks",
+  "displayName": "46elks",
+  "description": "Reads the account, phone numbers, SMS, MMS and calls of a 46elks account.",
+  "icon": {
+    "badge": "46",
+    "color": "#00a651"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-46elks",
+  "spec": {
+    "type": "object",
+    "title": "46elks",
+    "required": [
+      "username",
+      "password"
+    ],
+    "properties": {
+      "username": {
+        "type": "string",
+        "title": "API username",
+        "description": "The API username from the 46elks dashboard (it starts with u).",
+        "order": 0
+      },
+      "password": {
+        "type": "string",
+        "title": "API password",
+        "description": "The API password shown beside it.",
+        "secret": true,
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date-time",
+        "description": "Messages and calls before this time are not read. Empty reads the whole history.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "user": "{{ (config.username ?? '') | trim }}",
+    "pass": "{{ (config.password ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.user or not vars.pass }}",
+      "message": "Fill in the 46elks API username and password."
+    }
+  ],
+  "requester": {
+    "base": "https://api.46elks.com/a1",
+    "auth": {
+      "type": "basic",
+      "username": "{{ vars.user }}",
+      "password": "{{ vars.pass }}"
+    }
+  },
+  "check": {
+    "request": {
+      "path": "/me"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "46elks refused the API username and password ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to 46elks as {{ response.displayname }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "data",
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "account",
+      "records": "",
+      "request": {
+        "path": "/me"
+      },
+      "columns": {
+        "id": "string",
+        "displayname": "string",
+        "email": "string",
+        "mobilenumber": "string",
+        "currency": "string",
+        "balance": "integer",
+        "creditalert": "integer"
+      }
+    },
+    {
+      "name": "numbers",
+      "request": {
+        "path": "/numbers"
+      },
+      "columns": {
+        "id": "string",
+        "number": "string",
+        "active": "string",
+        "country": "string",
+        "capabilities": "json",
+        "sms_url": "string",
+        "mms_url": "string",
+        "voice_start": "string",
+        "allocated": {
+          "type": "timestamp",
+          "value": "{{ if(record.allocated, concat(record.allocated | replace(' ', 'T'), 'Z')) }}",
+          "description": "46elks gives it in UTC without a zone mark"
+        },
+        "deallocated": {
+          "type": "timestamp",
+          "value": "{{ if(record.deallocated, concat(record.deallocated | replace(' ', 'T'), 'Z')) }}",
+          "description": "46elks gives it in UTC without a zone mark"
+        }
+      }
+    },
+    {
+      "name": "sms",
+      "request": {
+        "path": "/sms",
+        "query": {
+          "limit": 100,
+          "start": "{{ page.token }}",
+          "end": "{{ if(start, start | iso | before('Z')) }}"
+        }
+      },
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.next }}"
+      },
+      "incremental": {
+        "cursor": "created",
+        "start": "{{ config.start_date }}"
+      },
+      "columns": {
+        "id": "string",
+        "created": {
+          "type": "timestamp",
+          "value": "{{ if(record.created, concat(record.created | replace(' ', 'T'), 'Z')) }}",
+          "description": "46elks gives it in UTC without a zone mark"
+        },
+        "delivered": {
+          "type": "timestamp",
+          "value": "{{ if(record.delivered, concat(record.delivered | replace(' ', 'T'), 'Z')) }}",
+          "description": "46elks gives it in UTC without a zone mark"
+        },
+        "direction": "string",
+        "from": "string",
+        "to": "string",
+        "message": "string",
+        "status": "string",
+        "cost": "integer",
+        "parts": "integer"
+      }
+    },
+    {
+      "name": "mms",
+      "request": {
+        "path": "/mms",
+        "query": {
+          "limit": 100,
+          "start": "{{ page.token }}",
+          "end": "{{ if(start, start | iso | before('Z')) }}"
+        }
+      },
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.next }}"
+      },
+      "incremental": {
+        "cursor": "created",
+        "start": "{{ config.start_date }}"
+      },
+      "columns": {
+        "id": "string",
+        "created": {
+          "type": "timestamp",
+          "value": "{{ if(record.created, concat(record.created | replace(' ', 'T'), 'Z')) }}",
+          "description": "46elks gives it in UTC without a zone mark"
+        },
+        "direction": "string",
+        "from": "string",
+        "to": "string",
+        "message": "string",
+        "status": "string",
+        "cost": "integer",
+        "images": "json"
+      }
+    },
+    {
+      "name": "calls",
+      "request": {
+        "path": "/calls",
+        "query": {
+          "limit": 100,
+          "start": "{{ page.token }}",
+          "end": "{{ if(start, start | iso | before('Z')) }}"
+        }
+      },
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.next }}"
+      },
+      "incremental": {
+        "cursor": "created",
+        "start": "{{ config.start_date }}"
+      },
+      "columns": {
+        "id": "string",
+        "created": {
+          "type": "timestamp",
+          "value": "{{ if(record.created, concat(record.created | replace(' ', 'T'), 'Z')) }}",
+          "description": "46elks gives it in UTC without a zone mark"
+        },
+        "direction": "string",
+        "from": "string",
+        "to": "string",
+        "state": "string",
+        "cost": "integer",
+        "duration": "integer",
+        "start": {
+          "type": "timestamp",
+          "value": "{{ if(record.start, concat(record.start | replace(' ', 'T'), 'Z')) }}",
+          "description": "46elks gives it in UTC without a zone mark"
+        },
+        "actions": "json",
+        "legs": "json"
+      }
+    }
+  ]
+}
