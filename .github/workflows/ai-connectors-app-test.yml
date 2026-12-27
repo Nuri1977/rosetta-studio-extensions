@@ -75,6 +75,9 @@ jobs:
         working-directory: studio
         run: |
           npm run prestart
+          # The main window loads .erb/dll/preload.js; start:preload would
+          # build it and keep watching, so build it once without watching.
+          npx cross-env NODE_ENV=development TS_NODE_TRANSPILE_ONLY=true webpack --config ./.erb/configs/webpack.config.preload.dev.ts --no-watch
           npm run build:renderer
           mkdir -p .erb/renderer
           cp -R release/app/dist/renderer/* .erb/renderer/

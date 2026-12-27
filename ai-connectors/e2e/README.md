@@ -5,6 +5,7 @@
 ```bash
 git clone --depth 1 -b dev https://github.com/rosettadb/dbt-studio studio && cd studio
 npm ci && npm run prestart && npm run build:renderer
+npx cross-env NODE_ENV=development TS_NODE_TRANSPILE_ONLY=true webpack --config ./.erb/configs/webpack.config.preload.dev.ts --no-watch
 mkdir -p .erb/renderer && cp -R release/app/dist/renderer/* .erb/renderer/
 mkdir -p e2e/tests/ai-connectors && cp ../rosetta-studio-extensions/ai-connectors/e2e/*.ts e2e/tests/ai-connectors/
 AI_CONNECTORS_REPO=../rosetta-studio-extensions npx playwright test e2e/tests/ai-connectors --trace off
