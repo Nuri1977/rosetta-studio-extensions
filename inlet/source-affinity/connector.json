@@ -1,0 +1,204 @@
+{
+  "inlet": 1,
+  "type": "source-affinity",
+  "displayName": "Affinity",
+  "description": "Reads the lists, list entries, people, organizations, opportunities and notes of an Affinity CRM account.",
+  "icon": {
+    "badge": "AF",
+    "color": "#1e64f0"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-affinity",
+  "spec": {
+    "type": "object",
+    "title": "Affinity",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "An Affinity API key: Settings → Manage Apps → Generate an API key.",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste an Affinity API key."
+    }
+  ],
+  "requester": {
+    "base": "https://api.affinity.co",
+    "auth": {
+      "type": "basic",
+      "username": "",
+      "password": "{{ vars.key }}"
+    }
+  },
+  "check": {
+    "request": {
+      "path": "/auth/whoami"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Affinity refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Affinity as {{ response.user.email }} ({{ response.tenant.name }})."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "lists",
+      "records": "",
+      "request": {
+        "path": "/lists"
+      },
+      "columns": {
+        "id": "integer",
+        "type": "integer",
+        "name": "string",
+        "public": "boolean",
+        "owner_id": "integer",
+        "list_size": "integer"
+      }
+    },
+    {
+      "name": "list_entries",
+      "records": "list_entries",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.next_page_token }}"
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "lists"
+      },
+      "request": {
+        "path": "/lists/{{ slice.parent.id }}/list-entries",
+        "query": {
+          "page_size": "500",
+          "page_token": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "list_id": "integer",
+        "creator_id": "integer",
+        "entity_id": "integer",
+        "entity_type": "integer",
+        "created_at": "timestamp",
+        "entity": "json"
+      }
+    },
+    {
+      "name": "persons",
+      "records": "persons",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.next_page_token }}"
+      },
+      "request": {
+        "path": "/persons",
+        "query": {
+          "page_size": "500",
+          "page_token": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "type": "integer",
+        "first_name": "string",
+        "last_name": "string",
+        "primary_email": "string",
+        "emails": "json",
+        "organization_ids": "json"
+      }
+    },
+    {
+      "name": "organizations",
+      "records": "organizations",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.next_page_token }}"
+      },
+      "request": {
+        "path": "/organizations",
+        "query": {
+          "page_size": "500",
+          "page_token": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "domain": "string",
+        "domains": "json",
+        "crunchbase_uuid": "string",
+        "global": "boolean"
+      }
+    },
+    {
+      "name": "opportunities",
+      "records": "opportunities",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.next_page_token }}"
+      },
+      "request": {
+        "path": "/opportunities",
+        "query": {
+          "page_size": "500",
+          "page_token": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "person_ids": "json",
+        "organization_ids": "json",
+        "list_entries": "json"
+      }
+    },
+    {
+      "name": "notes",
+      "records": "notes",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.next_page_token }}"
+      },
+      "request": {
+        "path": "/notes",
+        "query": {
+          "page_size": "500",
+          "page_token": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "creator_id": "integer",
+        "person_ids": "json",
+        "organization_ids": "json",
+        "opportunity_ids": "json",
+        "type": "integer",
+        "content": "string",
+        "is_meeting": "boolean",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    }
+  ]
+}
