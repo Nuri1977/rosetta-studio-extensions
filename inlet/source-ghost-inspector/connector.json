@@ -1,0 +1,277 @@
+{
+  "inlet": 1,
+  "type": "source-ghost-inspector",
+  "displayName": "Ghost Inspector",
+  "description": "Reads the folders, suites, tests, test results and suite results of a Ghost Inspector organization.",
+  "icon": {
+    "badge": "GI",
+    "color": "#2d3e50"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-ghost-inspector",
+  "spec": {
+    "type": "object",
+    "title": "Ghost Inspector",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "In Ghost Inspector, your account menu → Account Settings → API Access: the API key.",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Ghost Inspector API key (Account Settings → API Access)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.ghostinspector.com/v1",
+    "auth": {
+      "type": "query",
+      "name": "apiKey",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/suites/"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Ghost Inspector refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Ghost Inspector ({{ response.data | length }} suites)."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "data",
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "folders",
+      "request": {
+        "path": "/folders/"
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "_id"
+        },
+        "name": "string",
+        "organization_id": {
+          "type": "string",
+          "from": "organization._id"
+        }
+      }
+    },
+    {
+      "name": "suites",
+      "request": {
+        "path": "/suites/"
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "_id"
+        },
+        "name": "string",
+        "organization_id": {
+          "type": "string",
+          "from": "organization._id"
+        },
+        "folder_id": {
+          "type": "string",
+          "from": "folder"
+        },
+        "test_count": {
+          "type": "integer",
+          "from": "testCount"
+        },
+        "start_url": {
+          "type": "string",
+          "from": "startUrl"
+        },
+        "browser": "string",
+        "region": "string",
+        "date_created": {
+          "type": "timestamp",
+          "from": "dateCreated"
+        }
+      }
+    },
+    {
+      "name": "tests",
+      "request": {
+        "path": "/suites/{{ slice.parent.id }}/tests/"
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "suites"
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "_id"
+        },
+        "name": "string",
+        "suite_id": {
+          "type": "string",
+          "from": "suite._id"
+        },
+        "start_url": {
+          "type": "string",
+          "from": "startUrl"
+        },
+        "browser": "string",
+        "region": "string",
+        "passing": "boolean",
+        "screenshot_compare_passing": {
+          "type": "boolean",
+          "from": "screenshotComparePassing"
+        },
+        "date_created": {
+          "type": "timestamp",
+          "from": "dateCreated"
+        },
+        "date_updated": {
+          "type": "timestamp",
+          "from": "dateUpdated"
+        }
+      }
+    },
+    {
+      "name": "test_results",
+      "request": {
+        "path": "/tests/{{ slice.parent.id }}/results/",
+        "query": {
+          "count": 50,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "tests"
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 50
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "_id"
+        },
+        "name": "string",
+        "test_id": {
+          "type": "string",
+          "from": "test._id"
+        },
+        "suite_id": {
+          "type": "string",
+          "from": "suite"
+        },
+        "passing": "boolean",
+        "screenshot_compare_passing": {
+          "type": "boolean",
+          "from": "screenshotComparePassing"
+        },
+        "execution_time": {
+          "type": "integer",
+          "from": "executionTime"
+        },
+        "browser": "string",
+        "region": "string",
+        "start_url": {
+          "type": "string",
+          "from": "startUrl"
+        },
+        "end_url": {
+          "type": "string",
+          "from": "endUrl"
+        },
+        "date_execution_started": {
+          "type": "timestamp",
+          "from": "dateExecutionStarted"
+        },
+        "date_execution_finished": {
+          "type": "timestamp",
+          "from": "dateExecutionFinished"
+        }
+      }
+    },
+    {
+      "name": "suite_results",
+      "request": {
+        "path": "/suites/{{ slice.parent.id }}/results/",
+        "query": {
+          "count": 50,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "suites"
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 50
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "_id"
+        },
+        "name": "string",
+        "suite_id": {
+          "type": "string",
+          "from": "suite._id"
+        },
+        "passing": "boolean",
+        "count_passing": {
+          "type": "integer",
+          "from": "countPassing"
+        },
+        "count_failing": {
+          "type": "integer",
+          "from": "countFailing"
+        },
+        "count_unknown": {
+          "type": "integer",
+          "from": "countUnknown"
+        },
+        "execution_time": {
+          "type": "integer",
+          "from": "executionTime"
+        },
+        "date_execution_started": {
+          "type": "timestamp",
+          "from": "dateExecutionStarted"
+        },
+        "date_execution_finished": {
+          "type": "timestamp",
+          "from": "dateExecutionFinished"
+        }
+      }
+    }
+  ]
+}
