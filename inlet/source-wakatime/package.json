@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-wakatime",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: WakaTime",
+  "description": "A WakaTime source for Rosetta Inlet: reads your daily coding summaries, projects, goals and machines from WakaTime.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

@@ -1,0 +1,207 @@
+{
+  "inlet": 1,
+  "type": "source-wakatime",
+  "displayName": "WakaTime",
+  "description": "Reads your daily coding summaries, projects, goals and machines from WakaTime.",
+  "icon": {
+    "badge": "WT",
+    "color": "#2f3640"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-wakatime",
+  "spec": {
+    "type": "object",
+    "title": "WakaTime",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "Secret API key",
+        "description": "From wakatime.com/settings/api-key (it starts with waka_).",
+        "secret": true,
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "The first day of summaries to read, as YYYY-MM-DD. Leave empty for the last 14 days, which is all the free plan keeps.",
+        "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "from": "{{ (config.start_date ?? '') | trim | default(now | minus_days(13) | date) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste your WakaTime secret API key."
+    }
+  ],
+  "requester": {
+    "base": "https://wakatime.com/api/v1",
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "{{ 'Basic ' + (vars.key | base64) }}"
+    },
+    "error": [
+      "{{ response.error }}",
+      "{{ response.errors | join('; ') }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/users/current"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "WakaTime refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to WakaTime as {{ response.data.username ?? response.data.display_name }}."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "primaryKey": "id"
+  },
+  "streams": [
+    {
+      "name": "summaries",
+      "primaryKey": "date",
+      "request": {
+        "path": "/users/current/summaries",
+        "query": {
+          "start": "{{ slice.start | date }}",
+          "end": "{{ slice.end | date }}"
+        }
+      },
+      "records": "data",
+      "slices": {
+        "type": "time_windows",
+        "from": "{{ start }}",
+        "to": "{{ now }}",
+        "step": "7d"
+      },
+      "incremental": {
+        "cursor": "date",
+        "start": "{{ vars.from }}"
+      },
+      "dedupe": true,
+      "columns": {
+        "date": {
+          "type": "date",
+          "from": "range.date"
+        },
+        "start": {
+          "type": "timestamp",
+          "from": "range.start"
+        },
+        "end": {
+          "type": "timestamp",
+          "from": "range.end"
+        },
+        "timezone": {
+          "type": "string",
+          "from": "range.timezone"
+        },
+        "total_seconds": {
+          "type": "number",
+          "from": "grand_total.total_seconds"
+        },
+        "total_text": {
+          "type": "string",
+          "from": "grand_total.text"
+        },
+        "projects": "json",
+        "languages": "json",
+        "editors": "json",
+        "operating_systems": "json",
+        "categories": "json",
+        "machines": "json",
+        "dependencies": "json"
+      }
+    },
+    {
+      "name": "projects",
+      "request": {
+        "path": "/users/current/projects",
+        "query": {
+          "page": "{{ page.number }}"
+        }
+      },
+      "records": "data",
+      "paginate": {
+        "type": "page_number",
+        "startAt": 1,
+        "stop": "{{ not response.next_page }}"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "color": "string",
+        "badge": "json",
+        "repository": "json",
+        "clients": "json",
+        "has_public_url": "boolean",
+        "url": "string",
+        "urlencoded_name": "string",
+        "first_heartbeat_at": "timestamp",
+        "last_heartbeat_at": "timestamp",
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "name": "goals",
+      "request": {
+        "path": "/users/current/goals"
+      },
+      "records": "data",
+      "columns": {
+        "id": "string",
+        "title": "string",
+        "type": "string",
+        "delta": "string",
+        "seconds": "integer",
+        "status": "string",
+        "is_enabled": "boolean",
+        "is_snoozed": "boolean",
+        "snooze_until": "timestamp",
+        "is_inverse": "boolean",
+        "ignore_days": "json",
+        "languages": "json",
+        "projects": "json",
+        "editors": "json",
+        "categories": "json",
+        "range_text": "string",
+        "created_at": "timestamp",
+        "modified_at": "timestamp"
+      }
+    },
+    {
+      "name": "machines",
+      "request": {
+        "path": "/users/current/machine_names"
+      },
+      "records": "data",
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "value": "string",
+        "ip": "string",
+        "timezone": "string",
+        "last_seen_at": "timestamp",
+        "created_at": "timestamp"
+      }
+    }
+  ]
+}
