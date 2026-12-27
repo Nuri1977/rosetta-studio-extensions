@@ -1,0 +1,260 @@
+{
+  "inlet": 1,
+  "type": "source-prometheus",
+  "displayName": "Prometheus",
+  "description": "Reads the scrape targets, alerts and rules of a Prometheus server, and the result of a PromQL query you give.",
+  "icon": {
+    "badge": "PR",
+    "color": "#e6522c"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-prometheus",
+  "spec": {
+    "type": "object",
+    "title": "Prometheus",
+    "required": [
+      "url"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Prometheus address",
+        "description": "The address you open Prometheus at, such as http://prometheus.example.com:9090 (with its route prefix if it has one).",
+        "order": 0
+      },
+      "bearer_token": {
+        "type": "string",
+        "title": "Bearer token",
+        "description": "A token for a proxy in front of Prometheus that asks for one. Leave empty if none.",
+        "secret": true,
+        "order": 1
+      },
+      "username": {
+        "type": "string",
+        "title": "Username",
+        "description": "For basic auth (web.yml basic_auth_users or a proxy). Leave empty if none.",
+        "order": 2
+      },
+      "password": {
+        "type": "string",
+        "title": "Password",
+        "description": "The basic auth password.",
+        "secret": true,
+        "order": 3
+      },
+      "query": {
+        "type": "string",
+        "title": "PromQL query",
+        "description": "An instant query whose result is written to query_results on each sync, such as up. Leave as up if you only want targets, alerts and rules.",
+        "default": "up",
+        "order": 4
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)(/api/v1)?/*$', 1) }}",
+    "token": "{{ (config.bearer_token ?? '') | trim }}",
+    "user": "{{ (config.username ?? '') | trim }}",
+    "pass": "{{ config.password ?? '' }}",
+    "query": "{{ ((config.query ?? '') | trim) or 'up' }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the Prometheus address, starting with http:// or https://."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/api/v1",
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "{{ if(vars.token, concat('Bearer ', vars.token), if(vars.user, concat('Basic ', (vars.user + ':' + vars.pass) | base64), null)) }}"
+    },
+    "error": [
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/status/buildinfo"
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "Prometheus refused the sign-in; check the token or the username and password."
+      },
+      {
+        "status": 404,
+        "message": "No Prometheus API at that address; check the address and its route prefix."
+      }
+    ],
+    "success": "Connected to Prometheus {{ response.data.version ?? '' }}."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "targets",
+      "request": {
+        "path": "/targets",
+        "query": {
+          "state": "active"
+        }
+      },
+      "records": "data.activeTargets",
+      "primaryKey": [
+        "scrape_pool",
+        "scrape_url"
+      ],
+      "columns": {
+        "scrape_pool": {
+          "type": "string",
+          "from": "scrapePool"
+        },
+        "scrape_url": {
+          "type": "string",
+          "from": "scrapeUrl"
+        },
+        "global_url": {
+          "type": "string",
+          "from": "globalUrl"
+        },
+        "health": "string",
+        "last_error": {
+          "type": "string",
+          "from": "lastError"
+        },
+        "last_scrape": {
+          "type": "timestamp",
+          "from": "lastScrape"
+        },
+        "last_scrape_duration": {
+          "type": "number",
+          "from": "lastScrapeDuration"
+        },
+        "scrape_interval": {
+          "type": "string",
+          "from": "scrapeInterval"
+        },
+        "scrape_timeout": {
+          "type": "string",
+          "from": "scrapeTimeout"
+        },
+        "labels": "json",
+        "discovered_labels": {
+          "type": "json",
+          "from": "discoveredLabels"
+        }
+      }
+    },
+    {
+      "name": "alerts",
+      "request": {
+        "path": "/alerts"
+      },
+      "records": "data.alerts",
+      "primaryKey": "alert_key",
+      "columns": {
+        "alert_key": {
+          "type": "string",
+          "value": "{{ record.labels | json }}"
+        },
+        "alertname": {
+          "type": "string",
+          "from": "labels.alertname"
+        },
+        "state": "string",
+        "active_at": {
+          "type": "timestamp",
+          "from": "activeAt"
+        },
+        "value": "string",
+        "labels": "json",
+        "annotations": "json"
+      }
+    },
+    {
+      "name": "rules",
+      "request": {
+        "path": "/rules"
+      },
+      "records": {
+        "path": "data.groups",
+        "each": "rules"
+      },
+      "primaryKey": [
+        "file",
+        "group_name",
+        "name",
+        "query"
+      ],
+      "columns": {
+        "file": {
+          "type": "string",
+          "value": "{{ parent.file }}"
+        },
+        "group_name": {
+          "type": "string",
+          "value": "{{ parent.name }}"
+        },
+        "group_interval": {
+          "type": "number",
+          "value": "{{ parent.interval }}"
+        },
+        "name": "string",
+        "query": "string",
+        "type": "string",
+        "health": "string",
+        "state": "string",
+        "duration": "number",
+        "labels": "json",
+        "annotations": "json",
+        "last_error": {
+          "type": "string",
+          "from": "lastError"
+        },
+        "evaluation_time": {
+          "type": "number",
+          "from": "evaluationTime"
+        },
+        "last_evaluation": {
+          "type": "timestamp",
+          "from": "lastEvaluation"
+        }
+      }
+    },
+    {
+      "name": "query_results",
+      "request": {
+        "path": "/query",
+        "query": {
+          "query": "{{ vars.query }}"
+        }
+      },
+      "records": "data.result",
+      "primaryKey": "series",
+      "columns": {
+        "series": {
+          "type": "string",
+          "value": "{{ record.metric | json }}"
+        },
+        "metric_name": {
+          "type": "string",
+          "from": "metric.__name__"
+        },
+        "metric": "json",
+        "sampled_at": {
+          "type": "timestamp",
+          "value": "{{ record.value[0] }}"
+        },
+        "value": {
+          "type": "number",
+          "value": "{{ record.value[1] | number }}"
+        }
+      }
+    }
+  ]
+}
