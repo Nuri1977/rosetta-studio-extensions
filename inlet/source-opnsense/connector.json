@@ -1,0 +1,276 @@
+{
+  "inlet": 1,
+  "type": "source-opnsense",
+  "displayName": "OPNsense",
+  "description": "Reads the firewall aliases and rules, DHCP leases, ARP table, gateway status and DNS host overrides of an OPNsense firewall.",
+  "icon": {
+    "badge": "OP",
+    "color": "#d94f00"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-opnsense",
+  "spec": {
+    "type": "object",
+    "title": "OPNsense",
+    "required": [
+      "url",
+      "api_key",
+      "api_secret"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Firewall address",
+        "description": "The address of the OPNsense web interface, such as https://fw.example.com.",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "The key from an API key file, made under System, Access, Users, then a user's API keys.",
+        "order": 1
+      },
+      "api_secret": {
+        "type": "string",
+        "title": "API secret",
+        "description": "The secret from the same key file.",
+        "secret": true,
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)(/api)?/*$', 1) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the firewall address, starting with https://."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/api",
+    "auth": {
+      "type": "basic",
+      "username": "{{ (config.api_key ?? '') | trim }}",
+      "password": "{{ (config.api_secret ?? '') | trim }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.errorMessage }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/firewall/alias/search_item",
+      "method": "POST",
+      "json": {
+        "current": 1,
+        "rowCount": 1,
+        "searchPhrase": ""
+      }
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "OPNsense refused the API key or secret ({{ error ?? 'authentication failed' }})."
+      },
+      {
+        "status": 403,
+        "message": "The key's user lacks a privilege this source needs ({{ error ?? 'forbidden' }}); see the source's README."
+      },
+      {
+        "status": 404,
+        "message": "No OPNsense API at that address."
+      }
+    ],
+    "success": "Connected to OPNsense: {{ response.total }} firewall aliases."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "primaryKey": "uuid"
+  },
+  "streams": [
+    {
+      "name": "firewall_aliases",
+      "request": {
+        "path": "/firewall/alias/search_item",
+        "method": "POST",
+        "json": {
+          "current": "{{ page.number }}",
+          "rowCount": 500,
+          "searchPhrase": ""
+        }
+      },
+      "records": "rows",
+      "paginate": {
+        "type": "page_number",
+        "size": 500
+      },
+      "primaryKey": "uuid",
+      "columns": {
+        "uuid": "string",
+        "enabled": "string",
+        "name": "string",
+        "type": "string",
+        "description": "string",
+        "content": "string",
+        "current_items": "string",
+        "last_updated": "string"
+      }
+    },
+    {
+      "name": "firewall_rules",
+      "request": {
+        "path": "/firewall/filter/search_rule",
+        "method": "POST",
+        "json": {
+          "current": "{{ page.number }}",
+          "rowCount": 500,
+          "searchPhrase": ""
+        }
+      },
+      "records": "rows",
+      "paginate": {
+        "type": "page_number",
+        "size": 500
+      },
+      "primaryKey": "uuid",
+      "columns": {
+        "uuid": "string",
+        "enabled": "string",
+        "sequence": "string",
+        "action": "string",
+        "quick": "string",
+        "interface": "string",
+        "direction": "string",
+        "ipprotocol": "string",
+        "protocol": "string",
+        "source_net": "string",
+        "source_port": "string",
+        "destination_net": "string",
+        "destination_port": "string",
+        "gateway": "string",
+        "log": "string",
+        "description": "string"
+      }
+    },
+    {
+      "name": "dhcp_leases",
+      "request": {
+        "path": "/dhcpv4/leases/search_lease",
+        "method": "POST",
+        "json": {
+          "current": "{{ page.number }}",
+          "rowCount": 500,
+          "searchPhrase": ""
+        }
+      },
+      "records": "rows",
+      "paginate": {
+        "type": "page_number",
+        "size": 500
+      },
+      "primaryKey": "address",
+      "columns": {
+        "address": "string",
+        "mac": "string",
+        "hostname": "string",
+        "client_hostname": {
+          "type": "string",
+          "from": "client-hostname"
+        },
+        "starts": "string",
+        "ends": "string",
+        "state": "string",
+        "status": "string",
+        "type": "string",
+        "descr": "string",
+        "man": "string",
+        "if": "string",
+        "if_descr": "string"
+      }
+    },
+    {
+      "name": "arp_table",
+      "request": {
+        "path": "/diagnostics/interface/search_arp",
+        "method": "POST",
+        "json": {
+          "current": "{{ page.number }}",
+          "rowCount": 500,
+          "searchPhrase": ""
+        }
+      },
+      "records": "rows",
+      "paginate": {
+        "type": "page_number",
+        "size": 500
+      },
+      "primaryKey": [
+        "ip",
+        "mac"
+      ],
+      "columns": {
+        "ip": "string",
+        "mac": "string",
+        "intf": "string",
+        "intf_description": "string",
+        "hostname": "string",
+        "manufacturer": "string",
+        "expired": "boolean",
+        "expires": "integer",
+        "permanent": "boolean",
+        "type": "string"
+      }
+    },
+    {
+      "name": "gateways",
+      "request": {
+        "path": "/routes/gateway/status"
+      },
+      "records": "items",
+      "primaryKey": "name",
+      "columns": {
+        "name": "string",
+        "address": "string",
+        "status": "string",
+        "status_translated": "string",
+        "loss": "string",
+        "delay": "string",
+        "stddev": "string",
+        "monitor": "string"
+      }
+    },
+    {
+      "name": "dns_host_overrides",
+      "request": {
+        "path": "/unbound/settings/search_host_override",
+        "method": "POST",
+        "json": {
+          "current": "{{ page.number }}",
+          "rowCount": 500,
+          "searchPhrase": ""
+        }
+      },
+      "records": "rows",
+      "paginate": {
+        "type": "page_number",
+        "size": 500
+      },
+      "primaryKey": "uuid",
+      "columns": {
+        "uuid": "string",
+        "enabled": "string",
+        "hostname": "string",
+        "domain": "string",
+        "rr": "string",
+        "server": "string",
+        "mxprio": "string",
+        "mx": "string",
+        "description": "string"
+      }
+    }
+  ]
+}
