@@ -1,0 +1,270 @@
+{
+  "inlet": 1,
+  "type": "source-beamer",
+  "displayName": "Beamer",
+  "description": "Reads the changelog posts, feature requests and NPS answers of a Beamer account.",
+  "icon": {
+    "badge": "BM",
+    "color": "#ff5c35"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-beamer",
+  "spec": {
+    "type": "object",
+    "title": "Beamer",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "An API key from Beamer (Settings, API), with read access. Sent in the Beamer-Api-Key header.",
+        "secret": true,
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read NPS answers given since this day (YYYY-MM-DD). Empty for two years back.",
+        "format": "date",
+        "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Beamer API key."
+    }
+  ],
+  "requester": {
+    "base": "https://api.getbeamer.com/v0",
+    "auth": {
+      "type": "header",
+      "name": "Beamer-Api-Key",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/ping"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Beamer refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Beamer ({{ response.name ?? \"API key works\" }})."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "",
+    "paginate": {
+      "type": "page_number",
+      "size": 50
+    },
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "posts",
+      "request": {
+        "path": "/posts",
+        "query": {
+          "maxResults": 50,
+          "page": "{{ page.number }}",
+          "archived": "true",
+          "expired": "true"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "date": "timestamp",
+        "due_date": {
+          "type": "timestamp",
+          "from": "dueDate"
+        },
+        "published": "boolean",
+        "pinned": "boolean",
+        "show_in_widget": {
+          "type": "boolean",
+          "from": "showInWidget"
+        },
+        "show_in_standalone": {
+          "type": "boolean",
+          "from": "showInStandalone"
+        },
+        "category": "string",
+        "title": {
+          "type": "string",
+          "from": "translations.0.title"
+        },
+        "content": {
+          "type": "string",
+          "from": "translations.0.content"
+        },
+        "language": {
+          "type": "string",
+          "from": "translations.0.language"
+        },
+        "post_url": {
+          "type": "string",
+          "from": "translations.0.postUrl"
+        },
+        "translations": "json",
+        "filter": "string",
+        "auto_open": {
+          "type": "boolean",
+          "from": "autoOpen"
+        },
+        "edition_date": {
+          "type": "timestamp",
+          "from": "editionDate"
+        },
+        "feedback_enabled": {
+          "type": "boolean",
+          "from": "feedbackEnabled"
+        },
+        "reactions_enabled": {
+          "type": "boolean",
+          "from": "reactionsEnabled"
+        },
+        "views": "integer",
+        "unique_views": {
+          "type": "integer",
+          "from": "uniqueViews"
+        },
+        "clicks": "integer",
+        "feedbacks": "integer",
+        "positive_reactions": {
+          "type": "integer",
+          "from": "positiveReactions"
+        },
+        "neutral_reactions": {
+          "type": "integer",
+          "from": "neutralReactions"
+        },
+        "negative_reactions": {
+          "type": "integer",
+          "from": "negativeReactions"
+        }
+      }
+    },
+    {
+      "name": "feature_requests",
+      "request": {
+        "path": "/requests",
+        "query": {
+          "maxResults": 50,
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "date": "timestamp",
+        "visible": "boolean",
+        "category": "string",
+        "status": "string",
+        "title": {
+          "type": "string",
+          "from": "translations.0.title"
+        },
+        "content": {
+          "type": "string",
+          "from": "translations.0.content"
+        },
+        "language": {
+          "type": "string",
+          "from": "translations.0.language"
+        },
+        "permalink": {
+          "type": "string",
+          "from": "translations.0.permalink"
+        },
+        "votes_count": {
+          "type": "integer",
+          "from": "votesCount"
+        },
+        "comments_count": {
+          "type": "integer",
+          "from": "commentsCount"
+        },
+        "notes": "string",
+        "user_id": {
+          "type": "string",
+          "from": "userId"
+        },
+        "user_email": {
+          "type": "string",
+          "from": "userEmail"
+        },
+        "user_firstname": {
+          "type": "string",
+          "from": "userFirstname"
+        },
+        "user_lastname": {
+          "type": "string",
+          "from": "userLastname"
+        },
+        "internal_user_email": {
+          "type": "string",
+          "from": "internalUserEmail"
+        }
+      }
+    },
+    {
+      "name": "nps_responses",
+      "request": {
+        "path": "/nps",
+        "query": {
+          "maxResults": 50,
+          "page": "{{ page.number }}",
+          "dateFrom": "{{ start | iso }}"
+        }
+      },
+      "incremental": {
+        "cursor": "date",
+        "start": "{{ config.start_date or (now | minus_days(730) | date) }}",
+        "filter": true
+      },
+      "columns": {
+        "id": "integer",
+        "date": "timestamp",
+        "score": "integer",
+        "feedback": "string",
+        "user_id": {
+          "type": "string",
+          "from": "userId"
+        },
+        "user_email": {
+          "type": "string",
+          "from": "userEmail"
+        },
+        "user_first_name": {
+          "type": "string",
+          "from": "userFirstName"
+        },
+        "user_last_name": {
+          "type": "string",
+          "from": "userLastName"
+        },
+        "ref_url": {
+          "type": "string",
+          "from": "refUrl"
+        }
+      }
+    }
+  ]
+}
