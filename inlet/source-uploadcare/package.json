@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-uploadcare",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Uploadcare",
+  "description": "An Uploadcare source for Rosetta Inlet: reads the files, file groups, webhooks and collaborators of an Uploadcare project.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
