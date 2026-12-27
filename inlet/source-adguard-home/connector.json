@@ -1,0 +1,246 @@
+{
+  "inlet": 1,
+  "type": "source-adguard-home",
+  "displayName": "AdGuard Home",
+  "description": "Reads the DNS query log, clients, filter lists, DNS rewrites and statistics of an AdGuard Home server.",
+  "icon": {
+    "badge": "AG",
+    "color": "#68bc71"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-adguard-home",
+  "spec": {
+    "type": "object",
+    "title": "AdGuard Home",
+    "required": [
+      "url",
+      "username",
+      "password"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Server address",
+        "description": "The address you open AdGuard Home at, such as http://192.168.1.2:3000.",
+        "order": 0
+      },
+      "username": {
+        "type": "string",
+        "title": "Username",
+        "description": "The AdGuard Home user you sign in with.",
+        "order": 1
+      },
+      "password": {
+        "type": "string",
+        "title": "Password",
+        "description": "That user's password.",
+        "secret": true,
+        "order": 2
+      },
+      "page_size": {
+        "type": "integer",
+        "title": "Query log page size",
+        "description": "Query log entries asked for at a time.",
+        "default": 500,
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)(/control)?/*$', 1) }}",
+    "user": "{{ (config.username ?? '') | trim }}",
+    "size": "{{ config.page_size ?? 500 }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the AdGuard Home address, starting with http:// or https://."
+    },
+    {
+      "when": "{{ not vars.user }}",
+      "message": "Enter the AdGuard Home username."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/control",
+    "auth": {
+      "type": "basic",
+      "username": "{{ vars.user }}",
+      "password": "{{ config.password }}"
+    }
+  },
+  "check": {
+    "request": {
+      "path": "/status"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "AdGuard Home refused the username or password."
+      },
+      {
+        "status": 404,
+        "message": "No AdGuard Home API at that address."
+      }
+    ],
+    "success": "Connected to AdGuard Home {{ response.version ?? '' }}."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "query_log",
+      "request": {
+        "path": "/querylog",
+        "query": {
+          "limit": "{{ vars.size }}",
+          "older_than": "{{ page.token }}"
+        }
+      },
+      "records": "data",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.oldest or null }}",
+        "stop": "{{ (response.data | length) == 0 or (response.oldest | unix) < ((start ?? '1970-01-01T00:00:00Z') | unix) }}"
+      },
+      "primaryKey": [
+        "time",
+        "client",
+        "question_name",
+        "question_type"
+      ],
+      "incremental": {
+        "cursor": "time",
+        "filter": true
+      },
+      "columns": {
+        "time": "timestamp",
+        "client": "string",
+        "client_name": {
+          "type": "string",
+          "from": "client_info.name"
+        },
+        "client_proto": "string",
+        "question_name": {
+          "type": "string",
+          "from": "question.name"
+        },
+        "question_type": {
+          "type": "string",
+          "from": "question.type"
+        },
+        "question_class": {
+          "type": "string",
+          "from": "question.class"
+        },
+        "status": "string",
+        "reason": "string",
+        "cached": "boolean",
+        "upstream": "string",
+        "elapsed_ms": {
+          "type": "number",
+          "from": "elapsedMs"
+        },
+        "rules": "json",
+        "answer": "json"
+      }
+    },
+    {
+      "name": "clients",
+      "request": {
+        "path": "/clients"
+      },
+      "records": "clients",
+      "primaryKey": "name",
+      "columns": {
+        "name": "string",
+        "ids": "json",
+        "tags": "json",
+        "use_global_settings": "boolean",
+        "filtering_enabled": "boolean",
+        "parental_enabled": "boolean",
+        "safebrowsing_enabled": "boolean",
+        "use_global_blocked_services": "boolean",
+        "blocked_services": "json",
+        "upstreams": "json",
+        "ignore_querylog": "boolean",
+        "ignore_statistics": "boolean"
+      }
+    },
+    {
+      "name": "auto_clients",
+      "request": {
+        "path": "/clients"
+      },
+      "records": "auto_clients",
+      "primaryKey": "ip",
+      "columns": {
+        "ip": "string",
+        "name": "string",
+        "source": "string",
+        "whois_info": "json"
+      }
+    },
+    {
+      "name": "filter_lists",
+      "request": {
+        "path": "/filtering/status"
+      },
+      "records": "filters",
+      "primaryKey": "id",
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "url": "string",
+        "enabled": "boolean",
+        "rules_count": "integer",
+        "last_updated": "timestamp"
+      }
+    },
+    {
+      "name": "rewrites",
+      "request": {
+        "path": "/rewrite/list"
+      },
+      "records": "",
+      "primaryKey": [
+        "domain",
+        "answer"
+      ],
+      "columns": {
+        "domain": "string",
+        "answer": "string"
+      }
+    },
+    {
+      "name": "stats",
+      "request": {
+        "path": "/stats"
+      },
+      "records": "",
+      "primaryKey": "read_at",
+      "columns": {
+        "read_at": {
+          "type": "timestamp",
+          "value": "{{ now }}"
+        },
+        "time_units": "string",
+        "num_dns_queries": "integer",
+        "num_blocked_filtering": "integer",
+        "num_replaced_safebrowsing": "integer",
+        "num_replaced_safesearch": "integer",
+        "num_replaced_parental": "integer",
+        "avg_processing_time": "number",
+        "top_queried_domains": "json",
+        "top_blocked_domains": "json",
+        "top_clients": "json",
+        "top_upstreams_responses": "json"
+      }
+    }
+  ]
+}
