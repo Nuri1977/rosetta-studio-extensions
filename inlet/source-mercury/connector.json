@@ -1,0 +1,268 @@
+{
+  "inlet": 1,
+  "type": "source-mercury",
+  "displayName": "Mercury",
+  "description": "Reads the accounts, transactions, cards and recipients of a Mercury business banking account.",
+  "icon": {
+    "badge": "ME",
+    "color": "#5266eb"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-mercury",
+  "spec": {
+    "type": "object",
+    "title": "Mercury",
+    "required": [
+      "api_token"
+    ],
+    "properties": {
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "In Mercury, Settings → API Tokens → Generate API Token, with Read Only access. Mercury may ask you to list the IP addresses allowed to use it.",
+        "secret": true,
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Transactions since",
+        "description": "The first sync reads transactions created from this date (YYYY-MM-DD). Empty means the last 365 days.",
+        "format": "date",
+        "order": 1
+      },
+      "lookback_days": {
+        "type": "integer",
+        "title": "Days read again",
+        "description": "Each sync reads this many days before the last transaction again, to pick up ones that were pending and have since posted or failed.",
+        "default": 30,
+        "minimum": 0,
+        "maximum": 365,
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.api_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a Mercury API token (Settings → API Tokens)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.mercury.com/api/v1",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.errors.message }}",
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/accounts"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Mercury refused the API token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Mercury ({{ response.accounts | length }} accounts)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "accounts",
+      "request": {
+        "path": "/accounts"
+      },
+      "records": "accounts",
+      "primaryKey": "id",
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "nickname": "string",
+        "legal_business_name": {
+          "type": "string",
+          "from": "legalBusinessName"
+        },
+        "status": "string",
+        "type": "string",
+        "kind": "string",
+        "available_balance": {
+          "type": "number",
+          "from": "availableBalance"
+        },
+        "current_balance": {
+          "type": "number",
+          "from": "currentBalance"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        }
+      }
+    },
+    {
+      "name": "transactions",
+      "request": {
+        "path": "/account/{{ slice.parent.id }}/transactions",
+        "query": {
+          "limit": 500,
+          "offset": "{{ page.offset }}",
+          "start": "{{ start | date }}",
+          "order": "asc"
+        }
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "accounts"
+      },
+      "records": "transactions",
+      "primaryKey": "id",
+      "paginate": {
+        "type": "offset",
+        "size": 500
+      },
+      "incremental": {
+        "cursor": "created_at",
+        "start": "{{ config.start_date or (now | minus('365d') | date) }}",
+        "lookback": "{{ config.lookback_days ?? 30 }}d",
+        "floor": "{{ config.start_date or null }}"
+      },
+      "columns": {
+        "id": "string",
+        "account_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "amount": "number",
+        "status": "string",
+        "kind": "string",
+        "bank_description": {
+          "type": "string",
+          "from": "bankDescription"
+        },
+        "counterparty_id": {
+          "type": "string",
+          "from": "counterpartyId"
+        },
+        "counterparty_name": {
+          "type": "string",
+          "from": "counterpartyName"
+        },
+        "counterparty_nickname": {
+          "type": "string",
+          "from": "counterpartyNickname"
+        },
+        "note": "string",
+        "external_memo": {
+          "type": "string",
+          "from": "externalMemo"
+        },
+        "reason_for_failure": {
+          "type": "string",
+          "from": "reasonForFailure"
+        },
+        "fee_id": {
+          "type": "string",
+          "from": "feeId"
+        },
+        "category": {
+          "type": "string",
+          "from": "categoryData.name"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "posted_at": {
+          "type": "timestamp",
+          "from": "postedAt"
+        },
+        "failed_at": {
+          "type": "timestamp",
+          "from": "failedAt"
+        },
+        "estimated_delivery_date": {
+          "type": "timestamp",
+          "from": "estimatedDeliveryDate"
+        },
+        "dashboard_link": {
+          "type": "string",
+          "from": "dashboardLink"
+        }
+      }
+    },
+    {
+      "name": "cards",
+      "request": {
+        "path": "/account/{{ slice.parent.id }}/cards"
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "accounts"
+      },
+      "records": "cards",
+      "primaryKey": "card_id",
+      "columns": {
+        "card_id": {
+          "type": "string",
+          "from": "cardId"
+        },
+        "account_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "name_on_card": {
+          "type": "string",
+          "from": "nameOnCard"
+        },
+        "last_four_digits": {
+          "type": "string",
+          "from": "lastFourDigits"
+        },
+        "network": "string",
+        "status": "string",
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        }
+      }
+    },
+    {
+      "name": "recipients",
+      "request": {
+        "path": "/recipients"
+      },
+      "records": "recipients",
+      "primaryKey": "id",
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "nickname": "string",
+        "status": "string",
+        "emails": "json",
+        "default_payment_method": {
+          "type": "string",
+          "from": "defaultPaymentMethod"
+        },
+        "date_last_paid": {
+          "type": "timestamp",
+          "from": "dateLastPaid"
+        }
+      }
+    }
+  ]
+}
