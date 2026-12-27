@@ -1,0 +1,326 @@
+{
+  "inlet": 1,
+  "type": "source-overseerr",
+  "displayName": "Overseerr",
+  "description": "Reads the media requests, users, media and issues of an Overseerr or Jellyseerr server.",
+  "icon": {
+    "badge": "OS",
+    "color": "#6366f1"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-overseerr",
+  "spec": {
+    "type": "object",
+    "title": "Overseerr",
+    "required": [
+      "url",
+      "api_key"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Server address",
+        "description": "The address you open Overseerr (or Jellyseerr) at, such as http://192.168.1.10:5055.",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "In Overseerr, Settings → General → API Key.",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)/*$', 1) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the Overseerr server address, starting with http:// or https://."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste the Overseerr API key."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/api/v1",
+    "auth": {
+      "type": "header",
+      "name": "X-Api-Key",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/auth/me"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Overseerr refused the API key ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 404,
+        "message": "No Overseerr API at that address."
+      }
+    ],
+    "success": "Connected to Overseerr as {{ response.displayName ?? response.email }}."
+  },
+  "defaults": {
+    "primaryKey": "id"
+  },
+  "streams": [
+    {
+      "name": "requests",
+      "request": {
+        "path": "/request",
+        "query": {
+          "take": 100,
+          "skip": "{{ page.offset }}",
+          "filter": "all",
+          "sort": "added"
+        }
+      },
+      "records": "results",
+      "paginate": {
+        "type": "offset",
+        "size": 100,
+        "stop": "{{ response.pageInfo.page >= response.pageInfo.pages }}"
+      },
+      "columns": {
+        "id": "integer",
+        "status": "integer",
+        "type": "string",
+        "is4k": "boolean",
+        "server_id": {
+          "type": "integer",
+          "from": "serverId"
+        },
+        "profile_id": {
+          "type": "integer",
+          "from": "profileId"
+        },
+        "root_folder": {
+          "type": "string",
+          "from": "rootFolder"
+        },
+        "language_profile_id": {
+          "type": "integer",
+          "from": "languageProfileId"
+        },
+        "media_id": {
+          "type": "integer",
+          "from": "media.id"
+        },
+        "media_tmdb_id": {
+          "type": "integer",
+          "from": "media.tmdbId"
+        },
+        "media_tvdb_id": {
+          "type": "integer",
+          "from": "media.tvdbId"
+        },
+        "media_status": {
+          "type": "integer",
+          "from": "media.status"
+        },
+        "requested_by_id": {
+          "type": "integer",
+          "from": "requestedBy.id"
+        },
+        "modified_by_id": {
+          "type": "integer",
+          "from": "modifiedBy.id"
+        },
+        "seasons": "json",
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "users",
+      "request": {
+        "path": "/user",
+        "query": {
+          "take": 100,
+          "skip": "{{ page.offset }}",
+          "sort": "created"
+        }
+      },
+      "records": "results",
+      "paginate": {
+        "type": "offset",
+        "size": 100,
+        "stop": "{{ response.pageInfo.page >= response.pageInfo.pages }}"
+      },
+      "columns": {
+        "id": "integer",
+        "email": "string",
+        "username": "string",
+        "plex_username": {
+          "type": "string",
+          "from": "plexUsername"
+        },
+        "jellyfin_username": {
+          "type": "string",
+          "from": "jellyfinUsername"
+        },
+        "display_name": {
+          "type": "string",
+          "from": "displayName"
+        },
+        "user_type": {
+          "type": "integer",
+          "from": "userType"
+        },
+        "permissions": "integer",
+        "request_count": {
+          "type": "integer",
+          "from": "requestCount"
+        },
+        "movie_quota_limit": {
+          "type": "integer",
+          "from": "movieQuotaLimit"
+        },
+        "tv_quota_limit": {
+          "type": "integer",
+          "from": "tvQuotaLimit"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "media",
+      "request": {
+        "path": "/media",
+        "query": {
+          "take": 100,
+          "skip": "{{ page.offset }}",
+          "filter": "all",
+          "sort": "added"
+        }
+      },
+      "records": "results",
+      "paginate": {
+        "type": "offset",
+        "size": 100,
+        "stop": "{{ response.pageInfo.page >= response.pageInfo.pages }}"
+      },
+      "columns": {
+        "id": "integer",
+        "media_type": {
+          "type": "string",
+          "from": "mediaType"
+        },
+        "tmdb_id": {
+          "type": "integer",
+          "from": "tmdbId"
+        },
+        "tvdb_id": {
+          "type": "integer",
+          "from": "tvdbId"
+        },
+        "imdb_id": {
+          "type": "string",
+          "from": "imdbId"
+        },
+        "status": "integer",
+        "status4k": "integer",
+        "media_added_at": {
+          "type": "timestamp",
+          "from": "mediaAddedAt"
+        },
+        "last_season_change": {
+          "type": "timestamp",
+          "from": "lastSeasonChange"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "issues",
+      "request": {
+        "path": "/issue",
+        "query": {
+          "take": 100,
+          "skip": "{{ page.offset }}",
+          "filter": "all",
+          "sort": "added"
+        }
+      },
+      "records": "results",
+      "paginate": {
+        "type": "offset",
+        "size": 100,
+        "stop": "{{ response.pageInfo.page >= response.pageInfo.pages }}"
+      },
+      "columns": {
+        "id": "integer",
+        "issue_type": {
+          "type": "integer",
+          "from": "issueType"
+        },
+        "status": "integer",
+        "problem_season": {
+          "type": "integer",
+          "from": "problemSeason"
+        },
+        "problem_episode": {
+          "type": "integer",
+          "from": "problemEpisode"
+        },
+        "media_id": {
+          "type": "integer",
+          "from": "media.id"
+        },
+        "created_by_id": {
+          "type": "integer",
+          "from": "createdBy.id"
+        },
+        "modified_by_id": {
+          "type": "integer",
+          "from": "modifiedBy.id"
+        },
+        "comments": "json",
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    }
+  ]
+}
