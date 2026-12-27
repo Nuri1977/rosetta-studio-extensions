@@ -1,0 +1,208 @@
+{
+  "inlet": 1,
+  "type": "source-buttercms",
+  "displayName": "ButterCMS",
+  "description": "Reads the blog posts, authors, categories, tags and pages of a ButterCMS account.",
+  "icon": {
+    "badge": "BC",
+    "color": "#fa5252"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-buttercms",
+  "spec": {
+    "type": "object",
+    "title": "ButterCMS",
+    "required": [
+      "api_token"
+    ],
+    "properties": {
+      "api_token": {
+        "type": "string",
+        "title": "Read API token",
+        "description": "ButterCMS → Settings → API Tokens → Read API Token.",
+        "secret": true,
+        "order": 0
+      },
+      "page_types": {
+        "type": "string",
+        "title": "Page types",
+        "description": "Page type keys to read, separated by commas. * reads pages that have no page type. Leave empty for *.",
+        "default": "*",
+        "order": 1
+      },
+      "preview": {
+        "type": "boolean",
+        "title": "Include drafts",
+        "description": "Also read draft posts and pages (preview mode).",
+        "default": false,
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.api_token ?? '') | trim }}",
+    "preview": "{{ if(config.preview, 1, null) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste the ButterCMS read API token (Settings → API Tokens)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.buttercms.com/v2",
+    "auth": {
+      "type": "query",
+      "name": "auth_token",
+      "value": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.detail }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/posts/",
+      "query": {
+        "page_size": 1,
+        "exclude_body": "true"
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "ButterCMS refused the read token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to ButterCMS ({{ response.meta.count }} posts)."
+  },
+  "defaults": {
+    "records": "data",
+    "paginate": {
+      "type": "none"
+    },
+    "primaryKey": "slug"
+  },
+  "streams": [
+    {
+      "name": "posts",
+      "request": {
+        "path": "/posts/",
+        "query": {
+          "page": "{{ page.number }}",
+          "page_size": 100,
+          "exclude_body": "true",
+          "preview": "{{ vars.preview }}"
+        }
+      },
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "startAt": 1,
+        "stop": "{{ not response.meta.next_page }}"
+      },
+      "columns": {
+        "slug": "string",
+        "title": "string",
+        "status": "string",
+        "summary": "string",
+        "url": "string",
+        "seo_title": "string",
+        "meta_description": "string",
+        "featured_image": "string",
+        "published": "timestamp",
+        "created": "timestamp",
+        "updated": "timestamp",
+        "author_slug": {
+          "type": "string",
+          "from": "author.slug"
+        },
+        "categories": {
+          "type": "json",
+          "from": "categories"
+        },
+        "tags": {
+          "type": "json",
+          "from": "tags"
+        }
+      }
+    },
+    {
+      "name": "authors",
+      "request": {
+        "path": "/authors/"
+      },
+      "columns": {
+        "slug": "string",
+        "first_name": "string",
+        "last_name": "string",
+        "email": "string",
+        "title": "string",
+        "bio": "string",
+        "profile_image": "string"
+      }
+    },
+    {
+      "name": "categories",
+      "request": {
+        "path": "/categories/"
+      },
+      "columns": {
+        "slug": "string",
+        "name": "string"
+      }
+    },
+    {
+      "name": "tags",
+      "request": {
+        "path": "/tags/"
+      },
+      "columns": {
+        "slug": "string",
+        "name": "string"
+      }
+    },
+    {
+      "name": "pages",
+      "request": {
+        "path": "/pages/{{ slice.value | trim }}/",
+        "query": {
+          "page": "{{ page.number }}",
+          "page_size": 100,
+          "preview": "{{ vars.preview }}"
+        }
+      },
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "startAt": 1,
+        "stop": "{{ not response.meta.next_page }}"
+      },
+      "slices": {
+        "type": "list",
+        "values": "{{ (config.page_types or '*') | split(',') }}"
+      },
+      "primaryKey": [
+        "page_type",
+        "slug"
+      ],
+      "columns": {
+        "slug": "string",
+        "page_type": {
+          "type": "string",
+          "value": "{{ record.page_type ?? (slice.value | trim) }}"
+        },
+        "name": "string",
+        "status": "string",
+        "published": "timestamp",
+        "updated": "timestamp",
+        "fields": {
+          "type": "json",
+          "from": "fields"
+        }
+      }
+    }
+  ]
+}

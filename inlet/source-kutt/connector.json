@@ -1,0 +1,182 @@
+{
+  "inlet": 1,
+  "type": "source-kutt",
+  "displayName": "Kutt",
+  "description": "Reads the short links, their visit stats and the domains of a Kutt account.",
+  "icon": {
+    "badge": "KT",
+    "color": "#2196f3"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-kutt",
+  "spec": {
+    "type": "object",
+    "title": "Kutt",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "In Kutt, Settings → API → Generate key.",
+        "secret": true,
+        "order": 0
+      },
+      "base_url": {
+        "type": "string",
+        "title": "Kutt address",
+        "description": "Leave as is for kutt.it; for your own Kutt give its address.",
+        "default": "https://kutt.it",
+        "order": 1
+      },
+      "link_stats": {
+        "type": "boolean",
+        "title": "Read link stats",
+        "description": "Also read each link's visit stats (one request per link).",
+        "default": true,
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "base": "{{ ((config.base_url ?? 'https://kutt.it') | trim) | match('^(.*?)(/api(/v2)?)?/*$', 1) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.base | matches('^https?://')) }}",
+      "message": "Give an address starting with https://, or leave it as https://kutt.it."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Kutt API key (Settings → API)."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}/api/v2",
+    "auth": {
+      "type": "header",
+      "name": "X-API-KEY",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.error }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/links",
+      "query": {
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Kutt refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Kutt ({{ response.total }} links)."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "links",
+      "request": {
+        "path": "/links",
+        "query": {
+          "limit": 50,
+          "skip": "{{ page.offset }}"
+        }
+      },
+      "records": "data",
+      "paginate": {
+        "type": "offset",
+        "size": 50,
+        "stop": "{{ response.skip + response.limit >= response.total }}"
+      },
+      "columns": {
+        "id": "string",
+        "address": "string",
+        "link": "string",
+        "target": "string",
+        "description": "string",
+        "domain": "string",
+        "banned": "boolean",
+        "password": "boolean",
+        "expire_in": "timestamp",
+        "visit_count": "integer",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "link_stats",
+      "enabled": "{{ config.link_stats ?? true }}",
+      "request": {
+        "path": "/links/{{ slice.parent.id }}/stats"
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "links"
+      },
+      "records": "",
+      "columns": {
+        "id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "total": "integer",
+        "updated_at": "timestamp",
+        "all_time_views": {
+          "type": "json",
+          "from": "allTime.views"
+        },
+        "all_time_browsers": {
+          "type": "json",
+          "from": "allTime.stats.browser"
+        },
+        "all_time_os": {
+          "type": "json",
+          "from": "allTime.stats.os"
+        },
+        "all_time_countries": {
+          "type": "json",
+          "from": "allTime.stats.country"
+        },
+        "all_time_referrers": {
+          "type": "json",
+          "from": "allTime.stats.referrer"
+        },
+        "last_month_views": {
+          "type": "json",
+          "from": "lastMonth.views"
+        }
+      }
+    },
+    {
+      "name": "domains",
+      "request": {
+        "path": "/users"
+      },
+      "records": "domains",
+      "columns": {
+        "id": "string",
+        "address": "string",
+        "homepage": "string",
+        "banned": "boolean",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    }
+  ]
+}

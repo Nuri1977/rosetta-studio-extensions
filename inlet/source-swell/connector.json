@@ -1,0 +1,261 @@
+{
+  "inlet": 1,
+  "type": "source-swell",
+  "displayName": "Swell",
+  "description": "Reads the products, categories, customer accounts, orders, subscriptions and payments of a Swell store.",
+  "icon": {
+    "badge": "SW",
+    "color": "#111827"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-swell",
+  "spec": {
+    "type": "object",
+    "title": "Swell",
+    "required": [
+      "store_id",
+      "secret_key"
+    ],
+    "properties": {
+      "store_id": {
+        "type": "string",
+        "title": "Store ID",
+        "description": "Swell dashboard → Developer → API keys → Store ID.",
+        "order": 0
+      },
+      "secret_key": {
+        "type": "string",
+        "title": "Secret key",
+        "description": "Swell dashboard → Developer → API keys → a secret key. Keep it private; it is only used to read.",
+        "secret": true,
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Only read records changed on or after this day. Leave empty to read everything.",
+        "format": "date",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "store": "{{ (config.store_id ?? '') | trim }}",
+    "key": "{{ (config.secret_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.store or not vars.key }}",
+      "message": "Give the Swell store ID and a secret key (Developer → API keys)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.swell.store",
+    "auth": {
+      "type": "basic",
+      "username": "{{ vars.store }}",
+      "password": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.error.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/products",
+      "query": {
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Swell refused the store ID or secret key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Swell ({{ response.count }} products)."
+  },
+  "templates": {
+    "list": {
+      "records": "results",
+      "primaryKey": "id",
+      "paginate": {
+        "type": "page_number",
+        "size": 1000,
+        "startAt": 1
+      },
+      "incremental": {
+        "cursor": "date_updated",
+        "start": "{{ config.start_date ?? null }}"
+      }
+    }
+  },
+  "defaults": {
+    "request": {
+      "query": {
+        "limit": 1000,
+        "page": "{{ page.number }}",
+        "sort": "date_updated asc",
+        "where[date_updated][$gte]": "{{ if(start, start | iso, null) }}"
+      }
+    }
+  },
+  "streams": [
+    {
+      "name": "products",
+      "use": "list",
+      "request": {
+        "path": "/products"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "slug": "string",
+        "sku": "string",
+        "type": "string",
+        "active": "boolean",
+        "price": "number",
+        "sale_price": "number",
+        "sale": "boolean",
+        "currency": "string",
+        "stock_tracking": "boolean",
+        "stock_level": "number",
+        "category_index": {
+          "type": "json",
+          "from": "category_index"
+        },
+        "tags": {
+          "type": "json",
+          "from": "tags"
+        },
+        "date_created": "timestamp",
+        "date_updated": "timestamp"
+      }
+    },
+    {
+      "name": "categories",
+      "use": "list",
+      "request": {
+        "path": "/categories"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "slug": "string",
+        "parent_id": "string",
+        "active": "boolean",
+        "sorting": "string",
+        "date_created": "timestamp",
+        "date_updated": "timestamp"
+      }
+    },
+    {
+      "name": "accounts",
+      "use": "list",
+      "request": {
+        "path": "/accounts"
+      },
+      "columns": {
+        "id": "string",
+        "email": "string",
+        "first_name": "string",
+        "last_name": "string",
+        "name": "string",
+        "type": "string",
+        "group": "string",
+        "order_count": "integer",
+        "order_value": "number",
+        "balance": "number",
+        "currency": "string",
+        "email_optin": "boolean",
+        "date_created": "timestamp",
+        "date_updated": "timestamp"
+      }
+    },
+    {
+      "name": "orders",
+      "use": "list",
+      "request": {
+        "path": "/orders"
+      },
+      "columns": {
+        "id": "string",
+        "number": "string",
+        "account_id": "string",
+        "status": "string",
+        "paid": "boolean",
+        "delivered": "boolean",
+        "canceled": "boolean",
+        "currency": "string",
+        "sub_total": "number",
+        "discount_total": "number",
+        "shipment_total": "number",
+        "tax_total": "number",
+        "grand_total": "number",
+        "payment_balance": "number",
+        "item_quantity": "integer",
+        "coupon_code": "string",
+        "items": {
+          "type": "json",
+          "from": "items"
+        },
+        "date_created": "timestamp",
+        "date_updated": "timestamp"
+      }
+    },
+    {
+      "name": "subscriptions",
+      "use": "list",
+      "request": {
+        "path": "/subscriptions"
+      },
+      "columns": {
+        "id": "string",
+        "account_id": "string",
+        "product_id": "string",
+        "variant_id": "string",
+        "status": "string",
+        "active": "boolean",
+        "canceled": "boolean",
+        "paid": "boolean",
+        "price": "number",
+        "currency": "string",
+        "interval": "string",
+        "interval_count": "integer",
+        "quantity": "integer",
+        "grand_total": "number",
+        "date_period_start": "timestamp",
+        "date_period_end": "timestamp",
+        "date_canceled": "timestamp",
+        "date_created": "timestamp",
+        "date_updated": "timestamp"
+      }
+    },
+    {
+      "name": "payments",
+      "use": "list",
+      "request": {
+        "path": "/payments"
+      },
+      "columns": {
+        "id": "string",
+        "number": "string",
+        "order_id": "string",
+        "account_id": "string",
+        "amount": "number",
+        "currency": "string",
+        "method": "string",
+        "status": "string",
+        "success": "boolean",
+        "refunded": "boolean",
+        "amount_refunded": "number",
+        "gateway": "string",
+        "date_created": "timestamp",
+        "date_updated": "timestamp"
+      }
+    }
+  ]
+}

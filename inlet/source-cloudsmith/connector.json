@@ -1,0 +1,202 @@
+{
+  "inlet": 1,
+  "type": "source-cloudsmith",
+  "displayName": "Cloudsmith",
+  "description": "Reads the repositories, packages, members and teams of a Cloudsmith workspace.",
+  "icon": {
+    "badge": "CS",
+    "color": "#1d2b36"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-cloudsmith",
+  "spec": {
+    "type": "object",
+    "title": "Cloudsmith",
+    "required": [
+      "api_key",
+      "workspace"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "Your API key (user menu → API Settings), or a service account's key with read access to the workspace.",
+        "secret": true,
+        "order": 0
+      },
+      "workspace": {
+        "type": "string",
+        "title": "Workspace",
+        "description": "The workspace (organization) slug, as in cloudsmith.io/~<workspace>.",
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Only read packages uploaded on or after this day. Leave empty to read every package.",
+        "format": "date",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "ws": "{{ ((config.workspace ?? '') | trim) | match('^~?(.*)$', 1) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Cloudsmith API key (user menu → API Settings)."
+    },
+    {
+      "when": "{{ not vars.ws }}",
+      "message": "Give the workspace slug, as in cloudsmith.io/~<workspace>."
+    }
+  ],
+  "requester": {
+    "base": "https://api.cloudsmith.io/v1",
+    "auth": {
+      "type": "header",
+      "name": "X-Api-Key",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.detail }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/orgs/{{ vars.ws }}/"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Cloudsmith refused the API key ({{ error ?? 'forbidden' }})."
+      },
+      {
+        "status": 404,
+        "message": "Cloudsmith has no workspace {{ vars.ws }} that this key can see."
+      }
+    ],
+    "success": "Connected to the {{ response.name }} workspace."
+  },
+  "defaults": {
+    "records": "",
+    "paginate": {
+      "type": "page_number",
+      "size": 100,
+      "startAt": 1
+    }
+  },
+  "streams": [
+    {
+      "name": "repositories",
+      "request": {
+        "path": "/repos/{{ vars.ws }}/",
+        "query": {
+          "page": "{{ page.number }}",
+          "page_size": 100
+        }
+      },
+      "primaryKey": "slug_perm",
+      "columns": {
+        "slug_perm": "string",
+        "slug": "string",
+        "name": "string",
+        "description": "string",
+        "repository_type_str": "string",
+        "storage_region": "string",
+        "created_at": "timestamp",
+        "package_count": "integer",
+        "package_group_count": "integer",
+        "size": "integer",
+        "num_downloads": "integer",
+        "is_open_source": "boolean",
+        "is_private": "boolean"
+      }
+    },
+    {
+      "name": "packages",
+      "request": {
+        "path": "/packages/{{ vars.ws }}/{{ slice.parent.slug }}/",
+        "query": {
+          "page": "{{ page.number }}",
+          "page_size": 100,
+          "sort": "date",
+          "query": "{{ if(start, concat('uploaded:>', start | date), null) }}"
+        }
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "repositories"
+      },
+      "primaryKey": "slug_perm",
+      "incremental": {
+        "cursor": "uploaded_at",
+        "start": "{{ config.start_date ?? null }}",
+        "filter": true
+      },
+      "columns": {
+        "slug_perm": "string",
+        "repository": "string",
+        "name": "string",
+        "version": "string",
+        "format": "string",
+        "filename": "string",
+        "status_str": "string",
+        "is_quarantined": "boolean",
+        "size": "integer",
+        "downloads": "integer",
+        "checksum_sha256": "string",
+        "uploader": "string",
+        "uploaded_at": "timestamp",
+        "tags": {
+          "type": "json",
+          "from": "tags"
+        }
+      }
+    },
+    {
+      "name": "members",
+      "request": {
+        "path": "/orgs/{{ vars.ws }}/members/",
+        "query": {
+          "page": "{{ page.number }}",
+          "page_size": 100
+        }
+      },
+      "primaryKey": "user_id",
+      "columns": {
+        "user_id": "string",
+        "user": "string",
+        "user_name": "string",
+        "email": "string",
+        "role": "string",
+        "is_active": "boolean",
+        "has_two_factor": "boolean",
+        "joined_at": "timestamp",
+        "last_login_at": "timestamp"
+      }
+    },
+    {
+      "name": "teams",
+      "request": {
+        "path": "/orgs/{{ vars.ws }}/teams/",
+        "query": {
+          "page": "{{ page.number }}",
+          "page_size": 100
+        }
+      },
+      "primaryKey": "slug_perm",
+      "columns": {
+        "slug_perm": "string",
+        "slug": "string",
+        "name": "string",
+        "description": "string",
+        "visibility": "string"
+      }
+    }
+  ]
+}

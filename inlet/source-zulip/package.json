@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-zulip",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Zulip",
+  "description": "A Zulip source for Rosetta Inlet: reads the users, channels, user groups and public channel messages of a Zulip organization.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

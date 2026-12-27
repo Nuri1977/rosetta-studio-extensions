@@ -1,0 +1,180 @@
+{
+  "inlet": 1,
+  "type": "source-cosmic",
+  "displayName": "Cosmic",
+  "description": "Reads the object types, objects and media of a Cosmic bucket.",
+  "icon": {
+    "badge": "CM",
+    "color": "#29abe2"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-cosmic",
+  "spec": {
+    "type": "object",
+    "title": "Cosmic",
+    "required": [
+      "bucket_slug",
+      "read_key"
+    ],
+    "properties": {
+      "bucket_slug": {
+        "type": "string",
+        "title": "Bucket slug",
+        "description": "Your bucket → Settings → API keys → Bucket slug.",
+        "order": 0
+      },
+      "read_key": {
+        "type": "string",
+        "title": "Read key",
+        "description": "Your bucket → Settings → API keys → Read key.",
+        "secret": true,
+        "order": 1
+      },
+      "drafts": {
+        "type": "boolean",
+        "title": "Include drafts",
+        "description": "Also read draft objects (status=any).",
+        "default": false,
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.read_key ?? '') | trim }}",
+    "bucket": "{{ ((config.bucket_slug ?? '') | trim) | urlencode }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.bucket }}",
+      "message": "Give the bucket slug (Settings → API keys)."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste the bucket read key (Settings → API keys)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.cosmicjs.com/v3/buckets/{{ vars.bucket }}",
+    "auth": {
+      "type": "query",
+      "name": "read_key",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/object-types"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Cosmic refused the read key ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 404,
+        "message": "Cosmic has no bucket {{ config.bucket_slug }} for this key ({{ error ?? 'not found' }})."
+      }
+    ],
+    "success": "Connected to Cosmic ({{ response.object_types | length }} object types)."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "object_types",
+      "request": {
+        "path": "/object-types"
+      },
+      "records": "object_types",
+      "primaryKey": "slug",
+      "columns": {
+        "slug": "string",
+        "title": "string",
+        "singular": "string",
+        "emoji": "string",
+        "singleton": "boolean",
+        "localization": "boolean",
+        "created_at": "timestamp",
+        "modified_at": "timestamp",
+        "metafields": {
+          "type": "json",
+          "from": "metafields"
+        }
+      }
+    },
+    {
+      "name": "objects",
+      "request": {
+        "path": "/objects",
+        "query": {
+          "query": "{{ concat('{\"type\":\"', slice.parent.slug, '\"}') }}",
+          "limit": 1000,
+          "skip": "{{ page.offset }}",
+          "depth": 0,
+          "sort": "created_at",
+          "status": "{{ if(config.drafts, 'any', null) }}"
+        }
+      },
+      "records": "objects",
+      "paginate": {
+        "type": "offset",
+        "size": 1000
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "object_types"
+      },
+      "columns": {
+        "id": "string",
+        "slug": "string",
+        "title": "string",
+        "type": "string",
+        "status": "string",
+        "locale": "string",
+        "created_at": "timestamp",
+        "modified_at": "timestamp",
+        "published_at": "timestamp",
+        "metadata": {
+          "type": "json",
+          "from": "metadata"
+        }
+      }
+    },
+    {
+      "name": "media",
+      "request": {
+        "path": "/media",
+        "query": {
+          "limit": 1000,
+          "skip": "{{ page.offset }}"
+        }
+      },
+      "records": "media",
+      "paginate": {
+        "type": "offset",
+        "size": 1000
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "original_name": "string",
+        "type": "string",
+        "size": "integer",
+        "folder": "string",
+        "url": "string",
+        "imgix_url": "string",
+        "alt_text": "string",
+        "created_at": "timestamp"
+      }
+    }
+  ]
+}
