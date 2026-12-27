@@ -17,6 +17,7 @@ AI connectors have screenshots of their own:
 | AI connector | Screenshots |
 |---|---|
 | [Rosetta AI connectors](ai-connectors/core) | none |
+| [GitHub](ai-connectors/github) | [installed](ai-connectors/github/evidence/1-installed.png), [connected](ai-connectors/github/evidence/2-connected.png), [chat](ai-connectors/github/evidence/3-chat.png), [approval](ai-connectors/github/evidence/4-approval.png), [settings](ai-connectors/github/evidence/5-settings.png) |
 <!-- ai-connector-list end -->
 
 | Extension | 1 Connection | 2 SQL Editor | 3 Notebook | 4 dbt debug | Notes |

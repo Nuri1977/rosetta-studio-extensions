@@ -862,6 +862,7 @@ Each one adds an MCP server to **Settings → AI → MCP Servers** while it is s
 | Extension | Id | Tier | Adds |
 |---|---|---|---|
 | [Rosetta AI connectors](ai-connectors/core) | `rosetta-studio.ai-connectors` | official | One AI connectors page in Settings for every connector; keeps their keys, runs their servers and asks before changes |
+| [GitHub](ai-connectors/github) | `rosetta-studio.github` | official | Read and change repositories, files, issues and pull requests (GitHub's official MCP server); asks before changes except in Autopilot, needs a GitHub token |
 <!-- ai-connector-list end -->
 
 ### Test evidence
