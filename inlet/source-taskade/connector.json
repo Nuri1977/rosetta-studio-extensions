@@ -1,0 +1,154 @@
+{
+  "inlet": 1,
+  "type": "source-taskade",
+  "displayName": "Taskade",
+  "description": "Reads the workspaces, folders, projects and tasks of a Taskade account.",
+  "icon": {
+    "badge": "TK",
+    "color": "#ff2e7e"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-taskade",
+  "spec": {
+    "type": "object",
+    "title": "Taskade",
+    "required": [
+      "access_token"
+    ],
+    "properties": {
+      "access_token": {
+        "type": "string",
+        "title": "Personal access token",
+        "description": "A Taskade personal access token: Settings → API → Personal access tokens.",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.access_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a Taskade personal access token."
+    }
+  ],
+  "requester": {
+    "base": "https://www.taskade.com/api/v1",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/workspaces"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Taskade refused the access token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Taskade ({{ response.items | length }} workspaces)."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "items",
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "workspaces",
+      "request": {
+        "path": "/workspaces"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string"
+      }
+    },
+    {
+      "name": "folders",
+      "slices": {
+        "type": "parent",
+        "stream": "workspaces"
+      },
+      "request": {
+        "path": "/workspaces/{{ slice.parent.id }}/folders"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "workspace_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        }
+      }
+    },
+    {
+      "name": "projects",
+      "slices": {
+        "type": "parent",
+        "stream": "folders"
+      },
+      "request": {
+        "path": "/folders/{{ slice.parent.id }}/projects"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "folder_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "workspace_id": {
+          "type": "string",
+          "value": "{{ slice.parent.workspace_id }}"
+        }
+      }
+    },
+    {
+      "name": "tasks",
+      "dedupe": true,
+      "slices": {
+        "type": "parent",
+        "stream": "projects"
+      },
+      "paginate": {
+        "type": "token",
+        "token": "{{ page.lastRecord.id }}",
+        "stop": "{{ (response.items | length) < 100 }}"
+      },
+      "request": {
+        "path": "/projects/{{ slice.parent.id }}/tasks",
+        "query": {
+          "limit": "100",
+          "after": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "text": "string",
+        "parent_id": {
+          "type": "string",
+          "from": "parentId"
+        },
+        "completed": "boolean",
+        "project_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        }
+      }
+    }
+  ]
+}
