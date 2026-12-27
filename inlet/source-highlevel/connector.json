@@ -1,0 +1,334 @@
+{
+  "inlet": 1,
+  "type": "source-highlevel",
+  "displayName": "HighLevel",
+  "description": "Reads the contacts, opportunities, pipelines, users and calendars of a HighLevel (LeadConnector) sub-account.",
+  "icon": {
+    "badge": "HL",
+    "color": "#188bf6"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-highlevel",
+  "spec": {
+    "type": "object",
+    "title": "HighLevel",
+    "required": [
+      "token",
+      "location_id"
+    ],
+    "properties": {
+      "token": {
+        "type": "string",
+        "title": "Private integration token",
+        "description": "Sub-account Settings, Private Integrations: make an integration with read scopes for contacts, opportunities, users and calendars, and copy its token. Sent as a bearer token.",
+        "secret": true,
+        "order": 0
+      },
+      "location_id": {
+        "type": "string",
+        "title": "Location ID",
+        "description": "The ID of the sub-account (location), shown in Settings, Business Profile, and in the address of the sub-account.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.token ?? '') | trim }}",
+    "location": "{{ (config.location_id ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token or not vars.location }}",
+      "message": "Fill in a private integration token and the location ID of the sub-account."
+    }
+  ],
+  "requester": {
+    "base": "https://services.leadconnectorhq.com",
+    "headers": {
+      "Version": "2021-07-28"
+    },
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/calendars/",
+      "query": {
+        "locationId": "{{ vars.location }}"
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "HighLevel refused the token for location {{ vars.location }} ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to the HighLevel location {{ vars.location }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "paginate": {
+      "type": "none"
+    },
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "contacts",
+      "records": "contacts",
+      "request": {
+        "path": "/contacts/",
+        "query": {
+          "locationId": "{{ vars.location }}",
+          "limit": 100
+        }
+      },
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response.meta.nextPageUrl }}"
+      },
+      "columns": {
+        "id": "string",
+        "contact_name": {
+          "type": "string",
+          "from": "contactName"
+        },
+        "first_name": {
+          "type": "string",
+          "from": "firstName"
+        },
+        "last_name": {
+          "type": "string",
+          "from": "lastName"
+        },
+        "company_name": {
+          "type": "string",
+          "from": "companyName"
+        },
+        "email": "string",
+        "phone": "string",
+        "type": "string",
+        "source": "string",
+        "assigned_to": {
+          "type": "string",
+          "from": "assignedTo"
+        },
+        "dnd": "boolean",
+        "address1": "string",
+        "city": "string",
+        "state": "string",
+        "postal_code": {
+          "type": "string",
+          "from": "postalCode"
+        },
+        "country": "string",
+        "timezone": "string",
+        "tags": "json",
+        "custom_fields": {
+          "type": "json",
+          "from": "customFields"
+        },
+        "date_of_birth": {
+          "type": "date",
+          "from": "dateOfBirth"
+        },
+        "date_added": {
+          "type": "timestamp",
+          "from": "dateAdded"
+        },
+        "date_updated": {
+          "type": "timestamp",
+          "from": "dateUpdated"
+        }
+      }
+    },
+    {
+      "name": "opportunities",
+      "records": "opportunities",
+      "request": {
+        "path": "/opportunities/search",
+        "query": {
+          "location_id": "{{ vars.location }}",
+          "limit": 100
+        }
+      },
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response.meta.nextPageUrl }}"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "monetary_value": {
+          "type": "number",
+          "from": "monetaryValue"
+        },
+        "pipeline_id": {
+          "type": "string",
+          "from": "pipelineId"
+        },
+        "pipeline_stage_id": {
+          "type": "string",
+          "from": "pipelineStageId"
+        },
+        "status": "string",
+        "source": "string",
+        "assigned_to": {
+          "type": "string",
+          "from": "assignedTo"
+        },
+        "contact_id": {
+          "type": "string",
+          "from": "contact.id"
+        },
+        "contact_email": {
+          "type": "string",
+          "from": "contact.email"
+        },
+        "last_status_change_at": {
+          "type": "timestamp",
+          "from": "lastStatusChangeAt"
+        },
+        "last_stage_change_at": {
+          "type": "timestamp",
+          "from": "lastStageChangeAt"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "pipelines",
+      "records": "pipelines",
+      "request": {
+        "path": "/opportunities/pipelines",
+        "query": {
+          "locationId": "{{ vars.location }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "stages": "json",
+        "show_in_funnel": {
+          "type": "boolean",
+          "from": "showInFunnel"
+        },
+        "show_in_pie_chart": {
+          "type": "boolean",
+          "from": "showInPieChart"
+        }
+      }
+    },
+    {
+      "name": "pipeline_stages",
+      "primaryKey": "id",
+      "records": {
+        "path": "pipelines",
+        "each": "stages"
+      },
+      "request": {
+        "path": "/opportunities/pipelines",
+        "query": {
+          "locationId": "{{ vars.location }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "pipeline_id": {
+          "type": "string",
+          "value": "{{ parent.id }}"
+        },
+        "name": "string",
+        "position": "integer"
+      }
+    },
+    {
+      "name": "users",
+      "records": "users",
+      "request": {
+        "path": "/users/",
+        "query": {
+          "locationId": "{{ vars.location }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "first_name": {
+          "type": "string",
+          "from": "firstName"
+        },
+        "last_name": {
+          "type": "string",
+          "from": "lastName"
+        },
+        "email": "string",
+        "phone": "string",
+        "role_type": {
+          "type": "string",
+          "from": "roles.type"
+        },
+        "role": {
+          "type": "string",
+          "from": "roles.role"
+        },
+        "deleted": "boolean"
+      }
+    },
+    {
+      "name": "calendars",
+      "records": "calendars",
+      "request": {
+        "path": "/calendars/",
+        "query": {
+          "locationId": "{{ vars.location }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "description": "string",
+        "calendar_type": {
+          "type": "string",
+          "from": "calendarType"
+        },
+        "slug": "string",
+        "group_id": {
+          "type": "string",
+          "from": "groupId"
+        },
+        "is_active": {
+          "type": "boolean",
+          "from": "isActive"
+        },
+        "event_type": {
+          "type": "string",
+          "from": "eventType"
+        },
+        "slot_duration": {
+          "type": "integer",
+          "from": "slotDuration"
+        },
+        "team_members": {
+          "type": "json",
+          "from": "teamMembers"
+        }
+      }
+    }
+  ]
+}
