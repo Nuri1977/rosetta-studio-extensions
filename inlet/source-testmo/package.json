@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-testmo",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Testmo",
+  "description": "A Testmo source for Rosetta Inlet: reads the projects, test runs, automation runs and milestones of a Testmo account.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
