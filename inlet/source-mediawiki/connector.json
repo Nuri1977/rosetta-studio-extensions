@@ -1,0 +1,276 @@
+{
+  "inlet": 1,
+  "type": "source-mediawiki",
+  "displayName": "MediaWiki",
+  "description": "Reads the recent changes, log events, pages, categories and users of a MediaWiki wiki.",
+  "icon": {
+    "badge": "MW",
+    "color": "#36c"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-mediawiki",
+  "spec": {
+    "type": "object",
+    "title": "MediaWiki",
+    "required": [
+      "url"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "API address",
+        "description": "The address of the wiki's api.php, such as https://wiki.example.com/w/api.php (the wiki's Special:Version page lists it).",
+        "order": 0
+      },
+      "access_token": {
+        "type": "string",
+        "title": "Access token",
+        "description": "For a private wiki: an OAuth 2 owner-only consumer's access token, from Special:OAuthConsumerRegistration. Leave empty for a public wiki.",
+        "secret": true,
+        "order": 1
+      },
+      "namespace": {
+        "type": "integer",
+        "title": "Namespace",
+        "description": "The namespace whose pages are listed (0 is articles).",
+        "default": 0,
+        "order": 2
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Changes from",
+        "format": "date",
+        "description": "The first sync reads recent changes and log events on or after this day. Leave empty for all the wiki keeps (recent changes go back 30 days on most wikis).",
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)(/api\\.php)?/*$', 1) }}",
+    "auth": "{{ ((config.access_token ?? '') | trim) and 'token' or 'none' }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the address of the wiki's api.php, starting with http:// or https://."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}",
+    "auth": {
+      "type": "switch",
+      "on": "{{ vars.auth }}",
+      "cases": {
+        "token": {
+          "type": "bearer",
+          "token": "{{ (config.access_token ?? '') | trim }}"
+        },
+        "none": {
+          "type": "none"
+        }
+      }
+    },
+    "error": [
+      "{{ response.error.info }}",
+      "{{ response.error.code }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/api.php",
+      "query": {
+        "action": "query",
+        "meta": "siteinfo",
+        "format": "json",
+        "formatversion": 2
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "The wiki refused the request ({{ error ?? 'forbidden' }})."
+      },
+      {
+        "status": 404,
+        "message": "No api.php at that address."
+      }
+    ],
+    "fail": [
+      {
+        "when": "{{ response.error }}",
+        "message": "The wiki refused the request: {{ response.error.info }}"
+      },
+      {
+        "when": "{{ not response.query.general }}",
+        "message": "That address answered, but not as a MediaWiki api.php."
+      }
+    ],
+    "success": "Connected to {{ response.query.general.sitename }} (MediaWiki {{ response.query.general.generator }})."
+  },
+  "defaults": {
+    "request": {
+      "path": "/api.php",
+      "query": {
+        "action": "query",
+        "format": "json",
+        "formatversion": 2
+      }
+    }
+  },
+  "streams": [
+    {
+      "name": "recent_changes",
+      "request": {
+        "query": {
+          "list": "recentchanges",
+          "rclimit": 500,
+          "rccontinue": "{{ page.token }}",
+          "rcprop": "title|ids|sizes|flags|user|userid|timestamp|comment|loginfo",
+          "rcdir": "newer",
+          "rcstart": "{{ start }}"
+        }
+      },
+      "records": "query.recentchanges",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.continue.rccontinue }}"
+      },
+      "primaryKey": "rcid",
+      "incremental": {
+        "cursor": "timestamp",
+        "start": "{{ config.start_date or null }}",
+        "sorted": true
+      },
+      "columns": {
+        "rcid": "integer",
+        "type": "string",
+        "ns": "integer",
+        "title": "string",
+        "pageid": "integer",
+        "revid": "integer",
+        "old_revid": "integer",
+        "user": "string",
+        "userid": "integer",
+        "timestamp": "timestamp",
+        "comment": "string",
+        "oldlen": "integer",
+        "newlen": "integer",
+        "minor": "boolean",
+        "bot": "boolean",
+        "new": "boolean",
+        "logtype": "string",
+        "logaction": "string"
+      }
+    },
+    {
+      "name": "log_events",
+      "request": {
+        "query": {
+          "list": "logevents",
+          "lelimit": 500,
+          "lecontinue": "{{ page.token }}",
+          "leprop": "ids|title|type|user|userid|timestamp|comment|details",
+          "ledir": "newer",
+          "lestart": "{{ start }}"
+        }
+      },
+      "records": "query.logevents",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.continue.lecontinue }}"
+      },
+      "primaryKey": "logid",
+      "incremental": {
+        "cursor": "timestamp",
+        "start": "{{ config.start_date or null }}",
+        "sorted": true
+      },
+      "columns": {
+        "logid": "integer",
+        "ns": "integer",
+        "title": "string",
+        "pageid": "integer",
+        "logpage": "integer",
+        "type": "string",
+        "action": "string",
+        "user": "string",
+        "userid": "integer",
+        "timestamp": "timestamp",
+        "comment": "string",
+        "params": "json"
+      }
+    },
+    {
+      "name": "pages",
+      "request": {
+        "query": {
+          "list": "allpages",
+          "aplimit": 500,
+          "apcontinue": "{{ page.token }}",
+          "apnamespace": "{{ config.namespace ?? 0 }}"
+        }
+      },
+      "records": "query.allpages",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.continue.apcontinue }}"
+      },
+      "primaryKey": "pageid",
+      "columns": {
+        "pageid": "integer",
+        "ns": "integer",
+        "title": "string"
+      }
+    },
+    {
+      "name": "categories",
+      "request": {
+        "query": {
+          "list": "allcategories",
+          "aclimit": 500,
+          "accontinue": "{{ page.token }}",
+          "acprop": "size"
+        }
+      },
+      "records": "query.allcategories",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.continue.accontinue }}"
+      },
+      "primaryKey": "category",
+      "columns": {
+        "category": "string",
+        "size": "integer",
+        "pages": "integer",
+        "files": "integer",
+        "subcats": "integer"
+      }
+    },
+    {
+      "name": "users",
+      "request": {
+        "query": {
+          "list": "allusers",
+          "aulimit": 500,
+          "aucontinue": "{{ page.token }}",
+          "auprop": "editcount|registration|groups"
+        }
+      },
+      "records": "query.allusers",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.continue.aucontinue }}"
+      },
+      "primaryKey": "userid",
+      "columns": {
+        "userid": "integer",
+        "name": "string",
+        "editcount": "integer",
+        "registration": "timestamp",
+        "groups": "json"
+      }
+    }
+  ]
+}

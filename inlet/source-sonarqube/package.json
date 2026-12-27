@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-sonarqube",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: SonarQube",
+  "description": "A SonarQube source for Rosetta Inlet: reads the projects, issues, measures, quality gate status and users of a SonarQube server.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

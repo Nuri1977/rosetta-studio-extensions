@@ -1,0 +1,275 @@
+{
+  "inlet": 1,
+  "type": "source-sonarqube",
+  "displayName": "SonarQube",
+  "description": "Reads the projects, issues, measures, quality gate status and users of a SonarQube server.",
+  "icon": {
+    "badge": "SQ",
+    "color": "#126ed3"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-sonarqube",
+  "spec": {
+    "type": "object",
+    "title": "SonarQube",
+    "required": [
+      "url",
+      "token"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "SonarQube address",
+        "description": "The address of your SonarQube server, such as https://sonar.example.com.",
+        "order": 0
+      },
+      "token": {
+        "type": "string",
+        "title": "Token",
+        "description": "A user token, made under My Account, Security. The user needs Browse on the projects to read; reading users needs Administer System.",
+        "secret": true,
+        "order": 1
+      },
+      "metrics": {
+        "type": "string",
+        "title": "Metrics",
+        "description": "Comma-separated metric keys for the measures stream.",
+        "default": "ncloc,coverage,bugs,vulnerabilities,code_smells,duplicated_lines_density,sqale_index",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)/*$', 1) }}",
+    "token": "{{ (config.token ?? '') | trim }}",
+    "metrics": "{{ ((config.metrics ?? '') | trim) or 'ncloc,coverage,bugs,vulnerabilities,code_smells,duplicated_lines_density,sqale_index' }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the SonarQube address, starting with http:// or https://."
+    },
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Enter a SonarQube user token."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/api",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.errors[0].msg }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/components/search",
+      "query": {
+        "qualifiers": "TRK",
+        "ps": 1
+      }
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "SonarQube refused the token."
+      },
+      {
+        "status": 403,
+        "message": "The token's user may not browse projects ({{ error ?? 'forbidden' }})."
+      },
+      {
+        "status": 404,
+        "message": "No SonarQube API at that address."
+      }
+    ],
+    "success": "Connected to SonarQube: {{ response.paging.total }} projects."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "primaryKey": "key"
+  },
+  "templates": {
+    "paged": {
+      "request": {
+        "query": {
+          "p": "{{ page.number }}",
+          "ps": 500
+        }
+      },
+      "paginate": {
+        "type": "page_number",
+        "size": 500
+      }
+    },
+    "perProject": {
+      "slices": {
+        "type": "parent",
+        "stream": "projects"
+      }
+    }
+  },
+  "streams": [
+    {
+      "name": "projects",
+      "use": "paged",
+      "request": {
+        "path": "/components/search",
+        "query": {
+          "qualifiers": "TRK"
+        }
+      },
+      "records": "components",
+      "columns": {
+        "key": "string",
+        "name": "string",
+        "qualifier": "string",
+        "project": "string",
+        "visibility": "string"
+      }
+    },
+    {
+      "name": "issues",
+      "use": "paged",
+      "request": {
+        "path": "/issues/search",
+        "query": {
+          "components": "{{ slice.parent.key }}",
+          "s": "CREATION_DATE"
+        }
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "projects"
+      },
+      "records": "issues",
+      "columns": {
+        "key": "string",
+        "rule": "string",
+        "severity": "string",
+        "type": "string",
+        "component": "string",
+        "project": "string",
+        "line": "integer",
+        "status": "string",
+        "resolution": "string",
+        "issue_status": {
+          "type": "string",
+          "from": "issueStatus"
+        },
+        "message": "string",
+        "effort": "string",
+        "author": "string",
+        "assignee": "string",
+        "clean_code_attribute": {
+          "type": "string",
+          "from": "cleanCodeAttribute"
+        },
+        "impacts": "json",
+        "tags": "json",
+        "creation_date": {
+          "type": "timestamp",
+          "from": "creationDate"
+        },
+        "update_date": {
+          "type": "timestamp",
+          "from": "updateDate"
+        },
+        "close_date": {
+          "type": "timestamp",
+          "from": "closeDate"
+        }
+      }
+    },
+    {
+      "name": "measures",
+      "use": "perProject",
+      "request": {
+        "path": "/measures/component",
+        "query": {
+          "component": "{{ slice.parent.key }}",
+          "metricKeys": "{{ vars.metrics }}"
+        }
+      },
+      "records": "component.measures",
+      "primaryKey": [
+        "project",
+        "metric"
+      ],
+      "columns": {
+        "project": {
+          "type": "string",
+          "value": "{{ slice.parent.key }}"
+        },
+        "metric": "string",
+        "value": "string",
+        "best_value": {
+          "type": "boolean",
+          "from": "bestValue"
+        }
+      }
+    },
+    {
+      "name": "quality_gate_status",
+      "use": "perProject",
+      "request": {
+        "path": "/qualitygates/project_status",
+        "query": {
+          "projectKey": "{{ slice.parent.key }}"
+        }
+      },
+      "records": "projectStatus",
+      "primaryKey": "project",
+      "columns": {
+        "project": {
+          "type": "string",
+          "value": "{{ slice.parent.key }}"
+        },
+        "status": "string",
+        "cayc_status": {
+          "type": "string",
+          "from": "caycStatus"
+        },
+        "ignored_conditions": {
+          "type": "boolean",
+          "from": "ignoredConditions"
+        },
+        "conditions": "json",
+        "period": "json"
+      }
+    },
+    {
+      "name": "users",
+      "use": "paged",
+      "request": {
+        "path": "/users/search"
+      },
+      "records": "users",
+      "primaryKey": "login",
+      "columns": {
+        "login": "string",
+        "name": "string",
+        "email": "string",
+        "active": "boolean",
+        "local": "boolean",
+        "external_identity": {
+          "type": "string",
+          "from": "externalIdentity"
+        },
+        "external_provider": {
+          "type": "string",
+          "from": "externalProvider"
+        },
+        "last_connection_date": {
+          "type": "timestamp",
+          "from": "lastConnectionDate"
+        },
+        "groups": "json"
+      }
+    }
+  ]
+}

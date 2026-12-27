@@ -1,0 +1,308 @@
+{
+  "inlet": 1,
+  "type": "source-appwrite",
+  "displayName": "Appwrite",
+  "description": "Reads the users, teams, databases, collections, storage buckets and functions of an Appwrite project.",
+  "icon": {
+    "badge": "AW",
+    "color": "#fd366e"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-appwrite",
+  "spec": {
+    "type": "object",
+    "title": "Appwrite",
+    "required": [
+      "endpoint",
+      "project_id",
+      "api_key"
+    ],
+    "properties": {
+      "endpoint": {
+        "type": "string",
+        "title": "API endpoint",
+        "description": "The project's API endpoint from its Settings page, such as https://fra.cloud.appwrite.io/v1, or https://appwrite.example.com/v1 for your own server.",
+        "default": "https://cloud.appwrite.io/v1",
+        "order": 0
+      },
+      "project_id": {
+        "type": "string",
+        "title": "Project ID",
+        "description": "The project's ID, from its Settings page.",
+        "order": 1
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "A server API key, made under Overview, Integrations, API keys, with the scopes users.read, teams.read, databases.read, collections.read, buckets.read and functions.read.",
+        "secret": true,
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ ((config.endpoint ?? '') | trim | match('^(https?://.*?)/*$', 1)) or 'https://cloud.appwrite.io/v1' }}",
+    "project": "{{ (config.project_id ?? '') | trim }}",
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.project }}",
+      "message": "Enter the project ID."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Enter a server API key."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}",
+    "headers": {
+      "X-Appwrite-Project": "{{ vars.project }}"
+    },
+    "auth": {
+      "type": "header",
+      "name": "X-Appwrite-Key",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/users",
+      "query": {
+        "queries[0]": "{\"method\":\"limit\",\"values\":[1]}"
+      }
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "Appwrite refused the API key ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 404,
+        "message": "No Appwrite project {{ vars.project }} at that endpoint ({{ error ?? \"not found\" }})."
+      }
+    ],
+    "success": "Connected to Appwrite project {{ vars.project }}: {{ response.total }} users."
+  },
+  "defaults": {
+    "request": {
+      "query": {
+        "queries[0]": "{\"method\":\"limit\",\"values\":[100]}",
+        "queries[1]": "{\"method\":\"offset\",\"values\":[{{ page.offset }}]}"
+      }
+    },
+    "paginate": {
+      "type": "offset",
+      "size": 100
+    },
+    "primaryKey": "id"
+  },
+  "streams": [
+    {
+      "name": "users",
+      "request": {
+        "path": "/users"
+      },
+      "records": "users",
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "$id"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "$createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "$updatedAt"
+        },
+        "name": "string",
+        "email": "string",
+        "phone": "string",
+        "status": "boolean",
+        "labels": "json",
+        "email_verification": {
+          "type": "boolean",
+          "from": "emailVerification"
+        },
+        "phone_verification": {
+          "type": "boolean",
+          "from": "phoneVerification"
+        },
+        "mfa": "boolean",
+        "registration": "timestamp",
+        "password_update": {
+          "type": "timestamp",
+          "from": "passwordUpdate"
+        },
+        "accessed_at": {
+          "type": "timestamp",
+          "from": "accessedAt"
+        }
+      }
+    },
+    {
+      "name": "teams",
+      "request": {
+        "path": "/teams"
+      },
+      "records": "teams",
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "$id"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "$createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "$updatedAt"
+        },
+        "name": "string",
+        "total": "integer"
+      }
+    },
+    {
+      "name": "databases",
+      "request": {
+        "path": "/databases"
+      },
+      "records": "databases",
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "$id"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "$createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "$updatedAt"
+        },
+        "name": "string",
+        "enabled": "boolean"
+      }
+    },
+    {
+      "name": "collections",
+      "request": {
+        "path": "/databases/{{ slice.parent.id | urlencode }}/collections"
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "databases"
+      },
+      "records": "collections",
+      "primaryKey": [
+        "database_id",
+        "id"
+      ],
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "$id"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "$createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "$updatedAt"
+        },
+        "database_id": {
+          "type": "string",
+          "from": "databaseId"
+        },
+        "name": "string",
+        "enabled": "boolean",
+        "document_security": {
+          "type": "boolean",
+          "from": "documentSecurity"
+        },
+        "attributes": "json",
+        "indexes": "json",
+        "permissions": {
+          "type": "json",
+          "from": "$permissions"
+        }
+      }
+    },
+    {
+      "name": "buckets",
+      "request": {
+        "path": "/storage/buckets"
+      },
+      "records": "buckets",
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "$id"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "$createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "$updatedAt"
+        },
+        "name": "string",
+        "enabled": "boolean",
+        "maximum_file_size": {
+          "type": "integer",
+          "from": "maximumFileSize"
+        },
+        "allowed_file_extensions": {
+          "type": "json",
+          "from": "allowedFileExtensions"
+        },
+        "compression": "string",
+        "encryption": "boolean",
+        "antivirus": "boolean",
+        "file_security": {
+          "type": "boolean",
+          "from": "fileSecurity"
+        }
+      }
+    },
+    {
+      "name": "functions",
+      "request": {
+        "path": "/functions"
+      },
+      "records": "functions",
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "$id"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "$createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "$updatedAt"
+        },
+        "name": "string",
+        "runtime": "string",
+        "enabled": "boolean",
+        "live": "boolean",
+        "logging": "boolean",
+        "schedule": "string",
+        "timeout": "integer",
+        "deployment": "string",
+        "entrypoint": "string"
+      }
+    }
+  ]
+}
