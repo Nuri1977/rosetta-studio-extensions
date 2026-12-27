@@ -1,0 +1,186 @@
+{
+  "inlet": 1,
+  "type": "source-freshcaller",
+  "displayName": "Freshcaller",
+  "description": "Reads the calls, users and teams of a Freshcaller account.",
+  "icon": {
+    "badge": "FC",
+    "color": "#1f7a4d"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-freshcaller",
+  "spec": {
+    "type": "object",
+    "title": "Freshcaller",
+    "required": [
+      "domain",
+      "api_key"
+    ],
+    "properties": {
+      "domain": {
+        "type": "string",
+        "title": "Account name",
+        "description": "The first part of your Freshcaller address: acme for acme.freshcaller.com.",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "Your API key from Freshcaller (profile picture, Profile settings, API key). Sent in the X-Api-Auth header.",
+        "secret": true,
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read calls made since this day (YYYY-MM-DD). Empty for 90 days back.",
+        "format": "date",
+        "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "domain": "{{ (config.domain ?? '') | trim | replace('https://', '') | replace('.freshcaller.com', '') | replace('/', '') }}",
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.domain }}",
+      "message": "Fill in the Freshcaller account name."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Freshcaller API key."
+    }
+  ],
+  "requester": {
+    "base": "https://{{ vars.domain }}.freshcaller.com/api/v1",
+    "auth": {
+      "type": "header",
+      "name": "X-Api-Auth",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.errors }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/users",
+      "query": {
+        "per_page": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Freshcaller refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Freshcaller ({{ response.meta.total_count }} users)."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "paginate": {
+      "type": "page_number",
+      "size": 100,
+      "stop": "{{ response.meta.current >= response.meta.total_pages }}"
+    },
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "users",
+      "request": {
+        "path": "/users",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": 100
+        }
+      },
+      "records": "users",
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "email": "string",
+        "phone": "string",
+        "status": "integer",
+        "preference": "integer",
+        "mobile_app_preference": "integer",
+        "role": "string",
+        "confirmed": "boolean",
+        "deleted": "boolean",
+        "language": "string",
+        "time_zone": "string",
+        "last_call_time": "timestamp",
+        "last_seen_time": "timestamp",
+        "teams": "json"
+      }
+    },
+    {
+      "name": "teams",
+      "request": {
+        "path": "/teams",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": 100
+        }
+      },
+      "records": "teams",
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "description": "string",
+        "omni_channel": "boolean",
+        "users": "json"
+      }
+    },
+    {
+      "name": "calls",
+      "request": {
+        "path": "/calls",
+        "query": {
+          "by_time[from]": "{{ start | iso }}",
+          "by_time[to]": "{{ now | iso }}",
+          "page": "{{ page.number }}",
+          "per_page": 100
+        }
+      },
+      "records": "calls",
+      "incremental": {
+        "cursor": "created_time",
+        "start": "{{ config.start_date or (now | minus_days(90) | date) }}",
+        "filter": true
+      },
+      "columns": {
+        "id": "integer",
+        "direction": "string",
+        "parent_call_id": "integer",
+        "root_call_id": "integer",
+        "phone_number_id": "integer",
+        "phone_number": "string",
+        "assigned_agent_id": "integer",
+        "assigned_agent_name": "string",
+        "assigned_team_id": "integer",
+        "assigned_team_name": "string",
+        "assigned_call_queue_id": "integer",
+        "assigned_call_queue_name": "string",
+        "assigned_ivr_id": "integer",
+        "assigned_ivr_name": "string",
+        "call_notes": "string",
+        "bill_duration": "number",
+        "bill_duration_unit": "string",
+        "participants": "json",
+        "recording": "json",
+        "life_cycle": "json",
+        "created_time": "timestamp",
+        "updated_time": "timestamp"
+      }
+    }
+  ]
+}
