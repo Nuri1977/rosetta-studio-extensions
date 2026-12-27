@@ -1,0 +1,217 @@
+{
+  "inlet": 1,
+  "type": "source-trackjs",
+  "displayName": "TrackJS",
+  "description": "Reads the JavaScript errors of a TrackJS account, and the errors grouped by message and by page.",
+  "icon": {
+    "badge": "TJ",
+    "color": "#cc2b2b"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-trackjs",
+  "spec": {
+    "type": "object",
+    "title": "TrackJS",
+    "required": [
+      "customer_id",
+      "api_key"
+    ],
+    "properties": {
+      "customer_id": {
+        "type": "string",
+        "title": "Customer ID",
+        "description": "Your account token (customer ID), from Settings → API in TrackJS, such as 1a2b3c4d.",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "An API key from Settings → API in TrackJS.",
+        "secret": true,
+        "order": 1
+      },
+      "application": {
+        "type": "string",
+        "title": "Application",
+        "description": "The key of one application to read. Leave empty for every application.",
+        "order": 2
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read errors from this date on in the first sync, such as 2026-12-01. Leave empty for as far back as TrackJS keeps them.",
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "customer": "{{ (config.customer_id ?? '') | trim }}",
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "app": "{{ (config.application ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.customer }}",
+      "message": "Enter your TrackJS customer ID."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Enter a TrackJS API key."
+    }
+  ],
+  "requester": {
+    "base": "https://api.trackjs.com/{{ vars.customer }}/v1",
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/errors",
+      "query": {
+        "size": 1
+      }
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "TrackJS refused the API key ({{ error ?? \"unauthorized\" }})."
+      },
+      {
+        "status": 403,
+        "message": "TrackJS refused the API key for this customer ID ({{ error ?? \"forbidden\" }})."
+      }
+    ],
+    "success": "Connected to TrackJS."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "data",
+    "paginate": {
+      "type": "page_number",
+      "size": 100,
+      "startAt": 1,
+      "stop": "{{ not response.metadata.hasMore }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "errors",
+      "request": {
+        "path": "/errors",
+        "query": {
+          "application": "{{ vars.app or null }}",
+          "startDate": "{{ if(start, start | iso, null) }}",
+          "sort": "timestamp|asc",
+          "page": "{{ page.number }}",
+          "size": 100
+        }
+      },
+      "incremental": {
+        "cursor": "timestamp",
+        "start": "{{ config.start_date }}",
+        "filter": true
+      },
+      "columns": {
+        "id": "string",
+        "timestamp": "timestamp",
+        "message": "string",
+        "application": "string",
+        "url": "string",
+        "entry": "string",
+        "file": "string",
+        "line": "integer",
+        "column": "integer",
+        "browser_name": {
+          "type": "string",
+          "from": "browserName"
+        },
+        "browser_version": {
+          "type": "string",
+          "from": "browserVersion"
+        },
+        "os_name": {
+          "type": "string",
+          "from": "osName"
+        },
+        "os_version": {
+          "type": "string",
+          "from": "osVersion"
+        },
+        "user_id": {
+          "type": "string",
+          "from": "userId"
+        },
+        "session_id": {
+          "type": "string",
+          "from": "sessionId"
+        },
+        "correlation_id": {
+          "type": "string",
+          "from": "correlationId"
+        },
+        "is_starred": {
+          "type": "boolean",
+          "from": "isStarred"
+        },
+        "trackjs_url": {
+          "type": "string",
+          "from": "trackJsUrl"
+        }
+      }
+    },
+    {
+      "name": "error_messages",
+      "primaryKey": "key",
+      "request": {
+        "path": "/errors/messages",
+        "query": {
+          "application": "{{ vars.app or null }}",
+          "page": "{{ page.number }}",
+          "size": 100
+        }
+      },
+      "columns": {
+        "key": "string",
+        "count": "integer",
+        "user_count": {
+          "type": "integer",
+          "from": "userCount"
+        },
+        "trackjs_url": {
+          "type": "string",
+          "from": "trackJsUrl"
+        }
+      }
+    },
+    {
+      "name": "error_urls",
+      "primaryKey": "key",
+      "request": {
+        "path": "/errors/urls",
+        "query": {
+          "application": "{{ vars.app or null }}",
+          "page": "{{ page.number }}",
+          "size": 100
+        }
+      },
+      "columns": {
+        "key": "string",
+        "count": "integer",
+        "user_count": {
+          "type": "integer",
+          "from": "userCount"
+        },
+        "trackjs_url": {
+          "type": "string",
+          "from": "trackJsUrl"
+        }
+      }
+    }
+  ]
+}
