@@ -1,0 +1,247 @@
+{
+  "inlet": 1,
+  "type": "source-sesame-hr",
+  "displayName": "Sesame HR",
+  "description": "Reads the employees, departments, offices and work entries (clock-ins) of a Sesame HR company.",
+  "icon": {
+    "badge": "SE",
+    "color": "#6c4ce0"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-sesame-hr",
+  "spec": {
+    "type": "object",
+    "title": "Sesame HR",
+    "required": [
+      "token"
+    ],
+    "properties": {
+      "token": {
+        "type": "string",
+        "title": "API token",
+        "description": "A token made in Sesame (Settings, Integrations, API). Sent as a bearer token.",
+        "secret": true,
+        "order": 0
+      },
+      "region": {
+        "type": "string",
+        "title": "Region",
+        "description": "The region in your API address, such as eu1 for api-eu1.sesametime.com (Sesame shows it next to the token).",
+        "default": "eu1",
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read work entries from this day (YYYY-MM-DD). Empty for 90 days back.",
+        "format": "date",
+        "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.token ?? '') | trim }}",
+    "region": "{{ (config.region or 'eu1') | trim | lower | match('^([a-z]{2}[0-9]+)$', 1) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a Sesame API token."
+    },
+    {
+      "when": "{{ not vars.region }}",
+      "message": "The region looks like eu1 or br1."
+    }
+  ],
+  "requester": {
+    "base": "https://api-{{ vars.region }}.sesametime.com",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/core/v3/employees",
+      "query": {
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Sesame refused the token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Sesame HR ({{ response.meta.total }} employees)."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "data",
+    "paginate": {
+      "type": "page_number",
+      "size": 100,
+      "stop": "{{ response.meta.currentPage >= response.meta.lastPage }}"
+    },
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "employees",
+      "request": {
+        "path": "/core/v3/employees",
+        "query": {
+          "limit": 100,
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "company_id": {
+          "type": "string",
+          "from": "companyId"
+        },
+        "first_name": {
+          "type": "string",
+          "from": "firstName"
+        },
+        "last_name": {
+          "type": "string",
+          "from": "lastName"
+        },
+        "email": "string",
+        "code": "string",
+        "status": "string",
+        "gender": "string",
+        "job_charge_name": {
+          "type": "string",
+          "from": "jobChargeName"
+        },
+        "contract_id": {
+          "type": "string",
+          "from": "contractId"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "departments",
+      "request": {
+        "path": "/core/v3/departments",
+        "query": {
+          "limit": 100,
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "company_id": {
+          "type": "string",
+          "from": "companyId"
+        },
+        "name": "string",
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "offices",
+      "request": {
+        "path": "/core/v3/offices",
+        "query": {
+          "limit": 100,
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "company_id": {
+          "type": "string",
+          "from": "companyId"
+        },
+        "name": "string",
+        "address": "string",
+        "latitude": "number",
+        "longitude": "number",
+        "radius": "number",
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "work_entries",
+      "request": {
+        "path": "/schedule/v1/work-entries",
+        "query": {
+          "from": "{{ slice.start | date }}",
+          "to": "{{ slice.end | minus_days(1) | date }}",
+          "limit": 100,
+          "page": "{{ page.number }}"
+        }
+      },
+      "slices": {
+        "type": "time_windows",
+        "from": "{{ config.start_date or (now | minus_days(90) | date) }}",
+        "to": "{{ now | plus_days(1) | date }}",
+        "step": "31d"
+      },
+      "columns": {
+        "id": "string",
+        "employee_id": {
+          "type": "string",
+          "from": "employee.id"
+        },
+        "work_entry_type": {
+          "type": "string",
+          "from": "workEntryType"
+        },
+        "clock_in": {
+          "type": "timestamp",
+          "from": "workEntryIn.date"
+        },
+        "clock_out": {
+          "type": "timestamp",
+          "from": "workEntryOut.date"
+        },
+        "worked_seconds": {
+          "type": "integer",
+          "from": "workedSeconds"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    }
+  ]
+}

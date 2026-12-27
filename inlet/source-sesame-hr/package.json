@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-sesame-hr",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Sesame HR",
+  "description": "A Sesame HR source for Rosetta Inlet: reads the employees, departments, offices and work entries (clock-ins) of a Sesame HR company.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
