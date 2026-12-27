@@ -1,0 +1,272 @@
+{
+  "inlet": 1,
+  "type": "source-semgrep",
+  "displayName": "Semgrep",
+  "description": "Reads the deployments, projects and code and supply chain findings of a Semgrep organization.",
+  "icon": {
+    "badge": "SG",
+    "color": "#1b2a3a"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-semgrep",
+  "spec": {
+    "type": "object",
+    "title": "Semgrep",
+    "required": [
+      "api_token",
+      "deployment_slug"
+    ],
+    "properties": {
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "A Semgrep API token with Web API access: Settings → Tokens in Semgrep AppSec Platform.",
+        "secret": true,
+        "order": 0
+      },
+      "deployment_slug": {
+        "type": "string",
+        "title": "Deployment slug",
+        "description": "Your organization's slug, as in semgrep.dev/orgs/<slug>.",
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read findings relevant since this day (YYYY-MM-DD). Empty for all.",
+        "format": "date",
+        "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.api_token ?? '') | trim }}",
+    "slug": "{{ (config.deployment_slug ?? '') | trim | lower }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a Semgrep API token."
+    },
+    {
+      "when": "{{ not vars.slug }}",
+      "message": "Type the deployment slug, as in semgrep.dev/orgs/<slug>."
+    }
+  ],
+  "requester": {
+    "base": "https://semgrep.dev/api/v1",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.error }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/deployments"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Semgrep refused the API token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "fail": [
+      {
+        "when": "{{ not (vars.slug in (response.deployments | map('slug'))) }}",
+        "message": "The token cannot see the deployment {{ vars.slug }}."
+      }
+    ],
+    "success": "Connected to Semgrep: {{ response.deployments | length }} deployments."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "deployments",
+      "records": "deployments",
+      "request": {
+        "path": "/deployments"
+      },
+      "columns": {
+        "id": "integer",
+        "slug": "string",
+        "name": "string",
+        "findings_url": {
+          "type": "string",
+          "from": "findings.url"
+        }
+      }
+    },
+    {
+      "name": "projects",
+      "records": "projects",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "startAt": 0
+      },
+      "request": {
+        "path": "/deployments/{{ vars.slug }}/projects",
+        "query": {
+          "page": "{{ page.number }}",
+          "page_size": 100
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "url": "string",
+        "tags": "json",
+        "primary_branch": "string",
+        "created_at": "timestamp",
+        "latest_scan_at": "timestamp"
+      }
+    },
+    {
+      "name": "code_findings",
+      "records": "findings",
+      "paginate": {
+        "type": "page_number",
+        "size": 1000,
+        "startAt": 0
+      },
+      "request": {
+        "path": "/deployments/{{ vars.slug }}/findings",
+        "query": {
+          "issue_type": "sast",
+          "page": "{{ page.number }}",
+          "page_size": 1000,
+          "since": "{{ start | unix }}"
+        }
+      },
+      "incremental": {
+        "cursor": "relevant_since",
+        "start": "{{ config.start_date or '2015-01-01' }}"
+      },
+      "columns": {
+        "id": "integer",
+        "ref": "string",
+        "syntactic_id": "string",
+        "match_based_id": "string",
+        "state": "string",
+        "status": "string",
+        "triage_state": "string",
+        "triage_reason": "string",
+        "severity": "string",
+        "confidence": "string",
+        "categories": "json",
+        "repository_name": {
+          "type": "string",
+          "from": "repository.name"
+        },
+        "repository_url": {
+          "type": "string",
+          "from": "repository.url"
+        },
+        "rule_name": {
+          "type": "string",
+          "from": "rule.name"
+        },
+        "rule_message": {
+          "type": "string",
+          "from": "rule.message"
+        },
+        "file_path": {
+          "type": "string",
+          "from": "location.file_path"
+        },
+        "line": {
+          "type": "integer",
+          "from": "location.line"
+        },
+        "line_of_code_url": "string",
+        "first_seen_scan_id": "integer",
+        "created_at": "timestamp",
+        "relevant_since": "timestamp",
+        "state_updated_at": "timestamp",
+        "triaged_at": "timestamp",
+        "external_ticket": "json"
+      }
+    },
+    {
+      "name": "supply_chain_findings",
+      "records": "findings",
+      "paginate": {
+        "type": "page_number",
+        "size": 1000,
+        "startAt": 0
+      },
+      "request": {
+        "path": "/deployments/{{ vars.slug }}/findings",
+        "query": {
+          "issue_type": "sca",
+          "page": "{{ page.number }}",
+          "page_size": 1000,
+          "since": "{{ start | unix }}"
+        }
+      },
+      "incremental": {
+        "cursor": "relevant_since",
+        "start": "{{ config.start_date or '2015-01-01' }}"
+      },
+      "columns": {
+        "id": "integer",
+        "ref": "string",
+        "syntactic_id": "string",
+        "match_based_id": "string",
+        "state": "string",
+        "status": "string",
+        "triage_state": "string",
+        "triage_reason": "string",
+        "severity": "string",
+        "confidence": "string",
+        "categories": "json",
+        "repository_name": {
+          "type": "string",
+          "from": "repository.name"
+        },
+        "repository_url": {
+          "type": "string",
+          "from": "repository.url"
+        },
+        "rule_name": {
+          "type": "string",
+          "from": "rule.name"
+        },
+        "rule_message": {
+          "type": "string",
+          "from": "rule.message"
+        },
+        "file_path": {
+          "type": "string",
+          "from": "location.file_path"
+        },
+        "line": {
+          "type": "integer",
+          "from": "location.line"
+        },
+        "line_of_code_url": "string",
+        "first_seen_scan_id": "integer",
+        "created_at": "timestamp",
+        "relevant_since": "timestamp",
+        "state_updated_at": "timestamp",
+        "triaged_at": "timestamp",
+        "external_ticket": "json",
+        "reachability": "string",
+        "vulnerability_identifier": "string",
+        "is_malicious": "boolean",
+        "found_dependency": "json",
+        "fix_recommendations": "json"
+      }
+    }
+  ]
+}
