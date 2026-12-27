@@ -1,0 +1,167 @@
+{
+  "inlet": 1,
+  "type": "source-pandadoc",
+  "displayName": "PandaDoc",
+  "description": "Reads the documents, templates, forms, folders and workspace members of a PandaDoc workspace.",
+  "icon": {
+    "badge": "PD",
+    "color": "#248567"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-pandadoc",
+  "spec": {
+    "type": "object",
+    "title": "PandaDoc",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "A production or sandbox API key from Settings → Integrations → API in PandaDoc.",
+        "secret": true,
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Documents from",
+        "format": "date",
+        "description": "The first sync reads documents changed on or after this day. Leave empty for all.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "requester": {
+    "base": "https://api.pandadoc.com/public/v1",
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "{{ concat('API-Key ', vars.key) }}"
+    },
+    "error": [
+      "{{ response.detail }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/members/current/"
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "PandaDoc refused the API key ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 403,
+        "message": "The key may not read this workspace ({{ error ?? 'forbidden' }})."
+      }
+    ],
+    "success": "Signed in to PandaDoc as {{ response.email }} in the workspace {{ response.workspace_name }}."
+  },
+  "defaults": {
+    "records": "results",
+    "primaryKey": "id",
+    "paginate": {
+      "type": "page_number",
+      "size": 100,
+      "startAt": 1
+    },
+    "request": {
+      "query": {
+        "count": 100,
+        "page": "{{ page.number }}"
+      }
+    }
+  },
+  "streams": [
+    {
+      "name": "documents",
+      "request": {
+        "path": "/documents",
+        "query": {
+          "order_by": "date_modified",
+          "modified_from": "{{ start and start | iso or null }}"
+        }
+      },
+      "incremental": {
+        "cursor": "date_modified",
+        "start": "{{ config.start_date or null }}",
+        "sorted": true
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "status": "string",
+        "date_created": "timestamp",
+        "date_modified": "timestamp",
+        "expiration_date": "timestamp",
+        "version": "string"
+      }
+    },
+    {
+      "name": "templates",
+      "request": {
+        "path": "/templates"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "date_created": "timestamp",
+        "date_modified": "timestamp",
+        "version": "string"
+      }
+    },
+    {
+      "name": "forms",
+      "request": {
+        "path": "/forms"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "status": "string",
+        "created_date": "timestamp",
+        "modified_date": "timestamp",
+        "views": "integer",
+        "responses": "integer",
+        "description": "string"
+      }
+    },
+    {
+      "name": "folders",
+      "request": {
+        "path": "/documents/folders"
+      },
+      "primaryKey": "uuid",
+      "columns": {
+        "uuid": "string",
+        "name": "string",
+        "date_created": "timestamp",
+        "parent_uuid": "string",
+        "has_sub_folders": "boolean"
+      }
+    },
+    {
+      "name": "members",
+      "request": {
+        "path": "/members/"
+      },
+      "primaryKey": "membership_id",
+      "columns": {
+        "membership_id": "string",
+        "user_id": "string",
+        "email": "string",
+        "first_name": "string",
+        "last_name": "string",
+        "is_active": "boolean",
+        "workspace": "string",
+        "role": "string",
+        "date_created": "timestamp",
+        "date_modified": "timestamp"
+      }
+    }
+  ]
+}
