@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-drupal",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Drupal",
+  "description": "A Drupal source for Rosetta Inlet: reads the content of chosen content types, taxonomy terms, users and files of a Drupal site through its JSON:API.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

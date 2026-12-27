@@ -1,0 +1,335 @@
+{
+  "inlet": 1,
+  "type": "source-drupal",
+  "displayName": "Drupal",
+  "description": "Reads the content, taxonomy terms, users and files of a Drupal site through its JSON:API.",
+  "icon": {
+    "badge": "DR",
+    "color": "#0678be"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-drupal",
+  "spec": {
+    "type": "object",
+    "title": "Drupal",
+    "required": [
+      "url",
+      "username",
+      "password"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Site address",
+        "description": "The address of your Drupal site, such as https://www.example.com. The JSON:API module must be switched on.",
+        "order": 0
+      },
+      "username": {
+        "type": "string",
+        "title": "User name",
+        "description": "A Drupal user that may view the content, users and files to read. The HTTP Basic Authentication module must be switched on.",
+        "order": 1
+      },
+      "password": {
+        "type": "string",
+        "title": "Password",
+        "description": "That user's password.",
+        "secret": true,
+        "order": 2
+      },
+      "content_types": {
+        "type": "string",
+        "title": "Content types",
+        "description": "Machine names of the content types to read, separated by commas, such as article,page.",
+        "default": "article,page",
+        "order": 3
+      },
+      "vocabularies": {
+        "type": "string",
+        "title": "Vocabularies",
+        "description": "Machine names of the taxonomy vocabularies to read, separated by commas, such as tags.",
+        "default": "tags",
+        "order": 4
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read content changed from this date on in the first sync, such as 2026-01-01. Leave empty for all of it.",
+        "order": 5
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)(/jsonapi)?/*$', 1) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the site address, starting with https://."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/jsonapi",
+    "headers": {
+      "accept": "application/vnd.api+json"
+    },
+    "auth": {
+      "type": "basic",
+      "username": "{{ (config.username ?? '') | trim }}",
+      "password": "{{ config.password }}"
+    },
+    "error": [
+      "{{ response.errors | map('detail') | first }}",
+      "{{ response.errors | map('title') | first }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/user/user",
+      "query": {
+        "page[limit]": 1
+      }
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "Drupal refused the user name or password ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 403,
+        "message": "Drupal refused the user name or password, or the user may not list users ({{ error ?? 'forbidden' }})."
+      },
+      {
+        "status": 404,
+        "message": "No JSON:API at that address; switch on the JSON:API module."
+      }
+    ],
+    "success": "Connected to the JSON:API of {{ vars.url }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "data",
+    "request": {
+      "query": {
+        "page[limit]": 50
+      }
+    },
+    "paginate": {
+      "type": "next_url",
+      "url": "{{ response.links.next.href }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "nodes",
+      "slices": {
+        "type": "list",
+        "values": "{{ (config.content_types or 'article,page') | replace(' ', '') | split(',') | compact }}"
+      },
+      "request": {
+        "path": "/node/{{ slice.value }}",
+        "query": {
+          "filter[since][condition][path]": "{{ if(start, 'changed', null) }}",
+          "filter[since][condition][operator]": "{{ if(start, '>=', null) }}",
+          "filter[since][condition][value]": "{{ start | unix }}",
+          "sort": "changed"
+        }
+      },
+      "incremental": {
+        "cursor": "changed",
+        "start": "{{ config.start_date }}",
+        "filter": true
+      },
+      "columns": {
+        "id": "string",
+        "changed": {
+          "type": "timestamp",
+          "from": "attributes.changed"
+        },
+        "relationships": "json",
+        "content_type": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "drupal_internal__nid": {
+          "type": "integer",
+          "from": "attributes.drupal_internal__nid"
+        },
+        "title": {
+          "type": "string",
+          "from": "attributes.title"
+        },
+        "status": {
+          "type": "boolean",
+          "from": "attributes.status"
+        },
+        "langcode": {
+          "type": "string",
+          "from": "attributes.langcode"
+        },
+        "created": {
+          "type": "timestamp",
+          "from": "attributes.created"
+        },
+        "promote": {
+          "type": "boolean",
+          "from": "attributes.promote"
+        },
+        "sticky": {
+          "type": "boolean",
+          "from": "attributes.sticky"
+        },
+        "path": {
+          "type": "json",
+          "from": "attributes.path"
+        },
+        "body": {
+          "type": "json",
+          "from": "attributes.body"
+        },
+        "fields": {
+          "type": "json",
+          "from": "attributes"
+        }
+      }
+    },
+    {
+      "name": "taxonomy_terms",
+      "slices": {
+        "type": "list",
+        "values": "{{ (config.vocabularies or 'tags') | replace(' ', '') | split(',') | compact }}"
+      },
+      "request": {
+        "path": "/taxonomy_term/{{ slice.value }}"
+      },
+      "columns": {
+        "id": "string",
+        "changed": {
+          "type": "timestamp",
+          "from": "attributes.changed"
+        },
+        "relationships": "json",
+        "vocabulary": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "drupal_internal__tid": {
+          "type": "integer",
+          "from": "attributes.drupal_internal__tid"
+        },
+        "name": {
+          "type": "string",
+          "from": "attributes.name"
+        },
+        "description": {
+          "type": "json",
+          "from": "attributes.description"
+        },
+        "weight": {
+          "type": "integer",
+          "from": "attributes.weight"
+        },
+        "langcode": {
+          "type": "string",
+          "from": "attributes.langcode"
+        },
+        "status": {
+          "type": "boolean",
+          "from": "attributes.status"
+        },
+        "path": {
+          "type": "json",
+          "from": "attributes.path"
+        }
+      }
+    },
+    {
+      "name": "users",
+      "request": {
+        "path": "/user/user"
+      },
+      "columns": {
+        "id": "string",
+        "changed": {
+          "type": "timestamp",
+          "from": "attributes.changed"
+        },
+        "relationships": "json",
+        "drupal_internal__uid": {
+          "type": "integer",
+          "from": "attributes.drupal_internal__uid"
+        },
+        "name": {
+          "type": "string",
+          "from": "attributes.name"
+        },
+        "display_name": {
+          "type": "string",
+          "from": "attributes.display_name"
+        },
+        "mail": {
+          "type": "string",
+          "from": "attributes.mail"
+        },
+        "status": {
+          "type": "boolean",
+          "from": "attributes.status"
+        },
+        "created": {
+          "type": "timestamp",
+          "from": "attributes.created"
+        },
+        "timezone": {
+          "type": "string",
+          "from": "attributes.timezone"
+        },
+        "langcode": {
+          "type": "string",
+          "from": "attributes.langcode"
+        }
+      }
+    },
+    {
+      "name": "files",
+      "request": {
+        "path": "/file/file"
+      },
+      "columns": {
+        "id": "string",
+        "changed": {
+          "type": "timestamp",
+          "from": "attributes.changed"
+        },
+        "relationships": "json",
+        "drupal_internal__fid": {
+          "type": "integer",
+          "from": "attributes.drupal_internal__fid"
+        },
+        "filename": {
+          "type": "string",
+          "from": "attributes.filename"
+        },
+        "uri": {
+          "type": "json",
+          "from": "attributes.uri"
+        },
+        "filemime": {
+          "type": "string",
+          "from": "attributes.filemime"
+        },
+        "filesize": {
+          "type": "integer",
+          "from": "attributes.filesize"
+        },
+        "status": {
+          "type": "boolean",
+          "from": "attributes.status"
+        },
+        "created": {
+          "type": "timestamp",
+          "from": "attributes.created"
+        }
+      }
+    }
+  ]
+}
