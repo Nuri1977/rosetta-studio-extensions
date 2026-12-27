@@ -1,0 +1,230 @@
+{
+  "inlet": 1,
+  "type": "source-neon",
+  "displayName": "Neon",
+  "description": "Reads the projects, branches, compute endpoints, databases and operations of a Neon account or organization.",
+  "icon": {
+    "badge": "NE",
+    "color": "#00e599"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-neon",
+  "spec": {
+    "type": "object",
+    "title": "Neon",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "In the Neon Console, Account settings → API keys (or Organization settings → API keys) → Create new API key (shown once).",
+        "secret": true,
+        "order": 0
+      },
+      "org_id": {
+        "type": "string",
+        "title": "Organization ID",
+        "description": "Optional: the org-… ID to read projects from, needed with a personal key for an organization's projects. Leave empty for your own projects or an organization key.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "org": "{{ (config.org_id ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Neon API key (Account settings → API keys)."
+    }
+  ],
+  "requester": {
+    "base": "https://console.neon.tech/api/v2",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/projects",
+      "query": {
+        "limit": 1,
+        "org_id": "{{ vars.org or null }}"
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Neon refused the API key ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": [
+          400,
+          404
+        ],
+        "message": "Neon did not accept the organization ID ({{ error ?? 'not found' }})."
+      }
+    ],
+    "success": "Connected to Neon."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "projects",
+      "request": {
+        "path": "/projects",
+        "query": {
+          "limit": 100,
+          "cursor": "{{ page.token }}",
+          "org_id": "{{ vars.org or null }}"
+        }
+      },
+      "records": "projects",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.pagination.cursor }}",
+        "stop": "{{ (response.projects | length) < 100 }}"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "region_id": "string",
+        "platform_id": "string",
+        "provisioner": "string",
+        "pg_version": "integer",
+        "proxy_host": "string",
+        "org_id": "string",
+        "owner_id": "string",
+        "store_passwords": "boolean",
+        "history_retention_seconds": "integer",
+        "active_time": "integer",
+        "cpu_used_sec": "integer",
+        "synthetic_storage_size": "integer",
+        "creation_source": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "branches",
+      "request": {
+        "path": "/projects/{{ slice.parent.id }}/branches"
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "projects"
+      },
+      "records": "branches",
+      "columns": {
+        "id": "string",
+        "project_id": "string",
+        "parent_id": "string",
+        "name": "string",
+        "current_state": "string",
+        "default": "boolean",
+        "protected": "boolean",
+        "logical_size": "integer",
+        "creation_source": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "endpoints",
+      "request": {
+        "path": "/projects/{{ slice.parent.id }}/endpoints"
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "projects"
+      },
+      "records": "endpoints",
+      "columns": {
+        "id": "string",
+        "project_id": "string",
+        "branch_id": "string",
+        "host": "string",
+        "region_id": "string",
+        "type": "string",
+        "current_state": "string",
+        "autoscaling_limit_min_cu": "number",
+        "autoscaling_limit_max_cu": "number",
+        "suspend_timeout_seconds": "integer",
+        "pooler_enabled": "boolean",
+        "disabled": "boolean",
+        "last_active": "timestamp",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "databases",
+      "request": {
+        "path": "/projects/{{ slice.parent.project_id }}/branches/{{ slice.parent.id }}/databases"
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "branches"
+      },
+      "records": "databases",
+      "columns": {
+        "id": "integer",
+        "branch_id": "string",
+        "project_id": {
+          "type": "string",
+          "value": "{{ slice.parent.project_id }}"
+        },
+        "name": "string",
+        "owner_name": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "operations",
+      "request": {
+        "path": "/projects/{{ slice.parent.id }}/operations",
+        "query": {
+          "limit": 100,
+          "cursor": "{{ page.token }}"
+        }
+      },
+      "records": "operations",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.pagination.cursor }}",
+        "stop": "{{ (response.operations | length) < 100 }}"
+      },
+      "columns": {
+        "id": "string",
+        "project_id": "string",
+        "branch_id": "string",
+        "endpoint_id": "string",
+        "action": "string",
+        "status": "string",
+        "failures_count": "integer",
+        "total_duration_ms": "integer",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "projects"
+      }
+    }
+  ]
+}

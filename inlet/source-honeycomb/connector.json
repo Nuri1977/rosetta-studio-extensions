@@ -1,0 +1,197 @@
+{
+  "inlet": 1,
+  "type": "source-honeycomb",
+  "displayName": "Honeycomb",
+  "description": "Reads the datasets, columns, boards, triggers and markers of a Honeycomb environment.",
+  "icon": {
+    "badge": "HC",
+    "color": "#f5a623"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-honeycomb",
+  "spec": {
+    "type": "object",
+    "title": "Honeycomb",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "Configuration API key",
+        "description": "In Honeycomb, Environment settings → API Keys → Create Configuration API Key, with read access to datasets, columns, boards, triggers and markers.",
+        "secret": true,
+        "order": 0
+      },
+      "region": {
+        "type": "string",
+        "title": "Region",
+        "enum": [
+          "US",
+          "EU"
+        ],
+        "default": "US",
+        "description": "US for ui.honeycomb.io, EU for ui.eu1.honeycomb.io.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "host": "{{ config.region == 'EU' and 'api.eu1' or 'api' }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Honeycomb Configuration API key (Environment settings → API Keys)."
+    }
+  ],
+  "requester": {
+    "base": "https://{{ vars.host }}.honeycomb.io/1",
+    "auth": {
+      "type": "header",
+      "name": "X-Honeycomb-Team",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/auth"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Honeycomb refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to the Honeycomb environment {{ response.environment.name }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "",
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "datasets",
+      "request": {
+        "path": "/datasets"
+      },
+      "primaryKey": "slug",
+      "columns": {
+        "slug": "string",
+        "name": "string",
+        "description": "string",
+        "expand_json_depth": "integer",
+        "regular_columns_count": "integer",
+        "last_written_at": "timestamp",
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "name": "columns",
+      "request": {
+        "path": "/columns/{{ slice.parent.slug }}"
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "datasets"
+      },
+      "columns": {
+        "dataset": {
+          "type": "string",
+          "value": "{{ slice.parent.slug }}"
+        },
+        "id": "string",
+        "key_name": "string",
+        "type": "string",
+        "description": "string",
+        "hidden": "boolean",
+        "last_written": "timestamp",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "boards",
+      "request": {
+        "path": "/boards"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "description": "string",
+        "type": "string",
+        "column_layout": "string",
+        "panels": "json",
+        "links": "json"
+      }
+    },
+    {
+      "name": "triggers",
+      "request": {
+        "path": "/triggers/{{ slice.parent.slug }}"
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "datasets"
+      },
+      "columns": {
+        "dataset": {
+          "type": "string",
+          "value": "{{ slice.parent.slug }}"
+        },
+        "id": "string",
+        "name": "string",
+        "description": "string",
+        "disabled": "boolean",
+        "triggered": "boolean",
+        "alert_type": "string",
+        "frequency": "integer",
+        "threshold_op": {
+          "type": "string",
+          "from": "threshold.op"
+        },
+        "threshold_value": {
+          "type": "number",
+          "from": "threshold.value"
+        },
+        "recipients": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "markers",
+      "request": {
+        "path": "/markers/{{ slice.parent.slug }}"
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "datasets"
+      },
+      "columns": {
+        "dataset": {
+          "type": "string",
+          "value": "{{ slice.parent.slug }}"
+        },
+        "id": "string",
+        "type": "string",
+        "message": "string",
+        "url": "string",
+        "color": "string",
+        "start_time": "timestamp",
+        "end_time": "timestamp",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    }
+  ]
+}

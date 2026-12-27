@@ -1,0 +1,209 @@
+{
+  "inlet": 1,
+  "type": "source-clerk",
+  "displayName": "Clerk",
+  "description": "Reads the users, organizations, organization memberships, invitations and allowlist of a Clerk application instance.",
+  "icon": {
+    "badge": "CL",
+    "color": "#6c47ff"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-clerk",
+  "spec": {
+    "type": "object",
+    "title": "Clerk",
+    "required": [
+      "secret_key"
+    ],
+    "properties": {
+      "secret_key": {
+        "type": "string",
+        "title": "Secret key",
+        "description": "In the Clerk Dashboard, Configure → API keys → Secret keys: the sk_live_… (or sk_test_…) key of the instance to read.",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.secret_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Clerk secret key (Configure → API keys)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.clerk.com/v1",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.errors[0].long_message }}",
+      "{{ response.errors[0].message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/users/count"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Clerk refused the secret key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Clerk ({{ response.total_count }} users)."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "users",
+      "request": {
+        "path": "/users",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}",
+          "order_by": "+created_at"
+        }
+      },
+      "records": "",
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "columns": {
+        "id": "string",
+        "external_id": "string",
+        "username": "string",
+        "first_name": "string",
+        "last_name": "string",
+        "primary_email_address_id": "string",
+        "email_addresses": "json",
+        "phone_numbers": "json",
+        "banned": "boolean",
+        "locked": "boolean",
+        "two_factor_enabled": "boolean",
+        "public_metadata": "json",
+        "last_sign_in_at": "timestamp",
+        "last_active_at": "timestamp",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "organizations",
+      "request": {
+        "path": "/organizations",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "records": "data",
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "slug": "string",
+        "members_count": "integer",
+        "max_allowed_memberships": "integer",
+        "admin_delete_enabled": "boolean",
+        "public_metadata": "json",
+        "created_by": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "organization_memberships",
+      "request": {
+        "path": "/organizations/{{ slice.parent.id }}/memberships",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "organizations"
+      },
+      "records": "data",
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "columns": {
+        "id": "string",
+        "organization_id": {
+          "type": "string",
+          "from": "organization.id"
+        },
+        "user_id": {
+          "type": "string",
+          "from": "public_user_data.user_id"
+        },
+        "identifier": {
+          "type": "string",
+          "from": "public_user_data.identifier"
+        },
+        "role": "string",
+        "permissions": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "invitations",
+      "request": {
+        "path": "/invitations",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "records": "",
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "columns": {
+        "id": "string",
+        "email_address": "string",
+        "status": "string",
+        "revoked": "boolean",
+        "public_metadata": "json",
+        "expires_at": "timestamp",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "allowlist_identifiers",
+      "request": {
+        "path": "/allowlist_identifiers"
+      },
+      "records": "",
+      "columns": {
+        "id": "string",
+        "identifier": "string",
+        "identifier_type": "string",
+        "invitation_id": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    }
+  ]
+}
