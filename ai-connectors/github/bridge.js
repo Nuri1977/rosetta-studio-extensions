@@ -1,18 +1,20 @@
 // Passes MCP messages between Studio (stdin and stdout, one JSON message per
 // line) and GitHub's official MCP server (HTTPS), and adds the user's token.
-// Only tools that GitHub marks as read-only get through.
+// Tools that GitHub does not mark as read-only run only when the user, or the
+// chat's Autopilot, allows it: see approvals.js.
 const http = require('node:http');
 const https = require('node:https');
 const readline = require('node:readline');
 const tls = require('node:tls');
+const { ask } = require('./approvals.js');
 
 const SERVER_URL = new URL('https://api.githubcopilot.com/mcp/');
 const TOOLSETS = 'context,repos,issues,pull_requests';
 const TIMEOUT_MS = 120000;
 
-const createBridge = ({ token, send, url = SERVER_URL, agent }) => {
+const createBridge = ({ token, send, approve = async () => false, url = SERVER_URL, agent }) => {
   const client = url.protocol === 'http:' ? http : https; // http: only in the tests
-  const readTools = new Set();
+  const tools = new Map(); // name -> whether it only reads
   let initialize = null;
   let session = null;
   let protocolVersion = null;
@@ -26,7 +28,6 @@ const createBridge = ({ token, send, url = SERVER_URL, agent }) => {
         'Content-Type': 'application/json',
         Accept: 'application/json, text/event-stream',
         Authorization: `Bearer ${token}`,
-        'X-MCP-Readonly': 'true',
         'X-MCP-Toolsets': TOOLSETS,
         ...(session ? { 'Mcp-Session-Id': session } : {}),
         ...(protocolVersion ? { 'MCP-Protocol-Version': protocolVersion } : {}),
@@ -89,26 +90,29 @@ const createBridge = ({ token, send, url = SERVER_URL, agent }) => {
     }
   };
 
-  // Tools that change something are left out, and so are those meant for the
-  // screens of an app. The icons would only make the list longer.
-  const onlyReadTools = (tools) => tools
-    .filter((tool) => tool.annotations?.readOnlyHint === true)
+  // Tools meant for the screens of an app are left out. The icons would only
+  // make the list longer.
+  const forTheAssistant = (listed) => listed
     .filter((tool) => !tool._meta?.ui?.visibility || tool._meta.ui.visibility.includes('model'))
     .map(({ icons, ...tool }) => {
-      readTools.add(tool.name);
+      tools.set(tool.name, tool.annotations?.readOnlyHint === true);
       return tool;
     });
 
   return async (message) => {
     try {
-      if (message.method === 'tools/call' && !readTools.has(message.params?.name)) {
-        throw new Error(`"${message.params?.name}" is not one of the read-only GitHub tools`);
+      if (message.method === 'tools/call') {
+        const { name, arguments: args } = message.params || {};
+        if (!tools.has(name)) throw new Error(`"${name}" is not one of the GitHub tools`);
+        if (!tools.get(name) && !(await approve({ tool: name, args }))) {
+          throw new Error(`The user did not allow ${name}, so nothing was changed on GitHub. Do not try it again unless they ask.`);
+        }
       }
       if (message.method === 'initialize') initialize = message;
       const messages = message.method === 'initialize' ? await start() : await exchangeAgain(message);
       messages.forEach((answer) => {
         if (message.method === 'tools/list' && answer.id === message.id && answer.result?.tools) {
-          send({ ...answer, result: { ...answer.result, tools: onlyReadTools(answer.result.tools) } });
+          send({ ...answer, result: { ...answer.result, tools: forTheAssistant(answer.result.tools) } });
         } else send(answer);
       });
     } catch (error) {
@@ -178,6 +182,7 @@ if (require.main === module) {
   const handle = createBridge({
     token,
     agent: proxyAgent(SERVER_URL.hostname),
+    approve: (question) => ask(process.env.ROSETTA_GITHUB_CONNECTOR_APPROVALS, question),
     send: (message) => process.stdout.write(`${JSON.stringify(message)}\n`),
   });
   // Requests may overlap, but each waits for the start of the session and for

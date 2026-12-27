@@ -7,7 +7,7 @@ How a connector is built:
 - Its `main.js` registers the server with `api.ai.mcp.addServer`. It is then listed under **Settings → AI → MCP Servers** while the extension is on.
 - What it runs is in the extension and uses Studio's own Node (`process.execPath` with `ELECTRON_RUN_AS_NODE=1`), so the user installs nothing. Studio 2.0 is on Electron 31, which is **Node 20**. A server that its maker hosts is reached through a small bridge, as in [github](github).
 - Keys and tokens go in Studio's keystore (`api.studio.SecureStorageService`), as Rosetta Inlet's do. They are never in the code or in `mcp.config.json`. **Studio sends the whole server entry, `env` and `headers` included, to its window**, so a key is not left in there either: see `setServerCommand` in [github/main.js](github/main.js).
-- **Studio gives MCP tools to the assistant in Ask mode as well and asks nothing before they run.** So a connector leaves out tools that change something, unless its README says otherwise.
+- **Studio gives MCP tools to the assistant in Ask mode as well and asks nothing before they run.** So a connector asks for itself before a tool that changes something, with Studio's own prompt (`TerminalConfirmGate`, which follows Autopilot), as [github/approvals.js](github/approvals.js) does, or leaves such tools out.
 - `category` is `ai-connector`; the zip is built with `npm run pack -- ai-connectors/<name>`.
 
 | Extension | Folder | Needs a key |

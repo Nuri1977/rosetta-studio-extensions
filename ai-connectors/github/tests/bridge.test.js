@@ -11,7 +11,7 @@ const TOOLS = [
 ];
 
 // A stand-in for GitHub's server. `answer` may take over a request.
-const setup = async (t, answer = () => null) => {
+const setup = async (t, answer = () => null, approve = undefined) => {
   const seen = [];
   let sessions = 0;
   const server = http.createServer((request, response) => {
@@ -37,7 +37,7 @@ const setup = async (t, answer = () => null) => {
   await new Promise((resolve) => { server.listen(0, '127.0.0.1', resolve); });
   t.after(() => server.close());
   const sent = [];
-  const handle = createBridge({ token: 'secret-token', url: new URL(`http://127.0.0.1:${server.address().port}/`), send: (m) => sent.push(m) });
+  const handle = createBridge({ token: 'secret-token', approve, url: new URL(`http://127.0.0.1:${server.address().port}/`), send: (m) => sent.push(m) });
   let id = 0;
   const ask = async (method, params) => {
     id += 1;
@@ -47,32 +47,47 @@ const setup = async (t, answer = () => null) => {
   return { ask, seen, handle, sent, url: new URL(`http://127.0.0.1:${server.address().port}/`) };
 };
 
-test('asks for read-only tools and sends the token and the session', async (t) => {
+test('sends the token and the session', async (t) => {
   const { ask, seen } = await setup(t);
   await ask('initialize', {});
   await ask('tools/list');
   assert.equal(seen[0].headers.authorization, 'Bearer secret-token');
-  assert.ok(seen.every(({ headers }) => headers['x-mcp-readonly'] === 'true'));
   assert.equal(seen[1].headers['mcp-session-id'], 's1');
   assert.equal(seen[1].headers['mcp-protocol-version'], '2025-06-18');
 });
 
-test('lists only tools that read, and refuses the others before GitHub sees them', async (t) => {
-  const { ask, seen } = await setup(t);
+test('lists the tools for the assistant and runs those that read without asking', async (t) => {
+  const asked = [];
+  const { ask } = await setup(t, undefined, async (question) => { asked.push(question); return false; });
   await ask('initialize', {});
-  assert.deepEqual((await ask('tools/list')).result.tools, [{ name: 'list_commits', annotations: { readOnlyHint: true } }]);
+  const { tools } = (await ask('tools/list')).result;
+  assert.deepEqual(tools.map(({ name }) => name), ['list_commits', 'create_branch', 'unmarked']);
+  assert.ok(tools.every((tool) => !tool.icons));
   assert.deepEqual((await ask('tools/call', { name: 'list_commits' })).result, { ok: { name: 'list_commits' } });
+  assert.deepEqual(asked, []);
+});
+
+test('asks before a tool that may change something, and GitHub does not see a refused one', async (t) => {
+  const asked = [];
+  let allow = false;
+  const { ask, seen } = await setup(t, undefined, async (question) => { asked.push(question); return allow; });
+  await ask('initialize', {});
+  await ask('tools/list');
   const before = seen.length;
-  for (const name of ['create_branch', 'unmarked', 'ui_get']) {
-    assert.match((await ask('tools/call', { name })).error.message, /not one of the read-only/); // eslint-disable-line no-await-in-loop
-  }
+  const call = { name: 'create_branch', arguments: { owner: 'a', repo: 'b', branch: 'c' } };
+  assert.match((await ask('tools/call', call)).error.message, /did not allow create_branch/);
+  assert.match((await ask('tools/call', { name: 'unmarked' })).error.message, /did not allow unmarked/);
+  assert.match((await ask('tools/call', { name: 'ui_get' })).error.message, /not one of the GitHub tools/);
   assert.equal(seen.length, before);
+  assert.deepEqual(asked[0], { tool: 'create_branch', args: call.arguments });
+  allow = true;
+  assert.deepEqual((await ask('tools/call', call)).result, { ok: call });
 });
 
 test('starts a new session when GitHub has forgotten the old one', async (t) => {
   const { ask } = await setup(t, (message, headers) => (message.method === 'tools/list' && headers['mcp-session-id'] === 's1' ? 404 : null));
   await ask('initialize', {});
-  assert.equal((await ask('tools/list')).result.tools.length, 1);
+  assert.equal((await ask('tools/list')).result.tools.length, 3);
 });
 
 test('says what is wrong with a refused token, without the token in it', async (t) => {

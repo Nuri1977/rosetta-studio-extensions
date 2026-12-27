@@ -37,11 +37,11 @@ window.rosettaStudio.define('rosetta-studio.github', ['react', '@mui/material'],
     );
 
     return h(Mui.Stack, { spacing: 2, sx: { maxWidth: 720 } },
-      h(Mui.Typography, { variant: 'body2' }, 'The AI assistant reads GitHub with a token of yours. It can only read, whatever the token allows.'),
+      h(Mui.Typography, { variant: 'body2' }, 'The AI assistant works on GitHub with a token of yours. Before it changes anything it asks you in the chat, unless the chat is on Autopilot or you chose "Allow for this chat".'),
       h(Mui.Typography, { variant: 'body2', component: 'div' },
         'Create a fine-grained token at ',
         h(Mui.Link, { href: TOKEN_PAGE, target: '_blank', rel: 'noreferrer' }, TOKEN_PAGE),
-        ', for the repositories the assistant may read, with these repository permissions set to Read-only: Contents, Issues, Pull requests and Metadata.'),
+        ', for the repositories the assistant may use, with these repository permissions: Contents, Issues and Pull requests set to Read and write, and Metadata. Set them to Read-only if it should never change anything.'),
       saved === null ? null : h(Mui.Box, null, h(Mui.Chip, { size: 'small', color: saved ? 'success' : 'default', label: saved ? 'Token saved' : 'No token saved' })),
       h(Mui.Stack, { direction: 'row', spacing: 1 },
         h(Mui.TextField, {

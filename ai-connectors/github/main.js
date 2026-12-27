@@ -1,8 +1,8 @@
 // GitHub: adds GitHub's official MCP server to Settings > AI Settings >
-// MCP Servers,
-// read-only. GitHub hosts that server, so what runs here is bridge.js, with
+// MCP Servers. GitHub hosts that server, so what runs here is bridge.js, with
 // Studio's own Node: it passes the messages on and adds the user's token.
 const path = require('node:path');
+const { createApprover, listen } = require('./approvals.js');
 const { checkToken } = require('./bridge.js');
 
 // Not "github": a server the user added under that name would be replaced.
@@ -17,9 +17,14 @@ exports.activate = async (api, check = checkToken) => {
   // Studio's program then runs as plain Node instead of opening a window.
   const env = { ELECTRON_RUN_AS_NODE: '1' };
 
+  // Where the bridge asks before it changes something.
+  const approvals = await listen(createApprover(api.studio));
+  api.subscriptions.push(approvals);
+  env.ROSETTA_GITHUB_CONNECTOR_APPROVALS = approvals.address;
+
   api.ai.mcp.addServer(SERVER_ID, {
     name: 'GitHub',
-    description: 'Read repositories, files, commits, issues and pull requests on GitHub (read-only)',
+    description: 'Read and change repositories, files, issues and pull requests on GitHub. Changes ask first, except in Autopilot',
     disabled: false,
     transport: 'stdio',
     command: process.execPath,

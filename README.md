@@ -860,7 +860,7 @@ Each one adds an MCP server to **Settings → AI → MCP Servers** while it is s
 
 | Extension | Id | Tier | Adds |
 |---|---|---|---|
-| [GitHub](ai-connectors/github) | `rosetta-studio.github` | official | Read repositories, files, commits, issues and pull requests (GitHub's official MCP server); read-only, needs a GitHub token |
+| [GitHub](ai-connectors/github) | `rosetta-studio.github` | official | Read and change repositories, files, issues and pull requests (GitHub's official MCP server); asks before changes except in Autopilot, needs a GitHub token |
 
 ### Test evidence
 
