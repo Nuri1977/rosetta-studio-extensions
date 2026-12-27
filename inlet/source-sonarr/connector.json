@@ -1,0 +1,388 @@
+{
+  "inlet": 1,
+  "type": "source-sonarr",
+  "displayName": "Sonarr",
+  "description": "Reads the series, episodes, download history, queue, quality profiles and tags of a Sonarr server.",
+  "icon": {
+    "badge": "SO",
+    "color": "#35c5f4"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-sonarr",
+  "spec": {
+    "type": "object",
+    "title": "Sonarr",
+    "required": [
+      "url",
+      "api_key"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Server address",
+        "description": "The address you open Sonarr at, such as http://192.168.1.10:8989 (with the URL base if you set one).",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "In Sonarr, Settings → General → Security → API Key.",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)/*$', 1) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the Sonarr server address, starting with http:// or https://."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste the Sonarr API key."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}",
+    "auth": {
+      "type": "header",
+      "name": "X-Api-Key",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/api/v3/system/status"
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "Sonarr refused the API key."
+      },
+      {
+        "status": 404,
+        "message": "No Sonarr API at that address; check the address and its URL base."
+      }
+    ],
+    "fail": [
+      {
+        "when": "{{ response.appName != 'Sonarr' }}",
+        "message": "That address answers, but it is not Sonarr."
+      }
+    ],
+    "success": "Connected to Sonarr {{ response.version }}."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "primaryKey": "id"
+  },
+  "streams": [
+    {
+      "name": "series",
+      "request": {
+        "path": "/api/v3/series"
+      },
+      "records": "",
+      "columns": {
+        "id": "integer",
+        "title": "string",
+        "sort_title": {
+          "type": "string",
+          "from": "sortTitle"
+        },
+        "status": "string",
+        "ended": "boolean",
+        "overview": "string",
+        "network": "string",
+        "air_time": {
+          "type": "string",
+          "from": "airTime"
+        },
+        "year": "integer",
+        "first_aired": {
+          "type": "timestamp",
+          "from": "firstAired"
+        },
+        "last_aired": {
+          "type": "timestamp",
+          "from": "lastAired"
+        },
+        "series_type": {
+          "type": "string",
+          "from": "seriesType"
+        },
+        "runtime": "integer",
+        "tvdb_id": {
+          "type": "integer",
+          "from": "tvdbId"
+        },
+        "tv_maze_id": {
+          "type": "integer",
+          "from": "tvMazeId"
+        },
+        "tmdb_id": {
+          "type": "integer",
+          "from": "tmdbId"
+        },
+        "imdb_id": {
+          "type": "string",
+          "from": "imdbId"
+        },
+        "monitored": "boolean",
+        "season_folder": {
+          "type": "boolean",
+          "from": "seasonFolder"
+        },
+        "quality_profile_id": {
+          "type": "integer",
+          "from": "qualityProfileId"
+        },
+        "path": "string",
+        "root_folder_path": {
+          "type": "string",
+          "from": "rootFolderPath"
+        },
+        "certification": "string",
+        "genres": "json",
+        "tags": "json",
+        "seasons": "json",
+        "statistics": "json",
+        "ratings": "json",
+        "added": "timestamp"
+      }
+    },
+    {
+      "name": "episodes",
+      "request": {
+        "path": "/api/v3/episode",
+        "query": {
+          "seriesId": "{{ slice.parent.id }}"
+        }
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "series"
+      },
+      "records": "",
+      "columns": {
+        "id": "integer",
+        "series_id": {
+          "type": "integer",
+          "from": "seriesId"
+        },
+        "tvdb_id": {
+          "type": "integer",
+          "from": "tvdbId"
+        },
+        "episode_file_id": {
+          "type": "integer",
+          "from": "episodeFileId"
+        },
+        "season_number": {
+          "type": "integer",
+          "from": "seasonNumber"
+        },
+        "episode_number": {
+          "type": "integer",
+          "from": "episodeNumber"
+        },
+        "absolute_episode_number": {
+          "type": "integer",
+          "from": "absoluteEpisodeNumber"
+        },
+        "title": "string",
+        "air_date": {
+          "type": "date",
+          "from": "airDate"
+        },
+        "air_date_utc": {
+          "type": "timestamp",
+          "from": "airDateUtc"
+        },
+        "runtime": "integer",
+        "overview": "string",
+        "has_file": {
+          "type": "boolean",
+          "from": "hasFile"
+        },
+        "monitored": "boolean",
+        "finale_type": {
+          "type": "string",
+          "from": "finaleType"
+        }
+      }
+    },
+    {
+      "name": "history",
+      "request": {
+        "path": "/api/v3/history",
+        "query": {
+          "page": "{{ page.number }}",
+          "pageSize": 100,
+          "sortKey": "date",
+          "sortDirection": "descending"
+        }
+      },
+      "records": "records",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "startAt": 1,
+        "stop": "{{ response.page * response.pageSize >= response.totalRecords or (response.records | length) == 0 or (response.records[-1].date | unix) < ((start ?? '1970-01-01T00:00:00Z') | unix) }}"
+      },
+      "incremental": {
+        "cursor": "date",
+        "filter": true
+      },
+      "columns": {
+        "id": "integer",
+        "episode_id": {
+          "type": "integer",
+          "from": "episodeId"
+        },
+        "series_id": {
+          "type": "integer",
+          "from": "seriesId"
+        },
+        "source_title": {
+          "type": "string",
+          "from": "sourceTitle"
+        },
+        "event_type": {
+          "type": "string",
+          "from": "eventType"
+        },
+        "date": "timestamp",
+        "download_id": {
+          "type": "string",
+          "from": "downloadId"
+        },
+        "quality": "json",
+        "languages": "json",
+        "custom_formats": {
+          "type": "json",
+          "from": "customFormats"
+        },
+        "custom_format_score": {
+          "type": "integer",
+          "from": "customFormatScore"
+        },
+        "quality_cutoff_not_met": {
+          "type": "boolean",
+          "from": "qualityCutoffNotMet"
+        },
+        "data": "json"
+      }
+    },
+    {
+      "name": "queue",
+      "request": {
+        "path": "/api/v3/queue",
+        "query": {
+          "page": "{{ page.number }}",
+          "pageSize": 100
+        }
+      },
+      "records": "records",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "startAt": 1,
+        "stop": "{{ response.page * response.pageSize >= response.totalRecords }}"
+      },
+      "columns": {
+        "id": "integer",
+        "series_id": {
+          "type": "integer",
+          "from": "seriesId"
+        },
+        "episode_id": {
+          "type": "integer",
+          "from": "episodeId"
+        },
+        "season_number": {
+          "type": "integer",
+          "from": "seasonNumber"
+        },
+        "title": "string",
+        "status": "string",
+        "tracked_download_status": {
+          "type": "string",
+          "from": "trackedDownloadStatus"
+        },
+        "tracked_download_state": {
+          "type": "string",
+          "from": "trackedDownloadState"
+        },
+        "protocol": "string",
+        "download_client": {
+          "type": "string",
+          "from": "downloadClient"
+        },
+        "indexer": "string",
+        "size": "number",
+        "sizeleft": "number",
+        "timeleft": "string",
+        "estimated_completion_time": {
+          "type": "timestamp",
+          "from": "estimatedCompletionTime"
+        },
+        "added": "timestamp",
+        "quality": "json",
+        "error_message": {
+          "type": "string",
+          "from": "errorMessage"
+        }
+      }
+    },
+    {
+      "name": "quality_profiles",
+      "request": {
+        "path": "/api/v3/qualityprofile"
+      },
+      "records": "",
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "upgrade_allowed": {
+          "type": "boolean",
+          "from": "upgradeAllowed"
+        },
+        "cutoff": "integer",
+        "min_format_score": {
+          "type": "integer",
+          "from": "minFormatScore"
+        },
+        "cutoff_format_score": {
+          "type": "integer",
+          "from": "cutoffFormatScore"
+        },
+        "items": "json",
+        "format_items": {
+          "type": "json",
+          "from": "formatItems"
+        }
+      }
+    },
+    {
+      "name": "tags",
+      "request": {
+        "path": "/api/v3/tag"
+      },
+      "records": "",
+      "columns": {
+        "id": "integer",
+        "label": "string"
+      }
+    }
+  ]
+}
