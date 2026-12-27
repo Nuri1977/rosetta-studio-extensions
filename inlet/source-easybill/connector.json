@@ -1,0 +1,263 @@
+{
+  "inlet": 1,
+  "type": "source-easybill",
+  "displayName": "easybill",
+  "description": "Reads the customers, customer groups, documents, payments, positions, projects, tasks and time entries of an easybill account.",
+  "icon": {
+    "badge": "EB",
+    "color": "#0d6bb5"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-easybill",
+  "spec": {
+    "type": "object",
+    "title": "easybill",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "In easybill, Settings → API → API key (the API comes with the Business plan or the API add-on). It reads the whole account.",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste an easybill API key (Settings → API)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.easybill.de/rest/v1",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/customers",
+      "query": {
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "easybill refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to easybill ({{ response.total }} customers)."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "items",
+    "paginate": {
+      "type": "page_number",
+      "size": 1000,
+      "startAt": 1,
+      "stop": "{{ response.page >= response.pages }}"
+    },
+    "request": {
+      "query": {
+        "page": "{{ page.number }}",
+        "limit": 1000
+      }
+    }
+  },
+  "streams": [
+    {
+      "name": "customers",
+      "request": {
+        "path": "/customers"
+      },
+      "columns": {
+        "id": "integer",
+        "number": "string",
+        "display_name": "string",
+        "company_name": "string",
+        "salutation": "integer",
+        "first_name": "string",
+        "last_name": "string",
+        "emails": {
+          "type": "json",
+          "from": "emails"
+        },
+        "phone_1": "string",
+        "street": "string",
+        "zip_code": "string",
+        "city": "string",
+        "state": "string",
+        "country": "string",
+        "vat_identifier": "string",
+        "tax_number": "string",
+        "group_id": "integer",
+        "payment_options": "integer",
+        "note": "string",
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "name": "customer_groups",
+      "request": {
+        "path": "/customer-groups"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "number": "string",
+        "description": "string",
+        "display_name": "string"
+      }
+    },
+    {
+      "name": "documents",
+      "request": {
+        "path": "/documents"
+      },
+      "columns": {
+        "id": "integer",
+        "number": "string",
+        "type": "string",
+        "status": "string",
+        "title": "string",
+        "customer_id": "integer",
+        "project_id": "integer",
+        "ref_id": "integer",
+        "cancel_id": "integer",
+        "currency": "string",
+        "amount": "integer",
+        "amount_net": "integer",
+        "paid_amount": "integer",
+        "is_draft": "boolean",
+        "is_archive": "boolean",
+        "is_replica": "boolean",
+        "due_in_days": "integer",
+        "external_id": "string",
+        "items": {
+          "type": "json",
+          "from": "items"
+        },
+        "document_date": "date",
+        "due_date": "date",
+        "paid_at": "date",
+        "edited_at": "timestamp",
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "name": "document_payments",
+      "request": {
+        "path": "/document-payments"
+      },
+      "columns": {
+        "id": "integer",
+        "document_id": "integer",
+        "amount": "integer",
+        "type": "string",
+        "provider": "string",
+        "reference": "string",
+        "notice": "string",
+        "is_overdue_fee": "boolean",
+        "payment_at": "date"
+      }
+    },
+    {
+      "name": "positions",
+      "request": {
+        "path": "/positions"
+      },
+      "columns": {
+        "id": "integer",
+        "number": "string",
+        "type": "string",
+        "description": "string",
+        "unit": "string",
+        "sale_price": "number",
+        "purchase_price": "number",
+        "vat_percent": "number",
+        "group_id": "integer",
+        "archived": "boolean",
+        "stock": "string",
+        "stock_count": "number",
+        "note": "string"
+      }
+    },
+    {
+      "name": "projects",
+      "request": {
+        "path": "/projects"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "customer_id": "integer",
+        "status": "string",
+        "budget_amount": "integer",
+        "budget_time": "integer",
+        "consumed_amount": "integer",
+        "consumed_time": "integer",
+        "hourly_rate": "integer",
+        "login_id": "integer",
+        "note": "string",
+        "due_at": "date"
+      }
+    },
+    {
+      "name": "tasks",
+      "request": {
+        "path": "/tasks"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "project_id": "integer",
+        "customer_id": "integer",
+        "document_id": "integer",
+        "status": "string",
+        "status_percent": "integer",
+        "priority": "string",
+        "category": "string",
+        "description": "string",
+        "login_id": "integer",
+        "start_at": "timestamp",
+        "end_at": "timestamp",
+        "finish_at": "timestamp",
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "name": "time_trackings",
+      "request": {
+        "path": "/time-trackings"
+      },
+      "columns": {
+        "id": "integer",
+        "project_id": "integer",
+        "position_id": "integer",
+        "login_id": "integer",
+        "description": "string",
+        "note": "string",
+        "timer_value": "integer",
+        "hourly_rate": "integer",
+        "number": "string",
+        "date_from_at": "timestamp",
+        "date_thru_at": "timestamp",
+        "cleared_at": "timestamp",
+        "created_at": "timestamp"
+      }
+    }
+  ]
+}
