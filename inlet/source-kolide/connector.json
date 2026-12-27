@@ -1,0 +1,228 @@
+{
+  "inlet": 1,
+  "type": "source-kolide",
+  "displayName": "Kolide (1Password Device Trust)",
+  "description": "Reads the devices, people, issues, checks and audit log of a Kolide (1Password Device Trust) account.",
+  "icon": {
+    "badge": "KO",
+    "color": "#5b3fd9"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-kolide",
+  "spec": {
+    "type": "object",
+    "title": "Kolide",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "An API key from Settings → Developers → API Keys. Only admins with Full Access can make one; a read-only key is enough.",
+        "secret": true,
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read audit log entries from this date on the first sync, such as 2026-12-01. Leave empty for the whole audit log.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Enter a Kolide API key."
+    }
+  ],
+  "requester": {
+    "base": "https://api.kolide.com",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.key }}"
+    },
+    "headers": {
+      "X-Kolide-Api-Version": "2026-04-07"
+    },
+    "error": [
+      "{{ response.error }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/people",
+      "query": {
+        "per_page": 1
+      }
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "Kolide refused the API key ({{ error ?? \"unauthorized\" }})."
+      },
+      {
+        "status": 403,
+        "message": "This Kolide API key may not read people ({{ error ?? \"forbidden\" }})."
+      }
+    ],
+    "success": "Connected to Kolide."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "data",
+    "paginate": {
+      "type": "token",
+      "token": "{{ response.pagination.next_cursor }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "devices",
+      "request": {
+        "path": "/devices",
+        "query": {
+          "per_page": 100,
+          "cursor": "{{ page.token }}",
+          "expand": "registered_owner"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "device_type": "string",
+        "form_factor": "string",
+        "operating_system": "string",
+        "hardware_model": "string",
+        "serial": "string",
+        "hardware_uuid": "string",
+        "auth_state": "string",
+        "authentication_mode": {
+          "type": "string",
+          "from": "auth_configuration.authentication_mode"
+        },
+        "owner_id": {
+          "type": "string",
+          "from": "registered_owner_info.identifier"
+        },
+        "owner_email": {
+          "type": "string",
+          "from": "registered_owner_info.email"
+        },
+        "note": "string",
+        "registered_at": "timestamp",
+        "last_authenticated_at": "timestamp",
+        "last_seen_at": "timestamp",
+        "will_block_at": "timestamp"
+      }
+    },
+    {
+      "name": "people",
+      "request": {
+        "path": "/people",
+        "query": {
+          "per_page": 100,
+          "cursor": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "email": "string",
+        "has_registered_device": "boolean",
+        "usernames": "json",
+        "created_at": "timestamp",
+        "last_authenticated_at": "timestamp"
+      }
+    },
+    {
+      "name": "issues",
+      "request": {
+        "path": "/issues",
+        "query": {
+          "per_page": 100,
+          "cursor": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "title": "string",
+        "issue_key": "string",
+        "issue_value": "string",
+        "value": "json",
+        "exempted": "boolean",
+        "device_id": {
+          "type": "string",
+          "from": "device_information.identifier"
+        },
+        "check_id": {
+          "type": "string",
+          "from": "check_information.identifier"
+        },
+        "detected_at": "timestamp",
+        "resolved_at": "timestamp",
+        "blocks_device_at": "timestamp",
+        "last_rechecked_at": "timestamp"
+      }
+    },
+    {
+      "name": "checks",
+      "request": {
+        "path": "/checks",
+        "query": {
+          "per_page": 100,
+          "cursor": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "slug": "string",
+        "type": "string",
+        "description": "string",
+        "issue_title": "string",
+        "compatible_platforms": "json",
+        "topics": "json",
+        "check_tags": "json",
+        "percent_passing": "integer",
+        "kolide_provided": "boolean",
+        "blocks_auth_configuration": "json",
+        "targeting_configuration": "json"
+      }
+    },
+    {
+      "name": "audit_logs",
+      "request": {
+        "path": "/audit_logs",
+        "query": {
+          "per_page": 100,
+          "cursor": "{{ page.token }}",
+          "query": "{{ if(start, concat('timestamp>', start | iso), null) }}"
+        }
+      },
+      "incremental": {
+        "cursor": "timestamp",
+        "start": "{{ config.start_date }}",
+        "filter": true
+      },
+      "columns": {
+        "id": "string",
+        "timestamp": "timestamp",
+        "description": "string",
+        "actor_name": "string",
+        "actor_email": {
+          "type": "string",
+          "from": "actor_info.actor_email"
+        },
+        "actor_type": {
+          "type": "string",
+          "from": "actor_info.actor_type"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,477 @@
+{
+  "inlet": 1,
+  "type": "source-zabbix",
+  "displayName": "Zabbix",
+  "description": "Reads the host groups, hosts, triggers, current problems, events, maintenance periods and users of a Zabbix server.",
+  "icon": {
+    "badge": "ZB",
+    "color": "#d40000"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-zabbix",
+  "spec": {
+    "type": "object",
+    "title": "Zabbix",
+    "required": [
+      "url",
+      "token"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Zabbix frontend address",
+        "description": "The address of the Zabbix web frontend, such as https://zabbix.example.com (the API is api_jsonrpc.php under it).",
+        "order": 0
+      },
+      "token": {
+        "type": "string",
+        "title": "API token",
+        "description": "An API token from Users → API tokens (Zabbix 6.4 or later).",
+        "secret": true,
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "How far back to read events on the first sync, such as 2026-01-01. Leave empty for every event Zabbix keeps.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)(/api_jsonrpc\\.php)?/*$', 1) }}",
+    "token": "{{ (config.token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the Zabbix frontend address, starting with http:// or https://."
+    },
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Enter a Zabbix API token."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.error.data }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "method": "POST",
+      "path": "/api_jsonrpc.php",
+      "json": {
+        "jsonrpc": "2.0",
+        "method": "hostgroup.get",
+        "params": {
+          "output": [
+            "groupid"
+          ],
+          "limit": 1
+        },
+        "id": 1
+      }
+    },
+    "fail": [
+      {
+        "when": "{{ response.error }}",
+        "message": "Zabbix refused the request ({{ response.error.data ?? response.error.message }}); check the API token, which needs Zabbix 6.4 or later."
+      }
+    ],
+    "success": "Connected to Zabbix."
+  },
+  "streams": [
+    {
+      "name": "host_groups",
+      "request": {
+        "method": "POST",
+        "path": "/api_jsonrpc.php",
+        "json": {
+          "jsonrpc": "2.0",
+          "method": "hostgroup.get",
+          "params": {
+            "output": "extend"
+          },
+          "id": 1
+        }
+      },
+      "records": "{{ zbxOk(response) }}",
+      "paginate": {
+        "type": "none"
+      },
+      "primaryKey": "groupid",
+      "columns": {
+        "groupid": "string",
+        "name": "string",
+        "flags": {
+          "type": "integer",
+          "value": "{{ record.flags | int }}"
+        },
+        "uuid": "string"
+      }
+    },
+    {
+      "name": "hosts",
+      "request": {
+        "method": "POST",
+        "path": "/api_jsonrpc.php",
+        "json": {
+          "jsonrpc": "2.0",
+          "method": "host.get",
+          "params": {
+            "output": "extend",
+            "selectHostGroups": [
+              "groupid",
+              "name"
+            ],
+            "selectInterfaces": [
+              "interfaceid",
+              "ip",
+              "dns",
+              "port",
+              "type",
+              "main",
+              "available"
+            ],
+            "selectTags": "extend"
+          },
+          "id": 1
+        }
+      },
+      "records": "{{ zbxOk(response) }}",
+      "paginate": {
+        "type": "none"
+      },
+      "primaryKey": "hostid",
+      "columns": {
+        "hostid": "string",
+        "host": "string",
+        "name": "string",
+        "description": "string",
+        "status": {
+          "type": "integer",
+          "value": "{{ record.status | int }}"
+        },
+        "maintenance_status": {
+          "type": "integer",
+          "value": "{{ record.maintenance_status | int }}"
+        },
+        "maintenanceid": "string",
+        "active_available": {
+          "type": "integer",
+          "value": "{{ record.active_available | int }}"
+        },
+        "proxyid": "string",
+        "monitored_by": {
+          "type": "integer",
+          "value": "{{ record.monitored_by | int }}"
+        },
+        "inventory_mode": {
+          "type": "integer",
+          "value": "{{ record.inventory_mode | int }}"
+        },
+        "flags": {
+          "type": "integer",
+          "value": "{{ record.flags | int }}"
+        },
+        "hostgroups": "json",
+        "interfaces": "json",
+        "tags": "json"
+      }
+    },
+    {
+      "name": "triggers",
+      "request": {
+        "method": "POST",
+        "path": "/api_jsonrpc.php",
+        "json": {
+          "jsonrpc": "2.0",
+          "method": "trigger.get",
+          "params": {
+            "output": "extend",
+            "expandDescription": true,
+            "selectHosts": [
+              "hostid"
+            ],
+            "selectTags": "extend"
+          },
+          "id": 1
+        }
+      },
+      "records": "{{ zbxOk(response) }}",
+      "paginate": {
+        "type": "none"
+      },
+      "primaryKey": "triggerid",
+      "columns": {
+        "triggerid": "string",
+        "description": "string",
+        "expression": "string",
+        "event_name": "string",
+        "priority": {
+          "type": "integer",
+          "value": "{{ record.priority | int }}"
+        },
+        "status": {
+          "type": "integer",
+          "value": "{{ record.status | int }}"
+        },
+        "value": {
+          "type": "integer",
+          "value": "{{ record.value | int }}"
+        },
+        "state": {
+          "type": "integer",
+          "value": "{{ record.state | int }}"
+        },
+        "error": "string",
+        "lastchange": {
+          "type": "timestamp",
+          "value": "{{ if((record.lastchange ?? '0') != '0', record.lastchange | int, null) }}"
+        },
+        "flags": {
+          "type": "integer",
+          "value": "{{ record.flags | int }}"
+        },
+        "manual_close": {
+          "type": "integer",
+          "value": "{{ record.manual_close | int }}"
+        },
+        "url": "string",
+        "comments": "string",
+        "hosts": "json",
+        "tags": "json"
+      }
+    },
+    {
+      "name": "problems",
+      "request": {
+        "method": "POST",
+        "path": "/api_jsonrpc.php",
+        "json": {
+          "jsonrpc": "2.0",
+          "method": "problem.get",
+          "params": {
+            "output": "extend",
+            "selectTags": "extend",
+            "sortfield": [
+              "eventid"
+            ],
+            "sortorder": "DESC"
+          },
+          "id": 1
+        }
+      },
+      "records": "{{ zbxOk(response) }}",
+      "paginate": {
+        "type": "none"
+      },
+      "primaryKey": "eventid",
+      "columns": {
+        "eventid": "string",
+        "source": {
+          "type": "integer",
+          "value": "{{ record.source | int }}"
+        },
+        "object": {
+          "type": "integer",
+          "value": "{{ record.object | int }}"
+        },
+        "objectid": "string",
+        "name": "string",
+        "severity": {
+          "type": "integer",
+          "value": "{{ record.severity | int }}"
+        },
+        "clock": {
+          "type": "timestamp",
+          "value": "{{ if((record.clock ?? '0') != '0', record.clock | int, null) }}"
+        },
+        "r_eventid": "string",
+        "r_clock": {
+          "type": "timestamp",
+          "value": "{{ if((record.r_clock ?? '0') != '0', record.r_clock | int, null) }}"
+        },
+        "acknowledged": {
+          "type": "boolean",
+          "value": "{{ record.acknowledged == '1' }}"
+        },
+        "suppressed": {
+          "type": "boolean",
+          "value": "{{ record.suppressed == '1' }}"
+        },
+        "opdata": "string",
+        "tags": "json"
+      }
+    },
+    {
+      "name": "events",
+      "request": {
+        "method": "POST",
+        "path": "/api_jsonrpc.php",
+        "json": {
+          "jsonrpc": "2.0",
+          "method": "event.get",
+          "params": {
+            "output": "extend",
+            "source": 0,
+            "object": 0,
+            "selectTags": "extend",
+            "sortfield": [
+              "eventid"
+            ],
+            "sortorder": "ASC",
+            "limit": 1000,
+            "eventid_from": "{{ page.token }}",
+            "time_from": "{{ if(start, start | unix, null) }}"
+          },
+          "id": 1
+        }
+      },
+      "records": "{{ zbxOk(response) }}",
+      "paginate": {
+        "type": "token",
+        "token": "{{ if((response.result | length) == 1000, (page.lastRecord.eventid | int) + 1, null) }}"
+      },
+      "primaryKey": "eventid",
+      "incremental": {
+        "cursor": "clock",
+        "start": "{{ config.start_date }}",
+        "filter": true
+      },
+      "columns": {
+        "eventid": "string",
+        "source": {
+          "type": "integer",
+          "value": "{{ record.source | int }}"
+        },
+        "object": {
+          "type": "integer",
+          "value": "{{ record.object | int }}"
+        },
+        "objectid": "string",
+        "name": "string",
+        "value": {
+          "type": "integer",
+          "value": "{{ record.value | int }}"
+        },
+        "severity": {
+          "type": "integer",
+          "value": "{{ record.severity | int }}"
+        },
+        "clock": {
+          "type": "timestamp",
+          "value": "{{ if((record.clock ?? '0') != '0', record.clock | int, null) }}"
+        },
+        "acknowledged": {
+          "type": "boolean",
+          "value": "{{ record.acknowledged == '1' }}"
+        },
+        "r_eventid": "string",
+        "c_eventid": "string",
+        "cause_eventid": "string",
+        "opdata": "string",
+        "suppressed": {
+          "type": "boolean",
+          "value": "{{ record.suppressed == '1' }}"
+        },
+        "tags": "json"
+      }
+    },
+    {
+      "name": "maintenances",
+      "request": {
+        "method": "POST",
+        "path": "/api_jsonrpc.php",
+        "json": {
+          "jsonrpc": "2.0",
+          "method": "maintenance.get",
+          "params": {
+            "output": "extend",
+            "selectHostGroups": [
+              "groupid"
+            ],
+            "selectHosts": [
+              "hostid"
+            ],
+            "selectTimeperiods": "extend"
+          },
+          "id": 1
+        }
+      },
+      "records": "{{ zbxOk(response) }}",
+      "paginate": {
+        "type": "none"
+      },
+      "primaryKey": "maintenanceid",
+      "columns": {
+        "maintenanceid": "string",
+        "name": "string",
+        "description": "string",
+        "maintenance_type": {
+          "type": "integer",
+          "value": "{{ record.maintenance_type | int }}"
+        },
+        "active_since": {
+          "type": "timestamp",
+          "value": "{{ if((record.active_since ?? '0') != '0', record.active_since | int, null) }}"
+        },
+        "active_till": {
+          "type": "timestamp",
+          "value": "{{ if((record.active_till ?? '0') != '0', record.active_till | int, null) }}"
+        },
+        "tags_evaltype": {
+          "type": "integer",
+          "value": "{{ record.tags_evaltype | int }}"
+        },
+        "hostgroups": "json",
+        "hosts": "json",
+        "timeperiods": "json"
+      }
+    },
+    {
+      "name": "users",
+      "request": {
+        "method": "POST",
+        "path": "/api_jsonrpc.php",
+        "json": {
+          "jsonrpc": "2.0",
+          "method": "user.get",
+          "params": {
+            "output": [
+              "userid",
+              "username",
+              "name",
+              "surname",
+              "roleid",
+              "lang",
+              "timezone",
+              "autologout"
+            ]
+          },
+          "id": 1
+        }
+      },
+      "records": "{{ zbxOk(response) }}",
+      "paginate": {
+        "type": "none"
+      },
+      "primaryKey": "userid",
+      "columns": {
+        "userid": "string",
+        "username": "string",
+        "name": "string",
+        "surname": "string",
+        "roleid": "string",
+        "lang": "string",
+        "timezone": "string",
+        "autologout": "string"
+      }
+    }
+  ]
+}

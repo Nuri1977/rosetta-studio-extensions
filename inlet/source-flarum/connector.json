@@ -1,0 +1,341 @@
+{
+  "inlet": 1,
+  "type": "source-flarum",
+  "displayName": "Flarum",
+  "description": "Reads the discussions, posts, users and tags of a Flarum forum.",
+  "icon": {
+    "badge": "FL",
+    "color": "#e7672e"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-flarum",
+  "spec": {
+    "type": "object",
+    "title": "Flarum",
+    "required": [
+      "base_url",
+      "api_key"
+    ],
+    "properties": {
+      "base_url": {
+        "type": "string",
+        "title": "Forum address",
+        "description": "The address of the forum, such as https://forum.example.com.",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "An API key from the forum's api_keys table (Flarum has no screen for it), or a user's access token.",
+        "secret": true,
+        "order": 1
+      },
+      "user_id": {
+        "type": "string",
+        "title": "User ID",
+        "description": "For an API key, the ID of the user it acts as (1 is usually the first admin). Leave empty for an access token.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "base": "{{ (config.base_url ?? '') | trim | match('^(https?://.*?)(/api)?/*$', 1) }}",
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "uid": "{{ (config.user_id ?? '') | string | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.base }}",
+      "message": "Give the forum address, starting with https://."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Flarum API key or access token."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}/api",
+    "headers": {
+      "accept": "application/vnd.api+json"
+    },
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "Token {{ vars.key }}{{ if(vars.uid, '; userId=' + vars.uid, '') }}"
+    },
+    "error": [
+      "{{ response.errors[0].detail }}",
+      "{{ response.errors[0].code }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/users",
+      "query": {
+        "page[limit]": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Flarum refused the key, or its user may not list users ({{ error ?? 'permission_denied' }})."
+      }
+    ],
+    "success": "Signed in to Flarum; the key can read users."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "data",
+    "paginate": {
+      "type": "next_url",
+      "url": "{{ response.links.next }}"
+    },
+    "request": {
+      "query": {
+        "page[offset]": 0,
+        "page[limit]": 50
+      }
+    }
+  },
+  "streams": [
+    {
+      "name": "discussions",
+      "request": {
+        "path": "/discussions",
+        "query": {
+          "sort": "createdAt"
+        }
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "id"
+        },
+        "title": {
+          "type": "string",
+          "from": "attributes.title"
+        },
+        "slug": {
+          "type": "string",
+          "from": "attributes.slug"
+        },
+        "comment_count": {
+          "type": "integer",
+          "from": "attributes.commentCount"
+        },
+        "participant_count": {
+          "type": "integer",
+          "from": "attributes.participantCount"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "attributes.createdAt"
+        },
+        "last_posted_at": {
+          "type": "timestamp",
+          "from": "attributes.lastPostedAt"
+        },
+        "last_post_number": {
+          "type": "integer",
+          "from": "attributes.lastPostNumber"
+        },
+        "is_sticky": {
+          "type": "boolean",
+          "from": "attributes.isSticky"
+        },
+        "is_locked": {
+          "type": "boolean",
+          "from": "attributes.isLocked"
+        },
+        "is_hidden": {
+          "type": "boolean",
+          "from": "attributes.isHidden"
+        },
+        "hidden_at": {
+          "type": "timestamp",
+          "from": "attributes.hiddenAt"
+        },
+        "user_id": {
+          "type": "integer",
+          "from": "relationships.user.data.id"
+        },
+        "last_posted_user_id": {
+          "type": "integer",
+          "from": "relationships.lastPostedUser.data.id"
+        },
+        "tag_ids": {
+          "type": "json",
+          "value": "{{ record.relationships.tags.data | map('id') }}"
+        }
+      }
+    },
+    {
+      "name": "posts",
+      "request": {
+        "path": "/posts",
+        "query": {
+          "sort": "createdAt"
+        }
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "id"
+        },
+        "number": {
+          "type": "integer",
+          "from": "attributes.number"
+        },
+        "content_type": {
+          "type": "string",
+          "from": "attributes.contentType"
+        },
+        "content_html": {
+          "type": "string",
+          "from": "attributes.contentHtml"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "attributes.createdAt"
+        },
+        "edited_at": {
+          "type": "timestamp",
+          "from": "attributes.editedAt"
+        },
+        "is_hidden": {
+          "type": "boolean",
+          "from": "attributes.isHidden"
+        },
+        "hidden_at": {
+          "type": "timestamp",
+          "from": "attributes.hiddenAt"
+        },
+        "discussion_id": {
+          "type": "integer",
+          "from": "relationships.discussion.data.id"
+        },
+        "user_id": {
+          "type": "integer",
+          "from": "relationships.user.data.id"
+        }
+      }
+    },
+    {
+      "name": "users",
+      "request": {
+        "path": "/users",
+        "query": {
+          "sort": "joinedAt"
+        }
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "id"
+        },
+        "username": {
+          "type": "string",
+          "from": "attributes.username"
+        },
+        "display_name": {
+          "type": "string",
+          "from": "attributes.displayName"
+        },
+        "slug": {
+          "type": "string",
+          "from": "attributes.slug"
+        },
+        "email": {
+          "type": "string",
+          "from": "attributes.email"
+        },
+        "is_email_confirmed": {
+          "type": "boolean",
+          "from": "attributes.isEmailConfirmed"
+        },
+        "join_time": {
+          "type": "timestamp",
+          "from": "attributes.joinTime"
+        },
+        "last_seen_at": {
+          "type": "timestamp",
+          "from": "attributes.lastSeenAt"
+        },
+        "discussion_count": {
+          "type": "integer",
+          "from": "attributes.discussionCount"
+        },
+        "comment_count": {
+          "type": "integer",
+          "from": "attributes.commentCount"
+        },
+        "avatar_url": {
+          "type": "string",
+          "from": "attributes.avatarUrl"
+        }
+      }
+    },
+    {
+      "name": "tags",
+      "request": {
+        "path": "/tags"
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "id"
+        },
+        "name": {
+          "type": "string",
+          "from": "attributes.name"
+        },
+        "slug": {
+          "type": "string",
+          "from": "attributes.slug"
+        },
+        "description": {
+          "type": "string",
+          "from": "attributes.description"
+        },
+        "color": {
+          "type": "string",
+          "from": "attributes.color"
+        },
+        "icon": {
+          "type": "string",
+          "from": "attributes.icon"
+        },
+        "position": {
+          "type": "integer",
+          "from": "attributes.position"
+        },
+        "is_hidden": {
+          "type": "boolean",
+          "from": "attributes.isHidden"
+        },
+        "is_restricted": {
+          "type": "boolean",
+          "from": "attributes.isRestricted"
+        },
+        "is_primary": {
+          "type": "boolean",
+          "from": "attributes.isPrimary"
+        },
+        "discussion_count": {
+          "type": "integer",
+          "from": "attributes.discussionCount"
+        },
+        "last_posted_at": {
+          "type": "timestamp",
+          "from": "attributes.lastPostedAt"
+        },
+        "parent_id": {
+          "type": "integer",
+          "from": "relationships.parent.data.id"
+        }
+      }
+    }
+  ]
+}

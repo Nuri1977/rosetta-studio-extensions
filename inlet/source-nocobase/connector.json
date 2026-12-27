@@ -1,0 +1,249 @@
+{
+  "inlet": 1,
+  "type": "source-nocobase",
+  "displayName": "NocoBase",
+  "description": "Reads the users, roles, collections and the records of chosen collections of a NocoBase app.",
+  "icon": {
+    "badge": "NB",
+    "color": "#1677ff"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-nocobase",
+  "spec": {
+    "type": "object",
+    "title": "NocoBase",
+    "required": [
+      "url",
+      "api_key"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "NocoBase address",
+        "description": "The address of your NocoBase app, such as https://nocobase.example.com.",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "An API key from Settings → API keys (the API keys plugin must be on). It reads with the role it was made for.",
+        "secret": true,
+        "order": 1
+      },
+      "collections": {
+        "type": "string",
+        "title": "Collections",
+        "description": "Names of the collections whose records to read, separated by commas, such as orders,customers. Leave empty to read none.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "base": "{{ (config.url ?? '') | trim | replace('/api', '') | match('^(https?://[^/?#]+(/[^?#]*[^/?#])?)/*$', 1) }}",
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.base }}",
+      "message": "Fill in the address of your NocoBase app, starting with https://."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a NocoBase API key (Settings → API keys)."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}/api",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.errors | map('message') | first }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/auth:check"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "NocoBase refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "fail": [
+      {
+        "when": "{{ not response.data.id }}",
+        "message": "NocoBase did not accept the API key."
+      }
+    ],
+    "success": "Signed in to NocoBase as {{ response.data.nickname or response.data.username }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "data",
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "users",
+      "paginate": {
+        "type": "page_number",
+        "size": 200,
+        "startAt": 1,
+        "stop": "{{ response.meta.page >= response.meta.totalPage }}"
+      },
+      "request": {
+        "path": "/users:list",
+        "query": {
+          "page": "{{ page.number }}",
+          "pageSize": 200,
+          "sort": "id"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "nickname": "string",
+        "username": "string",
+        "email": "string",
+        "phone": "string",
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "roles",
+      "primaryKey": "name",
+      "paginate": {
+        "type": "page_number",
+        "size": 200,
+        "startAt": 1,
+        "stop": "{{ response.meta.page >= response.meta.totalPage }}"
+      },
+      "request": {
+        "path": "/roles:list",
+        "query": {
+          "page": "{{ page.number }}",
+          "pageSize": 200,
+          "sort": "id"
+        }
+      },
+      "columns": {
+        "name": "string",
+        "title": "string",
+        "description": "string",
+        "hidden": "boolean",
+        "default": "boolean",
+        "allow_configure": {
+          "type": "boolean",
+          "from": "allowConfigure"
+        },
+        "allow_new_menu": {
+          "type": "boolean",
+          "from": "allowNewMenu"
+        },
+        "strategy": "json",
+        "snippets": "json",
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "collections",
+      "primaryKey": "name",
+      "request": {
+        "path": "/collections:list",
+        "query": {
+          "paginate": false
+        }
+      },
+      "paginate": {
+        "type": "none"
+      },
+      "columns": {
+        "name": "string",
+        "title": "string",
+        "key": "string",
+        "template": "string",
+        "hidden": "boolean",
+        "inherit": "boolean",
+        "auto_gen_id": {
+          "type": "boolean",
+          "from": "autoGenId"
+        },
+        "sortable": "json",
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "records",
+      "paginate": {
+        "type": "page_number",
+        "size": 200,
+        "startAt": 1,
+        "stop": "{{ response.meta.page >= response.meta.totalPage }}"
+      },
+      "primaryKey": [
+        "collection",
+        "id"
+      ],
+      "slices": {
+        "type": "list",
+        "values": "{{ (config.collections ?? '') | replace(' ', '') | split(',') | compact }}"
+      },
+      "request": {
+        "path": "/{{ slice.value }}:list",
+        "query": {
+          "page": "{{ page.number }}",
+          "pageSize": 200,
+          "sort": "id"
+        }
+      },
+      "columns": {
+        "collection": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "id": {
+          "type": "string",
+          "value": "{{ record.id | string }}"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        },
+        "data": {
+          "type": "json",
+          "value": "{{ record }}"
+        }
+      }
+    }
+  ]
+}

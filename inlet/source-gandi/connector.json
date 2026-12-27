@@ -1,0 +1,192 @@
+{
+  "inlet": 1,
+  "type": "source-gandi",
+  "displayName": "Gandi",
+  "description": "Reads the domains, organizations, LiveDNS zones and DNS records of a Gandi account.",
+  "icon": {
+    "badge": "GA",
+    "color": "#00a19a"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-gandi",
+  "spec": {
+    "type": "object",
+    "title": "Gandi",
+    "required": [
+      "token"
+    ],
+    "properties": {
+      "token": {
+        "type": "string",
+        "title": "Personal access token",
+        "description": "In Gandi, User settings → Authentication options → Personal Access Tokens → Create a token (read rights on domains and LiveDNS are enough).",
+        "secret": true,
+        "order": 0
+      },
+      "sharing_id": {
+        "type": "string",
+        "title": "Organization ID",
+        "description": "Optional: read only what this organization owns (its sharing ID). Leave empty for everything the token can see.",
+        "order": 1
+      },
+      "dns_records": {
+        "type": "boolean",
+        "title": "Read DNS records",
+        "description": "Also read the records of each LiveDNS zone (one request per zone).",
+        "default": true,
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.token ?? '') | trim }}",
+    "sharing": "{{ (config.sharing_id ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a Gandi personal access token (User settings → Authentication options)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.gandi.net/v5",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.cause }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/organization/user-info"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Gandi refused the token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Gandi as {{ response.username }}."
+  },
+  "defaults": {
+    "records": "",
+    "paginate": {
+      "type": "page_number",
+      "size": 100
+    }
+  },
+  "streams": [
+    {
+      "name": "domains",
+      "primaryKey": "id",
+      "request": {
+        "path": "/domain/domains",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": 100,
+          "sharing_id": "{{ vars.sharing or null }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "fqdn": "string",
+        "fqdn_unicode": "string",
+        "tld": "string",
+        "owner": "string",
+        "orga_owner": "string",
+        "status": "json",
+        "autorenew": "boolean",
+        "nameserver": {
+          "type": "string",
+          "from": "nameserver.current"
+        },
+        "tags": "json",
+        "sharing_id": "string",
+        "created_at": {
+          "type": "timestamp",
+          "from": "dates.created_at"
+        },
+        "registry_ends_at": {
+          "type": "timestamp",
+          "from": "dates.registry_ends_at"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "dates.updated_at"
+        }
+      }
+    },
+    {
+      "name": "organizations",
+      "primaryKey": "id",
+      "request": {
+        "path": "/organization/organizations",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "type": "string",
+        "corporate_name": "string",
+        "country": "string",
+        "reseller": "boolean",
+        "vat_number": "string"
+      }
+    },
+    {
+      "name": "livedns_domains",
+      "primaryKey": "fqdn",
+      "request": {
+        "path": "/livedns/domains",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": 100,
+          "sharing_id": "{{ vars.sharing or null }}"
+        }
+      },
+      "columns": {
+        "fqdn": "string",
+        "automatic_snapshots": "boolean",
+        "domain_href": "string"
+      }
+    },
+    {
+      "name": "dns_records",
+      "enabled": "{{ config.dns_records ?? true }}",
+      "primaryKey": [
+        "fqdn",
+        "rrset_name",
+        "rrset_type"
+      ],
+      "request": {
+        "path": "/livedns/domains/{{ slice.parent.fqdn }}/records",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": 100
+        }
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "livedns_domains"
+      },
+      "columns": {
+        "fqdn": {
+          "type": "string",
+          "value": "{{ slice.parent.fqdn }}"
+        },
+        "rrset_name": "string",
+        "rrset_type": "string",
+        "rrset_ttl": "integer",
+        "rrset_values": "json"
+      }
+    }
+  ]
+}

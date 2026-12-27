@@ -1,0 +1,238 @@
+{
+  "inlet": 1,
+  "type": "source-discord",
+  "displayName": "Discord",
+  "description": "Reads the servers (guilds) a Discord bot is in, with their channels, roles, members and scheduled events.",
+  "icon": {
+    "badge": "DC",
+    "color": "#5865f2"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-discord",
+  "spec": {
+    "type": "object",
+    "title": "Discord",
+    "required": [
+      "bot_token"
+    ],
+    "properties": {
+      "bot_token": {
+        "type": "string",
+        "title": "Bot token",
+        "description": "In the Discord Developer Portal, your application → Bot → Reset Token. Add the bot to your server first; reading members needs the Server Members Intent switched on on the same page.",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ ((config.bot_token ?? '') | trim) | match('^(Bot\\s+)?(.*)$', 2) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a Discord bot token (Developer Portal → your application → Bot)."
+    }
+  ],
+  "requester": {
+    "base": "https://discord.com/api/v10",
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "Bot {{ vars.token }}"
+    },
+    "error": "{{ response.message }}"
+  },
+  "check": {
+    "request": {
+      "path": "/users/@me"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Discord refused the bot token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Discord as the bot {{ response.username }}."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "guilds",
+      "request": {
+        "path": "/users/@me/guilds",
+        "query": {
+          "limit": 200,
+          "with_counts": "true",
+          "after": "{{ page.token }}"
+        }
+      },
+      "records": "",
+      "primaryKey": "id",
+      "paginate": {
+        "type": "token",
+        "token": "{{ page.lastRecord.id }}",
+        "stop": "{{ (response | length) < 200 }}"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "icon": "string",
+        "owner": "boolean",
+        "permissions": "string",
+        "features": "json",
+        "approximate_member_count": "integer",
+        "approximate_presence_count": "integer"
+      }
+    },
+    {
+      "name": "channels",
+      "request": {
+        "path": "/guilds/{{ slice.parent.id }}/channels"
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "guilds"
+      },
+      "records": "",
+      "primaryKey": "id",
+      "columns": {
+        "guild_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "id": "string",
+        "type": "integer",
+        "name": "string",
+        "position": "integer",
+        "parent_id": "string",
+        "topic": "string",
+        "nsfw": "boolean",
+        "last_message_id": "string",
+        "rate_limit_per_user": "integer",
+        "bitrate": "integer",
+        "user_limit": "integer"
+      }
+    },
+    {
+      "name": "roles",
+      "request": {
+        "path": "/guilds/{{ slice.parent.id }}/roles"
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "guilds"
+      },
+      "records": "",
+      "primaryKey": "id",
+      "columns": {
+        "guild_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "id": "string",
+        "name": "string",
+        "color": "integer",
+        "hoist": "boolean",
+        "position": "integer",
+        "permissions": "string",
+        "managed": "boolean",
+        "mentionable": "boolean"
+      }
+    },
+    {
+      "name": "members",
+      "request": {
+        "path": "/guilds/{{ slice.parent.id }}/members",
+        "query": {
+          "limit": 1000,
+          "after": "{{ page.token }}"
+        }
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "guilds"
+      },
+      "records": "",
+      "primaryKey": [
+        "guild_id",
+        "user_id"
+      ],
+      "columns": {
+        "guild_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "user_id": {
+          "type": "string",
+          "from": "user.id"
+        },
+        "username": {
+          "type": "string",
+          "from": "user.username"
+        },
+        "global_name": {
+          "type": "string",
+          "from": "user.global_name"
+        },
+        "bot": {
+          "type": "boolean",
+          "from": "user.bot"
+        },
+        "nick": "string",
+        "roles": "json",
+        "joined_at": "timestamp",
+        "premium_since": "timestamp",
+        "pending": "boolean",
+        "communication_disabled_until": "timestamp"
+      },
+      "paginate": {
+        "type": "token",
+        "token": "{{ page.lastRecord.user.id }}",
+        "stop": "{{ (response | length) < 1000 }}"
+      }
+    },
+    {
+      "name": "scheduled_events",
+      "request": {
+        "path": "/guilds/{{ slice.parent.id }}/scheduled-events",
+        "query": {
+          "with_user_count": "true"
+        }
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "guilds"
+      },
+      "records": "",
+      "primaryKey": "id",
+      "columns": {
+        "guild_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "id": "string",
+        "channel_id": "string",
+        "creator_id": "string",
+        "name": "string",
+        "description": "string",
+        "scheduled_start_time": "timestamp",
+        "scheduled_end_time": "timestamp",
+        "privacy_level": "integer",
+        "status": "integer",
+        "entity_type": "integer",
+        "location": {
+          "type": "string",
+          "from": "entity_metadata.location"
+        },
+        "user_count": "integer"
+      }
+    }
+  ]
+}

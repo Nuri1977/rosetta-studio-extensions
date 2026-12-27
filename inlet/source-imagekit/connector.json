@@ -1,0 +1,255 @@
+{
+  "inlet": 1,
+  "type": "source-imagekit",
+  "displayName": "ImageKit",
+  "description": "Reads the media library files and folders, custom metadata fields, origins and URL endpoints of an ImageKit account.",
+  "icon": {
+    "badge": "IK",
+    "color": "#0450d5"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-imagekit",
+  "spec": {
+    "type": "object",
+    "title": "ImageKit",
+    "required": [
+      "private_key"
+    ],
+    "properties": {
+      "private_key": {
+        "type": "string",
+        "title": "Private key",
+        "description": "In the ImageKit dashboard, Developer options → API keys → Private key (starts with private_).",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.private_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste the ImageKit private key (Developer options → API keys)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.imagekit.io/v1",
+    "auth": {
+      "type": "basic",
+      "username": "{{ vars.key }}",
+      "password": ""
+    },
+    "error": [
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/files",
+      "query": {
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "ImageKit refused the private key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to ImageKit."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "files",
+      "primaryKey": "file_id",
+      "request": {
+        "path": "/files",
+        "query": {
+          "type": "file",
+          "sort": "ASC_CREATED",
+          "skip": "{{ page.offset }}",
+          "limit": 100
+        }
+      },
+      "records": "",
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "columns": {
+        "file_id": {
+          "type": "string",
+          "from": "fileId"
+        },
+        "name": "string",
+        "file_path": {
+          "type": "string",
+          "from": "filePath"
+        },
+        "file_type": {
+          "type": "string",
+          "from": "fileType"
+        },
+        "mime": "string",
+        "url": "string",
+        "thumbnail": "string",
+        "width": "integer",
+        "height": "integer",
+        "size": "integer",
+        "has_alpha": {
+          "type": "boolean",
+          "from": "hasAlpha"
+        },
+        "is_private_file": {
+          "type": "boolean",
+          "from": "isPrivateFile"
+        },
+        "is_published": {
+          "type": "boolean",
+          "from": "isPublished"
+        },
+        "tags": "json",
+        "custom_coordinates": {
+          "type": "string",
+          "from": "customCoordinates"
+        },
+        "custom_metadata": {
+          "type": "json",
+          "from": "customMetadata"
+        },
+        "embedded_metadata": {
+          "type": "json",
+          "from": "embeddedMetadata"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "folders",
+      "primaryKey": "folder_id",
+      "request": {
+        "path": "/files",
+        "query": {
+          "type": "folder",
+          "sort": "ASC_CREATED",
+          "skip": "{{ page.offset }}",
+          "limit": 100
+        }
+      },
+      "records": "",
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "columns": {
+        "folder_id": {
+          "type": "string",
+          "from": "folderId"
+        },
+        "name": "string",
+        "folder_path": {
+          "type": "string",
+          "from": "folderPath"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "custom_metadata_fields",
+      "primaryKey": "id",
+      "request": {
+        "path": "/customMetadataFields",
+        "query": {
+          "includeDeleted": true
+        }
+      },
+      "records": "",
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "label": "string",
+        "type": {
+          "type": "string",
+          "from": "schema.type"
+        },
+        "is_value_required": {
+          "type": "boolean",
+          "from": "schema.isValueRequired"
+        },
+        "schema": "json"
+      }
+    },
+    {
+      "name": "origins",
+      "primaryKey": "id",
+      "request": {
+        "path": "/accounts/origins"
+      },
+      "records": "",
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "type": "string",
+        "bucket": "string",
+        "prefix": "string",
+        "base_url": {
+          "type": "string",
+          "from": "baseUrl"
+        },
+        "endpoint": "string",
+        "include_canonical_header": {
+          "type": "boolean",
+          "from": "includeCanonicalHeader"
+        },
+        "base_url_for_canonical_header": {
+          "type": "string",
+          "from": "baseUrlForCanonicalHeader"
+        }
+      }
+    },
+    {
+      "name": "url_endpoints",
+      "primaryKey": "id",
+      "request": {
+        "path": "/accounts/url-endpoints"
+      },
+      "records": "",
+      "columns": {
+        "id": "string",
+        "description": "string",
+        "url_prefix": {
+          "type": "string",
+          "from": "urlPrefix"
+        },
+        "origins": "json",
+        "url_rewriter": {
+          "type": "json",
+          "from": "urlRewriter"
+        }
+      }
+    }
+  ]
+}

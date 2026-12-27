@@ -1,0 +1,258 @@
+{
+  "inlet": 1,
+  "type": "source-veeqo",
+  "displayName": "Veeqo",
+  "description": "Reads the orders, products, customers, warehouses, sales channels and suppliers of a Veeqo account.",
+  "icon": {
+    "badge": "VQ",
+    "color": "#3f51b5"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-veeqo",
+  "spec": {
+    "type": "object",
+    "title": "Veeqo",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "In Veeqo, Settings → Users → your user → Refresh API key (shown once).",
+        "secret": true,
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read orders and products changed on or after this day (YYYY-MM-DD). Empty for everything.",
+        "format": "date",
+        "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Veeqo API key (Settings → Users → Refresh API key)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.veeqo.com",
+    "auth": {
+      "type": "header",
+      "name": "x-api-key",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.error_messages }}",
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/current_company"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Veeqo refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Veeqo ({{ response.name }})."
+  },
+  "defaults": {
+    "primaryKey": "id"
+  },
+  "streams": [
+    {
+      "name": "orders",
+      "request": {
+        "path": "/orders",
+        "query": {
+          "page": "{{ page.number }}",
+          "page_size": 100,
+          "updated_at_min": "{{ start | iso }}"
+        }
+      },
+      "records": "",
+      "paginate": {
+        "type": "page_number",
+        "size": 100
+      },
+      "columns": {
+        "id": "integer",
+        "number": "string",
+        "status": "string",
+        "channel_id": {
+          "type": "integer",
+          "from": "channel.id"
+        },
+        "channel_name": {
+          "type": "string",
+          "from": "channel.name"
+        },
+        "customer_id": {
+          "type": "integer",
+          "from": "customer.id"
+        },
+        "currency_code": "string",
+        "subtotal_price": "number",
+        "total_tax": "number",
+        "delivery_cost": "number",
+        "total_discounts": "number",
+        "total_price": "number",
+        "delivery_method": {
+          "type": "string",
+          "from": "delivery_method.name"
+        },
+        "line_items": "json",
+        "tags": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp",
+        "cancelled_at": "timestamp"
+      },
+      "incremental": {
+        "cursor": "updated_at",
+        "start": "{{ config.start_date or '2000-01-01' }}"
+      }
+    },
+    {
+      "name": "products",
+      "request": {
+        "path": "/products",
+        "query": {
+          "page": "{{ page.number }}",
+          "page_size": 100,
+          "updated_at_min": "{{ start | iso }}"
+        }
+      },
+      "records": "",
+      "paginate": {
+        "type": "page_number",
+        "size": 100
+      },
+      "columns": {
+        "id": "integer",
+        "title": "string",
+        "description": "string",
+        "brand": "string",
+        "estimated_delivery": "integer",
+        "total_quantity_sold": "integer",
+        "sellables": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp",
+        "deleted_at": "timestamp"
+      },
+      "incremental": {
+        "cursor": "updated_at",
+        "start": "{{ config.start_date or '2000-01-01' }}"
+      }
+    },
+    {
+      "name": "customers",
+      "request": {
+        "path": "/customers",
+        "query": {
+          "page": "{{ page.number }}",
+          "page_size": 100
+        }
+      },
+      "records": "",
+      "paginate": {
+        "type": "page_number",
+        "size": 100
+      },
+      "columns": {
+        "id": "integer",
+        "email": "string",
+        "full_name": "string",
+        "customer_type": "string",
+        "phone": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "warehouses",
+      "request": {
+        "path": "/warehouses",
+        "query": {
+          "page": "{{ page.number }}",
+          "page_size": 100
+        }
+      },
+      "records": "",
+      "paginate": {
+        "type": "page_number",
+        "size": 100
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "city": "string",
+        "country": "string",
+        "inventory_type_code": "string",
+        "default_min_reorder": "integer",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "channels",
+      "request": {
+        "path": "/channels",
+        "query": {
+          "page": "{{ page.number }}",
+          "page_size": 100
+        }
+      },
+      "records": "",
+      "paginate": {
+        "type": "page_number",
+        "size": 100
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "type_code": "string",
+        "state": "string",
+        "currency_code": "string",
+        "url": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "suppliers",
+      "request": {
+        "path": "/suppliers",
+        "query": {
+          "page": "{{ page.number }}",
+          "page_size": 100
+        }
+      },
+      "records": "",
+      "paginate": {
+        "type": "page_number",
+        "size": 100
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "email": "string",
+        "currency_code": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    }
+  ]
+}

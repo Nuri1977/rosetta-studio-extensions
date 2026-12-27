@@ -1,0 +1,391 @@
+{
+  "inlet": 1,
+  "type": "source-lemmy",
+  "displayName": "Lemmy",
+  "description": "Reads the communities, posts and comments of a Lemmy instance.",
+  "icon": {
+    "badge": "LE",
+    "color": "#14854f"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-lemmy",
+  "spec": {
+    "type": "object",
+    "title": "Lemmy",
+    "required": [
+      "url"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Instance address",
+        "description": "The address of the Lemmy instance, such as https://lemmy.example.com.",
+        "order": 0
+      },
+      "listing": {
+        "type": "string",
+        "title": "Listing",
+        "description": "Local reads what was posted on this instance; Subscribed what the signed-in account follows; All also takes in other instances and can be very large.",
+        "enum": [
+          "Local",
+          "Subscribed",
+          "All"
+        ],
+        "default": "Local",
+        "order": 1
+      },
+      "jwt": {
+        "type": "string",
+        "title": "Login token",
+        "description": "Optional: a login token (JWT) to read as an account, for Subscribed or for a private instance. Leave empty to read as a visitor.",
+        "secret": true,
+        "order": 2
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Posts and comments from this day on. Leave empty for everything the listing has.",
+        "format": "date",
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)(/api/v3)?/*$', 1) }}",
+    "type": "{{ config.listing ?? 'Local' }}",
+    "jwt": "{{ (config.jwt ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the Lemmy instance address, starting with https://."
+    },
+    {
+      "when": "{{ vars.type == 'Subscribed' and not vars.jwt }}",
+      "message": "Subscribed needs a login token."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/api/v3",
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "{{ if(vars.jwt, concat('Bearer ', vars.jwt), null) }}"
+    },
+    "error": [
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/site"
+    },
+    "errors": [
+      {
+        "status": [
+          400,
+          401
+        ],
+        "message": "Lemmy refused the request ({{ error ?? 'not_logged_in' }}); check the login token."
+      },
+      {
+        "status": 404,
+        "message": "No Lemmy API at that address."
+      }
+    ],
+    "fail": [
+      {
+        "when": "{{ vars.jwt and not response.my_user }}",
+        "message": "Lemmy did not accept the login token."
+      }
+    ],
+    "success": "Connected to {{ response.site_view.site.name ?? 'Lemmy' }} (Lemmy {{ response.version ?? '' }})."
+  },
+  "defaults": {
+    "primaryKey": "id"
+  },
+  "streams": [
+    {
+      "name": "communities",
+      "request": {
+        "path": "/community/list",
+        "query": {
+          "type_": "{{ vars.type }}",
+          "sort": "New",
+          "limit": 50,
+          "page": "{{ page.number }}"
+        }
+      },
+      "records": "communities",
+      "paginate": {
+        "type": "page_number",
+        "size": 50,
+        "startAt": 1
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "community.id"
+        },
+        "name": {
+          "type": "string",
+          "from": "community.name"
+        },
+        "title": {
+          "type": "string",
+          "from": "community.title"
+        },
+        "description": {
+          "type": "string",
+          "from": "community.description"
+        },
+        "actor_id": {
+          "type": "string",
+          "from": "community.actor_id"
+        },
+        "local": {
+          "type": "boolean",
+          "from": "community.local"
+        },
+        "nsfw": {
+          "type": "boolean",
+          "from": "community.nsfw"
+        },
+        "removed": {
+          "type": "boolean",
+          "from": "community.removed"
+        },
+        "deleted": {
+          "type": "boolean",
+          "from": "community.deleted"
+        },
+        "visibility": {
+          "type": "string",
+          "from": "community.visibility"
+        },
+        "subscribers": {
+          "type": "integer",
+          "from": "counts.subscribers"
+        },
+        "posts": {
+          "type": "integer",
+          "from": "counts.posts"
+        },
+        "comments": {
+          "type": "integer",
+          "from": "counts.comments"
+        },
+        "users_active_month": {
+          "type": "integer",
+          "from": "counts.users_active_month"
+        },
+        "published": {
+          "type": "timestamp",
+          "from": "community.published"
+        },
+        "updated": {
+          "type": "timestamp",
+          "from": "community.updated"
+        }
+      }
+    },
+    {
+      "name": "posts",
+      "request": {
+        "path": "/post/list",
+        "query": {
+          "type_": "{{ vars.type }}",
+          "sort": "New",
+          "limit": 50,
+          "page_cursor": "{{ page.token }}"
+        }
+      },
+      "records": "posts",
+      "incremental": {
+        "cursor": "published",
+        "start": "{{ config.start_date ?? null }}",
+        "filter": true
+      },
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.next_page }}",
+        "stop": "{{ (response.posts | length) == 0 or (response.posts[-1].post.published | unix) < ((start ?? '1970-01-01T00:00:00Z') | unix) }}"
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "post.id"
+        },
+        "name": {
+          "type": "string",
+          "from": "post.name"
+        },
+        "url": {
+          "type": "string",
+          "from": "post.url"
+        },
+        "body": {
+          "type": "string",
+          "from": "post.body"
+        },
+        "creator_id": {
+          "type": "integer",
+          "from": "post.creator_id"
+        },
+        "creator_name": {
+          "type": "string",
+          "from": "creator.name"
+        },
+        "community_id": {
+          "type": "integer",
+          "from": "post.community_id"
+        },
+        "community_name": {
+          "type": "string",
+          "from": "community.name"
+        },
+        "nsfw": {
+          "type": "boolean",
+          "from": "post.nsfw"
+        },
+        "locked": {
+          "type": "boolean",
+          "from": "post.locked"
+        },
+        "removed": {
+          "type": "boolean",
+          "from": "post.removed"
+        },
+        "deleted": {
+          "type": "boolean",
+          "from": "post.deleted"
+        },
+        "featured_community": {
+          "type": "boolean",
+          "from": "post.featured_community"
+        },
+        "ap_id": {
+          "type": "string",
+          "from": "post.ap_id"
+        },
+        "score": {
+          "type": "integer",
+          "from": "counts.score"
+        },
+        "upvotes": {
+          "type": "integer",
+          "from": "counts.upvotes"
+        },
+        "downvotes": {
+          "type": "integer",
+          "from": "counts.downvotes"
+        },
+        "comments": {
+          "type": "integer",
+          "from": "counts.comments"
+        },
+        "published": {
+          "type": "timestamp",
+          "from": "post.published"
+        },
+        "updated": {
+          "type": "timestamp",
+          "from": "post.updated"
+        }
+      }
+    },
+    {
+      "name": "comments",
+      "request": {
+        "path": "/comment/list",
+        "query": {
+          "type_": "{{ vars.type }}",
+          "sort": "New",
+          "limit": 50,
+          "page": "{{ page.number }}"
+        }
+      },
+      "records": "comments",
+      "incremental": {
+        "cursor": "published",
+        "start": "{{ config.start_date ?? null }}",
+        "filter": true
+      },
+      "paginate": {
+        "type": "page_number",
+        "size": 50,
+        "startAt": 1,
+        "stop": "{{ (response.comments | length) == 0 or (response.comments[-1].comment.published | unix) < ((start ?? '1970-01-01T00:00:00Z') | unix) }}"
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "comment.id"
+        },
+        "post_id": {
+          "type": "integer",
+          "from": "comment.post_id"
+        },
+        "creator_id": {
+          "type": "integer",
+          "from": "comment.creator_id"
+        },
+        "creator_name": {
+          "type": "string",
+          "from": "creator.name"
+        },
+        "community_id": {
+          "type": "integer",
+          "from": "community.id"
+        },
+        "content": {
+          "type": "string",
+          "from": "comment.content"
+        },
+        "path": {
+          "type": "string",
+          "from": "comment.path"
+        },
+        "removed": {
+          "type": "boolean",
+          "from": "comment.removed"
+        },
+        "deleted": {
+          "type": "boolean",
+          "from": "comment.deleted"
+        },
+        "distinguished": {
+          "type": "boolean",
+          "from": "comment.distinguished"
+        },
+        "ap_id": {
+          "type": "string",
+          "from": "comment.ap_id"
+        },
+        "score": {
+          "type": "integer",
+          "from": "counts.score"
+        },
+        "upvotes": {
+          "type": "integer",
+          "from": "counts.upvotes"
+        },
+        "downvotes": {
+          "type": "integer",
+          "from": "counts.downvotes"
+        },
+        "child_count": {
+          "type": "integer",
+          "from": "counts.child_count"
+        },
+        "published": {
+          "type": "timestamp",
+          "from": "comment.published"
+        },
+        "updated": {
+          "type": "timestamp",
+          "from": "comment.updated"
+        }
+      }
+    }
+  ]
+}

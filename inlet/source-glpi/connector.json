@@ -1,0 +1,237 @@
+{
+  "inlet": 1,
+  "type": "source-glpi",
+  "displayName": "GLPI",
+  "description": "Reads the tickets, computers, software, users, groups and entities of a GLPI service desk through its REST API.",
+  "icon": {
+    "badge": "GL",
+    "color": "#2f3f64"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-glpi",
+  "spec": {
+    "type": "object",
+    "title": "GLPI",
+    "required": [
+      "url",
+      "user_token"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "GLPI address",
+        "description": "The address of your GLPI server, such as https://glpi.example.com (without /apirest.php).",
+        "order": 0
+      },
+      "user_token": {
+        "type": "string",
+        "title": "User API token",
+        "description": "The API token of a GLPI user, from their preferences → Remote access keys → API token. It reads with that user's rights.",
+        "secret": true,
+        "order": 1
+      },
+      "app_token": {
+        "type": "string",
+        "title": "App token",
+        "description": "The app token of the API client (Setup → General → API), if that client has one.",
+        "secret": true,
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)(/apirest\\.php)?/*$', 1) }}",
+    "userToken": "{{ (config.user_token ?? '') | trim }}",
+    "appToken": "{{ (config.app_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the GLPI address, starting with https://."
+    },
+    {
+      "when": "{{ not vars.userToken }}",
+      "message": "Enter a GLPI user API token."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/apirest.php",
+    "auth": {
+      "type": "hook",
+      "name": "glpiAuth"
+    },
+    "error": [
+      "{{ response | last }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/getFullSession"
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "GLPI refused the session ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to GLPI as {{ response.session.glpiname }}."
+  },
+  "defaults": {
+    "primaryKey": "id"
+  },
+  "streams": [
+    {
+      "name": "tickets",
+      "slices": {
+        "type": "list",
+        "values": [
+          "Ticket"
+        ]
+      },
+      "read": "readItems",
+      "columns": {
+        "id": "integer",
+        "entities_id": "integer",
+        "name": "string",
+        "type": "integer",
+        "status": "integer",
+        "urgency": "integer",
+        "impact": "integer",
+        "priority": "integer",
+        "itilcategories_id": "integer",
+        "requesttypes_id": "integer",
+        "locations_id": "integer",
+        "users_id_recipient": "integer",
+        "users_id_lastupdater": "integer",
+        "date": "timestamp",
+        "date_creation": "timestamp",
+        "date_mod": "timestamp",
+        "solvedate": "timestamp",
+        "closedate": "timestamp",
+        "time_to_resolve": "timestamp",
+        "actiontime": "integer",
+        "global_validation": "integer",
+        "is_deleted": "boolean",
+        "content": "string"
+      }
+    },
+    {
+      "name": "computers",
+      "slices": {
+        "type": "list",
+        "values": [
+          "Computer"
+        ]
+      },
+      "read": "readItems",
+      "columns": {
+        "id": "integer",
+        "entities_id": "integer",
+        "name": "string",
+        "serial": "string",
+        "otherserial": "string",
+        "uuid": "string",
+        "contact": "string",
+        "comment": "string",
+        "states_id": "integer",
+        "locations_id": "integer",
+        "manufacturers_id": "integer",
+        "computermodels_id": "integer",
+        "computertypes_id": "integer",
+        "users_id": "integer",
+        "groups_id": "integer",
+        "is_deleted": "boolean",
+        "date_creation": "timestamp",
+        "date_mod": "timestamp"
+      }
+    },
+    {
+      "name": "software",
+      "slices": {
+        "type": "list",
+        "values": [
+          "Software"
+        ]
+      },
+      "read": "readItems",
+      "columns": {
+        "id": "integer",
+        "entities_id": "integer",
+        "name": "string",
+        "comment": "string",
+        "manufacturers_id": "integer",
+        "softwarecategories_id": "integer",
+        "is_deleted": "boolean",
+        "date_creation": "timestamp",
+        "date_mod": "timestamp"
+      }
+    },
+    {
+      "name": "users",
+      "slices": {
+        "type": "list",
+        "values": [
+          "User"
+        ]
+      },
+      "read": "readItems",
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "realname": "string",
+        "firstname": "string",
+        "phone": "string",
+        "mobile": "string",
+        "entities_id": "integer",
+        "profiles_id": "integer",
+        "usertitles_id": "integer",
+        "usercategories_id": "integer",
+        "is_active": "boolean",
+        "is_deleted": "boolean",
+        "last_login": "timestamp",
+        "date_creation": "timestamp",
+        "date_mod": "timestamp"
+      }
+    },
+    {
+      "name": "groups",
+      "slices": {
+        "type": "list",
+        "values": [
+          "Group"
+        ]
+      },
+      "read": "readItems",
+      "columns": {
+        "id": "integer",
+        "entities_id": "integer",
+        "name": "string",
+        "completename": "string",
+        "comment": "string",
+        "groups_id": "integer",
+        "level": "integer",
+        "date_creation": "timestamp",
+        "date_mod": "timestamp"
+      }
+    },
+    {
+      "name": "entities",
+      "slices": {
+        "type": "list",
+        "values": [
+          "Entity"
+        ]
+      },
+      "read": "readItems",
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "completename": "string",
+        "entities_id": "integer",
+        "level": "integer",
+        "comment": "string",
+        "date_creation": "timestamp",
+        "date_mod": "timestamp"
+      }
+    }
+  ]
+}

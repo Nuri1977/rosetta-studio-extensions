@@ -1,0 +1,225 @@
+{
+  "inlet": 1,
+  "type": "source-tandoor",
+  "displayName": "Tandoor Recipes",
+  "description": "Reads the recipes, keywords, foods, units and cook log of a Tandoor Recipes server.",
+  "icon": {
+    "badge": "TR",
+    "color": "#b55e4c"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-tandoor",
+  "spec": {
+    "type": "object",
+    "title": "Tandoor Recipes",
+    "required": [
+      "url",
+      "token"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Server address",
+        "description": "The address you open Tandoor at, such as http://192.168.1.10:8080 or https://app.tandoor.dev.",
+        "order": 0
+      },
+      "token": {
+        "type": "string",
+        "title": "API token",
+        "description": "In Tandoor, Settings → API → New token, with the read scope.",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.token ?? '') | trim }}",
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)/*$', 1) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the Tandoor server address, starting with http:// or https://."
+    },
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a Tandoor API token."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/api",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.detail }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/recipe/",
+      "query": {
+        "page_size": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Tandoor refused the token ({{ error ?? 'not allowed' }})."
+      },
+      {
+        "status": 404,
+        "message": "No Tandoor API at that address."
+      }
+    ],
+    "success": "Connected to Tandoor ({{ response.count }} recipes)."
+  },
+  "defaults": {
+    "primaryKey": "id"
+  },
+  "streams": [
+    {
+      "name": "recipes",
+      "request": {
+        "path": "/recipe/",
+        "query": {
+          "page_size": 100
+        }
+      },
+      "records": "results",
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response.next }}"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "description": "string",
+        "image": "string",
+        "keywords": "json",
+        "working_time": "integer",
+        "waiting_time": "integer",
+        "servings": "number",
+        "servings_text": "string",
+        "rating": "number",
+        "last_cooked": "timestamp",
+        "internal": "boolean",
+        "private": "boolean",
+        "created_by": "integer",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "keywords",
+      "request": {
+        "path": "/keyword/",
+        "query": {
+          "page_size": 100
+        }
+      },
+      "records": "results",
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response.next }}"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "label": "string",
+        "full_name": "string",
+        "icon": "string",
+        "description": "string",
+        "parent": "integer",
+        "numchild": "integer",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "foods",
+      "request": {
+        "path": "/food/",
+        "query": {
+          "page_size": 100
+        }
+      },
+      "records": "results",
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response.next }}"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "plural_name": "string",
+        "full_name": "string",
+        "description": "string",
+        "url": "string",
+        "recipe_id": {
+          "type": "integer",
+          "from": "recipe.id"
+        },
+        "supermarket_category": {
+          "type": "string",
+          "from": "supermarket_category.name"
+        },
+        "food_onhand": "boolean",
+        "ignore_shopping": "boolean",
+        "parent": "integer",
+        "numchild": "integer",
+        "properties": "json",
+        "fdc_id": "integer"
+      }
+    },
+    {
+      "name": "units",
+      "request": {
+        "path": "/unit/",
+        "query": {
+          "page_size": 100
+        }
+      },
+      "records": "results",
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response.next }}"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "plural_name": "string",
+        "description": "string",
+        "base_unit": "string",
+        "open_data_slug": "string"
+      }
+    },
+    {
+      "name": "cook_log",
+      "request": {
+        "path": "/cook-log/",
+        "query": {
+          "page_size": 100
+        }
+      },
+      "records": "results",
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response.next }}"
+      },
+      "columns": {
+        "id": "integer",
+        "recipe": "integer",
+        "servings": "number",
+        "rating": "integer",
+        "comment": "string",
+        "created_by": "integer",
+        "created_at": "timestamp"
+      }
+    }
+  ]
+}

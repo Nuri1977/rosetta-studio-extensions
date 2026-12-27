@@ -1,0 +1,178 @@
+{
+  "inlet": 1,
+  "type": "source-keila",
+  "displayName": "Keila",
+  "description": "Reads the contacts, campaigns, segments, forms and senders of a Keila newsletter project.",
+  "icon": {
+    "badge": "KE",
+    "color": "#e6a623"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-keila",
+  "spec": {
+    "type": "object",
+    "title": "Keila",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Keila address",
+        "description": "https://app.keila.io for Keila Cloud, or the address of your own Keila server.",
+        "default": "https://app.keila.io",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "An API key of the project to read: in Keila, open the project → API Keys → Create API key.",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "base": "{{ (config.url or 'https://app.keila.io') | trim | replace('/api/v1', '') | match('^(https?://[^/?#]+(/[^?#]*[^/?#])?)/*$', 1) }}",
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.base }}",
+      "message": "Fill in the Keila address, starting with https://."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Keila API key (the project → API Keys)."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}/api/v1",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.errors | map('title') | first }}",
+      "{{ response.errors | map('detail') | first }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/senders"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Keila refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to the Keila project at {{ vars.base }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "data",
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "contacts",
+      "request": {
+        "path": "/contacts",
+        "query": {
+          "paginate[page]": "{{ page.number }}",
+          "paginate[pageSize]": 100
+        }
+      },
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "startAt": 0,
+        "stop": "{{ response.meta.page + 1 >= response.meta.page_count }}"
+      },
+      "columns": {
+        "id": "string",
+        "email": "string",
+        "first_name": "string",
+        "last_name": "string",
+        "status": "string",
+        "external_id": "string",
+        "data": "json",
+        "double_opt_in_at": "timestamp",
+        "inserted_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "campaigns",
+      "request": {
+        "path": "/campaigns"
+      },
+      "columns": {
+        "id": "string",
+        "subject": "string",
+        "type": {
+          "type": "string",
+          "from": "settings.type"
+        },
+        "segment_id": "string",
+        "sender_id": "string",
+        "template_id": "string",
+        "preview_text": "string",
+        "scheduled_for": "timestamp",
+        "sent_at": "timestamp",
+        "data": "json",
+        "inserted_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "segments",
+      "request": {
+        "path": "/segments"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "filter": "json",
+        "inserted_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "forms",
+      "request": {
+        "path": "/forms"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "sender_id": "string",
+        "template_id": "string",
+        "settings": "json",
+        "field_settings": "json",
+        "inserted_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "senders",
+      "request": {
+        "path": "/senders"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "from_email": "string",
+        "from_name": "string",
+        "reply_to_email": "string",
+        "reply_to_name": "string",
+        "inserted_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    }
+  ]
+}

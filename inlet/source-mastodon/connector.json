@@ -1,0 +1,355 @@
+{
+  "inlet": 1,
+  "type": "source-mastodon",
+  "displayName": "Mastodon",
+  "description": "Reads your Mastodon account: posts, followers, following, favourites, bookmarks, notifications and lists.",
+  "icon": {
+    "badge": "MA",
+    "color": "#6364ff"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-mastodon",
+  "spec": {
+    "type": "object",
+    "title": "Mastodon",
+    "required": [
+      "access_token",
+      "server_url"
+    ],
+    "properties": {
+      "access_token": {
+        "type": "string",
+        "title": "Access token",
+        "description": "On your server, Preferences → Development → New application with the read scope, then copy Your access token.",
+        "secret": true,
+        "order": 0
+      },
+      "server_url": {
+        "type": "string",
+        "title": "Server",
+        "description": "The address of your Mastodon server, such as https://mastodon.social.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.access_token ?? '') | trim }}",
+    "server": "{{ ((config.server_url ?? '') | trim) | replace('/api', '') | match('^(.*?)/*$', 1) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a Mastodon access token (Preferences → Development)."
+    },
+    {
+      "when": "{{ not vars.server }}",
+      "message": "Fill in the address of your Mastodon server."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.server }}/api",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/v1/accounts/verify_credentials"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Mastodon refused the access token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to Mastodon as @{{ response.acct }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "",
+    "paginate": {
+      "type": "link_header"
+    }
+  },
+  "streams": [
+    {
+      "name": "account",
+      "paginate": {
+        "type": "none"
+      },
+      "request": {
+        "path": "/v1/accounts/verify_credentials"
+      },
+      "columns": {
+        "id": "string",
+        "username": "string",
+        "acct": "string",
+        "display_name": "string",
+        "locked": "boolean",
+        "bot": "boolean",
+        "discoverable": "boolean",
+        "group": "boolean",
+        "note": "string",
+        "url": "string",
+        "avatar": "string",
+        "followers_count": "integer",
+        "following_count": "integer",
+        "statuses_count": "integer",
+        "last_status_at": "date",
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "name": "statuses",
+      "slices": {
+        "type": "parent",
+        "stream": "account"
+      },
+      "request": {
+        "path": "/v1/accounts/{{ slice.parent.id }}/statuses",
+        "query": {
+          "limit": 40
+        }
+      },
+      "columns": {
+        "id": "string",
+        "created_at": "timestamp",
+        "edited_at": "timestamp",
+        "account_id": {
+          "type": "string",
+          "from": "account.id"
+        },
+        "account_acct": {
+          "type": "string",
+          "from": "account.acct"
+        },
+        "in_reply_to_id": "string",
+        "in_reply_to_account_id": "string",
+        "reblog_id": {
+          "type": "string",
+          "from": "reblog.id"
+        },
+        "visibility": "string",
+        "sensitive": "boolean",
+        "spoiler_text": "string",
+        "language": "string",
+        "content": "string",
+        "uri": "string",
+        "url": "string",
+        "replies_count": "integer",
+        "reblogs_count": "integer",
+        "favourites_count": "integer",
+        "application_name": {
+          "type": "string",
+          "from": "application.name"
+        },
+        "media_attachments": "json",
+        "mentions": "json",
+        "tags": "json",
+        "poll": "json"
+      }
+    },
+    {
+      "name": "followers",
+      "slices": {
+        "type": "parent",
+        "stream": "account"
+      },
+      "request": {
+        "path": "/v1/accounts/{{ slice.parent.id }}/followers",
+        "query": {
+          "limit": 80
+        }
+      },
+      "columns": {
+        "id": "string",
+        "username": "string",
+        "acct": "string",
+        "display_name": "string",
+        "locked": "boolean",
+        "bot": "boolean",
+        "discoverable": "boolean",
+        "group": "boolean",
+        "note": "string",
+        "url": "string",
+        "avatar": "string",
+        "followers_count": "integer",
+        "following_count": "integer",
+        "statuses_count": "integer",
+        "last_status_at": "date",
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "name": "following",
+      "slices": {
+        "type": "parent",
+        "stream": "account"
+      },
+      "request": {
+        "path": "/v1/accounts/{{ slice.parent.id }}/following",
+        "query": {
+          "limit": 80
+        }
+      },
+      "columns": {
+        "id": "string",
+        "username": "string",
+        "acct": "string",
+        "display_name": "string",
+        "locked": "boolean",
+        "bot": "boolean",
+        "discoverable": "boolean",
+        "group": "boolean",
+        "note": "string",
+        "url": "string",
+        "avatar": "string",
+        "followers_count": "integer",
+        "following_count": "integer",
+        "statuses_count": "integer",
+        "last_status_at": "date",
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "name": "favourites",
+      "request": {
+        "path": "/v1/favourites",
+        "query": {
+          "limit": 40
+        }
+      },
+      "columns": {
+        "id": "string",
+        "created_at": "timestamp",
+        "edited_at": "timestamp",
+        "account_id": {
+          "type": "string",
+          "from": "account.id"
+        },
+        "account_acct": {
+          "type": "string",
+          "from": "account.acct"
+        },
+        "in_reply_to_id": "string",
+        "in_reply_to_account_id": "string",
+        "reblog_id": {
+          "type": "string",
+          "from": "reblog.id"
+        },
+        "visibility": "string",
+        "sensitive": "boolean",
+        "spoiler_text": "string",
+        "language": "string",
+        "content": "string",
+        "uri": "string",
+        "url": "string",
+        "replies_count": "integer",
+        "reblogs_count": "integer",
+        "favourites_count": "integer",
+        "application_name": {
+          "type": "string",
+          "from": "application.name"
+        },
+        "media_attachments": "json",
+        "mentions": "json",
+        "tags": "json",
+        "poll": "json"
+      }
+    },
+    {
+      "name": "bookmarks",
+      "request": {
+        "path": "/v1/bookmarks",
+        "query": {
+          "limit": 40
+        }
+      },
+      "columns": {
+        "id": "string",
+        "created_at": "timestamp",
+        "edited_at": "timestamp",
+        "account_id": {
+          "type": "string",
+          "from": "account.id"
+        },
+        "account_acct": {
+          "type": "string",
+          "from": "account.acct"
+        },
+        "in_reply_to_id": "string",
+        "in_reply_to_account_id": "string",
+        "reblog_id": {
+          "type": "string",
+          "from": "reblog.id"
+        },
+        "visibility": "string",
+        "sensitive": "boolean",
+        "spoiler_text": "string",
+        "language": "string",
+        "content": "string",
+        "uri": "string",
+        "url": "string",
+        "replies_count": "integer",
+        "reblogs_count": "integer",
+        "favourites_count": "integer",
+        "application_name": {
+          "type": "string",
+          "from": "application.name"
+        },
+        "media_attachments": "json",
+        "mentions": "json",
+        "tags": "json",
+        "poll": "json"
+      }
+    },
+    {
+      "name": "notifications",
+      "request": {
+        "path": "/v1/notifications",
+        "query": {
+          "limit": 80
+        }
+      },
+      "columns": {
+        "id": "string",
+        "type": "string",
+        "group_key": "string",
+        "created_at": "timestamp",
+        "account_id": {
+          "type": "string",
+          "from": "account.id"
+        },
+        "account_acct": {
+          "type": "string",
+          "from": "account.acct"
+        },
+        "status_id": {
+          "type": "string",
+          "from": "status.id"
+        }
+      }
+    },
+    {
+      "name": "lists",
+      "paginate": {
+        "type": "none"
+      },
+      "request": {
+        "path": "/v1/lists"
+      },
+      "columns": {
+        "id": "string",
+        "title": "string",
+        "replies_policy": "string",
+        "exclusive": "boolean"
+      }
+    }
+  ]
+}

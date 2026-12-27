@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-sonarr",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Sonarr",
+  "description": "A Sonarr source for Rosetta Inlet: reads the series, episodes, download history, queue, quality profiles and tags of a Sonarr server.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

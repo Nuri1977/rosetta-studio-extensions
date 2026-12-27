@@ -1,0 +1,187 @@
+{
+  "inlet": 1,
+  "type": "source-miniflux",
+  "displayName": "Miniflux",
+  "description": "Reads the feeds, categories and entries of a Miniflux reader.",
+  "icon": {
+    "badge": "MF",
+    "color": "#33598c"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-miniflux",
+  "spec": {
+    "type": "object",
+    "title": "Miniflux",
+    "required": [
+      "api_key",
+      "server_url"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "In Miniflux, Settings → API Keys → Create a new API key.",
+        "secret": true,
+        "order": 0
+      },
+      "server_url": {
+        "type": "string",
+        "title": "Server",
+        "description": "The address of your Miniflux, such as https://reader.miniflux.app or https://rss.example.com.",
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "The first sync reads entries changed on or after this day. Leave empty to read every entry.",
+        "format": "date",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "server": "{{ ((config.server_url ?? '') | trim) | replace('/v1', '') | match('^(.*?)/*$', 1) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Miniflux API key (Settings → API Keys)."
+    },
+    {
+      "when": "{{ not vars.server }}",
+      "message": "Fill in the address of your Miniflux."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.server }}/v1",
+    "auth": {
+      "type": "header",
+      "name": "X-Auth-Token",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.error_message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/me"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Miniflux refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to Miniflux as {{ response.username }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "",
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "categories",
+      "request": {
+        "path": "/categories"
+      },
+      "columns": {
+        "id": "integer",
+        "user_id": "integer",
+        "title": "string",
+        "hide_globally": "boolean"
+      }
+    },
+    {
+      "name": "feeds",
+      "request": {
+        "path": "/feeds"
+      },
+      "columns": {
+        "id": "integer",
+        "user_id": "integer",
+        "title": "string",
+        "feed_url": "string",
+        "site_url": "string",
+        "category_id": {
+          "type": "integer",
+          "from": "category.id"
+        },
+        "category_title": {
+          "type": "string",
+          "from": "category.title"
+        },
+        "checked_at": "timestamp",
+        "parsing_error_count": "integer",
+        "parsing_error_message": "string",
+        "disabled": "boolean",
+        "crawler": "boolean",
+        "ignore_http_cache": "boolean",
+        "fetch_via_proxy": "boolean",
+        "hide_globally": "boolean",
+        "no_media_player": "boolean",
+        "user_agent": "string",
+        "scraper_rules": "string",
+        "rewrite_rules": "string",
+        "blocklist_rules": "string",
+        "keeplist_rules": "string"
+      }
+    },
+    {
+      "name": "entries",
+      "records": "entries",
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "request": {
+        "path": "/entries",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}",
+          "order": "id",
+          "direction": "asc",
+          "changed_after": "{{ start | unix }}"
+        }
+      },
+      "incremental": {
+        "cursor": "changed_at",
+        "start": "{{ config.start_date ?? null }}"
+      },
+      "columns": {
+        "id": "integer",
+        "user_id": "integer",
+        "feed_id": "integer",
+        "feed_title": {
+          "type": "string",
+          "from": "feed.title"
+        },
+        "category_id": {
+          "type": "integer",
+          "from": "feed.category.id"
+        },
+        "status": "string",
+        "hash": "string",
+        "title": "string",
+        "url": "string",
+        "comments_url": "string",
+        "author": "string",
+        "content": "string",
+        "starred": "boolean",
+        "reading_time": "integer",
+        "share_code": "string",
+        "tags": "json",
+        "enclosures": "json",
+        "published_at": "timestamp",
+        "created_at": "timestamp",
+        "changed_at": "timestamp"
+      }
+    }
+  ]
+}

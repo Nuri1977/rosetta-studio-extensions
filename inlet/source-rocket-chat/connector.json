@@ -1,0 +1,248 @@
+{
+  "inlet": 1,
+  "type": "source-rocket-chat",
+  "displayName": "Rocket.Chat",
+  "description": "Reads the public channels, their messages and the users of a Rocket.Chat workspace.",
+  "icon": {
+    "badge": "RC",
+    "color": "#f5455c"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-rocket-chat",
+  "spec": {
+    "type": "object",
+    "title": "Rocket.Chat",
+    "required": [
+      "base_url",
+      "user_id",
+      "auth_token"
+    ],
+    "properties": {
+      "base_url": {
+        "type": "string",
+        "title": "Rocket.Chat address",
+        "description": "The address of your workspace, such as https://chat.example.com.",
+        "order": 0
+      },
+      "user_id": {
+        "type": "string",
+        "title": "User ID",
+        "description": "Shown when you make a personal access token.",
+        "order": 1
+      },
+      "auth_token": {
+        "type": "string",
+        "title": "Personal access token",
+        "description": "In Rocket.Chat, your avatar → Profile → Personal Access Tokens → Add (your role needs the Create Personal Access Tokens permission).",
+        "secret": true,
+        "order": 2
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "The first sync reads messages from this day on. Leave empty to read them all.",
+        "format": "date",
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "base": "{{ (config.base_url ?? '') | trim | match('^(https?://.*?)(/api(/v1)?)?/*$', 1) }}",
+    "uid": "{{ (config.user_id ?? '') | trim }}",
+    "token": "{{ (config.auth_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.base }}",
+      "message": "Give the Rocket.Chat address, starting with https://."
+    },
+    {
+      "when": "{{ not vars.uid or not vars.token }}",
+      "message": "Give the user ID and personal access token (Profile → Personal Access Tokens)."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}/api/v1",
+    "headers": {
+      "X-User-Id": "{{ vars.uid }}"
+    },
+    "auth": {
+      "type": "header",
+      "name": "X-Auth-Token",
+      "value": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.error }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/me"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Rocket.Chat refused the user ID or token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to Rocket.Chat as {{ response.username }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "paginate": {
+      "type": "offset",
+      "size": 100
+    },
+    "request": {
+      "query": {
+        "offset": "{{ page.offset }}",
+        "count": 100
+      }
+    }
+  },
+  "streams": [
+    {
+      "name": "channels",
+      "records": "channels",
+      "request": {
+        "path": "/channels.list"
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "_id"
+        },
+        "name": "string",
+        "fname": "string",
+        "t": "string",
+        "topic": "string",
+        "description": "string",
+        "message_count": {
+          "type": "integer",
+          "from": "msgs"
+        },
+        "users_count": {
+          "type": "integer",
+          "from": "usersCount"
+        },
+        "creator": {
+          "type": "string",
+          "from": "u.username"
+        },
+        "ro": "boolean",
+        "default": "boolean",
+        "team_id": {
+          "type": "string",
+          "from": "teamId"
+        },
+        "last_message_at": {
+          "type": "timestamp",
+          "from": "lm"
+        },
+        "ts": "timestamp",
+        "updated_at": {
+          "type": "timestamp",
+          "from": "_updatedAt"
+        }
+      }
+    },
+    {
+      "name": "messages",
+      "records": "messages",
+      "slices": {
+        "type": "parent",
+        "stream": "channels",
+        "where": "{{ record.message_count > 0 }}"
+      },
+      "request": {
+        "path": "/channels.history",
+        "query": {
+          "roomId": "{{ slice.parent.id }}",
+          "oldest": "{{ start | iso }}"
+        }
+      },
+      "incremental": {
+        "cursor": "ts",
+        "start": "{{ config.start_date or '2000-01-01' }}"
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "_id"
+        },
+        "rid": "string",
+        "channel_name": {
+          "type": "string",
+          "value": "{{ slice.parent.name }}"
+        },
+        "msg": "string",
+        "t": "string",
+        "ts": "timestamp",
+        "user_id": {
+          "type": "string",
+          "from": "u._id"
+        },
+        "username": {
+          "type": "string",
+          "from": "u.username"
+        },
+        "thread_id": {
+          "type": "string",
+          "from": "tmid"
+        },
+        "thread_count": {
+          "type": "integer",
+          "from": "tcount"
+        },
+        "edited_at": {
+          "type": "timestamp",
+          "from": "editedAt"
+        },
+        "reactions": "json",
+        "attachments": "json",
+        "updated_at": {
+          "type": "timestamp",
+          "from": "_updatedAt"
+        }
+      }
+    },
+    {
+      "name": "users",
+      "records": "users",
+      "request": {
+        "path": "/users.list"
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "_id"
+        },
+        "username": "string",
+        "name": "string",
+        "email": {
+          "type": "string",
+          "value": "{{ record.emails[0].address }}"
+        },
+        "status": "string",
+        "active": "boolean",
+        "type": "string",
+        "roles": "json",
+        "utc_offset": {
+          "type": "number",
+          "from": "utcOffset"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "last_login": {
+          "type": "timestamp",
+          "from": "lastLogin"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,213 @@
+{
+  "inlet": 1,
+  "type": "source-loyaltylion",
+  "displayName": "LoyaltyLion",
+  "description": "Reads the customers, point activities and point transactions of a LoyaltyLion loyalty program.",
+  "icon": {
+    "badge": "LL",
+    "color": "#f04d4d"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-loyaltylion",
+  "spec": {
+    "type": "object",
+    "title": "LoyaltyLion",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "Program API key",
+        "description": "A program API key with the read_customers scope: in LoyaltyLion, Manage → Settings → API keys → Create key.",
+        "secret": true,
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read customers changed, and activities and transactions made, on or after this day (YYYY-MM-DD). Empty for everything.",
+        "format": "date",
+        "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a LoyaltyLion program API key (Manage → Settings → API keys)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.loyaltylion.com/v2",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.error }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/customers",
+      "query": {
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "LoyaltyLion refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to LoyaltyLion."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "paginate": {
+      "type": "token",
+      "token": "{{ response.cursor.next }}"
+    },
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "customers",
+      "records": "customers",
+      "request": {
+        "path": "/customers",
+        "query": {
+          "limit": 500,
+          "cursor": "{{ page.token }}",
+          "updated_at_min": "{{ start | iso }}",
+          "sort_field": "updated_at",
+          "sort_direction": "asc"
+        }
+      },
+      "incremental": {
+        "cursor": "updated_at",
+        "start": "{{ config.start_date or '2000-01-01' }}",
+        "lookback": "1h"
+      },
+      "columns": {
+        "id": "integer",
+        "merchant_id": "string",
+        "email": "string",
+        "points_approved": "integer",
+        "points_pending": "integer",
+        "points_spent": "integer",
+        "phone": "string",
+        "properties": "json",
+        "metadata": "json",
+        "rewards_claimed": "integer",
+        "blocked": "boolean",
+        "guest": "boolean",
+        "enrolled": "boolean",
+        "enrolled_at": "timestamp",
+        "referral_id": "string",
+        "referred_by_id": {
+          "type": "integer",
+          "from": "referred_by.id"
+        },
+        "loyalty_tier": {
+          "type": "string",
+          "from": "loyalty_tier_membership.loyalty_tier.name"
+        },
+        "loyalty_tier_membership": "json",
+        "insights_segment": "string",
+        "birthday": "date",
+        "points_expiring_next": "integer",
+        "points_expiry_date": "timestamp",
+        "linked_merchant_ids": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "activities",
+      "records": "activities",
+      "request": {
+        "path": "/activities",
+        "query": {
+          "limit": 500,
+          "cursor": "{{ page.token }}",
+          "created_at_min": "{{ start | iso }}"
+        }
+      },
+      "incremental": {
+        "cursor": "created_at",
+        "start": "{{ config.start_date or '2000-01-01' }}",
+        "lookback": "1h"
+      },
+      "columns": {
+        "id": "integer",
+        "merchant_id": "string",
+        "value": "integer",
+        "state": "string",
+        "customer_id": {
+          "type": "integer",
+          "from": "customer.id"
+        },
+        "customer_merchant_id": {
+          "type": "string",
+          "from": "customer.merchant_id"
+        },
+        "rule_name": {
+          "type": "string",
+          "from": "rule.name"
+        },
+        "rule": "json",
+        "flow": "json",
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "name": "transactions",
+      "records": "transactions",
+      "request": {
+        "path": "/transactions",
+        "query": {
+          "limit": 500,
+          "cursor": "{{ page.token }}",
+          "created_at_min": "{{ start | iso }}"
+        }
+      },
+      "incremental": {
+        "cursor": "created_at",
+        "start": "{{ config.start_date or '2000-01-01' }}",
+        "lookback": "1h"
+      },
+      "columns": {
+        "id": "integer",
+        "resource": "string",
+        "points_approved": "integer",
+        "points_pending": "integer",
+        "customer_id": {
+          "type": "integer",
+          "from": "customer.id"
+        },
+        "customer_merchant_id": {
+          "type": "string",
+          "from": "customer.merchant_id"
+        },
+        "activity_id": {
+          "type": "integer",
+          "from": "activity.id"
+        },
+        "activity": "json",
+        "adjustment": "json",
+        "expiry": "json",
+        "claimed_reward": "json",
+        "created_at": "timestamp"
+      }
+    }
+  ]
+}

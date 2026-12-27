@@ -1,0 +1,315 @@
+{
+  "inlet": 1,
+  "type": "source-defectdojo",
+  "displayName": "DefectDojo",
+  "description": "Reads the product types, products, engagements, tests, findings, endpoints and users of a DefectDojo server.",
+  "icon": {
+    "badge": "DD",
+    "color": "#3a7a3c"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-defectdojo",
+  "spec": {
+    "type": "object",
+    "title": "DefectDojo",
+    "required": [
+      "url",
+      "api_key"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "DefectDojo address",
+        "description": "The address of your DefectDojo server, such as https://defectdojo.example.com.",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "Your API v2 key, from the menu under your name → API v2 Key.",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)(/api/v2)?/*$', 1) }}",
+    "key": "{{ (config.api_key ?? '') | trim | replace('Token ', '') }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the DefectDojo address, starting with http:// or https://."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Enter your DefectDojo API v2 key."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/api/v2",
+    "headers": {
+      "Authorization": "Token {{ vars.key }}"
+    },
+    "error": [
+      "{{ response.detail }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/products/",
+      "query": {
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "DefectDojo refused the API key ({{ error ?? \"invalid token\" }})."
+      },
+      {
+        "status": 403,
+        "message": "This DefectDojo user may not read products ({{ error ?? \"forbidden\" }})."
+      },
+      {
+        "status": 404,
+        "message": "No DefectDojo API v2 at that address."
+      }
+    ],
+    "success": "Connected to DefectDojo."
+  },
+  "defaults": {
+    "primaryKey": "id"
+  },
+  "streams": [
+    {
+      "name": "product_types",
+      "request": {
+        "path": "/product_types/",
+        "query": {
+          "limit": 100
+        }
+      },
+      "records": "results",
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response.next }}"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "description": "string",
+        "critical_product": "boolean",
+        "key_product": "boolean",
+        "created": "timestamp",
+        "updated": "timestamp"
+      }
+    },
+    {
+      "name": "products",
+      "request": {
+        "path": "/products/",
+        "query": {
+          "limit": 100
+        }
+      },
+      "records": "results",
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response.next }}"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "description": "string",
+        "prod_type": "integer",
+        "business_criticality": "string",
+        "platform": "string",
+        "lifecycle": "string",
+        "origin": "string",
+        "user_records": "integer",
+        "revenue": "string",
+        "external_audience": "boolean",
+        "internet_accessible": "boolean",
+        "product_manager": "integer",
+        "technical_contact": "integer",
+        "team_manager": "integer",
+        "findings_count": "integer",
+        "tags": "json",
+        "created": "timestamp"
+      }
+    },
+    {
+      "name": "engagements",
+      "request": {
+        "path": "/engagements/",
+        "query": {
+          "limit": 100
+        }
+      },
+      "records": "results",
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response.next }}"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "description": "string",
+        "product": "integer",
+        "engagement_type": "string",
+        "status": "string",
+        "active": "boolean",
+        "target_start": "date",
+        "target_end": "date",
+        "lead": "integer",
+        "version": "string",
+        "build_id": "string",
+        "commit_hash": "string",
+        "branch_tag": "string",
+        "source_code_management_uri": "string",
+        "tags": "json",
+        "created": "timestamp",
+        "updated": "timestamp"
+      }
+    },
+    {
+      "name": "tests",
+      "request": {
+        "path": "/tests/",
+        "query": {
+          "limit": 100
+        }
+      },
+      "records": "results",
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response.next }}"
+      },
+      "columns": {
+        "id": "integer",
+        "engagement": "integer",
+        "title": "string",
+        "test_type": "integer",
+        "test_type_name": "string",
+        "scan_type": "string",
+        "target_start": "timestamp",
+        "target_end": "timestamp",
+        "environment": "integer",
+        "lead": "integer",
+        "version": "string",
+        "build_id": "string",
+        "commit_hash": "string",
+        "branch_tag": "string",
+        "percent_complete": "integer",
+        "tags": "json",
+        "created": "timestamp",
+        "updated": "timestamp"
+      }
+    },
+    {
+      "name": "findings",
+      "request": {
+        "path": "/findings/",
+        "query": {
+          "limit": 100,
+          "related_fields": false
+        }
+      },
+      "records": "results",
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response.next }}"
+      },
+      "columns": {
+        "id": "integer",
+        "test": "integer",
+        "title": "string",
+        "date": "date",
+        "severity": "string",
+        "numerical_severity": "string",
+        "cwe": "integer",
+        "cvssv3": "string",
+        "cvssv3_score": "number",
+        "description": "string",
+        "mitigation": "string",
+        "impact": "string",
+        "references": "string",
+        "active": "boolean",
+        "verified": "boolean",
+        "false_p": "boolean",
+        "duplicate": "boolean",
+        "duplicate_finding": "integer",
+        "out_of_scope": "boolean",
+        "risk_accepted": "boolean",
+        "under_review": "boolean",
+        "is_mitigated": "boolean",
+        "mitigated": "timestamp",
+        "reporter": "integer",
+        "found_by": "json",
+        "component_name": "string",
+        "component_version": "string",
+        "file_path": "string",
+        "line": "integer",
+        "unique_id_from_tool": "string",
+        "vuln_id_from_tool": "string",
+        "vulnerability_ids": "json",
+        "sla_expiration_date": "date",
+        "last_status_update": "timestamp",
+        "last_reviewed": "timestamp",
+        "tags": "json",
+        "created": "timestamp"
+      }
+    },
+    {
+      "name": "endpoints",
+      "request": {
+        "path": "/endpoints/",
+        "query": {
+          "limit": 100
+        }
+      },
+      "records": "results",
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response.next }}"
+      },
+      "columns": {
+        "id": "integer",
+        "protocol": "string",
+        "host": "string",
+        "port": "integer",
+        "path": "string",
+        "query": "string",
+        "fragment": "string",
+        "product": "integer",
+        "tags": "json"
+      }
+    },
+    {
+      "name": "users",
+      "request": {
+        "path": "/users/",
+        "query": {
+          "limit": 100
+        }
+      },
+      "records": "results",
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response.next }}"
+      },
+      "columns": {
+        "id": "integer",
+        "username": "string",
+        "first_name": "string",
+        "last_name": "string",
+        "email": "string",
+        "is_active": "boolean",
+        "is_superuser": "boolean",
+        "last_login": "timestamp",
+        "date_joined": "timestamp"
+      }
+    }
+  ]
+}

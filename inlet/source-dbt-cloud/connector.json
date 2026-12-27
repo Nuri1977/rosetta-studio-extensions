@@ -1,0 +1,252 @@
+{
+  "inlet": 1,
+  "type": "source-dbt-cloud",
+  "displayName": "dbt Cloud",
+  "description": "Reads the projects, environments, jobs, runs and users of a dbt Cloud account.",
+  "icon": {
+    "badge": "DC",
+    "color": "#ff694a"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-dbt-cloud",
+  "spec": {
+    "type": "object",
+    "title": "dbt Cloud",
+    "required": [
+      "account_id",
+      "api_token"
+    ],
+    "properties": {
+      "access_url": {
+        "type": "string",
+        "title": "Access URL",
+        "description": "Your account's access URL, from Account settings, such as https://cloud.getdbt.com, https://emea.dbt.com or https://ab123.us1.dbt.com.",
+        "default": "https://cloud.getdbt.com",
+        "order": 0
+      },
+      "account_id": {
+        "type": "string",
+        "title": "Account ID",
+        "description": "The number after /accounts/ in the address of any dbt Cloud page.",
+        "order": 1
+      },
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "A service token with Read-only or Job Admin access, or a personal access token, from Account settings.",
+        "secret": true,
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.access_url ?? '') | trim | default('https://cloud.getdbt.com') | match('^(https?://.*?)(/api.*)?/*$', 1) }}",
+    "account": "{{ (config.account_id ?? '') | string | trim }}",
+    "token": "{{ (config.api_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the access URL, starting with https://."
+    },
+    {
+      "when": "{{ not (vars.account | matches('^[0-9]+$')) }}",
+      "message": "Enter the account ID, a number."
+    },
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Enter a dbt Cloud API token."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}",
+    "headers": {
+      "Authorization": "Token {{ vars.token }}"
+    },
+    "error": [
+      "{{ response.status.user_message }}",
+      "{{ response.status.developer_message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/api/v2/accounts/{{ vars.account }}/"
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "dbt Cloud refused the token ({{ error ?? \"unauthorized\" }})."
+      },
+      {
+        "status": 403,
+        "message": "This token may not read the account ({{ error ?? \"forbidden\" }})."
+      },
+      {
+        "status": 404,
+        "message": "No dbt Cloud account {{ vars.account }} at that access URL."
+      }
+    ],
+    "success": "Connected to the dbt Cloud account {{ response.data.name ?? \"\" }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "data",
+    "paginate": {
+      "type": "offset",
+      "size": 100
+    }
+  },
+  "streams": [
+    {
+      "name": "projects",
+      "request": {
+        "path": "/api/v2/accounts/{{ vars.account }}/projects/",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "account_id": "integer",
+        "name": "string",
+        "description": "string",
+        "type": "integer",
+        "state": "integer",
+        "connection_id": "integer",
+        "repository_id": "integer",
+        "dbt_project_subdirectory": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "environments",
+      "request": {
+        "path": "/api/v3/accounts/{{ vars.account }}/environments/",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "account_id": "integer",
+        "project_id": "integer",
+        "name": "string",
+        "type": "string",
+        "deployment_type": "string",
+        "dbt_version": "string",
+        "use_custom_branch": "boolean",
+        "custom_branch": "string",
+        "credentials_id": "integer",
+        "connection_id": "integer",
+        "state": "integer",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "jobs",
+      "request": {
+        "path": "/api/v2/accounts/{{ vars.account }}/jobs/",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}",
+          "order_by": "id"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "account_id": "integer",
+        "project_id": "integer",
+        "environment_id": "integer",
+        "name": "string",
+        "description": "string",
+        "job_type": "string",
+        "dbt_version": "string",
+        "execute_steps": "json",
+        "triggers": "json",
+        "settings": "json",
+        "schedule": "json",
+        "generate_docs": "boolean",
+        "run_generate_sources": "boolean",
+        "deactivated": "boolean",
+        "state": "integer",
+        "next_run": "timestamp",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "runs",
+      "dedupe": true,
+      "request": {
+        "path": "/api/v2/accounts/{{ vars.account }}/runs/",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}",
+          "order_by": "id"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "account_id": "integer",
+        "project_id": "integer",
+        "environment_id": "integer",
+        "job_id": {
+          "type": "integer",
+          "from": "job_definition_id"
+        },
+        "trigger_id": "integer",
+        "status": "integer",
+        "status_humanized": "string",
+        "status_message": "string",
+        "trigger_cause": {
+          "type": "string",
+          "from": "trigger.cause"
+        },
+        "git_branch": "string",
+        "git_sha": "string",
+        "dbt_version": "string",
+        "is_complete": "boolean",
+        "is_success": "boolean",
+        "is_error": "boolean",
+        "is_cancelled": "boolean",
+        "in_progress": "boolean",
+        "has_docs_generated": "boolean",
+        "has_sources_generated": "boolean",
+        "artifacts_saved": "boolean",
+        "duration": "string",
+        "queued_duration": "string",
+        "run_duration": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp",
+        "dequeued_at": "timestamp",
+        "started_at": "timestamp",
+        "finished_at": "timestamp",
+        "href": "string"
+      }
+    },
+    {
+      "name": "users",
+      "request": {
+        "path": "/api/v2/accounts/{{ vars.account }}/users/",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "first_name": "string",
+        "last_name": "string",
+        "email": "string",
+        "is_active": "boolean",
+        "fully_verified": "boolean",
+        "last_login": "timestamp",
+        "created_at": "timestamp",
+        "permissions": "json"
+      }
+    }
+  ]
+}

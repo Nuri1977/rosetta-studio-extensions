@@ -1,0 +1,280 @@
+{
+  "inlet": 1,
+  "type": "source-tailscale",
+  "displayName": "Tailscale",
+  "description": "Reads the devices, users, auth keys and webhooks of a Tailscale tailnet.",
+  "icon": {
+    "badge": "TS",
+    "color": "#242424"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-tailscale",
+  "spec": {
+    "type": "object",
+    "title": "Tailscale",
+    "required": [
+      "api_token"
+    ],
+    "properties": {
+      "api_token": {
+        "type": "string",
+        "title": "API access token",
+        "description": "In the Tailscale admin console, Settings → Keys → Generate access token. It starts with tskey-api- and expires after the days you pick.",
+        "secret": true,
+        "order": 0
+      },
+      "tailnet": {
+        "type": "string",
+        "title": "Tailnet",
+        "description": "The tailnet ID from Settings → General, or leave - for the tailnet the token belongs to.",
+        "default": "-",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.api_token ?? '') | trim }}",
+    "tailnet": "{{ (config.tailnet ?? '') | trim | default('-') }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a Tailscale API access token (Settings → Keys)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.tailscale.com/api/v2",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/tailnet/{{ vars.tailnet | urlencode }}/devices"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Tailscale refused the access token ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 404,
+        "message": "Tailscale has no tailnet {{ vars.tailnet }}; leave - to use the token's own tailnet."
+      }
+    ],
+    "success": "Connected to Tailscale ({{ response.devices | length }} devices)."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "devices",
+      "records": "devices",
+      "request": {
+        "path": "/tailnet/{{ vars.tailnet | urlencode }}/devices",
+        "query": {
+          "fields": "all"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "node_id": {
+          "type": "string",
+          "from": "nodeId"
+        },
+        "name": "string",
+        "hostname": "string",
+        "user": "string",
+        "os": "string",
+        "client_version": {
+          "type": "string",
+          "from": "clientVersion"
+        },
+        "addresses": {
+          "type": "json",
+          "from": "addresses"
+        },
+        "tags": {
+          "type": "json",
+          "from": "tags"
+        },
+        "authorized": "boolean",
+        "is_external": {
+          "type": "boolean",
+          "from": "isExternal"
+        },
+        "key_expiry_disabled": {
+          "type": "boolean",
+          "from": "keyExpiryDisabled"
+        },
+        "update_available": {
+          "type": "boolean",
+          "from": "updateAvailable"
+        },
+        "blocks_incoming_connections": {
+          "type": "boolean",
+          "from": "blocksIncomingConnections"
+        },
+        "machine_key": {
+          "type": "string",
+          "from": "machineKey"
+        },
+        "node_key": {
+          "type": "string",
+          "from": "nodeKey"
+        },
+        "tailnet_lock_key": {
+          "type": "string",
+          "from": "tailnetLockKey"
+        },
+        "advertised_routes": {
+          "type": "json",
+          "from": "advertisedRoutes"
+        },
+        "enabled_routes": {
+          "type": "json",
+          "from": "enabledRoutes"
+        },
+        "client_connectivity": {
+          "type": "json",
+          "from": "clientConnectivity"
+        },
+        "created": "timestamp",
+        "last_seen": {
+          "type": "timestamp",
+          "from": "lastSeen"
+        },
+        "expires": "timestamp"
+      }
+    },
+    {
+      "name": "users",
+      "records": "users",
+      "request": {
+        "path": "/tailnet/{{ vars.tailnet | urlencode }}/users",
+        "query": {
+          "type": "all",
+          "role": "all"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "display_name": {
+          "type": "string",
+          "from": "displayName"
+        },
+        "login_name": {
+          "type": "string",
+          "from": "loginName"
+        },
+        "profile_pic_url": {
+          "type": "string",
+          "from": "profilePicUrl"
+        },
+        "tailnet_id": {
+          "type": "string",
+          "from": "tailnetId"
+        },
+        "type": "string",
+        "role": "string",
+        "status": "string",
+        "device_count": {
+          "type": "integer",
+          "from": "deviceCount"
+        },
+        "currently_connected": {
+          "type": "boolean",
+          "from": "currentlyConnected"
+        },
+        "created": "timestamp",
+        "last_seen": {
+          "type": "timestamp",
+          "from": "lastSeen"
+        }
+      }
+    },
+    {
+      "name": "keys",
+      "records": "keys",
+      "request": {
+        "path": "/tailnet/{{ vars.tailnet | urlencode }}/keys",
+        "query": {
+          "all": "true"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "key_type": {
+          "type": "string",
+          "from": "keyType"
+        },
+        "description": "string",
+        "user_id": {
+          "type": "string",
+          "from": "userId"
+        },
+        "capabilities": {
+          "type": "json",
+          "from": "capabilities"
+        },
+        "scopes": {
+          "type": "json",
+          "from": "scopes"
+        },
+        "tags": {
+          "type": "json",
+          "from": "tags"
+        },
+        "invalid": "boolean",
+        "created": "timestamp",
+        "expires": "timestamp",
+        "revoked": "timestamp"
+      }
+    },
+    {
+      "name": "webhooks",
+      "records": "webhooks",
+      "primaryKey": "endpoint_id",
+      "request": {
+        "path": "/tailnet/{{ vars.tailnet | urlencode }}/webhooks"
+      },
+      "columns": {
+        "endpoint_id": {
+          "type": "string",
+          "from": "endpointId"
+        },
+        "endpoint_url": {
+          "type": "string",
+          "from": "endpointUrl"
+        },
+        "provider_type": {
+          "type": "string",
+          "from": "providerType"
+        },
+        "creator_login_name": {
+          "type": "string",
+          "from": "creatorLoginName"
+        },
+        "subscriptions": {
+          "type": "json",
+          "from": "subscriptions"
+        },
+        "created": "timestamp",
+        "last_modified": {
+          "type": "timestamp",
+          "from": "lastModified"
+        }
+      }
+    }
+  ]
+}

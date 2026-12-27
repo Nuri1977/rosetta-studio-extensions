@@ -1,0 +1,223 @@
+{
+  "inlet": 1,
+  "type": "source-sabnzbd",
+  "displayName": "SABnzbd",
+  "description": "Reads the download history, queue, server statistics and warnings of a SABnzbd server.",
+  "icon": {
+    "badge": "SB",
+    "color": "#f5c518"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-sabnzbd",
+  "spec": {
+    "type": "object",
+    "title": "SABnzbd",
+    "required": [
+      "url",
+      "api_key"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Server address",
+        "description": "The address you open SABnzbd at, such as http://192.168.1.10:8080 (with /sabnzbd if your setup adds it).",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "In SABnzbd, Config → General → Security → API Key (not the NZB key).",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)/*$', 1) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the SABnzbd server address, starting with http:// or https://."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste the SABnzbd API key."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}",
+    "auth": {
+      "type": "query",
+      "name": "apikey",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/api",
+      "query": {
+        "mode": "queue",
+        "output": "json",
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "SABnzbd refused the API key."
+      },
+      {
+        "status": 404,
+        "message": "No SABnzbd API at that address."
+      }
+    ],
+    "fail": [
+      {
+        "when": "{{ response.error }}",
+        "message": "SABnzbd refused the API key ({{ response.error }})."
+      },
+      {
+        "when": "{{ not response.queue }}",
+        "message": "That address answers, but it is not SABnzbd."
+      }
+    ],
+    "success": "Connected to SABnzbd {{ response.queue.version }}."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "primaryKey": "nzo_id"
+  },
+  "streams": [
+    {
+      "name": "history",
+      "request": {
+        "path": "/api",
+        "query": {
+          "mode": "history",
+          "output": "json",
+          "start": "{{ page.offset }}",
+          "limit": 100
+        }
+      },
+      "records": "history.slots",
+      "paginate": {
+        "type": "offset",
+        "size": 100,
+        "stop": "{{ (response.history.slots | length) == 0 or response.history.slots[-1].completed < ((start ?? '1970-01-01T00:00:00Z') | unix) }}"
+      },
+      "incremental": {
+        "cursor": "completed",
+        "filter": true
+      },
+      "columns": {
+        "nzo_id": "string",
+        "name": "string",
+        "nzb_name": "string",
+        "category": "string",
+        "pp": "string",
+        "script": "string",
+        "status": "string",
+        "fail_message": "string",
+        "bytes": "number",
+        "size": "string",
+        "completed": "timestamp",
+        "download_time": "integer",
+        "postproc_time": "integer",
+        "storage": "string",
+        "path": "string",
+        "url": "string",
+        "completeness": "integer",
+        "retry": "integer",
+        "stage_log": "json"
+      }
+    },
+    {
+      "name": "queue",
+      "request": {
+        "path": "/api",
+        "query": {
+          "mode": "queue",
+          "output": "json",
+          "start": "{{ page.offset }}",
+          "limit": 100
+        }
+      },
+      "records": "queue.slots",
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "columns": {
+        "nzo_id": "string",
+        "index": "integer",
+        "filename": "string",
+        "status": "string",
+        "cat": "string",
+        "priority": "string",
+        "script": "string",
+        "mb": "number",
+        "mbleft": "number",
+        "percentage": "number",
+        "timeleft": "string",
+        "avg_age": "string",
+        "password": {
+          "type": "boolean",
+          "value": "{{ (record.password ?? '') != '' }}"
+        },
+        "labels": "json"
+      }
+    },
+    {
+      "name": "server_stats",
+      "request": {
+        "path": "/api",
+        "query": {
+          "mode": "server_stats",
+          "output": "json"
+        }
+      },
+      "records": "",
+      "primaryKey": "server",
+      "columns": {
+        "server": {
+          "type": "string",
+          "value": "{{ vars.url }}"
+        },
+        "total": "number",
+        "month": "number",
+        "week": "number",
+        "day": "number",
+        "servers": "json"
+      }
+    },
+    {
+      "name": "warnings",
+      "request": {
+        "path": "/api",
+        "query": {
+          "mode": "warnings",
+          "output": "json"
+        }
+      },
+      "records": "warnings",
+      "primaryKey": [
+        "time",
+        "text"
+      ],
+      "columns": {
+        "time": "timestamp",
+        "type": "string",
+        "text": "string"
+      }
+    }
+  ]
+}

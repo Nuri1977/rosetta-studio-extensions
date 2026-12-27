@@ -1,0 +1,413 @@
+{
+  "inlet": 1,
+  "type": "source-akaunting",
+  "displayName": "Akaunting",
+  "description": "Reads the accounts, categories, contacts, items, invoices, bills, transactions, taxes and currencies of an Akaunting company.",
+  "icon": {
+    "badge": "AK",
+    "color": "#55588b"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-akaunting",
+  "spec": {
+    "type": "object",
+    "title": "Akaunting",
+    "required": [
+      "url",
+      "email",
+      "password"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Akaunting address",
+        "description": "The address of your Akaunting server, such as https://books.example.com.",
+        "order": 0
+      },
+      "email": {
+        "type": "string",
+        "title": "Email",
+        "description": "The email of an Akaunting user whose role may read the API.",
+        "order": 1
+      },
+      "password": {
+        "type": "string",
+        "title": "Password",
+        "description": "That user's password.",
+        "secret": true,
+        "order": 2
+      },
+      "company_id": {
+        "type": "integer",
+        "title": "Company ID",
+        "description": "The ID of the company to read (in the address after you switch to it, or 1 for the first company).",
+        "default": 1,
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)(/api)?/*$', 1) }}",
+    "email": "{{ (config.email ?? '') | trim }}",
+    "company": "{{ config.company_id ?? 1 }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the Akaunting address, starting with http:// or https://."
+    },
+    {
+      "when": "{{ not vars.email or not config.password }}",
+      "message": "Enter the email and password of an Akaunting user."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/api",
+    "headers": {
+      "X-Company": "{{ vars.company }}"
+    },
+    "auth": {
+      "type": "basic",
+      "username": "{{ vars.email }}",
+      "password": "{{ config.password }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/ping",
+      "query": {
+        "company_id": "{{ vars.company }}"
+      }
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "Akaunting refused the email and password ({{ error ?? \"Invalid credentials.\" }})."
+      },
+      {
+        "status": 403,
+        "message": "This Akaunting user may not use the API or this company; give its role the read-api permission."
+      },
+      {
+        "status": 404,
+        "message": "No Akaunting API at that address."
+      }
+    ],
+    "success": "Connected to Akaunting."
+  },
+  "defaults": {
+    "primaryKey": "id"
+  },
+  "streams": [
+    {
+      "name": "accounts",
+      "request": {
+        "path": "/accounts",
+        "query": {
+          "company_id": "{{ vars.company }}",
+          "limit": 100,
+          "page": "{{ page.number }}"
+        }
+      },
+      "records": "data",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "stop": "{{ (response.meta.current_page ?? 1) >= (response.meta.last_page ?? 1) }}"
+      },
+      "columns": {
+        "id": "integer",
+        "company_id": "integer",
+        "name": "string",
+        "number": "string",
+        "currency_code": "string",
+        "opening_balance": "number",
+        "current_balance": "number",
+        "bank_name": "string",
+        "bank_phone": "string",
+        "bank_address": "string",
+        "enabled": "boolean",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "categories",
+      "request": {
+        "path": "/categories",
+        "query": {
+          "company_id": "{{ vars.company }}",
+          "limit": 100,
+          "page": "{{ page.number }}"
+        }
+      },
+      "records": "data",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "stop": "{{ (response.meta.current_page ?? 1) >= (response.meta.last_page ?? 1) }}"
+      },
+      "columns": {
+        "id": "integer",
+        "company_id": "integer",
+        "name": "string",
+        "type": "string",
+        "color": "string",
+        "parent_id": "integer",
+        "enabled": "boolean",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "contacts",
+      "request": {
+        "path": "/contacts",
+        "query": {
+          "company_id": "{{ vars.company }}",
+          "limit": 100,
+          "page": "{{ page.number }}"
+        }
+      },
+      "records": "data",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "stop": "{{ (response.meta.current_page ?? 1) >= (response.meta.last_page ?? 1) }}"
+      },
+      "columns": {
+        "id": "integer",
+        "company_id": "integer",
+        "user_id": "integer",
+        "type": "string",
+        "name": "string",
+        "email": "string",
+        "tax_number": "string",
+        "phone": "string",
+        "address": "string",
+        "city": "string",
+        "zip_code": "string",
+        "state": "string",
+        "country": "string",
+        "website": "string",
+        "currency_code": "string",
+        "reference": "string",
+        "enabled": "boolean",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "items",
+      "request": {
+        "path": "/items",
+        "query": {
+          "company_id": "{{ vars.company }}",
+          "limit": 100,
+          "page": "{{ page.number }}"
+        }
+      },
+      "records": "data",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "stop": "{{ (response.meta.current_page ?? 1) >= (response.meta.last_page ?? 1) }}"
+      },
+      "columns": {
+        "id": "integer",
+        "company_id": "integer",
+        "type": "string",
+        "name": "string",
+        "description": "string",
+        "sale_price": "number",
+        "purchase_price": "number",
+        "category_id": "integer",
+        "enabled": "boolean",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "invoices",
+      "request": {
+        "path": "/documents",
+        "query": {
+          "company_id": "{{ vars.company }}",
+          "limit": 100,
+          "page": "{{ page.number }}",
+          "search": "type:invoice"
+        }
+      },
+      "records": "data",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "stop": "{{ (response.meta.current_page ?? 1) >= (response.meta.last_page ?? 1) }}"
+      },
+      "columns": {
+        "id": "integer",
+        "company_id": "integer",
+        "type": "string",
+        "document_number": "string",
+        "order_number": "string",
+        "status": "string",
+        "issued_at": "timestamp",
+        "due_at": "timestamp",
+        "amount": "number",
+        "currency_code": "string",
+        "currency_rate": "number",
+        "contact_id": "integer",
+        "contact_name": "string",
+        "contact_email": "string",
+        "contact_tax_number": "string",
+        "category_id": "integer",
+        "parent_id": "integer",
+        "notes": "string",
+        "items": "json",
+        "totals": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "bills",
+      "request": {
+        "path": "/documents",
+        "query": {
+          "company_id": "{{ vars.company }}",
+          "limit": 100,
+          "page": "{{ page.number }}",
+          "search": "type:bill"
+        }
+      },
+      "records": "data",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "stop": "{{ (response.meta.current_page ?? 1) >= (response.meta.last_page ?? 1) }}"
+      },
+      "columns": {
+        "id": "integer",
+        "company_id": "integer",
+        "type": "string",
+        "document_number": "string",
+        "order_number": "string",
+        "status": "string",
+        "issued_at": "timestamp",
+        "due_at": "timestamp",
+        "amount": "number",
+        "currency_code": "string",
+        "currency_rate": "number",
+        "contact_id": "integer",
+        "contact_name": "string",
+        "contact_email": "string",
+        "contact_tax_number": "string",
+        "category_id": "integer",
+        "parent_id": "integer",
+        "notes": "string",
+        "items": "json",
+        "totals": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "transactions",
+      "request": {
+        "path": "/transactions",
+        "query": {
+          "company_id": "{{ vars.company }}",
+          "limit": 100,
+          "page": "{{ page.number }}"
+        }
+      },
+      "records": "data",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "stop": "{{ (response.meta.current_page ?? 1) >= (response.meta.last_page ?? 1) }}"
+      },
+      "columns": {
+        "id": "integer",
+        "company_id": "integer",
+        "type": "string",
+        "number": "string",
+        "account_id": "integer",
+        "paid_at": "timestamp",
+        "amount": "number",
+        "currency_code": "string",
+        "currency_rate": "number",
+        "document_id": "integer",
+        "contact_id": "integer",
+        "description": "string",
+        "category_id": "integer",
+        "payment_method": "string",
+        "reference": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "taxes",
+      "request": {
+        "path": "/taxes",
+        "query": {
+          "company_id": "{{ vars.company }}",
+          "limit": 100,
+          "page": "{{ page.number }}"
+        }
+      },
+      "records": "data",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "stop": "{{ (response.meta.current_page ?? 1) >= (response.meta.last_page ?? 1) }}"
+      },
+      "columns": {
+        "id": "integer",
+        "company_id": "integer",
+        "name": "string",
+        "rate": "number",
+        "type": "string",
+        "enabled": "boolean",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "currencies",
+      "request": {
+        "path": "/currencies",
+        "query": {
+          "company_id": "{{ vars.company }}",
+          "limit": 100,
+          "page": "{{ page.number }}"
+        }
+      },
+      "records": "data",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "stop": "{{ (response.meta.current_page ?? 1) >= (response.meta.last_page ?? 1) }}"
+      },
+      "columns": {
+        "id": "integer",
+        "company_id": "integer",
+        "name": "string",
+        "code": "string",
+        "rate": "number",
+        "precision": "integer",
+        "symbol": "string",
+        "symbol_first": "boolean",
+        "decimal_mark": "string",
+        "thousands_separator": "string",
+        "enabled": "boolean",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    }
+  ]
+}

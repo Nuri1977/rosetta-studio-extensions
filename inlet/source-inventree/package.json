@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-inventree",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: InvenTree",
+  "description": "An InvenTree source for Rosetta Inlet: reads the parts, categories, stock items, locations, companies and purchase and sales orders of an InvenTree server.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

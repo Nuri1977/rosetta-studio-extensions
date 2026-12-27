@@ -1,0 +1,414 @@
+{
+  "inlet": 1,
+  "type": "source-onepagecrm",
+  "displayName": "OnePageCRM",
+  "description": "Reads the contacts, companies, deals, next actions and users of a OnePageCRM account.",
+  "icon": {
+    "badge": "OP",
+    "color": "#e8423b"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-onepagecrm",
+  "spec": {
+    "type": "object",
+    "title": "OnePageCRM",
+    "required": [
+      "user_id",
+      "api_key"
+    ],
+    "properties": {
+      "user_id": {
+        "type": "string",
+        "title": "User ID",
+        "description": "In OnePageCRM, Apps → API & Integrations → Configuration: your user ID.",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "On the same page: your API key.",
+        "secret": true,
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read contacts, deals and actions changed on or after this day (YYYY-MM-DD). Empty for everything.",
+        "format": "date",
+        "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "user": "{{ (config.user_id ?? '') | trim }}",
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.user or not vars.key }}",
+      "message": "Give your OnePageCRM user ID and API key (Apps → API & Integrations → Configuration)."
+    }
+  ],
+  "requester": {
+    "base": "https://app.onepagecrm.com/api/v3",
+    "auth": {
+      "type": "basic",
+      "username": "{{ vars.user }}",
+      "password": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.error_message }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/bootstrap.json"
+    },
+    "errors": [
+      {
+        "status": [
+          400,
+          401,
+          403
+        ],
+        "message": "OnePageCRM refused the user ID or API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to OnePageCRM as {{ response.data.user.user.email }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "paginate": {
+      "type": "page_number",
+      "size": 100,
+      "stop": "{{ response.data.page >= response.data.max_page }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "contacts",
+      "request": {
+        "path": "/contacts.json",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": 100,
+          "modified_since": "{{ start | unix }}"
+        }
+      },
+      "records": "data.contacts",
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "contact.id"
+        },
+        "first_name": {
+          "type": "string",
+          "from": "contact.first_name"
+        },
+        "last_name": {
+          "type": "string",
+          "from": "contact.last_name"
+        },
+        "job_title": {
+          "type": "string",
+          "from": "contact.job_title"
+        },
+        "company_id": {
+          "type": "string",
+          "from": "contact.company_id"
+        },
+        "company_name": {
+          "type": "string",
+          "from": "contact.company_name"
+        },
+        "status": {
+          "type": "string",
+          "from": "contact.status"
+        },
+        "status_id": {
+          "type": "string",
+          "from": "contact.status_id"
+        },
+        "lead_source_id": {
+          "type": "string",
+          "from": "contact.lead_source_id"
+        },
+        "owner_id": {
+          "type": "string",
+          "from": "contact.owner_id"
+        },
+        "starred": {
+          "type": "boolean",
+          "from": "contact.starred"
+        },
+        "tags": {
+          "type": "json",
+          "from": "contact.tags"
+        },
+        "emails": {
+          "type": "json",
+          "from": "contact.emails"
+        },
+        "phones": {
+          "type": "json",
+          "from": "contact.phones"
+        },
+        "urls": {
+          "type": "json",
+          "from": "contact.urls"
+        },
+        "custom_fields": {
+          "type": "json",
+          "from": "contact.custom_fields"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "contact.created_at"
+        },
+        "modified_at": {
+          "type": "timestamp",
+          "from": "contact.modified_at"
+        }
+      },
+      "incremental": {
+        "cursor": "modified_at",
+        "start": "{{ config.start_date or '2000-01-01' }}"
+      }
+    },
+    {
+      "name": "companies",
+      "request": {
+        "path": "/companies.json",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": 100
+        }
+      },
+      "records": "data.companies",
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "company.id"
+        },
+        "name": {
+          "type": "string",
+          "from": "company.name"
+        },
+        "description": {
+          "type": "string",
+          "from": "company.description"
+        },
+        "phone": {
+          "type": "string",
+          "from": "company.phone"
+        },
+        "url": {
+          "type": "string",
+          "from": "company.url"
+        },
+        "contacts_count": {
+          "type": "integer",
+          "from": "company.contacts_count"
+        },
+        "total_pending_amount": {
+          "type": "number",
+          "from": "company.total_pending_amount"
+        },
+        "total_won_amount": {
+          "type": "number",
+          "from": "company.total_won_amount"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "company.created_at"
+        },
+        "modified_at": {
+          "type": "timestamp",
+          "from": "company.modified_at"
+        }
+      }
+    },
+    {
+      "name": "deals",
+      "request": {
+        "path": "/deals.json",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": 100,
+          "modified_since": "{{ start | unix }}"
+        }
+      },
+      "records": "data.deals",
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "deal.id"
+        },
+        "name": {
+          "type": "string",
+          "from": "deal.name"
+        },
+        "contact_id": {
+          "type": "string",
+          "from": "deal.contact_id"
+        },
+        "owner_id": {
+          "type": "string",
+          "from": "deal.owner_id"
+        },
+        "pipeline_id": {
+          "type": "string",
+          "from": "deal.pipeline_id"
+        },
+        "stage": {
+          "type": "integer",
+          "from": "deal.stage"
+        },
+        "status": {
+          "type": "string",
+          "from": "deal.status"
+        },
+        "amount": {
+          "type": "number",
+          "from": "deal.amount"
+        },
+        "months": {
+          "type": "integer",
+          "from": "deal.months"
+        },
+        "total_amount": {
+          "type": "number",
+          "from": "deal.total_amount"
+        },
+        "date": {
+          "type": "date",
+          "from": "deal.date"
+        },
+        "expected_close_date": {
+          "type": "date",
+          "from": "deal.expected_close_date"
+        },
+        "close_date": {
+          "type": "date",
+          "from": "deal.close_date"
+        },
+        "text": {
+          "type": "string",
+          "from": "deal.text"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "deal.created_at"
+        },
+        "modified_at": {
+          "type": "timestamp",
+          "from": "deal.modified_at"
+        }
+      },
+      "incremental": {
+        "cursor": "modified_at",
+        "start": "{{ config.start_date or '2000-01-01' }}"
+      }
+    },
+    {
+      "name": "actions",
+      "request": {
+        "path": "/actions.json",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": 100,
+          "modified_since": "{{ start | unix }}"
+        }
+      },
+      "records": "data.actions",
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "action.id"
+        },
+        "contact_id": {
+          "type": "string",
+          "from": "action.contact_id"
+        },
+        "assignee_id": {
+          "type": "string",
+          "from": "action.assignee_id"
+        },
+        "text": {
+          "type": "string",
+          "from": "action.text"
+        },
+        "status": {
+          "type": "string",
+          "from": "action.status"
+        },
+        "done": {
+          "type": "boolean",
+          "from": "action.done"
+        },
+        "date": {
+          "type": "date",
+          "from": "action.date"
+        },
+        "exact_time": {
+          "type": "timestamp",
+          "from": "action.exact_time"
+        },
+        "done_at": {
+          "type": "timestamp",
+          "from": "action.done_at"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "action.created_at"
+        },
+        "modified_at": {
+          "type": "timestamp",
+          "from": "action.modified_at"
+        }
+      },
+      "incremental": {
+        "cursor": "modified_at",
+        "start": "{{ config.start_date or '2000-01-01' }}"
+      }
+    },
+    {
+      "name": "users",
+      "request": {
+        "path": "/users.json",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": 100
+        }
+      },
+      "records": "data.users",
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "user.id"
+        },
+        "first_name": {
+          "type": "string",
+          "from": "user.first_name"
+        },
+        "last_name": {
+          "type": "string",
+          "from": "user.last_name"
+        },
+        "email": {
+          "type": "string",
+          "from": "user.email"
+        },
+        "company_name": {
+          "type": "string",
+          "from": "user.company_name"
+        },
+        "account_rights": {
+          "type": "json",
+          "from": "user.account_rights"
+        }
+      }
+    }
+  ]
+}

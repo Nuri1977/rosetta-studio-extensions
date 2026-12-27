@@ -1,0 +1,224 @@
+{
+  "inlet": 1,
+  "type": "source-frappe-helpdesk",
+  "displayName": "Frappe Helpdesk",
+  "description": "Reads the tickets, agents, teams, customers and knowledge base articles of a Frappe Helpdesk site.",
+  "icon": {
+    "badge": "FH",
+    "color": "#171717"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-frappe-helpdesk",
+  "spec": {
+    "type": "object",
+    "title": "Frappe Helpdesk",
+    "required": [
+      "url",
+      "api_key",
+      "api_secret"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Site address",
+        "description": "The address of your Helpdesk site, such as https://support.example.com or https://mycompany.frappe.cloud.",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "The API key of a user who can read Helpdesk tickets, made under My Settings → API Access → Generate Keys (or by an admin on the user’s page).",
+        "order": 1
+      },
+      "api_secret": {
+        "type": "string",
+        "title": "API secret",
+        "description": "The API secret shown once with that key.",
+        "secret": true,
+        "order": 2
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read tickets changed from this date on in the first sync, such as 2026-01-01. Leave empty for every ticket.",
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://[^?#]*?)(?:/helpdesk.*|/app.*|/api.*)?/*$', 1) }}",
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "secret": "{{ (config.api_secret ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the address of your Helpdesk site, starting with https://."
+    },
+    {
+      "when": "{{ not vars.key or not vars.secret }}",
+      "message": "Enter the API key and API secret."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/api",
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "token {{ vars.key }}:{{ vars.secret }}"
+    },
+    "error": [
+      "{{ response.exception }}",
+      "{{ response.message }}",
+      "{{ response.exc_type }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/method/frappe.auth.get_logged_user"
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "Frappe Helpdesk refused the API key or secret ({{ error ?? \"unauthorized\" }})."
+      },
+      {
+        "status": 403,
+        "message": "Frappe Helpdesk refused the API key or secret ({{ error ?? \"forbidden\" }})."
+      }
+    ],
+    "success": "Connected to Frappe Helpdesk as {{ response.message }}."
+  },
+  "defaults": {
+    "primaryKey": "name",
+    "records": "data",
+    "paginate": {
+      "type": "offset",
+      "size": 100
+    }
+  },
+  "streams": [
+    {
+      "name": "tickets",
+      "request": {
+        "path": "/resource/HD%20Ticket",
+        "query": {
+          "fields": "[\"*\"]",
+          "limit_start": "{{ page.offset }}",
+          "limit_page_length": 100,
+          "order_by": "modified asc",
+          "filters": "{{ if(start, concat('[[\"modified\",\">\",\"', start | iso | replace('T', ' ') | match('^[^.Z+]+'), '\"]]'), null) }}"
+        }
+      },
+      "incremental": {
+        "cursor": "modified",
+        "start": "{{ config.start_date }}",
+        "filter": true
+      },
+      "columns": {
+        "name": "integer",
+        "subject": "string",
+        "status": "string",
+        "priority": "string",
+        "ticket_type": "string",
+        "raised_by": "string",
+        "customer": "string",
+        "contact": "string",
+        "agent_group": "string",
+        "assigned_to": {
+          "type": "json",
+          "from": "_assign"
+        },
+        "via_customer_portal": "boolean",
+        "opening_date": "date",
+        "first_responded_on": "timestamp",
+        "resolution_date": "timestamp",
+        "response_by": "timestamp",
+        "resolution_by": "timestamp",
+        "agreement_status": "string",
+        "feedback_rating": "number",
+        "creation": "timestamp",
+        "modified": "timestamp"
+      }
+    },
+    {
+      "name": "agents",
+      "request": {
+        "path": "/resource/HD%20Agent",
+        "query": {
+          "fields": "[\"*\"]",
+          "limit_start": "{{ page.offset }}",
+          "limit_page_length": 100,
+          "order_by": "modified asc"
+        }
+      },
+      "columns": {
+        "name": "string",
+        "agent_name": "string",
+        "user": "string",
+        "is_active": "boolean",
+        "creation": "timestamp",
+        "modified": "timestamp"
+      }
+    },
+    {
+      "name": "teams",
+      "request": {
+        "path": "/resource/HD%20Team",
+        "query": {
+          "fields": "[\"*\"]",
+          "limit_start": "{{ page.offset }}",
+          "limit_page_length": 100,
+          "order_by": "modified asc"
+        }
+      },
+      "columns": {
+        "name": "string",
+        "assignment_rule": "string",
+        "ignore_restrictions": "boolean",
+        "creation": "timestamp",
+        "modified": "timestamp"
+      }
+    },
+    {
+      "name": "customers",
+      "request": {
+        "path": "/resource/HD%20Customer",
+        "query": {
+          "fields": "[\"*\"]",
+          "limit_start": "{{ page.offset }}",
+          "limit_page_length": 100,
+          "order_by": "modified asc"
+        }
+      },
+      "columns": {
+        "name": "string",
+        "domain": "string",
+        "creation": "timestamp",
+        "modified": "timestamp"
+      }
+    },
+    {
+      "name": "articles",
+      "request": {
+        "path": "/resource/HD%20Article",
+        "query": {
+          "fields": "[\"*\"]",
+          "limit_start": "{{ page.offset }}",
+          "limit_page_length": 100,
+          "order_by": "modified asc"
+        }
+      },
+      "columns": {
+        "name": "string",
+        "title": "string",
+        "status": "string",
+        "category": "string",
+        "author": "string",
+        "views": "integer",
+        "published_on": "timestamp",
+        "creation": "timestamp",
+        "modified": "timestamp"
+      }
+    }
+  ]
+}

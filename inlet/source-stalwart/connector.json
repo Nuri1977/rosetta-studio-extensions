@@ -1,0 +1,196 @@
+{
+  "inlet": 1,
+  "type": "source-stalwart",
+  "displayName": "Stalwart Mail Server",
+  "description": "Reads the accounts, groups, mailing lists and domains of a Stalwart mail server through its management API.",
+  "icon": {
+    "badge": "ST",
+    "color": "#db2d54"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-stalwart",
+  "spec": {
+    "type": "object",
+    "title": "Stalwart Mail Server",
+    "required": [
+      "url",
+      "username",
+      "password"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Server address",
+        "description": "The address of the Stalwart web admin, such as https://mail.example.com.",
+        "order": 0
+      },
+      "username": {
+        "type": "string",
+        "title": "User name",
+        "description": "An administrator account, or the name of an API key made under Management → Directory → API Keys.",
+        "order": 1
+      },
+      "password": {
+        "type": "string",
+        "title": "Password or API key secret",
+        "description": "That account's password, or the API key's secret.",
+        "secret": true,
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "base": "{{ (config.url ?? '') | trim | replace('/api', '') | match('^(https?://[^/?#]+(/[^?#]*[^/?#])?)/*$', 1) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.base }}",
+      "message": "Fill in the address of your Stalwart server, starting with https://."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}/api",
+    "auth": {
+      "type": "basic",
+      "username": "{{ (config.username ?? '') | trim }}",
+      "password": "{{ config.password }}"
+    },
+    "error": [
+      "{{ response.details }}",
+      "{{ response.error }}",
+      "{{ response.title }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/principal",
+      "query": {
+        "types": "domain",
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Stalwart refused the user name or password ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Stalwart at {{ vars.base }} ({{ response.data.total }} domains)."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "data.items",
+    "paginate": {
+      "type": "page_number",
+      "size": 100,
+      "startAt": 1
+    },
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "accounts",
+      "request": {
+        "path": "/principal",
+        "query": {
+          "types": "individual",
+          "page": "{{ page.number }}",
+          "limit": 100
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "description": "string",
+        "type": "string",
+        "emails": "json",
+        "quota": "integer",
+        "used_quota": {
+          "type": "integer",
+          "from": "usedQuota"
+        },
+        "member_of": {
+          "type": "json",
+          "from": "memberOf"
+        },
+        "roles": "json",
+        "lists": "json",
+        "enabled_permissions": {
+          "type": "json",
+          "from": "enabledPermissions"
+        },
+        "disabled_permissions": {
+          "type": "json",
+          "from": "disabledPermissions"
+        }
+      }
+    },
+    {
+      "name": "groups",
+      "request": {
+        "path": "/principal",
+        "query": {
+          "types": "group",
+          "page": "{{ page.number }}",
+          "limit": 100
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "description": "string",
+        "type": "string",
+        "emails": "json",
+        "members": "json",
+        "member_of": {
+          "type": "json",
+          "from": "memberOf"
+        },
+        "roles": "json"
+      }
+    },
+    {
+      "name": "mailing_lists",
+      "request": {
+        "path": "/principal",
+        "query": {
+          "types": "list",
+          "page": "{{ page.number }}",
+          "limit": 100
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "description": "string",
+        "type": "string",
+        "emails": "json",
+        "members": "json",
+        "external_members": {
+          "type": "json",
+          "from": "externalMembers"
+        }
+      }
+    },
+    {
+      "name": "domains",
+      "request": {
+        "path": "/principal",
+        "query": {
+          "types": "domain",
+          "page": "{{ page.number }}",
+          "limit": 100
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "description": "string",
+        "type": "string",
+        "emails": "json"
+      }
+    }
+  ]
+}

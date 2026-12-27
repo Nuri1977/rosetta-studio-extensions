@@ -1,0 +1,196 @@
+{
+  "inlet": 1,
+  "type": "source-netdata",
+  "displayName": "Netdata",
+  "description": "Reads the node details, charts, alerts and alert log of a Netdata Agent.",
+  "icon": {
+    "badge": "ND",
+    "color": "#00ab44"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-netdata",
+  "spec": {
+    "type": "object",
+    "title": "Netdata",
+    "required": [
+      "url"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Agent address",
+        "description": "The address of the Netdata Agent, such as http://192.168.1.10:19999.",
+        "order": 0
+      },
+      "token": {
+        "type": "string",
+        "title": "Bearer token",
+        "description": "Only if a proxy in front of the Agent asks for a bearer token. Leave empty for a plain Agent.",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)(/api/v[0-9])?/*$', 1) }}",
+    "token": "{{ (config.token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the Netdata Agent address, starting with http:// or https://."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/api/v1",
+    "headers": {
+      "authorization": "{{ if(vars.token, 'Bearer ' + vars.token, null) }}"
+    }
+  },
+  "check": {
+    "request": {
+      "path": "/info"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "The Netdata Agent refused the request; check the bearer token or the Agent's access settings."
+      },
+      {
+        "status": 404,
+        "message": "No Netdata Agent API at that address."
+      }
+    ],
+    "success": "Connected to Netdata {{ response.version ?? \"\" }} on {{ response.os_name ?? \"\" }}."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "records": ""
+  },
+  "streams": [
+    {
+      "name": "info",
+      "request": {
+        "path": "/info"
+      },
+      "records": "{{ [response] }}",
+      "primaryKey": "uid",
+      "columns": {
+        "uid": "string",
+        "version": "string",
+        "os_name": "string",
+        "os_version": "string",
+        "kernel_name": "string",
+        "kernel_version": "string",
+        "architecture": "string",
+        "virtualization": "string",
+        "container": "string",
+        "cores_total": "integer",
+        "ram_total": "integer",
+        "total_disk_space": "integer",
+        "mirrored_hosts": "json",
+        "alarms": "json",
+        "collectors": "json"
+      }
+    },
+    {
+      "name": "charts",
+      "request": {
+        "path": "/charts"
+      },
+      "records": "{{ toRows(response.charts, 'id') }}",
+      "primaryKey": "id",
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "type": "string",
+        "family": "string",
+        "context": "string",
+        "title": "string",
+        "priority": "integer",
+        "plugin": "string",
+        "module": "string",
+        "units": "string",
+        "chart_type": "string",
+        "update_every": "integer",
+        "first_entry": "timestamp",
+        "last_entry": "timestamp",
+        "enabled": "boolean",
+        "dimensions": "json"
+      }
+    },
+    {
+      "name": "alerts",
+      "request": {
+        "path": "/alarms",
+        "query": {
+          "all": "true"
+        }
+      },
+      "records": "{{ toRows(response.alarms, 'key') }}",
+      "primaryKey": "key",
+      "columns": {
+        "key": "string",
+        "id": "integer",
+        "name": "string",
+        "chart": "string",
+        "family": "string",
+        "active": "boolean",
+        "disabled": "boolean",
+        "silenced": "boolean",
+        "status": "string",
+        "value": "number",
+        "units": "string",
+        "info": "string",
+        "exec": "string",
+        "recipient": "string",
+        "source": "string",
+        "warn": "string",
+        "crit": "string",
+        "last_status_change": "timestamp",
+        "last_updated": "timestamp",
+        "next_update": "timestamp",
+        "update_every": "integer"
+      }
+    },
+    {
+      "name": "alert_log",
+      "request": {
+        "path": "/alarm_log"
+      },
+      "primaryKey": "unique_id",
+      "columns": {
+        "unique_id": "integer",
+        "alarm_id": "integer",
+        "alarm_event_id": "integer",
+        "hostname": "string",
+        "name": "string",
+        "chart": "string",
+        "context": "string",
+        "family": "string",
+        "class": "string",
+        "component": "string",
+        "type": "string",
+        "status": "string",
+        "old_status": "string",
+        "value": "number",
+        "old_value": "number",
+        "units": "string",
+        "info": "string",
+        "when": "timestamp",
+        "duration": "integer",
+        "non_clear_duration": "integer",
+        "processed": "boolean",
+        "updated": "boolean",
+        "exec_run": "timestamp",
+        "exec_failed": "boolean",
+        "recipient": "string",
+        "silenced": "boolean"
+      }
+    }
+  ]
+}

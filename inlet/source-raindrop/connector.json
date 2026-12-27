@@ -1,0 +1,189 @@
+{
+  "inlet": 1,
+  "type": "source-raindrop",
+  "displayName": "Raindrop.io",
+  "description": "Reads the bookmarks (raindrops), collections and tags of a Raindrop.io account.",
+  "icon": {
+    "badge": "RD",
+    "color": "#0b7ed0"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-raindrop",
+  "spec": {
+    "type": "object",
+    "title": "Raindrop.io",
+    "required": [
+      "access_token"
+    ],
+    "properties": {
+      "access_token": {
+        "type": "string",
+        "title": "Test token",
+        "description": "In Raindrop.io, Settings → Integrations → For Developers → Create new app, open it and Create test token.",
+        "secret": true,
+        "order": 0
+      },
+      "include_trash": {
+        "type": "boolean",
+        "title": "Include trash",
+        "description": "Also read the bookmarks in the trash.",
+        "default": false,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.access_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a Raindrop.io test token (Settings → Integrations → For Developers)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.raindrop.io/rest/v1",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.errorMessage }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/user"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Raindrop.io refused the token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to Raindrop.io as {{ response.user.fullName }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "items",
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "raindrops",
+      "slices": {
+        "type": "list",
+        "values": "{{ if(config.include_trash, ['0', '-99'], ['0']) }}"
+      },
+      "paginate": {
+        "type": "page_number",
+        "size": 50,
+        "startAt": 0
+      },
+      "request": {
+        "path": "/raindrops/{{ slice.value }}",
+        "query": {
+          "page": "{{ page.number }}",
+          "perpage": 50,
+          "sort": "created"
+        }
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "_id"
+        },
+        "title": "string",
+        "excerpt": "string",
+        "note": "string",
+        "type": "string",
+        "link": "string",
+        "domain": "string",
+        "cover": "string",
+        "tags": "json",
+        "important": "boolean",
+        "broken": "boolean",
+        "collection_id": {
+          "type": "integer",
+          "from": "collection.$id"
+        },
+        "creator_id": {
+          "type": "integer",
+          "from": "creatorRef._id"
+        },
+        "highlight_count": {
+          "type": "integer",
+          "value": "{{ (record.highlights ?? []) | length }}"
+        },
+        "in_trash": {
+          "type": "boolean",
+          "value": "{{ slice.value == '-99' }}"
+        },
+        "created": "timestamp",
+        "last_update": {
+          "type": "timestamp",
+          "from": "lastUpdate"
+        }
+      }
+    },
+    {
+      "name": "collections",
+      "slices": {
+        "type": "list",
+        "values": [
+          "root",
+          "children"
+        ]
+      },
+      "request": {
+        "path": "{{ if(slice.value == 'root', '/collections', '/collections/childrens') }}"
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "_id"
+        },
+        "title": "string",
+        "description": "string",
+        "count": "integer",
+        "public": "boolean",
+        "view": "string",
+        "color": "string",
+        "sort": "integer",
+        "expanded": "boolean",
+        "parent_id": {
+          "type": "integer",
+          "from": "parent.$id"
+        },
+        "access_level": {
+          "type": "integer",
+          "from": "access.level"
+        },
+        "created": "timestamp",
+        "last_update": {
+          "type": "timestamp",
+          "from": "lastUpdate"
+        }
+      }
+    },
+    {
+      "name": "tags",
+      "primaryKey": "tag",
+      "request": {
+        "path": "/tags"
+      },
+      "columns": {
+        "tag": {
+          "type": "string",
+          "from": "_id"
+        },
+        "count": "integer"
+      }
+    }
+  ]
+}

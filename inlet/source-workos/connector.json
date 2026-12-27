@@ -1,0 +1,215 @@
+{
+  "inlet": 1,
+  "type": "source-workos",
+  "displayName": "WorkOS",
+  "description": "Reads the organizations, users, organization memberships, directories and SSO connections of a WorkOS environment.",
+  "icon": {
+    "badge": "WO",
+    "color": "#6363f1"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-workos",
+  "spec": {
+    "type": "object",
+    "title": "WorkOS",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "In the WorkOS Dashboard, API Keys: the sk_… secret key of the environment to read (production or staging).",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a WorkOS API key (Dashboard → API Keys)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.workos.com",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/organizations",
+      "query": {
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "WorkOS refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to WorkOS."
+  },
+  "defaults": {
+    "primaryKey": "id"
+  },
+  "streams": [
+    {
+      "name": "organizations",
+      "request": {
+        "path": "/organizations",
+        "query": {
+          "limit": 100,
+          "order": "asc",
+          "after": "{{ page.token }}"
+        }
+      },
+      "records": "data",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.list_metadata.after }}",
+        "stop": "{{ not response.list_metadata.after }}"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "external_id": "string",
+        "allow_profiles_outside_organization": "boolean",
+        "domains": "json",
+        "metadata": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "users",
+      "request": {
+        "path": "/user_management/users",
+        "query": {
+          "limit": 100,
+          "order": "asc",
+          "after": "{{ page.token }}"
+        }
+      },
+      "records": "data",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.list_metadata.after }}",
+        "stop": "{{ not response.list_metadata.after }}"
+      },
+      "columns": {
+        "id": "string",
+        "email": "string",
+        "first_name": "string",
+        "last_name": "string",
+        "email_verified": "boolean",
+        "external_id": "string",
+        "profile_picture_url": "string",
+        "metadata": "json",
+        "last_sign_in_at": "timestamp",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "organization_memberships",
+      "request": {
+        "path": "/user_management/organization_memberships",
+        "query": {
+          "limit": 100,
+          "order": "asc",
+          "after": "{{ page.token }}",
+          "organization_id": "{{ slice.parent.id }}"
+        }
+      },
+      "records": "data",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.list_metadata.after }}",
+        "stop": "{{ not response.list_metadata.after }}"
+      },
+      "columns": {
+        "id": "string",
+        "user_id": "string",
+        "organization_id": "string",
+        "organization_name": "string",
+        "role": {
+          "type": "string",
+          "from": "role.slug"
+        },
+        "status": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "organizations"
+      }
+    },
+    {
+      "name": "directories",
+      "request": {
+        "path": "/directories",
+        "query": {
+          "limit": 100,
+          "order": "asc",
+          "after": "{{ page.token }}"
+        }
+      },
+      "records": "data",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.list_metadata.after }}",
+        "stop": "{{ not response.list_metadata.after }}"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "domain": "string",
+        "organization_id": "string",
+        "type": "string",
+        "state": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "connections",
+      "request": {
+        "path": "/connections",
+        "query": {
+          "limit": 100,
+          "order": "asc",
+          "after": "{{ page.token }}"
+        }
+      },
+      "records": "data",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.list_metadata.after }}",
+        "stop": "{{ not response.list_metadata.after }}"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "connection_type": "string",
+        "organization_id": "string",
+        "state": "string",
+        "domains": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    }
+  ]
+}

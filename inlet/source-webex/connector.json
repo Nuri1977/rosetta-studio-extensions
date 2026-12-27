@@ -1,0 +1,353 @@
+{
+  "inlet": 1,
+  "type": "source-webex",
+  "displayName": "Webex",
+  "description": "Reads the spaces (rooms), teams, space memberships, meetings and recordings that a Webex user or bot can see.",
+  "icon": {
+    "badge": "WX",
+    "color": "#07c160"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-webex",
+  "spec": {
+    "type": "object",
+    "title": "Webex",
+    "required": [
+      "access_token"
+    ],
+    "properties": {
+      "access_token": {
+        "type": "string",
+        "title": "Access token",
+        "description": "A bot token (developer.webex.com → My Webex Apps → Create a Bot), or the access token of a Webex integration. A personal token from developer.webex.com works for a quick try but lasts only 12 hours. Meetings and recordings need a user token.",
+        "secret": true,
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Meetings since",
+        "description": "The first sync reads meetings and recordings from this date (YYYY-MM-DD); later syncs read only new ones. Empty means the last 90 days.",
+        "format": "date",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ ((config.access_token ?? '') | trim) | match('^(Bearer\\s+)?(.*)$', 2) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a Webex access token (a bot token, or an integration's access token)."
+    }
+  ],
+  "requester": {
+    "base": "https://webexapis.com/v1",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ (response.errors | first).description }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/people/me"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Webex refused the access token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Webex as {{ response.displayName }}."
+  },
+  "defaults": {
+    "records": "items",
+    "paginate": {
+      "type": "link_header"
+    }
+  },
+  "streams": [
+    {
+      "name": "rooms",
+      "request": {
+        "path": "/rooms",
+        "query": {
+          "max": 1000
+        }
+      },
+      "primaryKey": "id",
+      "columns": {
+        "id": "string",
+        "title": "string",
+        "type": "string",
+        "is_locked": {
+          "type": "boolean",
+          "from": "isLocked"
+        },
+        "is_public": {
+          "type": "boolean",
+          "from": "isPublic"
+        },
+        "is_read_only": {
+          "type": "boolean",
+          "from": "isReadOnly"
+        },
+        "is_announcement_only": {
+          "type": "boolean",
+          "from": "isAnnouncementOnly"
+        },
+        "team_id": {
+          "type": "string",
+          "from": "teamId"
+        },
+        "creator_id": {
+          "type": "string",
+          "from": "creatorId"
+        },
+        "owner_id": {
+          "type": "string",
+          "from": "ownerId"
+        },
+        "last_activity": {
+          "type": "timestamp",
+          "from": "lastActivity"
+        },
+        "created": "timestamp"
+      }
+    },
+    {
+      "name": "teams",
+      "request": {
+        "path": "/teams",
+        "query": {
+          "max": 1000
+        }
+      },
+      "primaryKey": "id",
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "description": "string",
+        "creator_id": {
+          "type": "string",
+          "from": "creatorId"
+        },
+        "created": "timestamp"
+      }
+    },
+    {
+      "name": "memberships",
+      "request": {
+        "path": "/memberships",
+        "query": {
+          "roomId": "{{ slice.parent.id }}",
+          "max": 1000
+        }
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "rooms"
+      },
+      "primaryKey": "id",
+      "columns": {
+        "id": "string",
+        "room_id": {
+          "type": "string",
+          "from": "roomId"
+        },
+        "room_type": {
+          "type": "string",
+          "from": "roomType"
+        },
+        "person_id": {
+          "type": "string",
+          "from": "personId"
+        },
+        "person_email": {
+          "type": "string",
+          "from": "personEmail"
+        },
+        "person_display_name": {
+          "type": "string",
+          "from": "personDisplayName"
+        },
+        "person_org_id": {
+          "type": "string",
+          "from": "personOrgId"
+        },
+        "is_moderator": {
+          "type": "boolean",
+          "from": "isModerator"
+        },
+        "is_monitor": {
+          "type": "boolean",
+          "from": "isMonitor"
+        },
+        "is_room_hidden": {
+          "type": "boolean",
+          "from": "isRoomHidden"
+        },
+        "created": "timestamp"
+      }
+    },
+    {
+      "name": "meetings",
+      "request": {
+        "path": "/meetings",
+        "query": {
+          "max": 100,
+          "from": "{{ slice.start | iso }}",
+          "to": "{{ slice.end | iso }}",
+          "meetingType": "meeting"
+        }
+      },
+      "records": "items",
+      "primaryKey": "id",
+      "paginate": {
+        "type": "link_header"
+      },
+      "slices": {
+        "type": "time_windows",
+        "from": "{{ start }}",
+        "to": "{{ now }}",
+        "step": "30d"
+      },
+      "incremental": {
+        "cursor": "start",
+        "start": "{{ config.start_date or (now | minus('90d') | date) }}",
+        "filter": true
+      },
+      "columns": {
+        "id": "string",
+        "meeting_series_id": {
+          "type": "string",
+          "from": "meetingSeriesId"
+        },
+        "meeting_number": {
+          "type": "string",
+          "from": "meetingNumber"
+        },
+        "title": "string",
+        "meeting_type": {
+          "type": "string",
+          "from": "meetingType"
+        },
+        "scheduled_type": {
+          "type": "string",
+          "from": "scheduledType"
+        },
+        "state": "string",
+        "timezone": "string",
+        "start": "timestamp",
+        "end": "timestamp",
+        "host_user_id": {
+          "type": "string",
+          "from": "hostUserId"
+        },
+        "host_display_name": {
+          "type": "string",
+          "from": "hostDisplayName"
+        },
+        "host_email": {
+          "type": "string",
+          "from": "hostEmail"
+        },
+        "site_url": {
+          "type": "string",
+          "from": "siteUrl"
+        },
+        "web_link": {
+          "type": "string",
+          "from": "webLink"
+        },
+        "has_recording": {
+          "type": "boolean",
+          "from": "hasRecording"
+        }
+      }
+    },
+    {
+      "name": "recordings",
+      "request": {
+        "path": "/recordings",
+        "query": {
+          "max": 100,
+          "from": "{{ slice.start | iso }}",
+          "to": "{{ slice.end | iso }}"
+        }
+      },
+      "records": "items",
+      "primaryKey": "id",
+      "paginate": {
+        "type": "link_header"
+      },
+      "slices": {
+        "type": "time_windows",
+        "from": "{{ start }}",
+        "to": "{{ now }}",
+        "step": "30d"
+      },
+      "incremental": {
+        "cursor": "create_time",
+        "start": "{{ config.start_date or (now | minus('90d') | date) }}",
+        "filter": true
+      },
+      "columns": {
+        "id": "string",
+        "meeting_id": {
+          "type": "string",
+          "from": "meetingId"
+        },
+        "scheduled_meeting_id": {
+          "type": "string",
+          "from": "scheduledMeetingId"
+        },
+        "meeting_series_id": {
+          "type": "string",
+          "from": "meetingSeriesId"
+        },
+        "topic": "string",
+        "create_time": {
+          "type": "timestamp",
+          "from": "createTime"
+        },
+        "time_recorded": {
+          "type": "timestamp",
+          "from": "timeRecorded"
+        },
+        "host_email": {
+          "type": "string",
+          "from": "hostEmail"
+        },
+        "site_url": {
+          "type": "string",
+          "from": "siteUrl"
+        },
+        "format": "string",
+        "service_type": {
+          "type": "string",
+          "from": "serviceType"
+        },
+        "duration_seconds": {
+          "type": "integer",
+          "from": "durationSeconds"
+        },
+        "size_bytes": {
+          "type": "integer",
+          "from": "sizeBytes"
+        },
+        "share_to_me": {
+          "type": "boolean",
+          "from": "shareToMe"
+        },
+        "status": "string"
+      }
+    }
+  ]
+}

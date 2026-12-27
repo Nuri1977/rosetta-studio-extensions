@@ -1,0 +1,318 @@
+{
+  "inlet": 1,
+  "type": "source-graylog",
+  "displayName": "Graylog",
+  "description": "Reads the streams, index sets, inputs, users, dashboards and other views, event definitions and events of a Graylog server.",
+  "icon": {
+    "badge": "GL",
+    "color": "#ff3633"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-graylog",
+  "spec": {
+    "type": "object",
+    "title": "Graylog",
+    "required": [
+      "url",
+      "api_token"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Graylog address",
+        "description": "The address you open Graylog at, such as https://graylog.example.com:9000.",
+        "order": 0
+      },
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "In Graylog, System → Users and Teams → your user → Edit tokens → Create Token.",
+        "secret": true,
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Events start date",
+        "description": "Read events from this day on. Leave empty for the last 30 days.",
+        "format": "date",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)(/api)?/*$', 1) }}",
+    "token": "{{ (config.api_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the Graylog address, starting with http:// or https://."
+    },
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a Graylog API token."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/api",
+    "auth": {
+      "type": "basic",
+      "username": "{{ vars.token }}",
+      "password": "token"
+    },
+    "headers": {
+      "Accept": "application/json",
+      "X-Requested-By": "Rosetta Inlet"
+    },
+    "error": [
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/system"
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "Graylog refused the API token."
+      },
+      {
+        "status": 404,
+        "message": "No Graylog API at that address."
+      }
+    ],
+    "success": "Connected to Graylog {{ response.version ?? '' }} on {{ response.hostname ?? '' }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "streams",
+      "request": {
+        "path": "/streams"
+      },
+      "records": "streams",
+      "columns": {
+        "id": "string",
+        "title": "string",
+        "description": "string",
+        "disabled": "boolean",
+        "is_default": "boolean",
+        "index_set_id": "string",
+        "matching_type": "string",
+        "remove_matches_from_default_stream": "boolean",
+        "rules": "json",
+        "creator_user_id": "string",
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "name": "index_sets",
+      "request": {
+        "path": "/system/indices/index_sets",
+        "query": {
+          "skip": 0,
+          "limit": 0
+        }
+      },
+      "records": "index_sets",
+      "columns": {
+        "id": "string",
+        "title": "string",
+        "description": "string",
+        "index_prefix": "string",
+        "shards": "integer",
+        "replicas": "integer",
+        "writable": "boolean",
+        "default": "boolean",
+        "rotation_strategy_class": "string",
+        "retention_strategy_class": "string",
+        "index_analyzer": "string",
+        "creation_date": "timestamp"
+      }
+    },
+    {
+      "name": "inputs",
+      "request": {
+        "path": "/system/inputs"
+      },
+      "records": "inputs",
+      "columns": {
+        "id": "string",
+        "title": "string",
+        "type": "string",
+        "name": "string",
+        "global": "boolean",
+        "node": "string",
+        "creator_user_id": "string",
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "name": "users",
+      "request": {
+        "path": "/users"
+      },
+      "records": "users",
+      "columns": {
+        "id": "string",
+        "username": "string",
+        "full_name": "string",
+        "email": "string",
+        "roles": "json",
+        "read_only": "boolean",
+        "external": "boolean",
+        "service_account": "boolean",
+        "account_status": "string",
+        "session_active": "boolean",
+        "last_activity": "timestamp"
+      }
+    },
+    {
+      "name": "views",
+      "request": {
+        "path": "/views",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": 100
+        }
+      },
+      "records": "views",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "startAt": 1
+      },
+      "columns": {
+        "id": "string",
+        "type": "string",
+        "title": "string",
+        "summary": "string",
+        "description": "string",
+        "search_id": "string",
+        "owner": "string",
+        "favorite": "boolean",
+        "created_at": "timestamp",
+        "last_updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "event_definitions",
+      "request": {
+        "path": "/events/definitions",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": 100
+        }
+      },
+      "records": "event_definitions",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "startAt": 1
+      },
+      "columns": {
+        "id": "string",
+        "title": "string",
+        "description": "string",
+        "priority": "integer",
+        "alert": "boolean",
+        "state": "string",
+        "config": "json",
+        "field_spec": "json",
+        "key_spec": "json",
+        "notifications": "json",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "events",
+      "request": {
+        "method": "POST",
+        "path": "/events/search",
+        "json": {
+          "query": "",
+          "page": "{{ page.number }}",
+          "per_page": 100,
+          "sort_by": "timestamp",
+          "sort_direction": "asc",
+          "timerange": {
+            "type": "absolute",
+            "from": "{{ (start ?? (now | minus_days(30))) | iso }}",
+            "to": "{{ now | iso }}"
+          }
+        }
+      },
+      "records": "events",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "startAt": 1
+      },
+      "incremental": {
+        "cursor": "timestamp",
+        "start": "{{ config.start_date ?? null }}",
+        "sorted": true
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "event.id"
+        },
+        "event_definition_id": {
+          "type": "string",
+          "from": "event.event_definition_id"
+        },
+        "event_definition_type": {
+          "type": "string",
+          "from": "event.event_definition_type"
+        },
+        "timestamp": {
+          "type": "timestamp",
+          "from": "event.timestamp"
+        },
+        "timestamp_processing": {
+          "type": "timestamp",
+          "from": "event.timestamp_processing"
+        },
+        "message": {
+          "type": "string",
+          "from": "event.message"
+        },
+        "source": {
+          "type": "string",
+          "from": "event.source"
+        },
+        "priority": {
+          "type": "integer",
+          "from": "event.priority"
+        },
+        "alert": {
+          "type": "boolean",
+          "from": "event.alert"
+        },
+        "key": {
+          "type": "string",
+          "from": "event.key"
+        },
+        "key_tuple": {
+          "type": "json",
+          "from": "event.key_tuple"
+        },
+        "fields": {
+          "type": "json",
+          "from": "event.fields"
+        },
+        "source_streams": {
+          "type": "json",
+          "from": "event.source_streams"
+        },
+        "index_name": "string"
+      }
+    }
+  ]
+}

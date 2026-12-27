@@ -1,0 +1,235 @@
+{
+  "inlet": 1,
+  "type": "source-yousign",
+  "displayName": "Yousign",
+  "description": "Reads the signature requests, their signers, contacts, users, workspaces and templates of a Yousign organization.",
+  "icon": {
+    "badge": "YS",
+    "color": "#7b5cfa"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-yousign",
+  "spec": {
+    "type": "object",
+    "title": "Yousign",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "An API key from the Yousign app, Developers → API keys. A sandbox key only works with Sandbox switched on.",
+        "secret": true,
+        "order": 0
+      },
+      "sandbox": {
+        "type": "boolean",
+        "title": "Sandbox",
+        "description": "Read Yousign's sandbox (api-sandbox.yousign.app) instead of production.",
+        "default": false,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Enter a Yousign API key."
+    }
+  ],
+  "requester": {
+    "base": "{{ if(config.sandbox == true, 'https://api-sandbox.yousign.app/v3', 'https://api.yousign.app/v3') }}",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.detail }}",
+      "{{ response.title }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/users",
+      "query": {
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "Yousign refused the API key ({{ error ?? \"unauthorized\" }}). Check that Sandbox matches the key."
+      },
+      {
+        "status": 403,
+        "message": "This Yousign API key may not read users ({{ error ?? \"forbidden\" }})."
+      }
+    ],
+    "success": "Connected to Yousign."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "data",
+    "paginate": {
+      "type": "token",
+      "token": "{{ response.meta.next_cursor }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "signature_requests",
+      "request": {
+        "path": "/signature_requests",
+        "query": {
+          "limit": 100,
+          "after": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "status": "string",
+        "delivery_mode": "string",
+        "source": "string",
+        "ordered_signers": "boolean",
+        "timezone": "string",
+        "expiration_date": "date",
+        "external_id": "string",
+        "workspace_id": "string",
+        "sender_email": {
+          "type": "string",
+          "from": "sender.email"
+        },
+        "signers": "json",
+        "approvers": "json",
+        "documents": "json",
+        "labels": "json",
+        "decline_information": "json",
+        "reminder_settings": "json",
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "name": "signature_request_signers",
+      "primaryKey": [
+        "signature_request_id",
+        "id"
+      ],
+      "request": {
+        "path": "/signature_requests",
+        "query": {
+          "limit": 100,
+          "after": "{{ page.token }}"
+        }
+      },
+      "records": {
+        "path": "data",
+        "each": "signers"
+      },
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.meta.next_cursor }}",
+        "stopOnEmpty": false
+      },
+      "columns": {
+        "signature_request_id": {
+          "type": "string",
+          "value": "{{ parent.id }}"
+        },
+        "signature_request_status": {
+          "type": "string",
+          "value": "{{ parent.status }}"
+        },
+        "id": "string",
+        "status": "string"
+      }
+    },
+    {
+      "name": "contacts",
+      "request": {
+        "path": "/contacts",
+        "query": {
+          "limit": 100,
+          "after": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "first_name": "string",
+        "last_name": "string",
+        "email": "string",
+        "phone_number": "string",
+        "company_name": "string",
+        "job_title": "string",
+        "locale": "string",
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "name": "users",
+      "request": {
+        "path": "/users",
+        "query": {
+          "limit": 100,
+          "after": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "first_name": "string",
+        "last_name": "string",
+        "email": "string",
+        "role": "string",
+        "status": "string",
+        "is_active": "boolean",
+        "locale": "string",
+        "phone_number": "string",
+        "workspaces": "json",
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "name": "workspaces",
+      "request": {
+        "path": "/workspaces",
+        "query": {
+          "limit": 100,
+          "after": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "is_default": "boolean",
+        "users": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "templates",
+      "request": {
+        "path": "/templates",
+        "query": {
+          "limit": 100,
+          "after": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "description": "string",
+        "sharing_mode": "string",
+        "workspace_id": "string",
+        "email_custom_note": "string",
+        "documents": "json",
+        "signers": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    }
+  ]
+}

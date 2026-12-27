@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-forem",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Forem (DEV)",
+  "description": "A Forem source for Rosetta Inlet: reads your articles, their comments, your followers and your reading list on DEV (dev.to) or another Forem community.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

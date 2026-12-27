@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-opnsense",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: OPNsense",
+  "description": "An OPNsense source for Rosetta Inlet: reads the firewall aliases and rules, DHCP leases, ARP table, gateway status and DNS host overrides of an OPNsense firewall.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

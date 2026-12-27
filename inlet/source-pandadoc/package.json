@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-pandadoc",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: PandaDoc",
+  "description": "A PandaDoc source for Rosetta Inlet: reads the documents, templates, forms, folders and members of a PandaDoc workspace.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

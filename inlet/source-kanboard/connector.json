@@ -1,0 +1,372 @@
+{
+  "inlet": 1,
+  "type": "source-kanboard",
+  "displayName": "Kanboard",
+  "description": "Reads the projects, open and closed tasks, columns, categories and users of a Kanboard server.",
+  "icon": {
+    "badge": "KB",
+    "color": "#d40000"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-kanboard",
+  "spec": {
+    "type": "object",
+    "title": "Kanboard",
+    "required": [
+      "url",
+      "token"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Server address",
+        "description": "The address you open Kanboard at, such as https://kanboard.example.com (without /jsonrpc.php).",
+        "order": 0
+      },
+      "username": {
+        "type": "string",
+        "title": "User name",
+        "description": "jsonrpc to use the application API token (sees every project), or your own user name with a personal access token.",
+        "default": "jsonrpc",
+        "order": 1
+      },
+      "token": {
+        "type": "string",
+        "title": "API token",
+        "description": "Settings → API for the application token, or My profile → API for a personal access token.",
+        "secret": true,
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "user": "{{ (config.username ?? 'jsonrpc') | trim }}",
+    "token": "{{ (config.token ?? '') | trim }}",
+    "url": "{{ (config.url ?? '') | trim | replace('/jsonrpc.php', '') | match('^(https?://.*?)/*$', 1) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the Kanboard server address, starting with http:// or https://."
+    },
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a Kanboard API token."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}",
+    "auth": {
+      "type": "basic",
+      "username": "{{ vars.user or 'jsonrpc' }}",
+      "password": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.error.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "method": "POST",
+      "path": "/jsonrpc.php",
+      "json": {
+        "jsonrpc": "2.0",
+        "method": "getVersion",
+        "id": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Kanboard refused the user name or API token."
+      },
+      {
+        "status": 404,
+        "message": "No Kanboard API at that address."
+      }
+    ],
+    "fail": [
+      {
+        "when": "{{ response.error }}",
+        "message": "Kanboard answered with an error: {{ response.error.message }}."
+      }
+    ],
+    "success": "Connected to Kanboard {{ response.result }}."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "primaryKey": "id",
+    "records": "result"
+  },
+  "streams": [
+    {
+      "name": "projects",
+      "request": {
+        "method": "POST",
+        "path": "/jsonrpc.php",
+        "json": {
+          "jsonrpc": "2.0",
+          "method": "getAllProjects",
+          "id": 1
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "identifier": "string",
+        "description": "string",
+        "is_active": {
+          "type": "boolean",
+          "value": "{{ if(record.is_active == null, null, (record.is_active | int) == 1) }}"
+        },
+        "is_public": {
+          "type": "boolean",
+          "value": "{{ if(record.is_public == null, null, (record.is_public | int) == 1) }}"
+        },
+        "is_private": {
+          "type": "boolean",
+          "value": "{{ if(record.is_private == null, null, (record.is_private | int) == 1) }}"
+        },
+        "owner_id": "integer",
+        "email": "string",
+        "start_date": "string",
+        "end_date": "string",
+        "last_modified": {
+          "type": "timestamp",
+          "value": "{{ if((record.last_modified ?? 0) | int > 0, record.last_modified | iso) }}"
+        },
+        "url": "json"
+      }
+    },
+    {
+      "name": "tasks",
+      "slices": {
+        "type": "parent",
+        "stream": "projects"
+      },
+      "request": {
+        "method": "POST",
+        "path": "/jsonrpc.php",
+        "json": {
+          "jsonrpc": "2.0",
+          "method": "getAllTasks",
+          "id": 1,
+          "params": {
+            "project_id": "{{ slice.parent.id }}",
+            "status_id": 1
+          }
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "title": "string",
+        "description": "string",
+        "reference": "string",
+        "project_id": "integer",
+        "column_id": "integer",
+        "swimlane_id": "integer",
+        "category_id": "integer",
+        "owner_id": "integer",
+        "creator_id": "integer",
+        "color_id": "string",
+        "position": "integer",
+        "priority": "integer",
+        "score": "integer",
+        "is_active": {
+          "type": "boolean",
+          "value": "{{ if(record.is_active == null, null, (record.is_active | int) == 1) }}"
+        },
+        "time_estimated": "number",
+        "time_spent": "number",
+        "date_creation": {
+          "type": "timestamp",
+          "value": "{{ if((record.date_creation ?? 0) | int > 0, record.date_creation | iso) }}"
+        },
+        "date_modification": {
+          "type": "timestamp",
+          "value": "{{ if((record.date_modification ?? 0) | int > 0, record.date_modification | iso) }}"
+        },
+        "date_started": {
+          "type": "timestamp",
+          "value": "{{ if((record.date_started ?? 0) | int > 0, record.date_started | iso) }}"
+        },
+        "date_due": {
+          "type": "timestamp",
+          "value": "{{ if((record.date_due ?? 0) | int > 0, record.date_due | iso) }}"
+        },
+        "date_completed": {
+          "type": "timestamp",
+          "value": "{{ if((record.date_completed ?? 0) | int > 0, record.date_completed | iso) }}"
+        },
+        "date_moved": {
+          "type": "timestamp",
+          "value": "{{ if((record.date_moved ?? 0) | int > 0, record.date_moved | iso) }}"
+        }
+      }
+    },
+    {
+      "name": "closed_tasks",
+      "slices": {
+        "type": "parent",
+        "stream": "projects"
+      },
+      "request": {
+        "method": "POST",
+        "path": "/jsonrpc.php",
+        "json": {
+          "jsonrpc": "2.0",
+          "method": "getAllTasks",
+          "id": 1,
+          "params": {
+            "project_id": "{{ slice.parent.id }}",
+            "status_id": 0
+          }
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "title": "string",
+        "description": "string",
+        "reference": "string",
+        "project_id": "integer",
+        "column_id": "integer",
+        "swimlane_id": "integer",
+        "category_id": "integer",
+        "owner_id": "integer",
+        "creator_id": "integer",
+        "color_id": "string",
+        "position": "integer",
+        "priority": "integer",
+        "score": "integer",
+        "is_active": {
+          "type": "boolean",
+          "value": "{{ if(record.is_active == null, null, (record.is_active | int) == 1) }}"
+        },
+        "time_estimated": "number",
+        "time_spent": "number",
+        "date_creation": {
+          "type": "timestamp",
+          "value": "{{ if((record.date_creation ?? 0) | int > 0, record.date_creation | iso) }}"
+        },
+        "date_modification": {
+          "type": "timestamp",
+          "value": "{{ if((record.date_modification ?? 0) | int > 0, record.date_modification | iso) }}"
+        },
+        "date_started": {
+          "type": "timestamp",
+          "value": "{{ if((record.date_started ?? 0) | int > 0, record.date_started | iso) }}"
+        },
+        "date_due": {
+          "type": "timestamp",
+          "value": "{{ if((record.date_due ?? 0) | int > 0, record.date_due | iso) }}"
+        },
+        "date_completed": {
+          "type": "timestamp",
+          "value": "{{ if((record.date_completed ?? 0) | int > 0, record.date_completed | iso) }}"
+        },
+        "date_moved": {
+          "type": "timestamp",
+          "value": "{{ if((record.date_moved ?? 0) | int > 0, record.date_moved | iso) }}"
+        }
+      }
+    },
+    {
+      "name": "columns",
+      "slices": {
+        "type": "parent",
+        "stream": "projects"
+      },
+      "request": {
+        "method": "POST",
+        "path": "/jsonrpc.php",
+        "json": {
+          "jsonrpc": "2.0",
+          "method": "getColumns",
+          "id": 1,
+          "params": {
+            "project_id": "{{ slice.parent.id }}"
+          }
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "project_id": "integer",
+        "title": "string",
+        "position": "integer",
+        "task_limit": "integer",
+        "description": "string",
+        "hide_in_dashboard": {
+          "type": "boolean",
+          "value": "{{ if(record.hide_in_dashboard == null, null, (record.hide_in_dashboard | int) == 1) }}"
+        }
+      }
+    },
+    {
+      "name": "categories",
+      "slices": {
+        "type": "parent",
+        "stream": "projects"
+      },
+      "request": {
+        "method": "POST",
+        "path": "/jsonrpc.php",
+        "json": {
+          "jsonrpc": "2.0",
+          "method": "getAllCategories",
+          "id": 1,
+          "params": {
+            "project_id": "{{ slice.parent.id }}"
+          }
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "project_id": "integer",
+        "name": "string",
+        "description": "string",
+        "color_id": "string"
+      }
+    },
+    {
+      "name": "users",
+      "request": {
+        "method": "POST",
+        "path": "/jsonrpc.php",
+        "json": {
+          "jsonrpc": "2.0",
+          "method": "getAllUsers",
+          "id": 1
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "username": "string",
+        "name": "string",
+        "email": "string",
+        "role": "string",
+        "is_active": {
+          "type": "boolean",
+          "value": "{{ if(record.is_active == null, null, (record.is_active | int) == 1) }}"
+        },
+        "is_ldap_user": {
+          "type": "boolean",
+          "value": "{{ if(record.is_ldap_user == null, null, (record.is_ldap_user | int) == 1) }}"
+        },
+        "notifications_enabled": {
+          "type": "boolean",
+          "value": "{{ if(record.notifications_enabled == null, null, (record.notifications_enabled | int) == 1) }}"
+        },
+        "timezone": "string",
+        "language": "string",
+        "twofactor_activated": {
+          "type": "boolean",
+          "value": "{{ if(record.twofactor_activated == null, null, (record.twofactor_activated | int) == 1) }}"
+        }
+      }
+    }
+  ]
+}

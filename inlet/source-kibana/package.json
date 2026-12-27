@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-kibana",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Kibana",
+  "description": "A Kibana source for Rosetta Inlet: reads the spaces, dashboards, visualizations, data views, alerting rules and connectors of a Kibana instance.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

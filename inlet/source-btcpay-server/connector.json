@@ -1,0 +1,238 @@
+{
+  "inlet": 1,
+  "type": "source-btcpay-server",
+  "displayName": "BTCPay Server",
+  "description": "Reads the stores, invoices, payment requests and pull payments of a BTCPay Server.",
+  "icon": {
+    "badge": "BT",
+    "color": "#51b13e"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-btcpay-server",
+  "spec": {
+    "type": "object",
+    "title": "BTCPay Server",
+    "required": [
+      "url",
+      "api_key"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Server address",
+        "description": "The address of your BTCPay Server, such as https://btcpay.example.com.",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "An API key from Account → Manage account → API keys, with the permissions to view your stores, invoices, payment requests and pull payments (read-only ones are enough).",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://[^?#]*?)(?:/api(?:/v1)?)?/*$', 1) }}",
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the address of your BTCPay Server, starting with https://."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Enter a BTCPay Server API key."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/api/v1",
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "token {{ vars.key }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response[0].message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/stores"
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "BTCPay Server refused the API key ({{ error ?? \"unauthorized\" }})."
+      },
+      {
+        "status": 403,
+        "message": "This BTCPay Server API key may not view stores ({{ error ?? \"forbidden\" }})."
+      }
+    ],
+    "success": "Connected to BTCPay Server."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": ""
+  },
+  "streams": [
+    {
+      "name": "stores",
+      "request": {
+        "path": "/stores"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "website": "string",
+        "default_currency": {
+          "type": "string",
+          "from": "defaultCurrency"
+        },
+        "speed_policy": {
+          "type": "string",
+          "from": "speedPolicy"
+        },
+        "invoice_expiration": {
+          "type": "integer",
+          "from": "invoiceExpiration"
+        },
+        "monitoring_expiration": {
+          "type": "integer",
+          "from": "monitoringExpiration"
+        },
+        "archived": "boolean"
+      }
+    },
+    {
+      "name": "invoices",
+      "slices": {
+        "type": "parent",
+        "stream": "stores"
+      },
+      "request": {
+        "path": "/stores/{{ slice.parent.id }}/invoices",
+        "query": {
+          "take": 100,
+          "skip": "{{ page.offset }}"
+        }
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "columns": {
+        "id": "string",
+        "type": "string",
+        "status": "string",
+        "additional_status": {
+          "type": "string",
+          "from": "additionalStatus"
+        },
+        "amount": "number",
+        "currency": "string",
+        "order_id": {
+          "type": "string",
+          "from": "metadata.orderId"
+        },
+        "buyer_email": {
+          "type": "string",
+          "from": "metadata.buyerEmail"
+        },
+        "metadata": "json",
+        "checkout_link": {
+          "type": "string",
+          "from": "checkoutLink"
+        },
+        "archived": "boolean",
+        "created_time": {
+          "type": "timestamp",
+          "from": "createdTime"
+        },
+        "expiration_time": {
+          "type": "timestamp",
+          "from": "expirationTime"
+        },
+        "monitoring_expiration": {
+          "type": "timestamp",
+          "from": "monitoringExpiration"
+        },
+        "store_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        }
+      }
+    },
+    {
+      "name": "payment_requests",
+      "slices": {
+        "type": "parent",
+        "stream": "stores"
+      },
+      "request": {
+        "path": "/stores/{{ slice.parent.id }}/payment-requests"
+      },
+      "columns": {
+        "id": "string",
+        "title": "string",
+        "status": "string",
+        "amount": "number",
+        "currency": "string",
+        "email": "string",
+        "archived": "boolean",
+        "created_time": {
+          "type": "timestamp",
+          "from": "createdTime"
+        },
+        "expiry_date": {
+          "type": "timestamp",
+          "from": "expiryDate"
+        },
+        "store_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        }
+      }
+    },
+    {
+      "name": "pull_payments",
+      "slices": {
+        "type": "parent",
+        "stream": "stores"
+      },
+      "request": {
+        "path": "/stores/{{ slice.parent.id }}/pull-payments"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "description": "string",
+        "amount": "number",
+        "currency": "string",
+        "archived": "boolean",
+        "auto_approve_claims": {
+          "type": "boolean",
+          "from": "autoApproveClaims"
+        },
+        "starts_at": {
+          "type": "timestamp",
+          "from": "startsAt"
+        },
+        "expires_at": {
+          "type": "timestamp",
+          "from": "expiresAt"
+        },
+        "view_link": {
+          "type": "string",
+          "from": "viewLink"
+        },
+        "store_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        }
+      }
+    }
+  ]
+}

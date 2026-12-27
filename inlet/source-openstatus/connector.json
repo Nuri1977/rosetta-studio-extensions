@@ -1,0 +1,202 @@
+{
+  "inlet": 1,
+  "type": "source-openstatus",
+  "displayName": "OpenStatus",
+  "description": "Reads the monitors, incidents, status pages, status reports and notification channels of an OpenStatus workspace.",
+  "icon": {
+    "badge": "OS",
+    "color": "#0f172a"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-openstatus",
+  "spec": {
+    "type": "object",
+    "title": "OpenStatus",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "An API key from your OpenStatus workspace (Settings → API Token).",
+        "secret": true,
+        "order": 0
+      },
+      "url": {
+        "type": "string",
+        "title": "API address",
+        "description": "https://api.openstatus.dev for OpenStatus Cloud, or the API address of your own OpenStatus server.",
+        "default": "https://api.openstatus.dev",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ ((config.url ?? '') | trim | match('^(https?://.*?)(/v1)?/*$', 1)) or 'https://api.openstatus.dev' }}",
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Enter an OpenStatus API key."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/v1",
+    "auth": {
+      "type": "header",
+      "name": "x-openstatus-key",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/whoami"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "OpenStatus refused the API key ({{ error ?? \"unauthorized\" }}); make a new one in Settings → API Token."
+      }
+    ],
+    "success": "Connected to the OpenStatus workspace {{ response.name ?? response.slug ?? \"\" }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "",
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "monitors",
+      "request": {
+        "path": "/monitor"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "description": "string",
+        "url": "string",
+        "method": "string",
+        "job_type": {
+          "type": "string",
+          "from": "jobType"
+        },
+        "periodicity": "string",
+        "regions": "json",
+        "active": "boolean",
+        "public": "boolean",
+        "degraded_after": {
+          "type": "integer",
+          "from": "degradedAfter"
+        },
+        "timeout": "integer",
+        "retry": "integer",
+        "assertions": "json"
+      }
+    },
+    {
+      "name": "incidents",
+      "request": {
+        "path": "/incident"
+      },
+      "columns": {
+        "id": "integer",
+        "monitor_id": {
+          "type": "integer",
+          "from": "monitorId"
+        },
+        "started_at": {
+          "type": "timestamp",
+          "from": "startedAt"
+        },
+        "acknowledged_at": {
+          "type": "timestamp",
+          "from": "acknowledgedAt"
+        },
+        "acknowledged_by": {
+          "type": "integer",
+          "from": "acknowledgedBy"
+        },
+        "resolved_at": {
+          "type": "timestamp",
+          "from": "resolvedAt"
+        },
+        "resolved_by": {
+          "type": "integer",
+          "from": "resolvedBy"
+        }
+      }
+    },
+    {
+      "name": "status_pages",
+      "request": {
+        "path": "/page"
+      },
+      "columns": {
+        "id": "integer",
+        "title": "string",
+        "description": "string",
+        "slug": "string",
+        "custom_domain": {
+          "type": "string",
+          "from": "customDomain"
+        },
+        "icon": "string",
+        "password_protected": {
+          "type": "boolean",
+          "from": "passwordProtected"
+        },
+        "access_type": {
+          "type": "string",
+          "from": "accessType"
+        },
+        "monitors": "json"
+      }
+    },
+    {
+      "name": "status_reports",
+      "request": {
+        "path": "/status_report"
+      },
+      "columns": {
+        "id": "integer",
+        "title": "string",
+        "status": "string",
+        "status_report_update_ids": {
+          "type": "json",
+          "from": "statusReportUpdateIds"
+        },
+        "monitor_ids": {
+          "type": "json",
+          "from": "monitorIds"
+        },
+        "page_ids": {
+          "type": "json",
+          "from": "pageIds"
+        }
+      }
+    },
+    {
+      "name": "notifications",
+      "request": {
+        "path": "/notification"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "provider": "string",
+        "monitors": "json"
+      }
+    }
+  ]
+}

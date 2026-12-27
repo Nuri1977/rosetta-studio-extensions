@@ -1,0 +1,219 @@
+{
+  "inlet": 1,
+  "type": "source-authentik",
+  "displayName": "authentik",
+  "description": "Reads the users, groups, applications, providers and events (the audit log) of an authentik server.",
+  "icon": {
+    "badge": "AK",
+    "color": "#fd4b2d"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-authentik",
+  "spec": {
+    "type": "object",
+    "title": "authentik",
+    "required": [
+      "base_url",
+      "api_token"
+    ],
+    "properties": {
+      "base_url": {
+        "type": "string",
+        "title": "authentik address",
+        "description": "The address you open authentik at, such as https://auth.example.com.",
+        "order": 0
+      },
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "In the authentik admin interface, Directory → Tokens and App passwords → Create, with the intent API Token. Its user needs to be allowed to view users, groups, applications, providers and events.",
+        "secret": true,
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Events since",
+        "description": "The first sync reads events from this date (YYYY-MM-DD); later syncs read only new ones. Empty means the last 90 days.",
+        "format": "date",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "base": "{{ ((config.base_url ?? '') | trim) | match('^(.*?)(/api(/v3)?)?/*$', 1) }}",
+    "token": "{{ (config.api_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.base | matches('^https?://')) }}",
+      "message": "Give the address of your authentik, starting with https://."
+    },
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste an authentik API token (Directory → Tokens and App passwords)."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}/api/v3",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.detail }}",
+      "{{ response.non_field_errors | first }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/core/users/me/"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "authentik refused the API token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to authentik as {{ response.user.username }}."
+  },
+  "defaults": {
+    "records": "results",
+    "paginate": {
+      "type": "page_number",
+      "size": 100
+    }
+  },
+  "streams": [
+    {
+      "name": "users",
+      "request": {
+        "path": "/core/users/",
+        "query": {
+          "page": "{{ page.number }}",
+          "page_size": 100,
+          "include_groups": "false"
+        }
+      },
+      "primaryKey": "pk",
+      "columns": {
+        "pk": "integer",
+        "uuid": "string",
+        "username": "string",
+        "name": "string",
+        "email": "string",
+        "is_active": "boolean",
+        "is_superuser": "boolean",
+        "type": "string",
+        "path": "string",
+        "groups": "json",
+        "last_login": "timestamp",
+        "date_joined": "timestamp"
+      }
+    },
+    {
+      "name": "groups",
+      "request": {
+        "path": "/core/groups/",
+        "query": {
+          "page": "{{ page.number }}",
+          "page_size": 100,
+          "include_users": "false"
+        }
+      },
+      "primaryKey": "pk",
+      "columns": {
+        "pk": "string",
+        "num_pk": "integer",
+        "name": "string",
+        "is_superuser": "boolean",
+        "parent": "string",
+        "parent_name": "string",
+        "users": "json"
+      }
+    },
+    {
+      "name": "applications",
+      "request": {
+        "path": "/core/applications/",
+        "query": {
+          "page": "{{ page.number }}",
+          "page_size": 100
+        }
+      },
+      "primaryKey": "pk",
+      "columns": {
+        "pk": "string",
+        "name": "string",
+        "slug": "string",
+        "provider": "integer",
+        "group": "string",
+        "launch_url": "string",
+        "meta_publisher": "string",
+        "meta_description": "string",
+        "policy_engine_mode": "string",
+        "open_in_new_tab": "boolean"
+      }
+    },
+    {
+      "name": "providers",
+      "request": {
+        "path": "/providers/all/",
+        "query": {
+          "page": "{{ page.number }}",
+          "page_size": 100
+        }
+      },
+      "primaryKey": "pk",
+      "columns": {
+        "pk": "integer",
+        "name": "string",
+        "component": "string",
+        "verbose_name": "string",
+        "assigned_application_slug": "string",
+        "assigned_application_name": "string",
+        "authorization_flow": "string"
+      }
+    },
+    {
+      "name": "events",
+      "request": {
+        "path": "/events/events/",
+        "query": {
+          "page": "{{ page.number }}",
+          "page_size": 100,
+          "ordering": "-created"
+        }
+      },
+      "primaryKey": "pk",
+      "columns": {
+        "pk": "string",
+        "action": "string",
+        "app": "string",
+        "user_pk": {
+          "type": "integer",
+          "from": "user.pk"
+        },
+        "username": {
+          "type": "string",
+          "from": "user.username"
+        },
+        "client_ip": "string",
+        "context": "json",
+        "created": "timestamp",
+        "expires": "timestamp"
+      },
+      "incremental": {
+        "cursor": "created",
+        "start": "{{ config.start_date or (now | minus('90d') | date) }}",
+        "filter": true
+      },
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "stop": "{{ page.lastRecord and ((page.lastRecord.created | unix) < (start | unix)) }}"
+      }
+    }
+  ]
+}

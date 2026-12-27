@@ -1,0 +1,187 @@
+{
+  "inlet": 1,
+  "type": "source-linkace",
+  "displayName": "LinkAce",
+  "description": "Reads the links, lists, tags and link notes of a LinkAce bookmark archive.",
+  "icon": {
+    "badge": "LA",
+    "color": "#2c6db5"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-linkace",
+  "spec": {
+    "type": "object",
+    "title": "LinkAce",
+    "required": [
+      "url",
+      "token"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "LinkAce address",
+        "description": "The address of your LinkAce server, such as https://links.example.com.",
+        "order": 0
+      },
+      "token": {
+        "type": "string",
+        "title": "API token",
+        "description": "An API token from User settings → API Tokens in LinkAce.",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)(/api(/v[12])?)?/*$', 1) }}",
+    "token": "{{ (config.token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the LinkAce address, starting with http:// or https://."
+    },
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Enter a LinkAce API token."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/api/v2",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/links",
+      "query": {
+        "per_page": 1
+      }
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "LinkAce refused the API token ({{ error ?? \"Unauthenticated.\" }}); make a new one in User settings → API Tokens."
+      },
+      {
+        "status": 404,
+        "message": "No LinkAce API at that address (LinkAce 2 or later is needed)."
+      }
+    ],
+    "success": "Connected to LinkAce; {{ response.total ?? 0 }} links."
+  },
+  "defaults": {
+    "primaryKey": "id"
+  },
+  "streams": [
+    {
+      "name": "links",
+      "request": {
+        "path": "/links",
+        "query": {
+          "per_page": 100
+        }
+      },
+      "records": "data",
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response.next_page_url }}"
+      },
+      "columns": {
+        "id": "integer",
+        "user_id": "integer",
+        "url": "string",
+        "title": "string",
+        "description": "string",
+        "icon": "string",
+        "visibility": "integer",
+        "status": "integer",
+        "check_disabled": "boolean",
+        "thumbnail": "string",
+        "tags": "json",
+        "lists": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "lists",
+      "request": {
+        "path": "/lists",
+        "query": {
+          "per_page": 100
+        }
+      },
+      "records": "data",
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response.next_page_url }}"
+      },
+      "columns": {
+        "id": "integer",
+        "user_id": "integer",
+        "name": "string",
+        "description": "string",
+        "visibility": "integer",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "tags",
+      "request": {
+        "path": "/tags",
+        "query": {
+          "per_page": 100
+        }
+      },
+      "records": "data",
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response.next_page_url }}"
+      },
+      "columns": {
+        "id": "integer",
+        "user_id": "integer",
+        "name": "string",
+        "visibility": "integer",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "link_notes",
+      "slices": {
+        "type": "parent",
+        "stream": "links"
+      },
+      "request": {
+        "path": "/links/{{ slice.parent.id }}/notes",
+        "query": {
+          "per_page": 100
+        }
+      },
+      "records": "data",
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response.next_page_url }}"
+      },
+      "columns": {
+        "id": "integer",
+        "link_id": {
+          "type": "integer",
+          "value": "{{ slice.parent.id }}"
+        },
+        "user_id": "integer",
+        "note": "string",
+        "visibility": "integer",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    }
+  ]
+}

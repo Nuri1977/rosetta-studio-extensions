@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-pirsch",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Pirsch",
+  "description": "A Pirsch source for Rosetta Inlet: reads the domains, daily visitor figures, and top pages, referrers, countries, browsers and operating systems of a Pirsch Analytics account.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

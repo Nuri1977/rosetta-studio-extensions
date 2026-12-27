@@ -1,0 +1,247 @@
+{
+  "inlet": 1,
+  "type": "source-prowlarr",
+  "displayName": "Prowlarr",
+  "description": "Reads the indexers, search and grab history, connected apps, download clients and tags of a Prowlarr server.",
+  "icon": {
+    "badge": "PR",
+    "color": "#e66000"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-prowlarr",
+  "spec": {
+    "type": "object",
+    "title": "Prowlarr",
+    "required": [
+      "url",
+      "api_key"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Server address",
+        "description": "The address you open Prowlarr at, such as http://192.168.1.10:9696 (with the URL base if you set one).",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "In Prowlarr, Settings → General → Security → API Key.",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)/*$', 1) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the Prowlarr server address, starting with http:// or https://."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste the Prowlarr API key."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}",
+    "auth": {
+      "type": "header",
+      "name": "X-Api-Key",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/api/v1/system/status"
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "Prowlarr refused the API key."
+      },
+      {
+        "status": 404,
+        "message": "No Prowlarr API at that address; check the address and its URL base."
+      }
+    ],
+    "fail": [
+      {
+        "when": "{{ response.appName != 'Prowlarr' }}",
+        "message": "That address answers, but it is not Prowlarr."
+      }
+    ],
+    "success": "Connected to Prowlarr {{ response.version }}."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "primaryKey": "id"
+  },
+  "streams": [
+    {
+      "name": "indexers",
+      "request": {
+        "path": "/api/v1/indexer"
+      },
+      "records": "",
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "definition_name": {
+          "type": "string",
+          "from": "definitionName"
+        },
+        "implementation": "string",
+        "protocol": "string",
+        "privacy": "string",
+        "enable": "boolean",
+        "redirect": "boolean",
+        "priority": "integer",
+        "app_profile_id": {
+          "type": "integer",
+          "from": "appProfileId"
+        },
+        "language": "string",
+        "description": "string",
+        "encoding": "string",
+        "supports_rss": {
+          "type": "boolean",
+          "from": "supportsRss"
+        },
+        "supports_search": {
+          "type": "boolean",
+          "from": "supportsSearch"
+        },
+        "capabilities": "json",
+        "indexer_urls": {
+          "type": "json",
+          "from": "indexerUrls"
+        },
+        "tags": "json",
+        "added": "timestamp"
+      }
+    },
+    {
+      "name": "history",
+      "request": {
+        "path": "/api/v1/history",
+        "query": {
+          "page": "{{ page.number }}",
+          "pageSize": 100,
+          "sortKey": "date",
+          "sortDirection": "descending"
+        }
+      },
+      "records": "records",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "startAt": 1,
+        "stop": "{{ response.page * response.pageSize >= response.totalRecords or (response.records | length) == 0 or (response.records[-1].date | unix) < ((start ?? '1970-01-01T00:00:00Z') | unix) }}"
+      },
+      "incremental": {
+        "cursor": "date",
+        "filter": true
+      },
+      "columns": {
+        "id": "integer",
+        "indexer_id": {
+          "type": "integer",
+          "from": "indexerId"
+        },
+        "event_type": {
+          "type": "string",
+          "from": "eventType"
+        },
+        "successful": "boolean",
+        "date": "timestamp",
+        "download_id": {
+          "type": "string",
+          "from": "downloadId"
+        },
+        "query": {
+          "type": "string",
+          "from": "data.query"
+        },
+        "source": {
+          "type": "string",
+          "from": "data.source"
+        },
+        "elapsed_time": {
+          "type": "integer",
+          "from": "data.elapsedTime"
+        },
+        "data": "json"
+      }
+    },
+    {
+      "name": "applications",
+      "request": {
+        "path": "/api/v1/applications"
+      },
+      "records": "",
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "implementation": "string",
+        "implementation_name": {
+          "type": "string",
+          "from": "implementationName"
+        },
+        "sync_level": {
+          "type": "string",
+          "from": "syncLevel"
+        },
+        "config_contract": {
+          "type": "string",
+          "from": "configContract"
+        },
+        "tags": "json"
+      }
+    },
+    {
+      "name": "download_clients",
+      "request": {
+        "path": "/api/v1/downloadclient"
+      },
+      "records": "",
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "implementation": "string",
+        "implementation_name": {
+          "type": "string",
+          "from": "implementationName"
+        },
+        "protocol": "string",
+        "enable": "boolean",
+        "priority": "integer",
+        "config_contract": {
+          "type": "string",
+          "from": "configContract"
+        },
+        "categories": "json",
+        "tags": "json"
+      }
+    },
+    {
+      "name": "tags",
+      "request": {
+        "path": "/api/v1/tag"
+      },
+      "records": "",
+      "columns": {
+        "id": "integer",
+        "label": "string"
+      }
+    }
+  ]
+}

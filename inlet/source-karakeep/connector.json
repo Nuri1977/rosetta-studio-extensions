@@ -1,0 +1,238 @@
+{
+  "inlet": 1,
+  "type": "source-karakeep",
+  "displayName": "Karakeep",
+  "description": "Reads the bookmarks, lists, tags and highlights of a Karakeep (formerly Hoarder) bookmark server.",
+  "icon": {
+    "badge": "KK",
+    "color": "#7c3aed"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-karakeep",
+  "spec": {
+    "type": "object",
+    "title": "Karakeep",
+    "required": [
+      "url",
+      "api_key"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Server address",
+        "description": "The address you open Karakeep at, such as http://192.168.1.10:3000 or https://try.karakeep.app.",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "In Karakeep, User Settings → API Keys → New API key.",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)/*$', 1) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the Karakeep server address, starting with http:// or https://."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Karakeep API key."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/api/v1",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/users/me"
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "Karakeep refused the API key ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 404,
+        "message": "No Karakeep API at that address."
+      }
+    ],
+    "success": "Connected to Karakeep as {{ response.email }}."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "primaryKey": "id"
+  },
+  "streams": [
+    {
+      "name": "bookmarks",
+      "request": {
+        "path": "/bookmarks",
+        "query": {
+          "limit": 100,
+          "cursor": "{{ page.token }}",
+          "includeContent": "false"
+        }
+      },
+      "records": "bookmarks",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.nextCursor }}"
+      },
+      "columns": {
+        "id": "string",
+        "title": "string",
+        "archived": "boolean",
+        "favourited": "boolean",
+        "note": "string",
+        "summary": "string",
+        "tagging_status": {
+          "type": "string",
+          "from": "taggingStatus"
+        },
+        "summarization_status": {
+          "type": "string",
+          "from": "summarizationStatus"
+        },
+        "type": {
+          "type": "string",
+          "from": "content.type"
+        },
+        "url": {
+          "type": "string",
+          "from": "content.url"
+        },
+        "content_title": {
+          "type": "string",
+          "from": "content.title"
+        },
+        "description": {
+          "type": "string",
+          "from": "content.description"
+        },
+        "author": {
+          "type": "string",
+          "from": "content.author"
+        },
+        "publisher": {
+          "type": "string",
+          "from": "content.publisher"
+        },
+        "date_published": {
+          "type": "timestamp",
+          "from": "content.datePublished"
+        },
+        "crawled_at": {
+          "type": "timestamp",
+          "from": "content.crawledAt"
+        },
+        "tags": "json",
+        "content": "json",
+        "assets": "json",
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "modified_at": {
+          "type": "timestamp",
+          "from": "modifiedAt"
+        }
+      }
+    },
+    {
+      "name": "lists",
+      "request": {
+        "path": "/lists"
+      },
+      "records": "lists",
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "description": "string",
+        "icon": "string",
+        "parent_id": {
+          "type": "string",
+          "from": "parentId"
+        },
+        "type": "string",
+        "query": "string",
+        "public": "boolean"
+      }
+    },
+    {
+      "name": "tags",
+      "request": {
+        "path": "/tags"
+      },
+      "records": "tags",
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "num_bookmarks": {
+          "type": "integer",
+          "from": "numBookmarks"
+        },
+        "num_bookmarks_by_attached_type": {
+          "type": "json",
+          "from": "numBookmarksByAttachedType"
+        }
+      }
+    },
+    {
+      "name": "highlights",
+      "request": {
+        "path": "/highlights",
+        "query": {
+          "limit": 100,
+          "cursor": "{{ page.token }}"
+        }
+      },
+      "records": "highlights",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.nextCursor }}"
+      },
+      "columns": {
+        "id": "string",
+        "bookmark_id": {
+          "type": "string",
+          "from": "bookmarkId"
+        },
+        "user_id": {
+          "type": "string",
+          "from": "userId"
+        },
+        "start_offset": {
+          "type": "integer",
+          "from": "startOffset"
+        },
+        "end_offset": {
+          "type": "integer",
+          "from": "endOffset"
+        },
+        "color": "string",
+        "text": "string",
+        "note": "string",
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        }
+      }
+    }
+  ]
+}

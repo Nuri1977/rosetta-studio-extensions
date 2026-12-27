@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-adguard-home",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: AdGuard Home",
+  "description": "An AdGuard Home source for Rosetta Inlet: reads the DNS query log, clients, filter lists, DNS rewrites and statistics of an AdGuard Home server.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

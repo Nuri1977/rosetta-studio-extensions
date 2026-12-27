@@ -1,0 +1,350 @@
+{
+  "inlet": 1,
+  "type": "source-onedev",
+  "displayName": "OneDev",
+  "description": "Reads the projects, issues, pull requests, builds and users of a OneDev server.",
+  "icon": {
+    "badge": "OD",
+    "color": "#2a7de1"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-onedev",
+  "spec": {
+    "type": "object",
+    "title": "OneDev",
+    "required": [
+      "url",
+      "username",
+      "access_token"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "OneDev address",
+        "description": "The address of your OneDev server, such as https://onedev.example.com.",
+        "order": 0
+      },
+      "username": {
+        "type": "string",
+        "title": "User name",
+        "description": "The login name of the OneDev user the token belongs to.",
+        "order": 1
+      },
+      "access_token": {
+        "type": "string",
+        "title": "Access token",
+        "description": "An access token made under My Profile, Access Tokens.",
+        "secret": true,
+        "order": 2
+      },
+      "issue_query": {
+        "type": "string",
+        "title": "Issue query",
+        "description": "A OneDev issue query that limits the issues read, such as \"State\" is \"Open\". Leave empty for every issue.",
+        "order": 3
+      },
+      "include_users": {
+        "type": "boolean",
+        "title": "Read users",
+        "description": "Reads the users too. It needs an administrator.",
+        "default": false,
+        "order": 4
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)(/~api)?/*$', 1) }}",
+    "user": "{{ (config.username ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the OneDev address, starting with http:// or https://."
+    },
+    {
+      "when": "{{ not vars.user }}",
+      "message": "Enter the OneDev user name and access token."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/~api",
+    "auth": {
+      "type": "basic",
+      "username": "{{ vars.user }}",
+      "password": "{{ (config.access_token ?? '') | trim }}"
+    }
+  },
+  "check": {
+    "request": {
+      "path": "/users/me"
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "OneDev refused the user name or access token ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 404,
+        "message": "No OneDev REST API at that address."
+      }
+    ],
+    "success": "Signed in to OneDev as {{ response.name }}."
+  },
+  "defaults": {
+    "records": "",
+    "primaryKey": "id",
+    "request": {
+      "query": {
+        "offset": "{{ page.offset }}",
+        "count": 100
+      }
+    },
+    "paginate": {
+      "type": "offset",
+      "size": 100
+    }
+  },
+  "streams": [
+    {
+      "name": "projects",
+      "request": {
+        "path": "/projects",
+        "query": {
+          "query": ""
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "key": "string",
+        "path": "string",
+        "description": "string",
+        "parent_id": {
+          "type": "integer",
+          "from": "parentId"
+        },
+        "forked_from_id": {
+          "type": "integer",
+          "from": "forkedFromId"
+        },
+        "create_date": {
+          "type": "timestamp",
+          "from": "createDate"
+        },
+        "code_management": {
+          "type": "boolean",
+          "from": "codeManagement"
+        },
+        "issue_management": {
+          "type": "boolean",
+          "from": "issueManagement"
+        },
+        "time_tracking": {
+          "type": "boolean",
+          "from": "timeTracking"
+        }
+      }
+    },
+    {
+      "name": "issues",
+      "request": {
+        "path": "/issues",
+        "query": {
+          "query": "{{ (config.issue_query ?? '') | trim }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "number": "integer",
+        "project_id": {
+          "type": "integer",
+          "from": "projectId"
+        },
+        "title": "string",
+        "description": "string",
+        "state": "string",
+        "confidential": "boolean",
+        "submitter_id": {
+          "type": "integer",
+          "from": "submitterId"
+        },
+        "submit_date": {
+          "type": "timestamp",
+          "from": "submitDate"
+        },
+        "vote_count": {
+          "type": "integer",
+          "from": "voteCount"
+        },
+        "comment_count": {
+          "type": "integer",
+          "from": "commentCount"
+        },
+        "last_activity_date": {
+          "type": "timestamp",
+          "from": "lastActivity.date"
+        },
+        "last_activity": {
+          "type": "string",
+          "from": "lastActivity.description"
+        },
+        "last_activity_user_id": {
+          "type": "integer",
+          "from": "lastActivity.userId"
+        },
+        "estimated_time": {
+          "type": "integer",
+          "from": "estimatedTime"
+        },
+        "spent_time": {
+          "type": "integer",
+          "from": "spentTime"
+        },
+        "progress": "integer"
+      }
+    },
+    {
+      "name": "pull_requests",
+      "request": {
+        "path": "/pulls",
+        "query": {
+          "query": ""
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "number": "integer",
+        "target_project_id": {
+          "type": "integer",
+          "from": "targetProjectId"
+        },
+        "source_project_id": {
+          "type": "integer",
+          "from": "sourceProjectId"
+        },
+        "title": "string",
+        "description": "string",
+        "status": "string",
+        "target_branch": {
+          "type": "string",
+          "from": "targetBranch"
+        },
+        "source_branch": {
+          "type": "string",
+          "from": "sourceBranch"
+        },
+        "merge_strategy": {
+          "type": "string",
+          "from": "mergeStrategy"
+        },
+        "submitter_id": {
+          "type": "integer",
+          "from": "submitterId"
+        },
+        "submit_date": {
+          "type": "timestamp",
+          "from": "submitDate"
+        },
+        "base_commit_hash": {
+          "type": "string",
+          "from": "baseCommitHash"
+        },
+        "comment_count": {
+          "type": "integer",
+          "from": "commentCount"
+        },
+        "last_activity_date": {
+          "type": "timestamp",
+          "from": "lastActivity.date"
+        },
+        "closed_date": {
+          "type": "timestamp",
+          "from": "closeInfo.date"
+        },
+        "close_status": {
+          "type": "string",
+          "from": "closeInfo.status"
+        }
+      }
+    },
+    {
+      "name": "builds",
+      "request": {
+        "path": "/builds",
+        "query": {
+          "query": ""
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "number": "integer",
+        "project_id": {
+          "type": "integer",
+          "from": "projectId"
+        },
+        "job_name": {
+          "type": "string",
+          "from": "jobName"
+        },
+        "status": "string",
+        "version": "string",
+        "ref_name": {
+          "type": "string",
+          "from": "refName"
+        },
+        "commit_hash": {
+          "type": "string",
+          "from": "commitHash"
+        },
+        "submitter_id": {
+          "type": "integer",
+          "from": "submitterId"
+        },
+        "submit_date": {
+          "type": "timestamp",
+          "from": "submitDate"
+        },
+        "pending_date": {
+          "type": "timestamp",
+          "from": "pendingDate"
+        },
+        "running_date": {
+          "type": "timestamp",
+          "from": "runningDate"
+        },
+        "finish_date": {
+          "type": "timestamp",
+          "from": "finishDate"
+        },
+        "paused": "boolean",
+        "agent_id": {
+          "type": "integer",
+          "from": "agentId"
+        }
+      }
+    },
+    {
+      "name": "users",
+      "enabled": "{{ config.include_users == true }}",
+      "request": {
+        "path": "/users",
+        "query": {
+          "term": ""
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "full_name": {
+          "type": "string",
+          "from": "fullName"
+        },
+        "guest": "boolean",
+        "disabled": "boolean",
+        "service_account": {
+          "type": "boolean",
+          "from": "serviceAccount"
+        }
+      }
+    }
+  ]
+}

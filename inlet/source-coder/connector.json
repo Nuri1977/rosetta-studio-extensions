@@ -1,0 +1,245 @@
+{
+  "inlet": 1,
+  "type": "source-coder",
+  "displayName": "Coder",
+  "description": "Reads the users, workspaces, templates, organizations and audit log of a Coder deployment.",
+  "icon": {
+    "badge": "CD",
+    "color": "#090b0b"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-coder",
+  "spec": {
+    "type": "object",
+    "title": "Coder",
+    "required": [
+      "url",
+      "token"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Coder address",
+        "description": "The address of your Coder deployment, such as https://coder.example.com.",
+        "order": 0
+      },
+      "token": {
+        "type": "string",
+        "title": "API token",
+        "description": "A token made with coder tokens create, or under Account, Tokens. An Owner or Auditor role sees every user and workspace.",
+        "secret": true,
+        "order": 1
+      },
+      "include_audit": {
+        "type": "boolean",
+        "title": "Read the audit log",
+        "description": "Reads the audit log too. It needs a Premium licence and the Owner or Auditor role.",
+        "default": false,
+        "order": 2
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Audit log from",
+        "format": "date",
+        "description": "The first sync reads audit entries on or after this day. Leave empty for all.",
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)(/api(/v2)?)?/*$', 1) }}",
+    "token": "{{ (config.token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the Coder address, starting with http:// or https://."
+    },
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Enter a Coder API token."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/api/v2",
+    "auth": {
+      "type": "header",
+      "name": "Coder-Session-Token",
+      "value": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.detail }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/users/me"
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "Coder refused the token ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 404,
+        "message": "No Coder API at that address."
+      }
+    ],
+    "success": "Signed in to Coder as {{ response.username }}."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "records": "",
+    "primaryKey": "id"
+  },
+  "templates": {
+    "paged": {
+      "request": {
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      }
+    }
+  },
+  "streams": [
+    {
+      "name": "users",
+      "use": "paged",
+      "request": {
+        "path": "/users"
+      },
+      "records": "users",
+      "columns": {
+        "id": "string",
+        "username": "string",
+        "email": "string",
+        "name": "string",
+        "status": "string",
+        "login_type": "string",
+        "roles": "json",
+        "organization_ids": "json",
+        "last_seen_at": "timestamp",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "workspaces",
+      "use": "paged",
+      "request": {
+        "path": "/workspaces"
+      },
+      "records": "workspaces",
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "owner_id": "string",
+        "owner_name": "string",
+        "organization_id": "string",
+        "template_id": "string",
+        "template_name": "string",
+        "build_status": {
+          "type": "string",
+          "from": "latest_build.status"
+        },
+        "build_transition": {
+          "type": "string",
+          "from": "latest_build.transition"
+        },
+        "outdated": "boolean",
+        "autostart_schedule": "string",
+        "ttl_ms": "integer",
+        "last_used_at": "timestamp",
+        "dormant_at": "timestamp",
+        "deleting_at": "timestamp",
+        "health": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "templates",
+      "request": {
+        "path": "/templates"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "display_name": "string",
+        "description": "string",
+        "organization_id": "string",
+        "organization_name": "string",
+        "provisioner": "string",
+        "active_version_id": "string",
+        "active_user_count": "integer",
+        "deprecated": "boolean",
+        "created_by_name": "string",
+        "build_time_stats": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "organizations",
+      "request": {
+        "path": "/organizations"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "display_name": "string",
+        "description": "string",
+        "is_default": "boolean",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "audit_logs",
+      "use": "paged",
+      "enabled": "{{ config.include_audit == true }}",
+      "request": {
+        "path": "/audit",
+        "query": {
+          "q": "{{ start and concat(\"date_from:\", start | date) or null }}"
+        }
+      },
+      "records": "audit_logs",
+      "incremental": {
+        "cursor": "time",
+        "start": "{{ config.start_date or null }}",
+        "filter": true
+      },
+      "columns": {
+        "id": "string",
+        "time": "timestamp",
+        "organization_id": "string",
+        "user_id": {
+          "type": "string",
+          "from": "user.id"
+        },
+        "username": {
+          "type": "string",
+          "from": "user.username"
+        },
+        "action": "string",
+        "resource_type": "string",
+        "resource_id": "string",
+        "resource_target": "string",
+        "status_code": "integer",
+        "ip": "string",
+        "user_agent": "string",
+        "description": "string",
+        "diff": "json",
+        "additional_fields": "json"
+      }
+    }
+  ]
+}

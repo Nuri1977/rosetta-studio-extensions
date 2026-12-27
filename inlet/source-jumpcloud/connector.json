@@ -1,0 +1,277 @@
+{
+  "inlet": 1,
+  "type": "source-jumpcloud",
+  "displayName": "JumpCloud",
+  "description": "Reads the users, devices, user groups, device groups and SSO applications of a JumpCloud organization.",
+  "icon": {
+    "badge": "JC",
+    "color": "#00b2a9"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-jumpcloud",
+  "spec": {
+    "type": "object",
+    "title": "JumpCloud",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "In the JumpCloud admin console, your account menu → My API Key (or a service account key).",
+        "secret": true,
+        "order": 0
+      },
+      "org_id": {
+        "type": "string",
+        "title": "Organization ID",
+        "description": "Only for multi-tenant (MTP) admins: the organization to read. Leave empty otherwise.",
+        "order": 1
+      },
+      "base_url": {
+        "type": "string",
+        "title": "JumpCloud address",
+        "description": "https://console.jumpcloud.com, or https://console.eu.jumpcloud.com for the EU region.",
+        "default": "https://console.jumpcloud.com",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "org": "{{ (config.org_id ?? '') | trim }}",
+    "base": "{{ ((config.base_url ?? 'https://console.jumpcloud.com') | trim) | match('^(.*?)(/api(/v2)?)?/*$', 1) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.base | matches('^https://')) }}",
+      "message": "Give an address starting with https://, such as https://console.jumpcloud.com."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a JumpCloud API key (account menu → My API Key)."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}/api",
+    "headers": {
+      "x-org-id": "{{ vars.org or null }}"
+    },
+    "auth": {
+      "type": "header",
+      "name": "x-api-key",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/systemusers",
+      "query": {
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "JumpCloud refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to JumpCloud ({{ response.totalCount }} users)."
+  },
+  "defaults": {
+    "primaryKey": "id"
+  },
+  "streams": [
+    {
+      "name": "users",
+      "request": {
+        "path": "/systemusers",
+        "query": {
+          "limit": 100,
+          "skip": "{{ page.offset }}"
+        }
+      },
+      "records": "results",
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "_id"
+        },
+        "username": "string",
+        "email": "string",
+        "firstname": "string",
+        "lastname": "string",
+        "displayname": "string",
+        "activated": "boolean",
+        "suspended": "boolean",
+        "state": "string",
+        "account_locked": "boolean",
+        "mfa_configured": {
+          "type": "boolean",
+          "from": "mfa.configured"
+        },
+        "totp_enabled": "boolean",
+        "department": "string",
+        "job_title": {
+          "type": "string",
+          "from": "jobTitle"
+        },
+        "employee_type": {
+          "type": "string",
+          "from": "employeeType"
+        },
+        "company": "string",
+        "location": "string",
+        "password_expiration_date": "timestamp",
+        "created": "timestamp",
+        "attributes": "json"
+      }
+    },
+    {
+      "name": "devices",
+      "request": {
+        "path": "/systems",
+        "query": {
+          "limit": 100,
+          "skip": "{{ page.offset }}"
+        }
+      },
+      "records": "results",
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "_id"
+        },
+        "display_name": {
+          "type": "string",
+          "from": "displayName"
+        },
+        "hostname": "string",
+        "os": "string",
+        "version": "string",
+        "arch": "string",
+        "serial_number": {
+          "type": "string",
+          "from": "serialNumber"
+        },
+        "agent_version": {
+          "type": "string",
+          "from": "agentVersion"
+        },
+        "active": "boolean",
+        "allow_multi_factor_authentication": {
+          "type": "boolean",
+          "from": "allowMultiFactorAuthentication"
+        },
+        "fde_active": {
+          "type": "boolean",
+          "from": "fde.active"
+        },
+        "last_contact": {
+          "type": "timestamp",
+          "from": "lastContact"
+        },
+        "created": "timestamp"
+      }
+    },
+    {
+      "name": "user_groups",
+      "request": {
+        "path": "/v2/usergroups",
+        "query": {
+          "limit": 100,
+          "skip": "{{ page.offset }}"
+        }
+      },
+      "records": "",
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "type": "string",
+        "description": "string",
+        "email": "string"
+      }
+    },
+    {
+      "name": "device_groups",
+      "request": {
+        "path": "/v2/systemgroups",
+        "query": {
+          "limit": 100,
+          "skip": "{{ page.offset }}"
+        }
+      },
+      "records": "",
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "type": "string",
+        "description": "string",
+        "email": "string"
+      }
+    },
+    {
+      "name": "applications",
+      "request": {
+        "path": "/applications",
+        "query": {
+          "limit": 100,
+          "skip": "{{ page.offset }}"
+        }
+      },
+      "records": "results",
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "_id"
+        },
+        "name": "string",
+        "display_name": {
+          "type": "string",
+          "from": "displayName"
+        },
+        "display_label": {
+          "type": "string",
+          "from": "displayLabel"
+        },
+        "sso_url": {
+          "type": "string",
+          "from": "ssoUrl"
+        },
+        "sso_type": {
+          "type": "string",
+          "from": "sso.type"
+        },
+        "active": "boolean",
+        "created": "timestamp"
+      }
+    }
+  ]
+}

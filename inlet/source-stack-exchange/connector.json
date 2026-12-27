@@ -1,0 +1,284 @@
+{
+  "inlet": 1,
+  "type": "source-stack-exchange",
+  "displayName": "Stack Exchange",
+  "description": "Reads the questions, answers, comments, popular tags and site totals of a Stack Exchange site, such as Stack Overflow.",
+  "icon": {
+    "badge": "SE",
+    "color": "#f48024"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-stack-exchange",
+  "spec": {
+    "type": "object",
+    "title": "Stack Exchange",
+    "required": [
+      "site",
+      "start_date"
+    ],
+    "properties": {
+      "site": {
+        "type": "string",
+        "title": "Site",
+        "description": "The site's short name, such as stackoverflow, serverfault, superuser or dba.",
+        "default": "stackoverflow",
+        "order": 0
+      },
+      "tags": {
+        "type": "string",
+        "title": "Tags",
+        "description": "Read only questions with all of these tags, separated by semicolons, such as duckdb or dbt;sql. Leave empty for every question.",
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read posts created from this date on the first sync, such as 2026-12-01. Big sites get thousands of posts a day, so start near today.",
+        "order": 2
+      },
+      "api_key": {
+        "type": "string",
+        "title": "App key",
+        "description": "Optional. A key from stackapps.com raises the daily quota from 300 to 10,000 requests. It is not a secret, but it is kept in Studio's keystore.",
+        "secret": true,
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "site": "{{ (config.site ?? '') | trim | lower }}",
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "tags": "{{ (config.tags ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.site }}",
+      "message": "Enter the site's short name, such as stackoverflow."
+    }
+  ],
+  "requester": {
+    "base": "https://api.stackexchange.com/2.3",
+    "error": [
+      "{{ response.error_message }}",
+      "{{ response.error_name }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/info",
+      "query": {
+        "site": "{{ vars.site }}",
+        "key": "{{ vars.key | default(null) }}"
+      }
+    },
+    "errors": [
+      {
+        "status": 400,
+        "message": "Stack Exchange refused the request ({{ error ?? \"bad parameter\" }}). Check the site name and app key."
+      },
+      {
+        "status": 502,
+        "message": "Stack Exchange is throttling this address ({{ error ?? \"throttled\" }}); try again later or add an app key."
+      }
+    ],
+    "success": "Connected to {{ (response.items | first).site.name ?? vars.site }}."
+  },
+  "defaults": {
+    "records": "items",
+    "paginate": {
+      "type": "page_number",
+      "size": 100,
+      "startAt": 1,
+      "stop": "{{ not response.has_more }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "questions",
+      "primaryKey": "question_id",
+      "request": {
+        "path": "/questions",
+        "query": {
+          "site": "{{ vars.site }}",
+          "key": "{{ vars.key | default(null) }}",
+          "pagesize": 100,
+          "page": "{{ page.number }}",
+          "order": "asc",
+          "sort": "creation",
+          "fromdate": "{{ start | unix }}",
+          "tagged": "{{ vars.tags | default(null) }}"
+        }
+      },
+      "incremental": {
+        "cursor": "creation_date",
+        "start": "{{ config.start_date }}",
+        "filter": true
+      },
+      "columns": {
+        "question_id": "integer",
+        "title": "string",
+        "link": "string",
+        "tags": "json",
+        "score": "integer",
+        "view_count": "integer",
+        "answer_count": "integer",
+        "is_answered": "boolean",
+        "accepted_answer_id": "integer",
+        "creation_date": "timestamp",
+        "last_activity_date": "timestamp",
+        "last_edit_date": "timestamp",
+        "closed_date": "timestamp",
+        "closed_reason": "string",
+        "content_license": "string",
+        "owner_user_id": {
+          "type": "integer",
+          "from": "owner.user_id"
+        },
+        "owner_display_name": {
+          "type": "string",
+          "from": "owner.display_name"
+        }
+      }
+    },
+    {
+      "name": "answers",
+      "primaryKey": "answer_id",
+      "enabled": "{{ not vars.tags }}",
+      "request": {
+        "path": "/answers",
+        "query": {
+          "site": "{{ vars.site }}",
+          "key": "{{ vars.key | default(null) }}",
+          "pagesize": 100,
+          "page": "{{ page.number }}",
+          "order": "asc",
+          "sort": "creation",
+          "fromdate": "{{ start | unix }}"
+        }
+      },
+      "incremental": {
+        "cursor": "creation_date",
+        "start": "{{ config.start_date }}",
+        "filter": true
+      },
+      "columns": {
+        "answer_id": "integer",
+        "question_id": "integer",
+        "score": "integer",
+        "is_accepted": "boolean",
+        "creation_date": "timestamp",
+        "last_activity_date": "timestamp",
+        "last_edit_date": "timestamp",
+        "content_license": "string",
+        "owner_user_id": {
+          "type": "integer",
+          "from": "owner.user_id"
+        },
+        "owner_display_name": {
+          "type": "string",
+          "from": "owner.display_name"
+        }
+      }
+    },
+    {
+      "name": "comments",
+      "primaryKey": "comment_id",
+      "enabled": "{{ not vars.tags }}",
+      "request": {
+        "path": "/comments",
+        "query": {
+          "site": "{{ vars.site }}",
+          "key": "{{ vars.key | default(null) }}",
+          "pagesize": 100,
+          "page": "{{ page.number }}",
+          "order": "asc",
+          "sort": "creation",
+          "fromdate": "{{ start | unix }}"
+        }
+      },
+      "incremental": {
+        "cursor": "creation_date",
+        "start": "{{ config.start_date }}",
+        "filter": true
+      },
+      "columns": {
+        "comment_id": "integer",
+        "post_id": "integer",
+        "score": "integer",
+        "edited": "boolean",
+        "reply_to_user_id": {
+          "type": "integer",
+          "from": "reply_to_user.user_id"
+        },
+        "creation_date": "timestamp",
+        "content_license": "string",
+        "owner_user_id": {
+          "type": "integer",
+          "from": "owner.user_id"
+        },
+        "owner_display_name": {
+          "type": "string",
+          "from": "owner.display_name"
+        }
+      }
+    },
+    {
+      "name": "tags",
+      "primaryKey": "name",
+      "request": {
+        "path": "/tags",
+        "query": {
+          "site": "{{ vars.site }}",
+          "key": "{{ vars.key | default(null) }}",
+          "pagesize": 100,
+          "page": "{{ page.number }}",
+          "order": "desc",
+          "sort": "popular"
+        }
+      },
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "startAt": 1,
+        "stop": "{{ not response.has_more }}",
+        "maxPages": 10
+      },
+      "columns": {
+        "name": "string",
+        "count": "integer",
+        "has_synonyms": "boolean",
+        "is_moderator_only": "boolean",
+        "is_required": "boolean",
+        "last_activity_date": "timestamp"
+      }
+    },
+    {
+      "name": "site_totals",
+      "primaryKey": "site",
+      "request": {
+        "path": "/info",
+        "query": {
+          "site": "{{ vars.site }}",
+          "key": "{{ vars.key | default(null) }}"
+        }
+      },
+      "columns": {
+        "site": {
+          "type": "string",
+          "value": "{{ vars.site }}"
+        },
+        "total_questions": "integer",
+        "total_unanswered": "integer",
+        "total_accepted": "integer",
+        "total_answers": "integer",
+        "total_comments": "integer",
+        "total_votes": "integer",
+        "total_badges": "integer",
+        "total_users": "integer",
+        "new_active_users": "integer",
+        "questions_per_minute": "number",
+        "answers_per_minute": "number",
+        "api_revision": "string"
+      }
+    }
+  ]
+}

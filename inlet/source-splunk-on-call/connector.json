@@ -1,0 +1,272 @@
+{
+  "inlet": 1,
+  "type": "source-splunk-on-call",
+  "displayName": "Splunk On-Call",
+  "description": "Reads the users, teams, escalation policies, routing keys and incident history of a Splunk On-Call (formerly VictorOps) organization.",
+  "icon": {
+    "badge": "SO",
+    "color": "#f99d1c"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-splunk-on-call",
+  "spec": {
+    "type": "object",
+    "title": "Splunk On-Call",
+    "required": [
+      "api_id",
+      "api_key"
+    ],
+    "properties": {
+      "api_id": {
+        "type": "string",
+        "title": "API ID",
+        "description": "In Splunk On-Call, Integrations → API (an admin enables the API there); the API ID is shown at the top.",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "On the same page, New Key (or an existing key).",
+        "secret": true,
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Incidents since",
+        "description": "Optional: only incidents that started on or after this date (YYYY-MM-DD). Leave empty for the whole history the API keeps.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "id": "{{ (config.api_id ?? '') | trim }}",
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.id or not vars.key }}",
+      "message": "Paste the Splunk On-Call API ID and API key (Integrations → API)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.victorops.com",
+    "headers": {
+      "X-VO-Api-Id": "{{ vars.id }}",
+      "X-VO-Api-Key": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.error }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/api-public/v1/team"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Splunk On-Call refused the API ID or key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Splunk On-Call."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "users",
+      "primaryKey": "username",
+      "request": {
+        "path": "/api-public/v2/user"
+      },
+      "records": "users",
+      "columns": {
+        "username": "string",
+        "first_name": {
+          "type": "string",
+          "from": "firstName"
+        },
+        "last_name": {
+          "type": "string",
+          "from": "lastName"
+        },
+        "display_name": {
+          "type": "string",
+          "from": "displayName"
+        },
+        "email": "string",
+        "verified": "boolean",
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "password_last_updated": {
+          "type": "timestamp",
+          "from": "passwordLastUpdated"
+        }
+      }
+    },
+    {
+      "name": "teams",
+      "primaryKey": "slug",
+      "request": {
+        "path": "/api-public/v1/team"
+      },
+      "records": "",
+      "columns": {
+        "slug": "string",
+        "name": "string",
+        "member_count": {
+          "type": "integer",
+          "from": "memberCount"
+        },
+        "version": "integer",
+        "is_default_team": {
+          "type": "boolean",
+          "from": "isDefaultTeam"
+        }
+      }
+    },
+    {
+      "name": "escalation_policies",
+      "primaryKey": "slug",
+      "request": {
+        "path": "/api-public/v1/policies"
+      },
+      "records": "policies",
+      "columns": {
+        "slug": {
+          "type": "string",
+          "from": "policy.slug"
+        },
+        "name": {
+          "type": "string",
+          "from": "policy.name"
+        },
+        "team_slug": {
+          "type": "string",
+          "from": "team.slug"
+        },
+        "team_name": {
+          "type": "string",
+          "from": "team.name"
+        }
+      }
+    },
+    {
+      "name": "routing_keys",
+      "primaryKey": "routing_key",
+      "request": {
+        "path": "/api-public/v1/org/routing-keys"
+      },
+      "records": "routingKeys",
+      "columns": {
+        "routing_key": {
+          "type": "string",
+          "from": "routingKey"
+        },
+        "is_default": {
+          "type": "boolean",
+          "from": "isDefault"
+        },
+        "targets": "json"
+      }
+    },
+    {
+      "name": "incidents",
+      "primaryKey": "incident_number",
+      "request": {
+        "path": "/api-reporting/v2/incidents",
+        "query": {
+          "offset": "{{ page.offset }}",
+          "limit": 100,
+          "startedAfter": "{{ if(config.start_date, concat(config.start_date | trim, 'T00:00:00Z'), null) }}"
+        }
+      },
+      "records": "incidents",
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "columns": {
+        "incident_number": {
+          "type": "string",
+          "from": "incidentNumber"
+        },
+        "start_time": {
+          "type": "timestamp",
+          "from": "startTime"
+        },
+        "current_phase": {
+          "type": "string",
+          "from": "currentPhase"
+        },
+        "entity_state": {
+          "type": "string",
+          "from": "entityState"
+        },
+        "entity_type": {
+          "type": "string",
+          "from": "entityType"
+        },
+        "entity_id": {
+          "type": "string",
+          "from": "entityId"
+        },
+        "entity_display_name": {
+          "type": "string",
+          "from": "entityDisplayName"
+        },
+        "host": "string",
+        "service": "string",
+        "routing_key": {
+          "type": "string",
+          "from": "routingKey"
+        },
+        "alert_count": {
+          "type": "integer",
+          "from": "alertCount"
+        },
+        "last_alert_time": {
+          "type": "timestamp",
+          "from": "lastAlertTime"
+        },
+        "last_alert_id": {
+          "type": "string",
+          "from": "lastAlertId"
+        },
+        "monitor_name": {
+          "type": "string",
+          "from": "monitorName"
+        },
+        "monitor_type": {
+          "type": "string",
+          "from": "monitorType"
+        },
+        "incident_link": {
+          "type": "string",
+          "from": "incidentLink"
+        },
+        "paged_users": {
+          "type": "json",
+          "from": "pagedUsers"
+        },
+        "paged_teams": {
+          "type": "json",
+          "from": "pagedTeams"
+        },
+        "paged_policies": {
+          "type": "json",
+          "from": "pagedPolicies"
+        },
+        "transitions": "json"
+      }
+    }
+  ]
+}

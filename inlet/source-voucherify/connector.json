@@ -1,0 +1,325 @@
+{
+  "inlet": 1,
+  "type": "source-voucherify",
+  "displayName": "Voucherify",
+  "description": "Reads the campaigns, vouchers, customers, redemptions, orders and products of a Voucherify project.",
+  "icon": {
+    "badge": "VF",
+    "color": "#ff6c3e"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-voucherify",
+  "spec": {
+    "type": "object",
+    "title": "Voucherify",
+    "required": [
+      "app_id",
+      "app_token",
+      "region"
+    ],
+    "properties": {
+      "app_id": {
+        "type": "string",
+        "title": "Application ID",
+        "description": "In Voucherify, Project settings → Application keys → Application ID.",
+        "order": 0
+      },
+      "app_token": {
+        "type": "string",
+        "title": "Secret key",
+        "description": "The secret key beside the Application ID. A read-only key is enough.",
+        "secret": true,
+        "order": 1
+      },
+      "region": {
+        "type": "string",
+        "title": "Region",
+        "description": "Where your project is hosted, as Project settings → General → API endpoint shows: eu (api.voucherify.io), us (us1) or asia (as1).",
+        "enum": [
+          "eu",
+          "us",
+          "asia"
+        ],
+        "default": "eu",
+        "order": 2
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read redemptions made on or after this day. Leave empty to read them all.",
+        "format": "date",
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "id": "{{ (config.app_id ?? '') | trim }}",
+    "token": "{{ (config.app_token ?? '') | trim }}",
+    "host": "{{ if(config.region == 'us', 'us1.api.voucherify.io', if(config.region == 'asia', 'as1.api.voucherify.io', 'api.voucherify.io')) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.id or not vars.token }}",
+      "message": "Paste a Voucherify Application ID and secret key (Project settings → Application keys)."
+    }
+  ],
+  "requester": {
+    "base": "https://{{ vars.host }}/v1",
+    "headers": {
+      "X-App-Id": "{{ vars.id }}",
+      "X-App-Token": "{{ vars.token }}"
+    },
+    "auth": {
+      "type": "none"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.details }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/campaigns",
+      "query": {
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Voucherify refused the application keys ({{ error ?? 'unauthorized' }}). Check the keys and the region."
+      }
+    ],
+    "success": "Connected to Voucherify ({{ response.total }} campaigns)."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "paginate": {
+      "type": "page_number",
+      "size": 100,
+      "startAt": 1
+    },
+    "request": {
+      "query": {
+        "limit": 100,
+        "page": "{{ page.number }}"
+      }
+    }
+  },
+  "streams": [
+    {
+      "name": "campaigns",
+      "records": "campaigns",
+      "request": {
+        "path": "/campaigns"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "campaign_type": "string",
+        "type": "string",
+        "category": "string",
+        "description": "string",
+        "active": "boolean",
+        "auto_join": "boolean",
+        "join_once": "boolean",
+        "vouchers_count": "integer",
+        "metadata": {
+          "type": "json",
+          "from": "metadata"
+        },
+        "voucher": {
+          "type": "json",
+          "from": "voucher"
+        },
+        "start_date": "timestamp",
+        "expiration_date": "timestamp",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "vouchers",
+      "records": "vouchers",
+      "request": {
+        "path": "/vouchers"
+      },
+      "columns": {
+        "id": "string",
+        "code": "string",
+        "campaign": "string",
+        "campaign_id": "string",
+        "category": "string",
+        "type": "string",
+        "active": "boolean",
+        "is_referral_code": "boolean",
+        "holder_id": "string",
+        "redemption_quantity": {
+          "type": "integer",
+          "from": "redemption.quantity"
+        },
+        "redeemed_quantity": {
+          "type": "integer",
+          "from": "redemption.redeemed_quantity"
+        },
+        "publish_count": {
+          "type": "integer",
+          "from": "publish.count"
+        },
+        "discount": {
+          "type": "json",
+          "from": "discount"
+        },
+        "gift": {
+          "type": "json",
+          "from": "gift"
+        },
+        "loyalty_card": {
+          "type": "json",
+          "from": "loyalty_card"
+        },
+        "metadata": {
+          "type": "json",
+          "from": "metadata"
+        },
+        "start_date": "timestamp",
+        "expiration_date": "timestamp",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "customers",
+      "records": "customers",
+      "request": {
+        "path": "/customers"
+      },
+      "columns": {
+        "id": "string",
+        "source_id": "string",
+        "name": "string",
+        "email": "string",
+        "phone": "string",
+        "description": "string",
+        "address": {
+          "type": "json",
+          "from": "address"
+        },
+        "summary": {
+          "type": "json",
+          "from": "summary"
+        },
+        "loyalty": {
+          "type": "json",
+          "from": "loyalty"
+        },
+        "metadata": {
+          "type": "json",
+          "from": "metadata"
+        },
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "redemptions",
+      "records": "redemptions",
+      "request": {
+        "path": "/redemptions",
+        "query": {
+          "created_at[after]": "{{ start | iso }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "date": "timestamp",
+        "customer_id": "string",
+        "tracking_id": "string",
+        "result": "string",
+        "status": "string",
+        "failure_code": "string",
+        "amount": "integer",
+        "voucher_code": {
+          "type": "string",
+          "from": "voucher.code"
+        },
+        "voucher_id": {
+          "type": "string",
+          "from": "voucher.id"
+        },
+        "order_id": {
+          "type": "string",
+          "from": "order.id"
+        },
+        "channel_type": {
+          "type": "string",
+          "from": "channel.channel_type"
+        },
+        "promotion_tier": {
+          "type": "json",
+          "from": "promotion_tier"
+        },
+        "metadata": {
+          "type": "json",
+          "from": "metadata"
+        }
+      },
+      "incremental": {
+        "cursor": "date",
+        "start": "{{ config.start_date ?? null }}",
+        "filter": true
+      }
+    },
+    {
+      "name": "orders",
+      "records": "orders",
+      "request": {
+        "path": "/orders"
+      },
+      "columns": {
+        "id": "string",
+        "source_id": "string",
+        "status": "string",
+        "customer_id": "string",
+        "amount": "integer",
+        "discount_amount": "integer",
+        "total_amount": "integer",
+        "items": {
+          "type": "json",
+          "from": "items"
+        },
+        "metadata": {
+          "type": "json",
+          "from": "metadata"
+        },
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "products",
+      "records": "products",
+      "request": {
+        "path": "/products"
+      },
+      "columns": {
+        "id": "string",
+        "source_id": "string",
+        "name": "string",
+        "price": "integer",
+        "attributes": {
+          "type": "json",
+          "from": "attributes"
+        },
+        "metadata": {
+          "type": "json",
+          "from": "metadata"
+        },
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    }
+  ]
+}

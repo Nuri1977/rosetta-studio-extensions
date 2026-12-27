@@ -1,0 +1,227 @@
+{
+  "inlet": 1,
+  "type": "source-northflank",
+  "displayName": "Northflank",
+  "description": "Reads the projects, services, jobs and addons of a Northflank team or account.",
+  "icon": {
+    "badge": "NF",
+    "color": "#00c08b"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-northflank",
+  "spec": {
+    "type": "object",
+    "title": "Northflank",
+    "required": [
+      "api_token"
+    ],
+    "properties": {
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "In Northflank, Team (or Account) settings → API → Tokens → Create API token, with a role that can read projects, services, jobs and addons.",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Northflank API token (settings → API → Tokens)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.northflank.com/v1",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.error.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/projects",
+      "query": {
+        "per_page": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Northflank refused the API token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Northflank."
+  },
+  "defaults": {
+    "primaryKey": [
+      "project_id",
+      "id"
+    ]
+  },
+  "streams": [
+    {
+      "name": "projects",
+      "primaryKey": "id",
+      "request": {
+        "path": "/projects",
+        "query": {
+          "per_page": 100,
+          "cursor": "{{ page.token }}"
+        }
+      },
+      "records": "data.projects",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.pagination.cursor }}",
+        "stop": "{{ not response.pagination.hasNextPage }}"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "description": "string"
+      }
+    },
+    {
+      "name": "services",
+      "request": {
+        "path": "/projects/{{ slice.parent.id }}/services",
+        "query": {
+          "per_page": 100,
+          "cursor": "{{ page.token }}"
+        }
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "projects"
+      },
+      "records": "data.services",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.pagination.cursor }}",
+        "stop": "{{ not response.pagination.hasNextPage }}"
+      },
+      "columns": {
+        "id": "string",
+        "project_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "name": "string",
+        "description": "string",
+        "service_type": {
+          "type": "string",
+          "from": "serviceType"
+        },
+        "disabled_ci": {
+          "type": "boolean",
+          "from": "disabledCI"
+        },
+        "disabled_cd": {
+          "type": "boolean",
+          "from": "disabledCD"
+        },
+        "build_status": {
+          "type": "string",
+          "from": "status.build.status"
+        },
+        "build_status_at": {
+          "type": "timestamp",
+          "from": "status.build.lastTransitionTime"
+        },
+        "deployment_status": {
+          "type": "string",
+          "from": "status.deployment.status"
+        },
+        "deployment_status_at": {
+          "type": "timestamp",
+          "from": "status.deployment.lastTransitionTime"
+        }
+      }
+    },
+    {
+      "name": "jobs",
+      "request": {
+        "path": "/projects/{{ slice.parent.id }}/jobs",
+        "query": {
+          "per_page": 100,
+          "cursor": "{{ page.token }}"
+        }
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "projects"
+      },
+      "records": "data.jobs",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.pagination.cursor }}",
+        "stop": "{{ not response.pagination.hasNextPage }}"
+      },
+      "columns": {
+        "id": "string",
+        "project_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "name": "string",
+        "description": "string",
+        "job_type": {
+          "type": "string",
+          "from": "jobType"
+        },
+        "app_id": {
+          "type": "string",
+          "from": "appId"
+        }
+      }
+    },
+    {
+      "name": "addons",
+      "request": {
+        "path": "/projects/{{ slice.parent.id }}/addons",
+        "query": {
+          "per_page": 100,
+          "cursor": "{{ page.token }}"
+        }
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "projects"
+      },
+      "records": "data.addons",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.pagination.cursor }}",
+        "stop": "{{ not response.pagination.hasNextPage }}"
+      },
+      "columns": {
+        "id": "string",
+        "project_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "name": "string",
+        "description": "string",
+        "type": {
+          "type": "string",
+          "from": "spec.type"
+        },
+        "version": {
+          "type": "string",
+          "from": "spec.config.versionTag"
+        },
+        "status": "string",
+        "tags": "json"
+      }
+    }
+  ]
+}

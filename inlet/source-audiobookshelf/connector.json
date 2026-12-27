@@ -1,0 +1,444 @@
+{
+  "inlet": 1,
+  "type": "source-audiobookshelf",
+  "displayName": "Audiobookshelf",
+  "description": "Reads the libraries, books and podcasts, authors, collections, listening sessions and progress of an Audiobookshelf server.",
+  "icon": {
+    "badge": "AB",
+    "color": "#232323"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-audiobookshelf",
+  "spec": {
+    "type": "object",
+    "title": "Audiobookshelf",
+    "required": [
+      "url",
+      "token"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Server address",
+        "description": "The address you open Audiobookshelf at, such as http://192.168.1.10:13378.",
+        "order": 0
+      },
+      "token": {
+        "type": "string",
+        "title": "API key",
+        "description": "In Audiobookshelf, Settings → API Keys → Add API Key (2.26 or later), or the API token under Settings → Users → your user.",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.token ?? '') | trim }}",
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)/*$', 1) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the Audiobookshelf server address, starting with http:// or https://."
+    },
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste an Audiobookshelf API key."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/api",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.error }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/me"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Audiobookshelf refused the API key."
+      },
+      {
+        "status": 404,
+        "message": "No Audiobookshelf API at that address."
+      }
+    ],
+    "success": "Connected to Audiobookshelf as {{ response.username }}."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "primaryKey": "id"
+  },
+  "streams": [
+    {
+      "name": "libraries",
+      "request": {
+        "path": "/libraries"
+      },
+      "records": "libraries",
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "media_type": {
+          "type": "string",
+          "from": "mediaType"
+        },
+        "provider": "string",
+        "icon": "string",
+        "display_order": {
+          "type": "integer",
+          "from": "displayOrder"
+        },
+        "folders": "json",
+        "settings": "json",
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "last_update": {
+          "type": "timestamp",
+          "from": "lastUpdate"
+        }
+      }
+    },
+    {
+      "name": "library_items",
+      "slices": {
+        "type": "parent",
+        "stream": "libraries"
+      },
+      "request": {
+        "path": "/libraries/{{ slice.parent.id }}/items",
+        "query": {
+          "limit": 100,
+          "page": "{{ page.number }}"
+        }
+      },
+      "records": "results",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "startAt": 0,
+        "stop": "{{ (response.page + 1) * response.limit >= response.total }}"
+      },
+      "columns": {
+        "id": "string",
+        "library_id": {
+          "type": "string",
+          "from": "libraryId"
+        },
+        "folder_id": {
+          "type": "string",
+          "from": "folderId"
+        },
+        "media_type": {
+          "type": "string",
+          "from": "mediaType"
+        },
+        "path": "string",
+        "rel_path": {
+          "type": "string",
+          "from": "relPath"
+        },
+        "is_file": {
+          "type": "boolean",
+          "from": "isFile"
+        },
+        "is_missing": {
+          "type": "boolean",
+          "from": "isMissing"
+        },
+        "is_invalid": {
+          "type": "boolean",
+          "from": "isInvalid"
+        },
+        "title": {
+          "type": "string",
+          "from": "media.metadata.title"
+        },
+        "subtitle": {
+          "type": "string",
+          "from": "media.metadata.subtitle"
+        },
+        "author_name": {
+          "type": "string",
+          "from": "media.metadata.authorName"
+        },
+        "narrator_name": {
+          "type": "string",
+          "from": "media.metadata.narratorName"
+        },
+        "series_name": {
+          "type": "string",
+          "from": "media.metadata.seriesName"
+        },
+        "published_year": {
+          "type": "string",
+          "from": "media.metadata.publishedYear"
+        },
+        "publisher": {
+          "type": "string",
+          "from": "media.metadata.publisher"
+        },
+        "language": {
+          "type": "string",
+          "from": "media.metadata.language"
+        },
+        "isbn": {
+          "type": "string",
+          "from": "media.metadata.isbn"
+        },
+        "asin": {
+          "type": "string",
+          "from": "media.metadata.asin"
+        },
+        "genres": {
+          "type": "json",
+          "from": "media.metadata.genres"
+        },
+        "tags": {
+          "type": "json",
+          "from": "media.tags"
+        },
+        "duration": {
+          "type": "number",
+          "from": "media.duration"
+        },
+        "num_tracks": {
+          "type": "integer",
+          "from": "media.numTracks"
+        },
+        "num_chapters": {
+          "type": "integer",
+          "from": "media.numChapters"
+        },
+        "num_files": {
+          "type": "integer",
+          "from": "numFiles"
+        },
+        "size": "number",
+        "media": "json",
+        "added_at": {
+          "type": "timestamp",
+          "from": "addedAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "authors",
+      "slices": {
+        "type": "parent",
+        "stream": "libraries"
+      },
+      "request": {
+        "path": "/libraries/{{ slice.parent.id }}/authors"
+      },
+      "records": "authors",
+      "columns": {
+        "id": "string",
+        "library_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "name": "string",
+        "asin": "string",
+        "description": "string",
+        "num_books": {
+          "type": "integer",
+          "from": "numBooks"
+        },
+        "added_at": {
+          "type": "timestamp",
+          "from": "addedAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "collections",
+      "request": {
+        "path": "/collections"
+      },
+      "records": "collections",
+      "columns": {
+        "id": "string",
+        "library_id": {
+          "type": "string",
+          "from": "libraryId"
+        },
+        "user_id": {
+          "type": "string",
+          "from": "userId"
+        },
+        "name": "string",
+        "description": "string",
+        "books": "json",
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "last_update": {
+          "type": "timestamp",
+          "from": "lastUpdate"
+        }
+      }
+    },
+    {
+      "name": "listening_sessions",
+      "request": {
+        "path": "/me/listening-sessions",
+        "query": {
+          "itemsPerPage": 100,
+          "page": "{{ page.number }}"
+        }
+      },
+      "records": "sessions",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "startAt": 0,
+        "stop": "{{ response.page + 1 >= response.numPages or (response.sessions | length) == 0 or response.sessions[-1].updatedAt < ((start ?? '1970-01-01T00:00:00Z') | unix) * 1000 }}"
+      },
+      "incremental": {
+        "cursor": "updated_at",
+        "filter": true
+      },
+      "columns": {
+        "id": "string",
+        "user_id": {
+          "type": "string",
+          "from": "userId"
+        },
+        "library_id": {
+          "type": "string",
+          "from": "libraryId"
+        },
+        "library_item_id": {
+          "type": "string",
+          "from": "libraryItemId"
+        },
+        "episode_id": {
+          "type": "string",
+          "from": "episodeId"
+        },
+        "media_type": {
+          "type": "string",
+          "from": "mediaType"
+        },
+        "display_title": {
+          "type": "string",
+          "from": "displayTitle"
+        },
+        "display_author": {
+          "type": "string",
+          "from": "displayAuthor"
+        },
+        "duration": "number",
+        "play_method": {
+          "type": "integer",
+          "from": "playMethod"
+        },
+        "media_player": {
+          "type": "string",
+          "from": "mediaPlayer"
+        },
+        "device_info": {
+          "type": "json",
+          "from": "deviceInfo"
+        },
+        "server_version": {
+          "type": "string",
+          "from": "serverVersion"
+        },
+        "date": "date",
+        "day_of_week": {
+          "type": "string",
+          "from": "dayOfWeek"
+        },
+        "time_listening": {
+          "type": "number",
+          "from": "timeListening"
+        },
+        "start_time": {
+          "type": "number",
+          "from": "startTime"
+        },
+        "current_time": {
+          "type": "number",
+          "from": "currentTime"
+        },
+        "started_at": {
+          "type": "timestamp",
+          "from": "startedAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "media_progress",
+      "request": {
+        "path": "/me"
+      },
+      "records": "mediaProgress",
+      "columns": {
+        "id": "string",
+        "library_item_id": {
+          "type": "string",
+          "from": "libraryItemId"
+        },
+        "episode_id": {
+          "type": "string",
+          "from": "episodeId"
+        },
+        "duration": "number",
+        "progress": "number",
+        "current_time": {
+          "type": "number",
+          "from": "currentTime"
+        },
+        "is_finished": {
+          "type": "boolean",
+          "from": "isFinished"
+        },
+        "hide_from_continue_listening": {
+          "type": "boolean",
+          "from": "hideFromContinueListening"
+        },
+        "last_update": {
+          "type": "timestamp",
+          "from": "lastUpdate"
+        },
+        "started_at": {
+          "type": "timestamp",
+          "from": "startedAt"
+        },
+        "finished_at": {
+          "type": "timestamp",
+          "from": "finishedAt"
+        }
+      }
+    }
+  ]
+}

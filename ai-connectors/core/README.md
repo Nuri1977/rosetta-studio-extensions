@@ -9,7 +9,7 @@ The core that AI connectors plug into. It adds the **AI connectors** page to Set
 - A connector whose required settings are missing stays off and the page says what to fill in.
 - Switching the core off takes every connector's server away.
 
-Install this first, then any connector, such as [Local files](../connector-filesystem). How a connector is made is in [../README.md](../README.md).
+Install this first, then the connectors that plug into it. A connector can also stand alone with its own page in Settings, as GitHub does. How a connector is made is in [../README.md](../README.md).
 
 ## For connector authors
 

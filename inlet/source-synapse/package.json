@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-synapse",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Matrix Synapse",
+  "description": "A Matrix Synapse source for Rosetta Inlet: reads the users, rooms, event reports and federation destinations of a Synapse homeserver.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

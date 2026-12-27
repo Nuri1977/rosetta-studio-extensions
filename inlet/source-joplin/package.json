@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-joplin",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Joplin",
+  "description": "A Joplin source for Rosetta Inlet: reads the notes, notebooks, tags, note tags and attachments of a Joplin desktop app through its Data API.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

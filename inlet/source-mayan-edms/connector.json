@@ -1,0 +1,201 @@
+{
+  "inlet": 1,
+  "type": "source-mayan-edms",
+  "displayName": "Mayan EDMS",
+  "description": "Reads the documents, document types, cabinets, tags, metadata types and users of a Mayan EDMS server.",
+  "icon": {
+    "badge": "ME",
+    "color": "#3a6ea5"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-mayan-edms",
+  "spec": {
+    "type": "object",
+    "title": "Mayan EDMS",
+    "required": [
+      "url",
+      "token"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Mayan EDMS address",
+        "description": "The address of your Mayan EDMS server, such as https://docs.example.com.",
+        "order": 0
+      },
+      "token": {
+        "type": "string",
+        "title": "API token",
+        "description": "The token of a user that may view the documents, from POST /api/v4/auth/token/obtain/ or the admin site, Auth Token, Tokens.",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)(/api(/v4)?)?/*$', 1) }}",
+    "token": "{{ (config.token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the Mayan EDMS address, starting with http:// or https://."
+    },
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Enter a Mayan EDMS API token."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/api/v4",
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "Token {{ vars.token }}"
+    },
+    "error": [
+      "{{ response.detail }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/users/current/"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Mayan EDMS refused the token ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 404,
+        "message": "No Mayan EDMS API (v4) at that address."
+      }
+    ],
+    "success": "Signed in to Mayan EDMS as {{ response.username }}."
+  },
+  "defaults": {
+    "request": {
+      "query": {
+        "page_size": 100
+      }
+    },
+    "records": "results",
+    "paginate": {
+      "type": "next_url",
+      "url": "{{ response.next }}"
+    },
+    "primaryKey": "id"
+  },
+  "streams": [
+    {
+      "name": "documents",
+      "request": {
+        "path": "/documents/"
+      },
+      "columns": {
+        "id": "integer",
+        "uuid": "string",
+        "label": "string",
+        "description": "string",
+        "language": "string",
+        "document_type_id": {
+          "type": "integer",
+          "from": "document_type.id"
+        },
+        "document_type_label": {
+          "type": "string",
+          "from": "document_type.label"
+        },
+        "filename": {
+          "type": "string",
+          "from": "file_latest.filename"
+        },
+        "mimetype": {
+          "type": "string",
+          "from": "file_latest.mimetype"
+        },
+        "size": {
+          "type": "integer",
+          "from": "file_latest.size"
+        },
+        "file_timestamp": {
+          "type": "timestamp",
+          "from": "file_latest.timestamp"
+        },
+        "datetime_created": "timestamp"
+      }
+    },
+    {
+      "name": "document_types",
+      "request": {
+        "path": "/document_types/"
+      },
+      "columns": {
+        "id": "integer",
+        "label": "string",
+        "filename_generator_backend": "string",
+        "delete_time_period": "integer",
+        "delete_time_unit": "string",
+        "trash_time_period": "integer",
+        "trash_time_unit": "string"
+      }
+    },
+    {
+      "name": "cabinets",
+      "request": {
+        "path": "/cabinets/"
+      },
+      "columns": {
+        "id": "integer",
+        "label": "string",
+        "full_path": "string",
+        "parent_id": "integer"
+      }
+    },
+    {
+      "name": "tags",
+      "request": {
+        "path": "/tags/"
+      },
+      "columns": {
+        "id": "integer",
+        "label": "string",
+        "color": "string"
+      }
+    },
+    {
+      "name": "metadata_types",
+      "request": {
+        "path": "/metadata_types/"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "label": "string",
+        "default": "string",
+        "lookup": "string",
+        "validation": "string",
+        "parser": "string"
+      }
+    },
+    {
+      "name": "users",
+      "request": {
+        "path": "/users/"
+      },
+      "columns": {
+        "id": "integer",
+        "username": "string",
+        "first_name": "string",
+        "last_name": "string",
+        "email": "string",
+        "is_active": "boolean",
+        "is_superuser": "boolean",
+        "date_joined": "timestamp",
+        "last_login": "timestamp"
+      }
+    }
+  ]
+}

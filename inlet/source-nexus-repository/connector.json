@@ -1,0 +1,308 @@
+{
+  "inlet": 1,
+  "type": "source-nexus-repository",
+  "displayName": "Sonatype Nexus Repository",
+  "description": "Reads the repositories, components, assets, blob stores, users and tasks of a Sonatype Nexus Repository server.",
+  "icon": {
+    "badge": "NX",
+    "color": "#1b9e4b"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-nexus-repository",
+  "spec": {
+    "type": "object",
+    "title": "Sonatype Nexus Repository",
+    "required": [
+      "base_url",
+      "username",
+      "password"
+    ],
+    "properties": {
+      "base_url": {
+        "type": "string",
+        "title": "Nexus address",
+        "description": "The address you open Nexus Repository at, such as https://nexus.example.com (with its path if it has one).",
+        "order": 0
+      },
+      "username": {
+        "type": "string",
+        "title": "User name",
+        "description": "A Nexus user, or the name code of a user token. It needs read rights on the repositories, and the admin rights for blob stores, users and tasks.",
+        "order": 1
+      },
+      "password": {
+        "type": "string",
+        "title": "Password",
+        "description": "The user's password, or the pass code of a user token (your name → User Token).",
+        "secret": true,
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "base": "{{ ((config.base_url ?? '') | trim) | match('^(.*?)(/service(/rest.*)?)?/*$', 1) }}",
+    "user": "{{ (config.username ?? '') | trim }}",
+    "pass": "{{ config.password ?? '' }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.base | matches('^https?://')) }}",
+      "message": "Give the address of your Nexus Repository, starting with https://."
+    },
+    {
+      "when": "{{ not vars.user }}",
+      "message": "Give a Nexus user name (or the name code of a user token)."
+    },
+    {
+      "when": "{{ not vars.pass }}",
+      "message": "Give the password (or the pass code of a user token)."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}/service/rest/v1",
+    "auth": {
+      "type": "basic",
+      "username": "{{ vars.user }}",
+      "password": "{{ vars.pass }}"
+    }
+  },
+  "check": {
+    "request": {
+      "path": "/repositories"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Nexus refused the user name or password ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Nexus Repository ({{ response | length }} repositories)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "repositories",
+      "request": {
+        "path": "/repositories"
+      },
+      "records": "",
+      "primaryKey": "name",
+      "columns": {
+        "name": "string",
+        "format": "string",
+        "type": "string",
+        "url": "string",
+        "remote_url": {
+          "type": "string",
+          "from": "attributes.proxy.remoteUrl"
+        }
+      }
+    },
+    {
+      "name": "components",
+      "request": {
+        "path": "/components",
+        "query": {
+          "repository": "{{ slice.parent.name }}",
+          "continuationToken": "{{ page.token }}"
+        }
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "repositories",
+        "where": "{{ record.type != 'group' }}"
+      },
+      "records": "items",
+      "primaryKey": "id",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.continuationToken }}"
+      },
+      "columns": {
+        "id": "string",
+        "repository": "string",
+        "format": "string",
+        "group": "string",
+        "name": "string",
+        "version": "string",
+        "asset_count": {
+          "type": "integer",
+          "value": "{{ record.assets | length }}"
+        }
+      }
+    },
+    {
+      "name": "assets",
+      "request": {
+        "path": "/assets",
+        "query": {
+          "repository": "{{ slice.parent.name }}",
+          "continuationToken": "{{ page.token }}"
+        }
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "repositories",
+        "where": "{{ record.type != 'group' }}"
+      },
+      "records": "items",
+      "primaryKey": "id",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.continuationToken }}"
+      },
+      "columns": {
+        "id": "string",
+        "repository": "string",
+        "format": "string",
+        "path": "string",
+        "download_url": {
+          "type": "string",
+          "from": "downloadUrl"
+        },
+        "content_type": {
+          "type": "string",
+          "from": "contentType"
+        },
+        "file_size": {
+          "type": "integer",
+          "from": "fileSize"
+        },
+        "last_modified": {
+          "type": "timestamp",
+          "from": "lastModified"
+        },
+        "last_downloaded": {
+          "type": "timestamp",
+          "from": "lastDownloaded"
+        },
+        "blob_created": {
+          "type": "timestamp",
+          "from": "blobCreated"
+        },
+        "uploader": "string",
+        "uploader_ip": {
+          "type": "string",
+          "from": "uploaderIp"
+        },
+        "sha1": {
+          "type": "string",
+          "from": "checksum.sha1"
+        },
+        "sha256": {
+          "type": "string",
+          "from": "checksum.sha256"
+        }
+      }
+    },
+    {
+      "name": "blob_stores",
+      "request": {
+        "path": "/blobstores"
+      },
+      "records": "",
+      "primaryKey": "name",
+      "columns": {
+        "name": "string",
+        "type": "string",
+        "unavailable": "boolean",
+        "blob_count": {
+          "type": "integer",
+          "from": "blobCount"
+        },
+        "total_size_in_bytes": {
+          "type": "integer",
+          "from": "totalSizeInBytes"
+        },
+        "available_space_in_bytes": {
+          "type": "integer",
+          "from": "availableSpaceInBytes"
+        },
+        "soft_quota": {
+          "type": "json",
+          "from": "softQuota"
+        }
+      }
+    },
+    {
+      "name": "users",
+      "request": {
+        "path": "/security/users"
+      },
+      "records": "",
+      "primaryKey": "user_id",
+      "columns": {
+        "user_id": {
+          "type": "string",
+          "from": "userId"
+        },
+        "first_name": {
+          "type": "string",
+          "from": "firstName"
+        },
+        "last_name": {
+          "type": "string",
+          "from": "lastName"
+        },
+        "email_address": {
+          "type": "string",
+          "from": "emailAddress"
+        },
+        "source": "string",
+        "status": "string",
+        "read_only": {
+          "type": "boolean",
+          "from": "readOnly"
+        },
+        "roles": "json",
+        "external_roles": {
+          "type": "json",
+          "from": "externalRoles"
+        }
+      }
+    },
+    {
+      "name": "tasks",
+      "request": {
+        "path": "/tasks",
+        "query": {
+          "continuationToken": "{{ page.token }}"
+        }
+      },
+      "records": "items",
+      "primaryKey": "id",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.continuationToken }}"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "type": "string",
+        "message": "string",
+        "current_state": {
+          "type": "string",
+          "from": "currentState"
+        },
+        "last_run_result": {
+          "type": "string",
+          "from": "lastRunResult"
+        },
+        "next_run": {
+          "type": "timestamp",
+          "from": "nextRun"
+        },
+        "last_run": {
+          "type": "timestamp",
+          "from": "lastRun"
+        }
+      }
+    }
+  ]
+}

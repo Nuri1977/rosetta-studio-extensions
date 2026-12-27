@@ -1,0 +1,228 @@
+{
+  "inlet": 1,
+  "type": "source-n8n",
+  "displayName": "n8n",
+  "description": "Reads the workflows, executions, tags and users of an n8n instance, on n8n Cloud or your own server.",
+  "icon": {
+    "badge": "N8",
+    "color": "#ea4b71"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-n8n",
+  "spec": {
+    "type": "object",
+    "title": "n8n",
+    "required": [
+      "url",
+      "api_key"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "n8n address",
+        "description": "The address of your n8n instance, such as https://acme.app.n8n.cloud or https://n8n.example.com.",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "An API key from Settings, n8n API.",
+        "secret": true,
+        "order": 1
+      },
+      "include_users": {
+        "type": "boolean",
+        "title": "Read users",
+        "description": "Read the users too. Only the instance owner or an admin may list them.",
+        "default": true,
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)(/api/v1)?/*$', 1) }}",
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the n8n address, starting with http:// or https://."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Enter an n8n API key."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/api/v1",
+    "auth": {
+      "type": "header",
+      "name": "X-N8N-API-KEY",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/workflows",
+      "query": {
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "n8n refused the API key ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 404,
+        "message": "No n8n public API at that address; check it and that the API is not switched off."
+      }
+    ],
+    "success": "Connected to n8n."
+  },
+  "templates": {
+    "page": {
+      "request": {
+        "query": {
+          "limit": 250,
+          "cursor": "{{ page.token }}"
+        }
+      },
+      "records": "data",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.nextCursor }}"
+      }
+    }
+  },
+  "streams": [
+    {
+      "name": "workflows",
+      "use": "page",
+      "request": {
+        "path": "/workflows"
+      },
+      "primaryKey": "id",
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "active": "boolean",
+        "is_archived": {
+          "type": "boolean",
+          "from": "isArchived"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        },
+        "tags": "json",
+        "nodes": "json",
+        "settings": "json"
+      }
+    },
+    {
+      "name": "executions",
+      "use": "page",
+      "request": {
+        "path": "/executions"
+      },
+      "primaryKey": "id",
+      "columns": {
+        "id": "integer",
+        "workflow_id": {
+          "type": "string",
+          "from": "workflowId"
+        },
+        "status": "string",
+        "finished": "boolean",
+        "mode": "string",
+        "retry_of": {
+          "type": "integer",
+          "from": "retryOf"
+        },
+        "retry_success_id": {
+          "type": "integer",
+          "from": "retrySuccessId"
+        },
+        "started_at": {
+          "type": "timestamp",
+          "from": "startedAt"
+        },
+        "stopped_at": {
+          "type": "timestamp",
+          "from": "stoppedAt"
+        },
+        "wait_till": {
+          "type": "timestamp",
+          "from": "waitTill"
+        }
+      }
+    },
+    {
+      "name": "tags",
+      "use": "page",
+      "request": {
+        "path": "/tags"
+      },
+      "primaryKey": "id",
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "users",
+      "use": "page",
+      "request": {
+        "path": "/users",
+        "query": {
+          "includeRole": true
+        }
+      },
+      "enabled": "{{ config.include_users ?? true }}",
+      "primaryKey": "id",
+      "columns": {
+        "id": "string",
+        "email": "string",
+        "first_name": {
+          "type": "string",
+          "from": "firstName"
+        },
+        "last_name": {
+          "type": "string",
+          "from": "lastName"
+        },
+        "role": "string",
+        "is_pending": {
+          "type": "boolean",
+          "from": "isPending"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    }
+  ]
+}

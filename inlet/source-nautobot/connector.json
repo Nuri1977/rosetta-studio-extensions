@@ -1,0 +1,565 @@
+{
+  "inlet": 1,
+  "type": "source-nautobot",
+  "displayName": "Nautobot",
+  "description": "Reads the locations, racks, devices, interfaces, prefixes, IP addresses, VLANs, tenants and virtual machines of a Nautobot instance.",
+  "icon": {
+    "badge": "NA",
+    "color": "#0f6dad"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-nautobot",
+  "spec": {
+    "type": "object",
+    "title": "Nautobot",
+    "required": [
+      "url",
+      "api_token"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Nautobot address",
+        "description": "The address of your Nautobot, such as https://nautobot.example.com.",
+        "order": 0
+      },
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "In Nautobot, your user menu → Profile → API Tokens → Add a token. A token with write access turned off is enough.",
+        "secret": true,
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Only read objects changed on or after this day. Leave empty to read everything.",
+        "format": "date",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)(/api)?/*$', 1) }}",
+    "token": "{{ (config.api_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Give the address of your Nautobot, starting with https://."
+    },
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a Nautobot API token (your user menu → Profile → API Tokens)."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/api",
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "Token {{ vars.token }}"
+    },
+    "headers": {
+      "Accept": "application/json"
+    },
+    "error": [
+      "{{ response.detail }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/status/"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Nautobot refused the API token ({{ error ?? 'forbidden' }})."
+      },
+      {
+        "status": 404,
+        "message": "No Nautobot API at that address."
+      }
+    ],
+    "success": "Connected to Nautobot {{ response['nautobot-version'] ?? '' }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "results",
+    "paginate": {
+      "type": "next_url",
+      "url": "{{ response.next }}"
+    },
+    "incremental": {
+      "cursor": "last_updated",
+      "start": "{{ config.start_date ?? null }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "locations",
+      "request": {
+        "path": "/dcim/locations/",
+        "query": {
+          "limit": 500,
+          "depth": 1,
+          "last_updated__gte": "{{ start | iso }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "location_type": {
+          "type": "string",
+          "from": "location_type.name"
+        },
+        "parent_id": {
+          "type": "string",
+          "from": "parent.id"
+        },
+        "parent_name": {
+          "type": "string",
+          "from": "parent.name"
+        },
+        "tenant_id": {
+          "type": "string",
+          "from": "tenant.id"
+        },
+        "tenant_name": {
+          "type": "string",
+          "from": "tenant.name"
+        },
+        "facility": "string",
+        "time_zone": "string",
+        "physical_address": "string",
+        "latitude": "number",
+        "longitude": "number",
+        "description": "string",
+        "status": {
+          "type": "string",
+          "from": "status.name"
+        },
+        "custom_fields": "json",
+        "tags": {
+          "type": "json",
+          "value": "{{ record.tags | map('name') }}"
+        },
+        "created": "timestamp",
+        "last_updated": "timestamp"
+      }
+    },
+    {
+      "name": "racks",
+      "request": {
+        "path": "/dcim/racks/",
+        "query": {
+          "limit": 500,
+          "depth": 1,
+          "last_updated__gte": "{{ start | iso }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "location_id": {
+          "type": "string",
+          "from": "location.id"
+        },
+        "location_name": {
+          "type": "string",
+          "from": "location.name"
+        },
+        "rack_group_id": {
+          "type": "string",
+          "from": "rack_group.id"
+        },
+        "rack_group_name": {
+          "type": "string",
+          "from": "rack_group.name"
+        },
+        "tenant_id": {
+          "type": "string",
+          "from": "tenant.id"
+        },
+        "tenant_name": {
+          "type": "string",
+          "from": "tenant.name"
+        },
+        "role": {
+          "type": "string",
+          "from": "role.name"
+        },
+        "serial": "string",
+        "asset_tag": "string",
+        "u_height": "integer",
+        "type": "string",
+        "status": {
+          "type": "string",
+          "from": "status.name"
+        },
+        "custom_fields": "json",
+        "tags": {
+          "type": "json",
+          "value": "{{ record.tags | map('name') }}"
+        },
+        "created": "timestamp",
+        "last_updated": "timestamp"
+      }
+    },
+    {
+      "name": "devices",
+      "request": {
+        "path": "/dcim/devices/",
+        "query": {
+          "limit": 500,
+          "depth": 1,
+          "last_updated__gte": "{{ start | iso }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "device_type": {
+          "type": "string",
+          "from": "device_type.model"
+        },
+        "role": {
+          "type": "string",
+          "from": "role.name"
+        },
+        "platform": {
+          "type": "string",
+          "from": "platform.name"
+        },
+        "location_id": {
+          "type": "string",
+          "from": "location.id"
+        },
+        "location_name": {
+          "type": "string",
+          "from": "location.name"
+        },
+        "rack_id": {
+          "type": "string",
+          "from": "rack.id"
+        },
+        "rack_name": {
+          "type": "string",
+          "from": "rack.name"
+        },
+        "tenant_id": {
+          "type": "string",
+          "from": "tenant.id"
+        },
+        "tenant_name": {
+          "type": "string",
+          "from": "tenant.name"
+        },
+        "serial": "string",
+        "asset_tag": "string",
+        "position": "integer",
+        "face": "string",
+        "primary_ip4": {
+          "type": "string",
+          "from": "primary_ip4.address"
+        },
+        "primary_ip6": {
+          "type": "string",
+          "from": "primary_ip6.address"
+        },
+        "comments": "string",
+        "status": {
+          "type": "string",
+          "from": "status.name"
+        },
+        "custom_fields": "json",
+        "tags": {
+          "type": "json",
+          "value": "{{ record.tags | map('name') }}"
+        },
+        "created": "timestamp",
+        "last_updated": "timestamp"
+      }
+    },
+    {
+      "name": "interfaces",
+      "request": {
+        "path": "/dcim/interfaces/",
+        "query": {
+          "limit": 500,
+          "depth": 1,
+          "last_updated__gte": "{{ start | iso }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "device_id": {
+          "type": "string",
+          "from": "device.id"
+        },
+        "device_name": {
+          "type": "string",
+          "from": "device.name"
+        },
+        "type": "string",
+        "enabled": "boolean",
+        "mtu": "integer",
+        "mac_address": "string",
+        "mgmt_only": "boolean",
+        "mode": "string",
+        "description": "string",
+        "status": {
+          "type": "string",
+          "from": "status.name"
+        },
+        "custom_fields": "json",
+        "tags": {
+          "type": "json",
+          "value": "{{ record.tags | map('name') }}"
+        },
+        "created": "timestamp",
+        "last_updated": "timestamp"
+      }
+    },
+    {
+      "name": "prefixes",
+      "request": {
+        "path": "/ipam/prefixes/",
+        "query": {
+          "limit": 500,
+          "depth": 1,
+          "last_updated__gte": "{{ start | iso }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "prefix": "string",
+        "type": "string",
+        "ip_version": "integer",
+        "namespace": {
+          "type": "string",
+          "from": "namespace.name"
+        },
+        "tenant_id": {
+          "type": "string",
+          "from": "tenant.id"
+        },
+        "tenant_name": {
+          "type": "string",
+          "from": "tenant.name"
+        },
+        "vlan_id": {
+          "type": "string",
+          "from": "vlan.id"
+        },
+        "vlan_name": {
+          "type": "string",
+          "from": "vlan.name"
+        },
+        "role": {
+          "type": "string",
+          "from": "role.name"
+        },
+        "description": "string",
+        "status": {
+          "type": "string",
+          "from": "status.name"
+        },
+        "custom_fields": "json",
+        "tags": {
+          "type": "json",
+          "value": "{{ record.tags | map('name') }}"
+        },
+        "created": "timestamp",
+        "last_updated": "timestamp"
+      }
+    },
+    {
+      "name": "ip_addresses",
+      "request": {
+        "path": "/ipam/ip-addresses/",
+        "query": {
+          "limit": 500,
+          "depth": 1,
+          "last_updated__gte": "{{ start | iso }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "address": "string",
+        "host": "string",
+        "mask_length": "integer",
+        "type": "string",
+        "ip_version": "integer",
+        "dns_name": "string",
+        "tenant_id": {
+          "type": "string",
+          "from": "tenant.id"
+        },
+        "tenant_name": {
+          "type": "string",
+          "from": "tenant.name"
+        },
+        "role": {
+          "type": "string",
+          "from": "role.name"
+        },
+        "description": "string",
+        "status": {
+          "type": "string",
+          "from": "status.name"
+        },
+        "custom_fields": "json",
+        "tags": {
+          "type": "json",
+          "value": "{{ record.tags | map('name') }}"
+        },
+        "created": "timestamp",
+        "last_updated": "timestamp"
+      }
+    },
+    {
+      "name": "vlans",
+      "request": {
+        "path": "/ipam/vlans/",
+        "query": {
+          "limit": 500,
+          "depth": 1,
+          "last_updated__gte": "{{ start | iso }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "vid": "integer",
+        "name": "string",
+        "vlan_group_id": {
+          "type": "string",
+          "from": "vlan_group.id"
+        },
+        "vlan_group_name": {
+          "type": "string",
+          "from": "vlan_group.name"
+        },
+        "tenant_id": {
+          "type": "string",
+          "from": "tenant.id"
+        },
+        "tenant_name": {
+          "type": "string",
+          "from": "tenant.name"
+        },
+        "role": {
+          "type": "string",
+          "from": "role.name"
+        },
+        "description": "string",
+        "status": {
+          "type": "string",
+          "from": "status.name"
+        },
+        "custom_fields": "json",
+        "tags": {
+          "type": "json",
+          "value": "{{ record.tags | map('name') }}"
+        },
+        "created": "timestamp",
+        "last_updated": "timestamp"
+      }
+    },
+    {
+      "name": "tenants",
+      "request": {
+        "path": "/tenancy/tenants/",
+        "query": {
+          "limit": 500,
+          "depth": 1,
+          "last_updated__gte": "{{ start | iso }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "tenant_group_id": {
+          "type": "string",
+          "from": "tenant_group.id"
+        },
+        "tenant_group_name": {
+          "type": "string",
+          "from": "tenant_group.name"
+        },
+        "description": "string",
+        "status": {
+          "type": "string",
+          "from": "status.name"
+        },
+        "custom_fields": "json",
+        "tags": {
+          "type": "json",
+          "value": "{{ record.tags | map('name') }}"
+        },
+        "created": "timestamp",
+        "last_updated": "timestamp"
+      }
+    },
+    {
+      "name": "virtual_machines",
+      "request": {
+        "path": "/virtualization/virtual-machines/",
+        "query": {
+          "limit": 500,
+          "depth": 1,
+          "last_updated__gte": "{{ start | iso }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "cluster_id": {
+          "type": "string",
+          "from": "cluster.id"
+        },
+        "cluster_name": {
+          "type": "string",
+          "from": "cluster.name"
+        },
+        "tenant_id": {
+          "type": "string",
+          "from": "tenant.id"
+        },
+        "tenant_name": {
+          "type": "string",
+          "from": "tenant.name"
+        },
+        "role": {
+          "type": "string",
+          "from": "role.name"
+        },
+        "platform": {
+          "type": "string",
+          "from": "platform.name"
+        },
+        "vcpus": "number",
+        "memory": "integer",
+        "disk": "integer",
+        "primary_ip4": {
+          "type": "string",
+          "from": "primary_ip4.address"
+        },
+        "status": {
+          "type": "string",
+          "from": "status.name"
+        },
+        "custom_fields": "json",
+        "tags": {
+          "type": "json",
+          "value": "{{ record.tags | map('name') }}"
+        },
+        "created": "timestamp",
+        "last_updated": "timestamp"
+      }
+    }
+  ]
+}

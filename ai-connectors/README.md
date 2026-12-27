@@ -1,44 +1,50 @@
-# Rosetta AI connectors
+# AI connectors
 
-Connectors for Rosetta Studio's AI assistant. Each connector adds an MCP server with tools from another app or from your folders. You switch a connector on and fill in its settings on the **AI connectors** page in Settings; the core then adds its server to **Settings → AI Settings → MCP Servers**, where the assistant picks it up.
+Connectors for Studio's built-in AI assistant. Each one is an extension that adds an MCP server with the tools of one app or data source, listed under **Settings → AI Settings → MCP Servers**. Nothing in Studio itself has to change for them.
 
-| Extension | Id | Folder | What it does |
-|---|---|---|---|
-| [Rosetta AI connectors](core) | `rosetta-studio.ai-connectors` | `ai-connectors/core` | The core: the AI connectors page in Settings, the settings of each connector (secrets in Studio's keystore), and the MCP server entry each connector adds |
-| [AI connector: Local files](connector-filesystem) | `rosetta-studio.ai-connector-filesystem` | `ai-connectors/connector-filesystem` | Lets the assistant list, read, search and edit files in the folders you pick; no key; runs on Studio's own Node |
+<!-- ai-connector-list start: built by `npm run lists` from each ai-connectors/<folder>; edit those, not this table -->
+| Extension | Folder | Needs a key |
+|---|---|---|
+| [Rosetta AI connectors](core) | `ai-connectors/core` | no |
+<!-- ai-connector-list end -->
 
-The AI connectors stay separate from the Database and Inlet extensions and share no code with them.
+## Adding a connector
 
-## How a connector is made
+Add only its folder `ai-connectors/<name>/` and its zip in `dist/` (`npm run pack -- ai-connectors/<name>`). `category` in its `package.json` is `ai-connector`. Its `listing.json` has the text for the lists: `readme` (what it adds) and `key` (the key or token it needs, or `no`). Its screenshots go in `evidence/`.
 
-A connector is its own extension with `"extensionDependencies": ["rosetta-studio.ai-connectors"]`, a `connector.json` and a two-line `main.js`:
+Leave `registry.json`, `README.md`, `EVIDENCE.md` and the table above alone: the Lists workflow builds them from the folders after merge, so pull requests for different connectors don't clash.
+
+## Two ways to build one
+
+**Plug into the core.** The [core](core) gives a connector its switch and settings on the **AI connectors** page. The connector lists `rosetta-studio.ai-connectors` in `extensionDependencies` and has a `connector.json` and a short `main.js`:
 
 ```js
 const connectors = api.extensions.getExports('rosetta-studio.ai-connectors');
 api.subscriptions.push(connectors.registerConnector(require('./connector.json'), { baseDir: __dirname }));
 ```
 
-`connector.json` says which MCP server to start and which settings it needs:
-
 ```json
 {
-  "id": "filesystem",
-  "name": "Local files",
-  "description": "List, read, search and edit files in the folders you pick.",
+  "id": "example",
+  "name": "Example",
+  "description": "What it does.",
   "server": { "script": "server/index.mjs", "args": ["{folders}"], "env": {} },
   "settings": [{ "key": "folders", "label": "Folders the assistant may use", "type": "folders", "required": true }]
 }
 ```
 
-- `server.script` is a file in the connector's folder, run on the Node inside Studio's Electron, so users need no Node or npx of their own. `server.command` runs a program instead (such as `npx` or `uvx`).
-- Setting types are `text`, `secret` (kept in Studio's keystore, never in a file and never sent back to the page) and `folders`.
-- `{key}` in `args` or `env` is replaced by the setting's value; `{folders}` alone in an argument becomes one argument per folder.
-- The server is added only when the connector is switched on and every required setting is filled in, and it goes away when the connector or its extension is switched off.
+- `server.script` is a file in the connector's folder, run on the Node inside Studio's Electron (Node 20), so users need no Node or npx. `server.command` runs a program instead.
+- Setting types are `text`, `secret` (kept in Studio's keystore) and `folders`. `{key}` in `args` or `env` is replaced by the setting's value; `{folders}` alone in an argument becomes one argument per folder.
+- The server is added only when the connector is switched on and every required setting is filled in.
 
-Today connectors sign in with an API key, a token or nothing. Hosted servers that need an OAuth sign-in wait for OAuth support in Studio's MCP client.
+**Stand alone**, with `api.ai.mcp.addServer` in its own `main.js`, when it needs more than the core offers, such as asking before a change.
+
+## Keys and changes
+
+- Keys and tokens go in Studio's keystore, never in the code or in `mcp.config.json`. Studio also sends the whole server entry, `env` and `headers` included, to its window, so a key should not stay in the entry. The core does not handle this yet: a `secret` used in `env` stays there while the connector is on.
+- **Studio gives MCP tools to the assistant in Ask mode as well and asks nothing before they run.** A connector whose tools change something has to ask for itself, with Studio's `TerminalConfirmGate`, which follows Autopilot. The core does not do this yet.
+- Hosted servers that need an OAuth sign-in wait for OAuth support in Studio's MCP client.
 
 ## Testing
 
-- Unit tests: `node --test` in each folder (or `npm test` at the root).
-- In the desktop app: [e2e/](e2e) has a Playwright test that runs in a checkout of Studio. The **AI connectors app test** workflow builds Studio from `rosettadb/dbt-studio` and runs it on every pull request that touches `ai-connectors/`, and keeps the screenshots as a download on the run.
-- With an AI key: start the workflow by hand (Actions → AI connectors app test → Run workflow). It adds an AI provider from the repository secrets `GEMINI_API_KEY` and `NVIDIA_NIM_API_KEY` and has the assistant use Local files in a chat. Add the keys under Settings → Secrets and variables → Actions; they never need to be pasted anywhere else.
+`npm test` runs the unit tests. [e2e/](e2e) has a test in the desktop app, which the **AI connectors app test** workflow runs on pull requests that touch `ai-connectors/`.

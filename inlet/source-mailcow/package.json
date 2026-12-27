@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-mailcow",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: mailcow",
+  "description": "A mailcow source for Rosetta Inlet: reads the domains, mailboxes, aliases, resources, domain admins and relay hosts of a mailcow mail server.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

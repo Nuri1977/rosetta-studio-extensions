@@ -1,0 +1,433 @@
+{
+  "inlet": 1,
+  "type": "source-sendowl",
+  "displayName": "SendOwl",
+  "description": "Reads the products, packages, subscriptions, discounts and orders of a SendOwl store.",
+  "icon": {
+    "badge": "SO",
+    "color": "#ff6a00"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-sendowl",
+  "spec": {
+    "type": "object",
+    "title": "SendOwl",
+    "required": [
+      "api_key",
+      "api_secret"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "In SendOwl, Settings → API (Advanced settings) → the API key.",
+        "order": 0
+      },
+      "api_secret": {
+        "type": "string",
+        "title": "API secret",
+        "description": "On the same page, the API secret.",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "sec": "{{ (config.api_secret ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key or not vars.sec }}",
+      "message": "Paste the SendOwl API key and secret (Settings → API)."
+    }
+  ],
+  "requester": {
+    "base": "https://www.sendowl.com/api",
+    "auth": {
+      "type": "basic",
+      "username": "{{ vars.key }}",
+      "password": "{{ vars.sec }}"
+    },
+    "error": [
+      "{{ response.error }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/v1/products",
+      "query": {
+        "per_page": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "SendOwl refused the API key or secret ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to SendOwl."
+  },
+  "defaults": {
+    "primaryKey": "id"
+  },
+  "streams": [
+    {
+      "name": "products",
+      "request": {
+        "path": "/v1/products",
+        "query": {
+          "per_page": 50,
+          "page": "{{ page.number }}"
+        }
+      },
+      "records": "",
+      "paginate": {
+        "type": "page_number",
+        "size": 50,
+        "startAt": 1
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "product.id"
+        },
+        "name": {
+          "type": "string",
+          "from": "product.name"
+        },
+        "product_type": {
+          "type": "string",
+          "from": "product.product_type"
+        },
+        "price": {
+          "type": "string",
+          "from": "product.price"
+        },
+        "currency_code": {
+          "type": "string",
+          "from": "product.currency_code"
+        },
+        "price_is_minimum": {
+          "type": "boolean",
+          "from": "product.price_is_minimum"
+        },
+        "limit_to_single_qty_in_cart": {
+          "type": "boolean",
+          "from": "product.limit_to_single_qty_in_cart"
+        },
+        "pdf_stamping": {
+          "type": "boolean",
+          "from": "product.pdf_stamping"
+        },
+        "sales_page_url": {
+          "type": "string",
+          "from": "product.sales_page_url"
+        },
+        "instant_buy_url": {
+          "type": "string",
+          "from": "product.instant_buy_url"
+        },
+        "add_to_cart_url": {
+          "type": "string",
+          "from": "product.add_to_cart_url"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "product.created_at"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "product.updated_at"
+        }
+      }
+    },
+    {
+      "name": "packages",
+      "request": {
+        "path": "/v1/packages",
+        "query": {
+          "per_page": 50,
+          "page": "{{ page.number }}"
+        }
+      },
+      "records": "",
+      "paginate": {
+        "type": "page_number",
+        "size": 50,
+        "startAt": 1
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "package.id"
+        },
+        "name": {
+          "type": "string",
+          "from": "package.name"
+        },
+        "price": {
+          "type": "string",
+          "from": "package.price"
+        },
+        "currency_code": {
+          "type": "string",
+          "from": "package.currency_code"
+        },
+        "price_is_minimum": {
+          "type": "boolean",
+          "from": "package.price_is_minimum"
+        },
+        "components": {
+          "type": "json",
+          "from": "package.components"
+        },
+        "instant_buy_url": {
+          "type": "string",
+          "from": "package.instant_buy_url"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "package.created_at"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "package.updated_at"
+        }
+      }
+    },
+    {
+      "name": "subscriptions",
+      "request": {
+        "path": "/v1/subscriptions",
+        "query": {
+          "per_page": 50,
+          "page": "{{ page.number }}"
+        }
+      },
+      "records": "",
+      "paginate": {
+        "type": "page_number",
+        "size": 50,
+        "startAt": 1
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "subscription.id"
+        },
+        "name": {
+          "type": "string",
+          "from": "subscription.name"
+        },
+        "frequency_interval": {
+          "type": "string",
+          "from": "subscription.frequency_interval"
+        },
+        "frequency_value": {
+          "type": "integer",
+          "from": "subscription.frequency_value"
+        },
+        "recurring_price": {
+          "type": "string",
+          "from": "subscription.recurring_price"
+        },
+        "trial_price": {
+          "type": "string",
+          "from": "subscription.trial_price"
+        },
+        "trial_frequency": {
+          "type": "string",
+          "from": "subscription.trial_frequency"
+        },
+        "trial_no_of_occurrences": {
+          "type": "integer",
+          "from": "subscription.trial_no_of_occurrences"
+        },
+        "no_of_occurrences": {
+          "type": "integer",
+          "from": "subscription.no_of_occurrences"
+        },
+        "currency_code": {
+          "type": "string",
+          "from": "subscription.currency_code"
+        },
+        "recurring_type": {
+          "type": "string",
+          "from": "subscription.recurring_type"
+        },
+        "instant_buy_url": {
+          "type": "string",
+          "from": "subscription.instant_buy_url"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "subscription.created_at"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "subscription.updated_at"
+        }
+      }
+    },
+    {
+      "name": "discounts",
+      "request": {
+        "path": "/v1/discounts",
+        "query": {
+          "per_page": 50,
+          "page": "{{ page.number }}"
+        }
+      },
+      "records": "",
+      "paginate": {
+        "type": "page_number",
+        "size": 50,
+        "startAt": 1
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "discount.id"
+        },
+        "name": {
+          "type": "string",
+          "from": "discount.name"
+        },
+        "code": {
+          "type": "string",
+          "from": "discount.code"
+        },
+        "value": {
+          "type": "string",
+          "from": "discount.value"
+        },
+        "value_type": {
+          "type": "string",
+          "from": "discount.value_type"
+        },
+        "max_usages": {
+          "type": "integer",
+          "from": "discount.max_usages"
+        },
+        "usage_count": {
+          "type": "integer",
+          "from": "discount.usage_count"
+        },
+        "single_use": {
+          "type": "boolean",
+          "from": "discount.single_use"
+        },
+        "expires_at": {
+          "type": "timestamp",
+          "from": "discount.expires_at"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "discount.created_at"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "discount.updated_at"
+        }
+      }
+    },
+    {
+      "name": "orders",
+      "request": {
+        "path": "/v1_3/orders",
+        "query": {
+          "per_page": 50,
+          "page": "{{ page.number }}"
+        }
+      },
+      "records": "",
+      "paginate": {
+        "type": "page_number",
+        "size": 50,
+        "startAt": 1
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "order.id"
+        },
+        "state": {
+          "type": "string",
+          "from": "order.state"
+        },
+        "gateway": {
+          "type": "string",
+          "from": "order.gateway"
+        },
+        "buyer_email": {
+          "type": "string",
+          "from": "order.buyer_email"
+        },
+        "buyer_name": {
+          "type": "string",
+          "from": "order.buyer_name"
+        },
+        "buyer_country": {
+          "type": "string",
+          "from": "order.buyer_country"
+        },
+        "settled_currency": {
+          "type": "string",
+          "from": "order.settled_currency"
+        },
+        "settled_gross": {
+          "type": "string",
+          "from": "order.settled_gross"
+        },
+        "settled_affiliate_fee": {
+          "type": "string",
+          "from": "order.settled_affiliate_fee"
+        },
+        "settled_gateway_fee": {
+          "type": "string",
+          "from": "order.settled_gateway_fee"
+        },
+        "settled_tax": {
+          "type": "string",
+          "from": "order.settled_tax"
+        },
+        "discount_code": {
+          "type": "string",
+          "from": "order.discount_code"
+        },
+        "for_subscription": {
+          "type": "boolean",
+          "from": "order.for_subscription"
+        },
+        "subscription_id": {
+          "type": "integer",
+          "from": "order.subscription_id"
+        },
+        "business_name": {
+          "type": "string",
+          "from": "order.business_name"
+        },
+        "cart": {
+          "type": "json",
+          "from": "order.cart"
+        },
+        "refunded": {
+          "type": "boolean",
+          "from": "order.refunded"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "order.created_at"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "order.updated_at"
+        }
+      }
+    }
+  ]
+}

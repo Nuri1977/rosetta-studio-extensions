@@ -1,0 +1,226 @@
+{
+  "inlet": 1,
+  "type": "source-bugcrowd",
+  "displayName": "Bugcrowd",
+  "description": "Reads the organizations, programs, targets and submissions of a Bugcrowd customer account.",
+  "icon": {
+    "badge": "BC",
+    "color": "#f26822"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-bugcrowd",
+  "spec": {
+    "type": "object",
+    "title": "Bugcrowd",
+    "required": [
+      "token_username",
+      "token_password"
+    ],
+    "properties": {
+      "token_username": {
+        "type": "string",
+        "title": "Token username",
+        "description": "The username half of a Bugcrowd API token: in Bugcrowd, your profile → API credentials → Create credentials.",
+        "order": 0
+      },
+      "token_password": {
+        "type": "string",
+        "title": "Token password",
+        "description": "The password half of the same API token, shown once when it is made.",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "user": "{{ (config.token_username ?? '') | trim }}",
+    "key": "{{ (config.token_password ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.user or not vars.key }}",
+      "message": "Fill in both halves of a Bugcrowd API token (profile → API credentials)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.bugcrowd.com",
+    "headers": {
+      "accept": "application/vnd.bugcrowd+json",
+      "Bugcrowd-Version": "2025-02-25"
+    },
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "Token {{ vars.user }}:{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.errors[0].detail }}",
+      "{{ response.errors[0].title }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/programs",
+      "query": {
+        "page[limit]": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Bugcrowd refused the API token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Bugcrowd."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "data",
+    "paginate": {
+      "type": "offset",
+      "size": 100,
+      "stop": "{{ not response.links.next }}"
+    },
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "organizations",
+      "request": {
+        "path": "/organizations",
+        "query": {
+          "page[limit]": 100,
+          "page[offset]": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": {
+          "type": "string",
+          "from": "attributes.name"
+        }
+      }
+    },
+    {
+      "name": "programs",
+      "request": {
+        "path": "/programs",
+        "query": {
+          "page[limit]": 100,
+          "page[offset]": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "code": {
+          "type": "string",
+          "from": "attributes.code"
+        },
+        "name": {
+          "type": "string",
+          "from": "attributes.name"
+        },
+        "organization_id": {
+          "type": "string",
+          "from": "relationships.organization.data.id"
+        },
+        "current_brief_id": {
+          "type": "string",
+          "from": "relationships.current_brief.data.id"
+        }
+      }
+    },
+    {
+      "name": "targets",
+      "request": {
+        "path": "/targets",
+        "query": {
+          "page[limit]": 100,
+          "page[offset]": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": {
+          "type": "string",
+          "from": "attributes.name"
+        },
+        "category": {
+          "type": "string",
+          "from": "attributes.category"
+        },
+        "uri": {
+          "type": "string",
+          "from": "attributes.uri"
+        },
+        "organization_id": {
+          "type": "string",
+          "from": "relationships.organization.data.id"
+        }
+      }
+    },
+    {
+      "name": "submissions",
+      "request": {
+        "path": "/submissions",
+        "query": {
+          "page[limit]": 100,
+          "page[offset]": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "title": {
+          "type": "string",
+          "from": "attributes.title"
+        },
+        "state": {
+          "type": "string",
+          "from": "attributes.state"
+        },
+        "severity": {
+          "type": "integer",
+          "from": "attributes.severity"
+        },
+        "vrt_id": {
+          "type": "string",
+          "from": "attributes.vrt_id"
+        },
+        "duplicate": {
+          "type": "boolean",
+          "from": "attributes.duplicate"
+        },
+        "source": {
+          "type": "string",
+          "from": "attributes.source"
+        },
+        "bug_url": {
+          "type": "string",
+          "from": "attributes.bug_url"
+        },
+        "submitted_at": {
+          "type": "timestamp",
+          "from": "attributes.submitted_at"
+        },
+        "last_transitioned_to_resolved_at": {
+          "type": "timestamp",
+          "from": "attributes.last_transitioned_to_resolved_at"
+        },
+        "program_id": {
+          "type": "string",
+          "from": "relationships.program.data.id"
+        },
+        "target_id": {
+          "type": "string",
+          "from": "relationships.target.data.id"
+        },
+        "assignee_id": {
+          "type": "string",
+          "from": "relationships.assignee.data.id"
+        }
+      }
+    }
+  ]
+}

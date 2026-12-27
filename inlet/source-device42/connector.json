@@ -1,0 +1,215 @@
+{
+  "inlet": 1,
+  "type": "source-device42",
+  "displayName": "Device42",
+  "description": "Reads the devices, IP addresses, buildings, customers and software of a Device42 appliance.",
+  "icon": {
+    "badge": "D4",
+    "color": "#2f6fb3"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-device42",
+  "spec": {
+    "type": "object",
+    "title": "Device42",
+    "required": [
+      "url",
+      "username",
+      "password"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Appliance address",
+        "description": "The address of your Device42 main appliance, such as https://device42.example.com.",
+        "order": 0
+      },
+      "username": {
+        "type": "string",
+        "title": "User name",
+        "description": "A Device42 user with read access to the API; a read-only user is enough.",
+        "order": 1
+      },
+      "password": {
+        "type": "string",
+        "title": "Password",
+        "description": "That user’s password.",
+        "secret": true,
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://[^?#]*?)(?:/api(?:/1\\.0)?)?/*$', 1) }}",
+    "user": "{{ (config.username ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the address of your Device42 appliance, starting with https://."
+    },
+    {
+      "when": "{{ not vars.user }}",
+      "message": "Enter a Device42 user name."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/api/1.0",
+    "auth": {
+      "type": "basic",
+      "username": "{{ vars.user }}",
+      "password": "{{ config.password }}"
+    },
+    "error": [
+      "{{ response.msg }}",
+      "{{ response.detail }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/buildings/",
+      "query": {
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "Device42 refused the user name or password ({{ error ?? \"unauthorized\" }})."
+      },
+      {
+        "status": 403,
+        "message": "This Device42 user may not use the API ({{ error ?? \"forbidden\" }})."
+      }
+    ],
+    "success": "Connected to Device42."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "paginate": {
+      "type": "offset",
+      "size": 100
+    }
+  },
+  "streams": [
+    {
+      "name": "devices",
+      "primaryKey": "device_id",
+      "request": {
+        "path": "/devices/all/",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "records": "Devices",
+      "columns": {
+        "device_id": "integer",
+        "name": "string",
+        "type": "string",
+        "serial_no": "string",
+        "asset_no": "string",
+        "uuid": "string",
+        "hw_model": "string",
+        "manufacturer": "string",
+        "os": "string",
+        "osver": "string",
+        "in_service": "boolean",
+        "service_level": "string",
+        "customer": "string",
+        "building": "string",
+        "room": "string",
+        "rack": "string",
+        "virtual_host_name": "string",
+        "cpucount": "integer",
+        "cpucore": "integer",
+        "ram": "number",
+        "ip_addresses": "json",
+        "tags": "json",
+        "last_updated": "timestamp"
+      }
+    },
+    {
+      "name": "ip_addresses",
+      "request": {
+        "path": "/ips/",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "records": "ips",
+      "columns": {
+        "id": "integer",
+        "ip": "string",
+        "label": "string",
+        "type": "string",
+        "available": "string",
+        "subnet": "string",
+        "subnet_id": "integer",
+        "mac_address": "string",
+        "device": "string",
+        "device_id": "integer",
+        "notes": "string",
+        "last_updated": "timestamp"
+      }
+    },
+    {
+      "name": "buildings",
+      "primaryKey": "building_id",
+      "request": {
+        "path": "/buildings/",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "records": "buildings",
+      "columns": {
+        "building_id": "integer",
+        "name": "string",
+        "address": "string",
+        "contact_name": "string",
+        "contact_phone": "string",
+        "notes": "string",
+        "groups": "string"
+      }
+    },
+    {
+      "name": "customers",
+      "request": {
+        "path": "/customers/",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "records": "Customers",
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "contact_info": "string",
+        "notes": "string",
+        "groups": "string"
+      }
+    },
+    {
+      "name": "software",
+      "request": {
+        "path": "/software/",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "records": "software",
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "vendor": "string",
+        "software_type": "string",
+        "aliases": "json",
+        "notes": "string"
+      }
+    }
+  ]
+}

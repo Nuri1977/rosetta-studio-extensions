@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-firefly-iii",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Firefly III",
+  "description": "A Firefly III source for Rosetta Inlet: reads the accounts, transactions, budgets, categories, tags and bills of a Firefly III server.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

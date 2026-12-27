@@ -1,0 +1,195 @@
+{
+  "inlet": 1,
+  "type": "source-readwise",
+  "displayName": "Readwise",
+  "description": "Reads your Readwise books, highlights and Reader documents.",
+  "icon": {
+    "badge": "RW",
+    "color": "#1d1d1f"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-readwise",
+  "spec": {
+    "type": "object",
+    "title": "Readwise",
+    "required": [
+      "access_token"
+    ],
+    "properties": {
+      "access_token": {
+        "type": "string",
+        "title": "Access token",
+        "description": "Get it at readwise.io/access_token while signed in to Readwise.",
+        "secret": true,
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "The first sync reads what changed on or after this day. Leave empty to read everything.",
+        "format": "date",
+        "order": 1
+      },
+      "reader_documents": {
+        "type": "boolean",
+        "title": "Read Reader documents",
+        "description": "Also read the documents saved in Readwise Reader.",
+        "default": true,
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.access_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a Readwise access token (readwise.io/access_token)."
+    }
+  ],
+  "requester": {
+    "base": "https://readwise.io/api",
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "Token {{ vars.token }}"
+    },
+    "error": [
+      "{{ response.detail }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/v2/books/",
+      "query": {
+        "page_size": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Readwise refused the access token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Readwise ({{ response.count }} books)."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "results"
+  },
+  "streams": [
+    {
+      "name": "books",
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response.next }}"
+      },
+      "request": {
+        "path": "/v2/books/",
+        "query": {
+          "page_size": 1000,
+          "updated__gt": "{{ start | iso }}"
+        }
+      },
+      "incremental": {
+        "cursor": "updated",
+        "start": "{{ config.start_date ?? null }}"
+      },
+      "columns": {
+        "id": "integer",
+        "title": "string",
+        "author": "string",
+        "readable_title": "string",
+        "category": "string",
+        "source": "string",
+        "num_highlights": "integer",
+        "last_highlight_at": "timestamp",
+        "updated": "timestamp",
+        "cover_image_url": "string",
+        "highlights_url": "string",
+        "source_url": "string",
+        "asin": "string",
+        "document_note": "string",
+        "tags": "json"
+      }
+    },
+    {
+      "name": "highlights",
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response.next }}"
+      },
+      "request": {
+        "path": "/v2/highlights/",
+        "query": {
+          "page_size": 1000,
+          "updated__gt": "{{ start | iso }}"
+        }
+      },
+      "incremental": {
+        "cursor": "updated",
+        "start": "{{ config.start_date ?? null }}"
+      },
+      "columns": {
+        "id": "integer",
+        "book_id": "integer",
+        "text": "string",
+        "note": "string",
+        "location": "integer",
+        "location_type": "string",
+        "color": "string",
+        "url": "string",
+        "highlighted_at": "timestamp",
+        "updated": "timestamp",
+        "tags": "json"
+      }
+    },
+    {
+      "name": "documents",
+      "enabled": "{{ config.reader_documents ?? true }}",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.nextPageCursor }}"
+      },
+      "request": {
+        "path": "/v3/list/",
+        "query": {
+          "pageCursor": "{{ page.token }}",
+          "updatedAfter": "{{ start | iso }}"
+        }
+      },
+      "incremental": {
+        "cursor": "updated_at",
+        "start": "{{ config.start_date ?? null }}"
+      },
+      "columns": {
+        "id": "string",
+        "parent_id": "string",
+        "title": "string",
+        "author": "string",
+        "url": "string",
+        "source_url": "string",
+        "source": "string",
+        "category": "string",
+        "location": "string",
+        "site_name": "string",
+        "word_count": "integer",
+        "reading_progress": "number",
+        "summary": "string",
+        "notes": "string",
+        "image_url": "string",
+        "tags": "json",
+        "published_date": "string",
+        "saved_at": "timestamp",
+        "first_opened_at": "timestamp",
+        "last_opened_at": "timestamp",
+        "last_moved_at": "timestamp",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    }
+  ]
+}

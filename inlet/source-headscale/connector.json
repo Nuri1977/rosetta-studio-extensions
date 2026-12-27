@@ -1,0 +1,247 @@
+{
+  "inlet": 1,
+  "type": "source-headscale",
+  "displayName": "Headscale",
+  "description": "Reads the nodes, users, API keys and pre-auth keys of a Headscale server.",
+  "icon": {
+    "badge": "HS",
+    "color": "#4d5ae5"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-headscale",
+  "spec": {
+    "type": "object",
+    "title": "Headscale",
+    "required": [
+      "url",
+      "api_key"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Headscale address",
+        "description": "The address of your Headscale server, such as https://headscale.example.com.",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "An API key made with headscale apikeys create.",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)(/api/v1)?/*$', 1) }}",
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the Headscale address, starting with http:// or https://."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Enter a Headscale API key."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/api/v1",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/user"
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "Headscale refused the API key ({{ error ?? \"unauthorized\" }}); make a new one with headscale apikeys create."
+      },
+      {
+        "status": 404,
+        "message": "No Headscale API at that address."
+      }
+    ],
+    "success": "Connected to Headscale; it has {{ (response.users ?? []) | length }} users."
+  },
+  "defaults": {
+    "primaryKey": "id"
+  },
+  "streams": [
+    {
+      "name": "nodes",
+      "request": {
+        "path": "/node"
+      },
+      "records": "nodes",
+      "paginate": {
+        "type": "none"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "given_name": {
+          "type": "string",
+          "from": "givenName"
+        },
+        "user_id": {
+          "type": "string",
+          "from": "user.id"
+        },
+        "user_name": {
+          "type": "string",
+          "from": "user.name"
+        },
+        "ip_addresses": {
+          "type": "json",
+          "from": "ipAddresses"
+        },
+        "machine_key": {
+          "type": "string",
+          "from": "machineKey"
+        },
+        "node_key": {
+          "type": "string",
+          "from": "nodeKey"
+        },
+        "register_method": {
+          "type": "string",
+          "from": "registerMethod"
+        },
+        "online": "boolean",
+        "last_seen": {
+          "type": "timestamp",
+          "from": "lastSeen"
+        },
+        "expiry": "timestamp",
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "forced_tags": {
+          "type": "json",
+          "from": "forcedTags"
+        },
+        "valid_tags": {
+          "type": "json",
+          "from": "validTags"
+        },
+        "invalid_tags": {
+          "type": "json",
+          "from": "invalidTags"
+        },
+        "tags": "json",
+        "approved_routes": {
+          "type": "json",
+          "from": "approvedRoutes"
+        },
+        "available_routes": {
+          "type": "json",
+          "from": "availableRoutes"
+        },
+        "subnet_routes": {
+          "type": "json",
+          "from": "subnetRoutes"
+        }
+      }
+    },
+    {
+      "name": "users",
+      "request": {
+        "path": "/user"
+      },
+      "records": "users",
+      "paginate": {
+        "type": "none"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "display_name": {
+          "type": "string",
+          "from": "displayName"
+        },
+        "email": "string",
+        "provider": "string",
+        "provider_id": {
+          "type": "string",
+          "from": "providerId"
+        },
+        "profile_pic_url": {
+          "type": "string",
+          "from": "profilePicUrl"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        }
+      }
+    },
+    {
+      "name": "api_keys",
+      "request": {
+        "path": "/apikey"
+      },
+      "records": "apiKeys",
+      "paginate": {
+        "type": "none"
+      },
+      "columns": {
+        "id": "string",
+        "prefix": "string",
+        "expiration": "timestamp",
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "last_seen": {
+          "type": "timestamp",
+          "from": "lastSeen"
+        }
+      }
+    },
+    {
+      "name": "pre_auth_keys",
+      "slices": {
+        "type": "parent",
+        "stream": "users"
+      },
+      "request": {
+        "path": "/preauthkey",
+        "query": {
+          "user": "{{ slice.parent.name }}"
+        }
+      },
+      "records": "preAuthKeys",
+      "paginate": {
+        "type": "none"
+      },
+      "columns": {
+        "id": "string",
+        "user_name": {
+          "type": "string",
+          "value": "{{ if(record.user.name, record.user.name, if(record.user, record.user, slice.parent.name)) }}"
+        },
+        "reusable": "boolean",
+        "ephemeral": "boolean",
+        "used": "boolean",
+        "expiration": "timestamp",
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "acl_tags": {
+          "type": "json",
+          "from": "aclTags"
+        }
+      }
+    }
+  ]
+}

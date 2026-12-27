@@ -1,0 +1,170 @@
+{
+  "inlet": 1,
+  "type": "source-uploadcare",
+  "displayName": "Uploadcare",
+  "description": "Reads the files, file groups, webhooks and collaborators of an Uploadcare project.",
+  "icon": {
+    "badge": "UC",
+    "color": "#3771ff"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-uploadcare",
+  "spec": {
+    "type": "object",
+    "title": "Uploadcare",
+    "required": [
+      "public_key",
+      "secret_key"
+    ],
+    "properties": {
+      "public_key": {
+        "type": "string",
+        "title": "Public key",
+        "description": "In the Uploadcare dashboard, your project → API keys → Public key.",
+        "order": 0
+      },
+      "secret_key": {
+        "type": "string",
+        "title": "Secret key",
+        "description": "On the same page, a secret key of the project (add one if none is shown).",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "pub": "{{ (config.public_key ?? '') | trim }}",
+    "sec": "{{ (config.secret_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.pub or not vars.sec }}",
+      "message": "Paste the project's Uploadcare public key and secret key (dashboard → API keys)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.uploadcare.com",
+    "headers": {
+      "accept": "application/vnd.uploadcare-v0.7+json"
+    },
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "Uploadcare.Simple {{ vars.pub }}:{{ vars.sec }}"
+    },
+    "error": [
+      "{{ response.detail }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/project/"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Uploadcare refused the keys ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to the Uploadcare project {{ response.name }}."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "files",
+      "primaryKey": "uuid",
+      "request": {
+        "path": "/files/",
+        "query": {
+          "limit": 100,
+          "ordering": "datetime_uploaded"
+        }
+      },
+      "records": "results",
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response.next }}"
+      },
+      "columns": {
+        "uuid": "string",
+        "original_filename": "string",
+        "mime_type": "string",
+        "size": "integer",
+        "is_image": "boolean",
+        "is_ready": "boolean",
+        "url": "string",
+        "original_file_url": "string",
+        "datetime_uploaded": "timestamp",
+        "datetime_stored": "timestamp",
+        "datetime_removed": "timestamp",
+        "metadata": "json",
+        "content_info": "json",
+        "appdata": "json"
+      }
+    },
+    {
+      "name": "groups",
+      "primaryKey": "id",
+      "request": {
+        "path": "/groups/",
+        "query": {
+          "limit": 100,
+          "ordering": "datetime_created"
+        }
+      },
+      "records": "results",
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response.next }}"
+      },
+      "columns": {
+        "id": "string",
+        "files_count": "integer",
+        "cdn_url": "string",
+        "url": "string",
+        "datetime_created": "timestamp",
+        "datetime_stored": "timestamp"
+      }
+    },
+    {
+      "name": "webhooks",
+      "primaryKey": "id",
+      "request": {
+        "path": "/webhooks/"
+      },
+      "records": "",
+      "columns": {
+        "id": "integer",
+        "project": "integer",
+        "event": "string",
+        "target_url": "string",
+        "is_active": "boolean",
+        "version": "string",
+        "created": "timestamp",
+        "updated": "timestamp"
+      }
+    },
+    {
+      "name": "collaborators",
+      "primaryKey": "email",
+      "request": {
+        "path": "/project/"
+      },
+      "records": "collaborators",
+      "columns": {
+        "email": "string",
+        "name": "string",
+        "project_key": {
+          "type": "string",
+          "value": "{{ vars.pub }}"
+        }
+      }
+    }
+  ]
+}

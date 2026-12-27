@@ -1,0 +1,248 @@
+{
+  "inlet": 1,
+  "type": "source-doppler",
+  "displayName": "Doppler",
+  "description": "Reads the projects, environments, configs, members, groups and activity log of a Doppler workplace, never secret values.",
+  "icon": {
+    "badge": "DP",
+    "color": "#3c64f4"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-doppler",
+  "spec": {
+    "type": "object",
+    "title": "Doppler",
+    "required": [
+      "api_token"
+    ],
+    "properties": {
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "A personal token (dp.pt.) or a service account token (dp.sa.) with read access: Doppler → Settings → API Tokens or Service Accounts.",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.api_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a Doppler personal or service account token."
+    }
+  ],
+  "requester": {
+    "base": "https://api.doppler.com/v3",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.messages[0] }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/workplace"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Doppler refused the token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to the {{ response.workplace.name }} workplace."
+  },
+  "defaults": {
+    "primaryKey": "id"
+  },
+  "streams": [
+    {
+      "name": "projects",
+      "request": {
+        "path": "/projects",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": 100
+        }
+      },
+      "records": "projects",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "startAt": 1
+      },
+      "columns": {
+        "id": "string",
+        "slug": "string",
+        "name": "string",
+        "description": "string",
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "name": "environments",
+      "request": {
+        "path": "/environments",
+        "query": {
+          "project": "{{ slice.parent.slug }}"
+        }
+      },
+      "records": "environments",
+      "paginate": {
+        "type": "none"
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "projects"
+      },
+      "columns": {
+        "id": "string",
+        "slug": "string",
+        "name": "string",
+        "project": "string",
+        "created_at": "timestamp",
+        "initial_fetch_at": "timestamp"
+      },
+      "primaryKey": [
+        "project",
+        "id"
+      ]
+    },
+    {
+      "name": "configs",
+      "request": {
+        "path": "/configs",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": 100,
+          "project": "{{ slice.parent.slug }}"
+        }
+      },
+      "records": "configs",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "startAt": 1
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "projects"
+      },
+      "columns": {
+        "name": "string",
+        "project": "string",
+        "environment": "string",
+        "root": "boolean",
+        "locked": "boolean",
+        "inheritable": "boolean",
+        "created_at": "timestamp",
+        "initial_fetch_at": "timestamp",
+        "last_fetch_at": "timestamp"
+      },
+      "primaryKey": [
+        "project",
+        "name"
+      ]
+    },
+    {
+      "name": "workplace_users",
+      "request": {
+        "path": "/workplace/users",
+        "query": {
+          "page": "{{ page.number }}"
+        }
+      },
+      "records": "workplace_users",
+      "paginate": {
+        "type": "page_number",
+        "size": 20,
+        "startAt": 1
+      },
+      "columns": {
+        "id": "string",
+        "access": "string",
+        "created_at": "timestamp",
+        "email": {
+          "type": "string",
+          "from": "user.email"
+        },
+        "name": {
+          "type": "string",
+          "from": "user.name"
+        },
+        "username": {
+          "type": "string",
+          "from": "user.username"
+        }
+      }
+    },
+    {
+      "name": "groups",
+      "request": {
+        "path": "/workplace/groups",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": 100
+        }
+      },
+      "records": "groups",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "startAt": 1
+      },
+      "primaryKey": "slug",
+      "columns": {
+        "slug": "string",
+        "name": "string",
+        "created_at": "timestamp",
+        "default_project_role": {
+          "type": "string",
+          "from": "default_project_role.identifier"
+        }
+      }
+    },
+    {
+      "name": "activity_logs",
+      "request": {
+        "path": "/logs",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": 20
+        }
+      },
+      "records": "logs",
+      "paginate": {
+        "type": "page_number",
+        "size": 20,
+        "startAt": 1
+      },
+      "incremental": {
+        "cursor": "created_at",
+        "filter": true
+      },
+      "columns": {
+        "id": "string",
+        "text": "string",
+        "created_at": "timestamp",
+        "enclave_project": "string",
+        "enclave_environment": "string",
+        "enclave_config": "string",
+        "user_email": {
+          "type": "string",
+          "from": "user.email"
+        },
+        "user_name": {
+          "type": "string",
+          "from": "user.name"
+        }
+      }
+    }
+  ]
+}

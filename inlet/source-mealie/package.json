@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-mealie",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Mealie",
+  "description": "A Mealie source for Rosetta Inlet: reads the recipes, recipe timeline, categories, tags, tools, foods and units of a Mealie server.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

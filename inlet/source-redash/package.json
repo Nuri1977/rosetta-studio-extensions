@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-redash",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Redash",
+  "description": "A Redash source for Rosetta Inlet: reads the queries, dashboards, alerts, data sources, users and groups of a Redash, to see what it holds and how it is used.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

@@ -11,6 +11,14 @@ The `evidence/` folders are left out of the installable zips in `dist/`.
 
 106 of 109 extensions have screenshots (Microsoft Fabric was tested on a live warehouse, without screenshots yet). n/a means the database has no dbt adapter.
 
+AI connectors have screenshots of their own:
+
+<!-- ai-connector-list start: built by `npm run lists` from each ai-connectors/<folder>; edit those, not this table -->
+| AI connector | Screenshots |
+|---|---|
+| [Rosetta AI connectors](ai-connectors/core) | none |
+<!-- ai-connector-list end -->
+
 | Extension | 1 Connection | 2 SQL Editor | 3 Notebook | 4 dbt debug | Notes |
 |---|---|---|---|---|---|
 | [GBase 8s](extensions/gbase8s) | [view](extensions/gbase8s/evidence/1-connection.png) | [view](extensions/gbase8s/evidence/2-sql-editor.png) | [view](extensions/gbase8s/evidence/3-notebook.png) | n/a | No dbt adapter exists. Tested on GBase 8s 8.8 with the driver from Maven Central (not bundled) |

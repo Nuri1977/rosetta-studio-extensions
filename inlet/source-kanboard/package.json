@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-kanboard",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Kanboard",
+  "description": "A Kanboard source for Rosetta Inlet: reads the projects, open and closed tasks, columns, categories and users of a Kanboard server.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

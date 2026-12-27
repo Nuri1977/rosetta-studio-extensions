@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-nagios-xi",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Nagios XI",
+  "description": "A Nagios XI source for Rosetta Inlet: reads the host and service status, state history, comments and scheduled downtimes of a Nagios XI server.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

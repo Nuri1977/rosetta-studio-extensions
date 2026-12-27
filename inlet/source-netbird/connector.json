@@ -1,0 +1,249 @@
+{
+  "inlet": 1,
+  "type": "source-netbird",
+  "displayName": "NetBird",
+  "description": "Reads the peers, groups, users, setup keys, routes, policies and audit events of a NetBird account.",
+  "icon": {
+    "badge": "NB",
+    "color": "#f68330"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-netbird",
+  "spec": {
+    "type": "object",
+    "title": "NetBird",
+    "required": [
+      "token"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Management address",
+        "description": "https://api.netbird.io for NetBird Cloud, or the address of your own NetBird management server.",
+        "default": "https://api.netbird.io",
+        "order": 0
+      },
+      "token": {
+        "type": "string",
+        "title": "Personal access token",
+        "description": "A personal access token of a user or service user, from Team → Users or Service Users in the NetBird dashboard.",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ ((config.url ?? '') | trim | match('^(https?://.*?)(/api)?/*$', 1)) or 'https://api.netbird.io' }}",
+    "token": "{{ (config.token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Enter a NetBird personal access token."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/api",
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "{{ concat('Token ', vars.token) }}"
+    },
+    "error": [
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/users",
+      "query": {
+        "service_user": "false"
+      }
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "NetBird refused the token ({{ error ?? \"unauthorized\" }}); make a new personal access token."
+      },
+      {
+        "status": 403,
+        "message": "NetBird says the token's user may not read the account ({{ error ?? \"forbidden\" }}); use an admin or a service user with admin rights."
+      }
+    ],
+    "success": "Connected to NetBird; the account has {{ response | length }} users."
+  },
+  "defaults": {
+    "primaryKey": "id"
+  },
+  "streams": [
+    {
+      "name": "peers",
+      "request": {
+        "path": "/peers"
+      },
+      "records": "",
+      "paginate": {
+        "type": "none"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "hostname": "string",
+        "ip": "string",
+        "connection_ip": "string",
+        "dns_label": "string",
+        "connected": "boolean",
+        "last_seen": "timestamp",
+        "last_login": "timestamp",
+        "os": "string",
+        "kernel_version": "string",
+        "version": "string",
+        "ui_version": "string",
+        "user_id": "string",
+        "ssh_enabled": "boolean",
+        "login_expiration_enabled": "boolean",
+        "login_expired": "boolean",
+        "approval_required": "boolean",
+        "country_code": "string",
+        "city_name": "string",
+        "serial_number": "string",
+        "groups": "json",
+        "accessible_peers_count": "integer"
+      }
+    },
+    {
+      "name": "groups",
+      "request": {
+        "path": "/groups"
+      },
+      "records": "",
+      "paginate": {
+        "type": "none"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "issued": "string",
+        "peers_count": "integer",
+        "resources_count": "integer",
+        "peers": "json",
+        "resources": "json"
+      }
+    },
+    {
+      "name": "users",
+      "request": {
+        "path": "/users"
+      },
+      "records": "",
+      "paginate": {
+        "type": "none"
+      },
+      "columns": {
+        "id": "string",
+        "email": "string",
+        "name": "string",
+        "role": "string",
+        "status": "string",
+        "issued": "string",
+        "last_login": "timestamp",
+        "is_service_user": "boolean",
+        "is_blocked": "boolean",
+        "auto_groups": "json"
+      }
+    },
+    {
+      "name": "setup_keys",
+      "request": {
+        "path": "/setup-keys"
+      },
+      "records": "",
+      "paginate": {
+        "type": "none"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "type": "string",
+        "state": "string",
+        "valid": "boolean",
+        "revoked": "boolean",
+        "ephemeral": "boolean",
+        "used_times": "integer",
+        "usage_limit": "integer",
+        "expires": "timestamp",
+        "last_used": "timestamp",
+        "updated_at": "timestamp",
+        "auto_groups": "json"
+      }
+    },
+    {
+      "name": "routes",
+      "request": {
+        "path": "/routes"
+      },
+      "records": "",
+      "paginate": {
+        "type": "none"
+      },
+      "columns": {
+        "id": "string",
+        "network_id": "string",
+        "network_type": "string",
+        "description": "string",
+        "enabled": "boolean",
+        "network": "string",
+        "domains": "json",
+        "peer": "string",
+        "peer_groups": "json",
+        "metric": "integer",
+        "masquerade": "boolean",
+        "keep_route": "boolean",
+        "groups": "json",
+        "access_control_groups": "json"
+      }
+    },
+    {
+      "name": "policies",
+      "request": {
+        "path": "/policies"
+      },
+      "records": "",
+      "paginate": {
+        "type": "none"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "description": "string",
+        "enabled": "boolean",
+        "rules": "json",
+        "source_posture_checks": "json"
+      }
+    },
+    {
+      "name": "audit_events",
+      "request": {
+        "path": "/events/audit"
+      },
+      "records": "",
+      "paginate": {
+        "type": "none"
+      },
+      "incremental": {
+        "cursor": "timestamp",
+        "filter": true
+      },
+      "columns": {
+        "id": "string",
+        "timestamp": "timestamp",
+        "activity": "string",
+        "activity_code": "string",
+        "initiator_id": "string",
+        "initiator_name": "string",
+        "initiator_email": "string",
+        "target_id": "string",
+        "meta": "json"
+      }
+    }
+  ]
+}

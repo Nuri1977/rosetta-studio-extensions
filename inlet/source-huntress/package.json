@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-huntress",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Huntress",
+  "description": "A Huntress source for Rosetta Inlet: reads the organizations, agents, incident reports, summary reports and billing reports of a Huntress account.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

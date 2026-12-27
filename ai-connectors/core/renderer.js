@@ -149,7 +149,7 @@ window.rosettaStudio.define('rosetta-studio.ai-connectors', ['react', '@mui/mate
       error ? h(Mui.Alert, { severity: 'error', sx: { mb: 2 } }, error) : null,
       connectors === null && !error ? h(Mui.CircularProgress, { size: 24 }) : null,
       connectors && connectors.length === 0
-        ? h(Mui.Alert, { severity: 'info' }, 'No connector is installed yet. Install a connector extension, such as Local files, from Settings > Extensions.')
+        ? h(Mui.Alert, { severity: 'info' }, 'No connector uses this page yet. Some connectors, such as GitHub, have a page of their own in Settings.')
         : null,
       ...(connectors || []).map((c) =>
         h(ConnectorCard, { key: c.id, connector: c, onSaved: (view) => setConnectors((old) => old.map((x) => (x.id === view.id ? view : x))) }),

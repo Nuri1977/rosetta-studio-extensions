@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-apache-airflow",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Apache Airflow",
+  "description": "An Apache Airflow source for Rosetta Inlet: reads the DAGs, DAG runs, task instances, pools and import errors of an Airflow deployment.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

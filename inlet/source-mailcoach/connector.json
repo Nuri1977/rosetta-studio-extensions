@@ -1,0 +1,213 @@
+{
+  "inlet": 1,
+  "type": "source-mailcoach",
+  "displayName": "Mailcoach",
+  "description": "Reads the email lists, subscribers, tags, campaigns and templates of a Mailcoach account, hosted or self-hosted.",
+  "icon": {
+    "badge": "MC",
+    "color": "#142d6f"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-mailcoach",
+  "spec": {
+    "type": "object",
+    "title": "Mailcoach",
+    "required": [
+      "api_url",
+      "api_token"
+    ],
+    "properties": {
+      "api_url": {
+        "type": "string",
+        "title": "API endpoint",
+        "description": "The API address Mailcoach shows under Settings → API tokens, such as https://acme.mailcoach.app/api.",
+        "order": 0
+      },
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "In Mailcoach, Settings → API tokens → Create token.",
+        "secret": true,
+        "order": 1
+      },
+      "read_subscribers": {
+        "type": "boolean",
+        "title": "Read subscribers",
+        "description": "Read every subscriber of every list. Switch off to read only lists, campaigns and templates.",
+        "default": true,
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "base": "{{ (config.api_url ?? '') | trim | match('^(.*?)/*$', 1) }}",
+    "token": "{{ (config.api_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.base | matches('^https?://')) }}",
+      "message": "Fill in the Mailcoach API endpoint, starting with https:// (such as https://acme.mailcoach.app/api)."
+    },
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a Mailcoach API token (Settings → API tokens)."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/user"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Mailcoach refused the API token ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 404,
+        "message": "There is no Mailcoach API at {{ vars.base }}; copy the API endpoint from Settings → API tokens."
+      }
+    ],
+    "success": "Signed in to Mailcoach as {{ response.name ?? response.email }}."
+  },
+  "defaults": {
+    "primaryKey": "uuid",
+    "records": "data",
+    "paginate": {
+      "type": "next_url",
+      "url": "{{ response.links.next }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "email_lists",
+      "request": {
+        "path": "/email-lists"
+      },
+      "columns": {
+        "uuid": "string",
+        "name": "string",
+        "active_subscribers_count": "integer",
+        "default_from_email": "string",
+        "default_from_name": "string",
+        "default_reply_to_email": "string",
+        "default_reply_to_name": "string",
+        "campaigns_feed_enabled": "boolean",
+        "requires_confirmation": "boolean",
+        "allow_form_subscriptions": "boolean",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "subscribers",
+      "enabled": "{{ config.read_subscribers != false }}",
+      "slices": {
+        "type": "parent",
+        "stream": "email_lists"
+      },
+      "request": {
+        "path": "/email-lists/{{ slice.parent.uuid }}/subscribers"
+      },
+      "columns": {
+        "uuid": "string",
+        "email_list_uuid": {
+          "type": "string",
+          "value": "{{ slice.parent.uuid }}"
+        },
+        "email": "string",
+        "first_name": "string",
+        "last_name": "string",
+        "status": "string",
+        "tags": {
+          "type": "json",
+          "from": "tags"
+        },
+        "extra_attributes": {
+          "type": "json",
+          "from": "extra_attributes"
+        },
+        "subscribed_at": "timestamp",
+        "unsubscribed_at": "timestamp",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "tags",
+      "slices": {
+        "type": "parent",
+        "stream": "email_lists"
+      },
+      "request": {
+        "path": "/email-lists/{{ slice.parent.uuid }}/tags"
+      },
+      "columns": {
+        "uuid": "string",
+        "email_list_uuid": {
+          "type": "string",
+          "value": "{{ slice.parent.uuid }}"
+        },
+        "name": "string",
+        "type": "string",
+        "visible_in_preferences": "boolean",
+        "subscriber_count": "integer",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "campaigns",
+      "request": {
+        "path": "/campaigns"
+      },
+      "columns": {
+        "uuid": "string",
+        "name": "string",
+        "email_list_uuid": "string",
+        "segment_uuid": "string",
+        "template_uuid": "string",
+        "status": "string",
+        "subject": "string",
+        "from_email": "string",
+        "from_name": "string",
+        "sent_to_number_of_subscribers": "integer",
+        "open_count": "integer",
+        "unique_open_count": "integer",
+        "open_rate": "number",
+        "click_count": "integer",
+        "unique_click_count": "integer",
+        "click_rate": "number",
+        "unsubscribe_count": "integer",
+        "bounce_count": "integer",
+        "scheduled_at": "timestamp",
+        "sent_at": "timestamp",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "templates",
+      "request": {
+        "path": "/templates"
+      },
+      "columns": {
+        "uuid": "string",
+        "name": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    }
+  ]
+}

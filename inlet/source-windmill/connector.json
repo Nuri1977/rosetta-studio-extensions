@@ -1,0 +1,271 @@
+{
+  "inlet": 1,
+  "type": "source-windmill",
+  "displayName": "Windmill",
+  "description": "Reads the scripts, flows, apps, schedules, completed jobs, resources, variables and users of a Windmill workspace.",
+  "icon": {
+    "badge": "WM",
+    "color": "#3b82f6"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-windmill",
+  "spec": {
+    "type": "object",
+    "title": "Windmill",
+    "required": [
+      "token",
+      "workspace"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Windmill address",
+        "description": "https://app.windmill.dev for Windmill Cloud, or the address of your own Windmill server.",
+        "default": "https://app.windmill.dev",
+        "order": 0
+      },
+      "token": {
+        "type": "string",
+        "title": "Token",
+        "description": "A token from your account settings → Tokens → Create token.",
+        "secret": true,
+        "order": 1
+      },
+      "workspace": {
+        "type": "string",
+        "title": "Workspace ID",
+        "description": "The ID of the workspace to read, shown in the workspace settings (not its display name).",
+        "order": 2
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read jobs created from this date on in the first sync, such as 2026-12-01. Leave empty for every job Windmill keeps.",
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.url or 'https://app.windmill.dev') | trim | match('^(https?://.*?)(/api)?/*$', 1) }}",
+    "ws": "{{ (config.workspace ?? '') | trim | urlencode }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the Windmill address, starting with https://."
+    },
+    {
+      "when": "{{ not vars.ws }}",
+      "message": "Enter the workspace ID."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/api",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ (config.token ?? '') | trim }}"
+    },
+    "error": [
+      "{{ response.error ?? response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/w/{{ vars.ws }}/users/whoami"
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "Windmill refused the token ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 403,
+        "message": "Windmill refused the token for that workspace ({{ error ?? 'forbidden' }})."
+      },
+      {
+        "status": 404,
+        "message": "No workspace {{ vars.ws }} at that Windmill address."
+      }
+    ],
+    "success": "Signed in to Windmill workspace {{ vars.ws }} as {{ response.username ?? response.email }}."
+  },
+  "defaults": {
+    "primaryKey": "path",
+    "records": "",
+    "request": {
+      "query": {
+        "per_page": 100,
+        "page": "{{ page.number }}"
+      }
+    },
+    "paginate": {
+      "type": "page_number",
+      "size": 100,
+      "startAt": 1
+    }
+  },
+  "streams": [
+    {
+      "name": "scripts",
+      "request": {
+        "path": "/w/{{ vars.ws }}/scripts/list"
+      },
+      "columns": {
+        "path": "string",
+        "hash": "string",
+        "summary": "string",
+        "description": "string",
+        "language": "string",
+        "kind": "string",
+        "created_by": "string",
+        "created_at": "timestamp",
+        "archived": "boolean",
+        "draft_only": "boolean",
+        "has_draft": "boolean",
+        "tag": "string",
+        "starred": "boolean",
+        "extra_perms": "json"
+      }
+    },
+    {
+      "name": "flows",
+      "request": {
+        "path": "/w/{{ vars.ws }}/flows/list"
+      },
+      "columns": {
+        "path": "string",
+        "summary": "string",
+        "description": "string",
+        "edited_by": "string",
+        "edited_at": "timestamp",
+        "archived": "boolean",
+        "draft_only": "boolean",
+        "has_draft": "boolean",
+        "starred": "boolean",
+        "extra_perms": "json"
+      }
+    },
+    {
+      "name": "apps",
+      "request": {
+        "path": "/w/{{ vars.ws }}/apps/list"
+      },
+      "columns": {
+        "id": "integer",
+        "path": "string",
+        "summary": "string",
+        "version": "integer",
+        "edited_at": "timestamp",
+        "execution_mode": "string",
+        "starred": "boolean",
+        "extra_perms": "json"
+      }
+    },
+    {
+      "name": "schedules",
+      "request": {
+        "path": "/w/{{ vars.ws }}/schedules/list"
+      },
+      "columns": {
+        "path": "string",
+        "schedule": "string",
+        "timezone": "string",
+        "enabled": "boolean",
+        "script_path": "string",
+        "is_flow": "boolean",
+        "summary": "string",
+        "edited_by": "string",
+        "edited_at": "timestamp",
+        "args": "json",
+        "error": "string",
+        "extra_perms": "json"
+      }
+    },
+    {
+      "name": "completed_jobs",
+      "primaryKey": "id",
+      "request": {
+        "path": "/w/{{ vars.ws }}/jobs/completed/list",
+        "query": {
+          "created_or_started_after": "{{ start }}",
+          "order_desc": false
+        }
+      },
+      "incremental": {
+        "cursor": "created_at",
+        "start": "{{ config.start_date }}",
+        "filter": true
+      },
+      "columns": {
+        "id": "string",
+        "created_by": "string",
+        "created_at": "timestamp",
+        "started_at": "timestamp",
+        "duration_ms": "integer",
+        "success": "boolean",
+        "canceled": "boolean",
+        "job_kind": "string",
+        "script_path": "string",
+        "script_hash": "string",
+        "schedule_path": "string",
+        "permissioned_as": "string",
+        "is_flow_step": "boolean",
+        "parent_job": "string",
+        "language": "string",
+        "tag": "string",
+        "mem_peak": "integer",
+        "is_skipped": "boolean"
+      }
+    },
+    {
+      "name": "resources",
+      "request": {
+        "path": "/w/{{ vars.ws }}/resources/list"
+      },
+      "columns": {
+        "path": "string",
+        "resource_type": "string",
+        "description": "string",
+        "is_oauth": "boolean",
+        "is_linked": "boolean",
+        "is_refreshed": "boolean",
+        "is_expired": "boolean",
+        "extra_perms": "json"
+      }
+    },
+    {
+      "name": "variables",
+      "request": {
+        "path": "/w/{{ vars.ws }}/variables/list"
+      },
+      "columns": {
+        "path": "string",
+        "is_secret": "boolean",
+        "description": "string",
+        "account": "integer",
+        "is_oauth": "boolean",
+        "is_expired": "boolean",
+        "refresh_error": "string",
+        "is_linked": "boolean",
+        "is_refreshed": "boolean",
+        "expires_at": "timestamp",
+        "extra_perms": "json"
+      }
+    },
+    {
+      "name": "users",
+      "primaryKey": "email",
+      "request": {
+        "path": "/w/{{ vars.ws }}/users/list"
+      },
+      "columns": {
+        "email": "string",
+        "username": "string",
+        "is_admin": "boolean",
+        "operator": "boolean",
+        "disabled": "boolean",
+        "created_at": "timestamp",
+        "role": "string"
+      }
+    }
+  ]
+}

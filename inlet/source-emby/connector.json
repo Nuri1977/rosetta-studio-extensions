@@ -1,0 +1,420 @@
+{
+  "inlet": 1,
+  "type": "source-emby",
+  "displayName": "Emby",
+  "description": "Reads the users, libraries, media items, activity log, sessions and devices of an Emby media server.",
+  "icon": {
+    "badge": "EM",
+    "color": "#52b54b"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-emby",
+  "spec": {
+    "type": "object",
+    "title": "Emby",
+    "required": [
+      "url",
+      "api_key"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Server address",
+        "description": "The address you open Emby at, such as http://192.168.1.10:8096.",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "In Emby, Settings → Advanced → API Keys → New API Key.",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)/*$', 1) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the Emby server address, starting with http:// or https://."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste an Emby API key."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}",
+    "auth": {
+      "type": "header",
+      "name": "X-Emby-Token",
+      "value": "{{ vars.key }}"
+    }
+  },
+  "check": {
+    "request": {
+      "path": "/System/Info"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Emby refused the API key."
+      },
+      {
+        "status": 404,
+        "message": "No Emby API at that address."
+      }
+    ],
+    "success": "Connected to Emby server {{ response.ServerName }} ({{ response.Version }})."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "primaryKey": "id"
+  },
+  "streams": [
+    {
+      "name": "users",
+      "request": {
+        "path": "/Users"
+      },
+      "records": "",
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "Id"
+        },
+        "name": {
+          "type": "string",
+          "from": "Name"
+        },
+        "server_id": {
+          "type": "string",
+          "from": "ServerId"
+        },
+        "has_password": {
+          "type": "boolean",
+          "from": "HasPassword"
+        },
+        "is_administrator": {
+          "type": "boolean",
+          "from": "Policy.IsAdministrator"
+        },
+        "is_disabled": {
+          "type": "boolean",
+          "from": "Policy.IsDisabled"
+        },
+        "is_hidden": {
+          "type": "boolean",
+          "from": "Policy.IsHidden"
+        },
+        "date_created": {
+          "type": "timestamp",
+          "from": "DateCreated"
+        },
+        "last_login_date": {
+          "type": "timestamp",
+          "from": "LastLoginDate"
+        },
+        "last_activity_date": {
+          "type": "timestamp",
+          "from": "LastActivityDate"
+        }
+      }
+    },
+    {
+      "name": "libraries",
+      "request": {
+        "path": "/Library/VirtualFolders"
+      },
+      "records": "",
+      "primaryKey": "item_id",
+      "columns": {
+        "item_id": {
+          "type": "string",
+          "from": "ItemId"
+        },
+        "name": {
+          "type": "string",
+          "from": "Name"
+        },
+        "collection_type": {
+          "type": "string",
+          "from": "CollectionType"
+        },
+        "locations": {
+          "type": "json",
+          "from": "Locations"
+        }
+      }
+    },
+    {
+      "name": "items",
+      "request": {
+        "path": "/Items",
+        "query": {
+          "StartIndex": "{{ page.offset }}",
+          "Limit": 100,
+          "Recursive": "true",
+          "IncludeItemTypes": "Movie,Series,Season,Episode,MusicAlbum,Audio,Book,AudioBook,MusicVideo,Video",
+          "Fields": "DateCreated,PremiereDate,ProductionYear,Genres,ProviderIds,Path,OfficialRating,CommunityRating,RunTimeTicks,ParentId,Studios",
+          "SortBy": "DateCreated",
+          "SortOrder": "Ascending"
+        }
+      },
+      "records": "Items",
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "Id"
+        },
+        "name": {
+          "type": "string",
+          "from": "Name"
+        },
+        "type": {
+          "type": "string",
+          "from": "Type"
+        },
+        "media_type": {
+          "type": "string",
+          "from": "MediaType"
+        },
+        "is_folder": {
+          "type": "boolean",
+          "from": "IsFolder"
+        },
+        "parent_id": {
+          "type": "string",
+          "from": "ParentId"
+        },
+        "series_id": {
+          "type": "string",
+          "from": "SeriesId"
+        },
+        "series_name": {
+          "type": "string",
+          "from": "SeriesName"
+        },
+        "season_id": {
+          "type": "string",
+          "from": "SeasonId"
+        },
+        "parent_index_number": {
+          "type": "integer",
+          "from": "ParentIndexNumber"
+        },
+        "index_number": {
+          "type": "integer",
+          "from": "IndexNumber"
+        },
+        "production_year": {
+          "type": "integer",
+          "from": "ProductionYear"
+        },
+        "premiere_date": {
+          "type": "timestamp",
+          "from": "PremiereDate"
+        },
+        "official_rating": {
+          "type": "string",
+          "from": "OfficialRating"
+        },
+        "community_rating": {
+          "type": "number",
+          "from": "CommunityRating"
+        },
+        "run_time_ticks": {
+          "type": "number",
+          "from": "RunTimeTicks"
+        },
+        "genres": {
+          "type": "json",
+          "from": "Genres"
+        },
+        "studios": {
+          "type": "json",
+          "from": "Studios"
+        },
+        "provider_ids": {
+          "type": "json",
+          "from": "ProviderIds"
+        },
+        "path": {
+          "type": "string",
+          "from": "Path"
+        },
+        "date_created": {
+          "type": "timestamp",
+          "from": "DateCreated"
+        }
+      }
+    },
+    {
+      "name": "activity_log",
+      "request": {
+        "path": "/System/ActivityLog/Entries",
+        "query": {
+          "StartIndex": "{{ page.offset }}",
+          "Limit": 100
+        }
+      },
+      "records": "Items",
+      "paginate": {
+        "type": "offset",
+        "size": 100,
+        "stop": "{{ (response.Items | length) == 0 or (response.Items[-1].Date | unix) < ((start ?? '1970-01-01T00:00:00Z') | unix) }}"
+      },
+      "incremental": {
+        "cursor": "date",
+        "filter": true
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "Id"
+        },
+        "name": {
+          "type": "string",
+          "from": "Name"
+        },
+        "type": {
+          "type": "string",
+          "from": "Type"
+        },
+        "short_overview": {
+          "type": "string",
+          "from": "ShortOverview"
+        },
+        "overview": {
+          "type": "string",
+          "from": "Overview"
+        },
+        "item_id": {
+          "type": "string",
+          "from": "ItemId"
+        },
+        "user_id": {
+          "type": "string",
+          "from": "UserId"
+        },
+        "severity": {
+          "type": "string",
+          "from": "Severity"
+        },
+        "date": {
+          "type": "timestamp",
+          "from": "Date"
+        }
+      }
+    },
+    {
+      "name": "sessions",
+      "request": {
+        "path": "/Sessions"
+      },
+      "records": "",
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "Id"
+        },
+        "user_id": {
+          "type": "string",
+          "from": "UserId"
+        },
+        "user_name": {
+          "type": "string",
+          "from": "UserName"
+        },
+        "client": {
+          "type": "string",
+          "from": "Client"
+        },
+        "device_name": {
+          "type": "string",
+          "from": "DeviceName"
+        },
+        "device_id": {
+          "type": "string",
+          "from": "DeviceId"
+        },
+        "application_version": {
+          "type": "string",
+          "from": "ApplicationVersion"
+        },
+        "remote_end_point": {
+          "type": "string",
+          "from": "RemoteEndPoint"
+        },
+        "now_playing_item_id": {
+          "type": "string",
+          "from": "NowPlayingItem.Id"
+        },
+        "now_playing_item_name": {
+          "type": "string",
+          "from": "NowPlayingItem.Name"
+        },
+        "is_paused": {
+          "type": "boolean",
+          "from": "PlayState.IsPaused"
+        },
+        "play_method": {
+          "type": "string",
+          "from": "PlayState.PlayMethod"
+        },
+        "last_activity_date": {
+          "type": "timestamp",
+          "from": "LastActivityDate"
+        }
+      }
+    },
+    {
+      "name": "devices",
+      "request": {
+        "path": "/Devices"
+      },
+      "records": "Items",
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "Id"
+        },
+        "name": {
+          "type": "string",
+          "from": "Name"
+        },
+        "app_name": {
+          "type": "string",
+          "from": "AppName"
+        },
+        "app_version": {
+          "type": "string",
+          "from": "AppVersion"
+        },
+        "last_user_name": {
+          "type": "string",
+          "from": "LastUserName"
+        },
+        "last_user_id": {
+          "type": "string",
+          "from": "LastUserId"
+        },
+        "date_last_activity": {
+          "type": "timestamp",
+          "from": "DateLastActivity"
+        }
+      }
+    }
+  ]
+}

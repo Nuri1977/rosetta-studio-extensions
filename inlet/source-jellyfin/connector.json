@@ -1,0 +1,378 @@
+{
+  "inlet": 1,
+  "type": "source-jellyfin",
+  "displayName": "Jellyfin",
+  "description": "Reads the library items, libraries, users, devices, sessions and activity log of a Jellyfin server.",
+  "icon": {
+    "badge": "JF",
+    "color": "#aa5cc3"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-jellyfin",
+  "spec": {
+    "type": "object",
+    "title": "Jellyfin",
+    "required": [
+      "base_url",
+      "api_key"
+    ],
+    "properties": {
+      "base_url": {
+        "type": "string",
+        "title": "Jellyfin address",
+        "description": "The address you open Jellyfin at, such as https://media.example.com.",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "In Jellyfin, Dashboard → API Keys → + (an administrator makes it).",
+        "secret": true,
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Activity since",
+        "description": "The first sync reads the activity log from this date (YYYY-MM-DD); later syncs read only new entries. Empty means the last 90 days.",
+        "format": "date",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "base": "{{ ((config.base_url ?? '') | trim) | match('^(.*?)/*$', 1) }}",
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.base | matches('^https?://')) }}",
+      "message": "Give the address of your Jellyfin, starting with https://."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Jellyfin API key (Dashboard → API Keys)."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}",
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "MediaBrowser Token=\"{{ vars.key }}\""
+    },
+    "error": [
+      "{{ response.title }}",
+      "{{ response.detail }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/System/Info"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Jellyfin refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Jellyfin {{ response.Version }} ({{ response.ServerName }})."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "",
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "items",
+      "request": {
+        "path": "/Items",
+        "query": {
+          "Recursive": "true",
+          "IncludeItemTypes": "Movie,Series,Season,Episode,MusicAlbum,Audio,BoxSet",
+          "Fields": "DateCreated,Genres,ProviderIds,ParentId",
+          "StartIndex": "{{ page.offset }}",
+          "Limit": 200
+        }
+      },
+      "records": "Items",
+      "paginate": {
+        "type": "offset",
+        "size": 200
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "Id"
+        },
+        "name": {
+          "type": "string",
+          "from": "Name"
+        },
+        "type": {
+          "type": "string",
+          "from": "Type"
+        },
+        "parent_id": {
+          "type": "string",
+          "from": "ParentId"
+        },
+        "series_name": {
+          "type": "string",
+          "from": "SeriesName"
+        },
+        "season_name": {
+          "type": "string",
+          "from": "SeasonName"
+        },
+        "index_number": {
+          "type": "integer",
+          "from": "IndexNumber"
+        },
+        "parent_index_number": {
+          "type": "integer",
+          "from": "ParentIndexNumber"
+        },
+        "production_year": {
+          "type": "integer",
+          "from": "ProductionYear"
+        },
+        "premiere_date": {
+          "type": "timestamp",
+          "from": "PremiereDate"
+        },
+        "run_time_ticks": {
+          "type": "integer",
+          "from": "RunTimeTicks"
+        },
+        "community_rating": {
+          "type": "number",
+          "from": "CommunityRating"
+        },
+        "official_rating": {
+          "type": "string",
+          "from": "OfficialRating"
+        },
+        "genres": {
+          "type": "json",
+          "from": "Genres"
+        },
+        "provider_ids": {
+          "type": "json",
+          "from": "ProviderIds"
+        },
+        "date_created": {
+          "type": "timestamp",
+          "from": "DateCreated"
+        }
+      }
+    },
+    {
+      "name": "libraries",
+      "request": {
+        "path": "/Library/VirtualFolders"
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "ItemId"
+        },
+        "name": {
+          "type": "string",
+          "from": "Name"
+        },
+        "collection_type": {
+          "type": "string",
+          "from": "CollectionType"
+        },
+        "locations": {
+          "type": "json",
+          "from": "Locations"
+        }
+      }
+    },
+    {
+      "name": "users",
+      "request": {
+        "path": "/Users"
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "Id"
+        },
+        "name": {
+          "type": "string",
+          "from": "Name"
+        },
+        "has_password": {
+          "type": "boolean",
+          "from": "HasPassword"
+        },
+        "is_administrator": {
+          "type": "boolean",
+          "from": "Policy.IsAdministrator"
+        },
+        "is_disabled": {
+          "type": "boolean",
+          "from": "Policy.IsDisabled"
+        },
+        "last_login_date": {
+          "type": "timestamp",
+          "from": "LastLoginDate"
+        },
+        "last_activity_date": {
+          "type": "timestamp",
+          "from": "LastActivityDate"
+        }
+      }
+    },
+    {
+      "name": "devices",
+      "request": {
+        "path": "/Devices"
+      },
+      "records": "Items",
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "Id"
+        },
+        "name": {
+          "type": "string",
+          "from": "Name"
+        },
+        "app_name": {
+          "type": "string",
+          "from": "AppName"
+        },
+        "app_version": {
+          "type": "string",
+          "from": "AppVersion"
+        },
+        "last_user_id": {
+          "type": "string",
+          "from": "LastUserId"
+        },
+        "last_user_name": {
+          "type": "string",
+          "from": "LastUserName"
+        },
+        "date_last_activity": {
+          "type": "timestamp",
+          "from": "DateLastActivity"
+        }
+      }
+    },
+    {
+      "name": "sessions",
+      "request": {
+        "path": "/Sessions"
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "Id"
+        },
+        "user_id": {
+          "type": "string",
+          "from": "UserId"
+        },
+        "user_name": {
+          "type": "string",
+          "from": "UserName"
+        },
+        "client": {
+          "type": "string",
+          "from": "Client"
+        },
+        "device_name": {
+          "type": "string",
+          "from": "DeviceName"
+        },
+        "device_id": {
+          "type": "string",
+          "from": "DeviceId"
+        },
+        "application_version": {
+          "type": "string",
+          "from": "ApplicationVersion"
+        },
+        "last_activity_date": {
+          "type": "timestamp",
+          "from": "LastActivityDate"
+        },
+        "now_playing_item_id": {
+          "type": "string",
+          "from": "NowPlayingItem.Id"
+        },
+        "now_playing_item_name": {
+          "type": "string",
+          "from": "NowPlayingItem.Name"
+        }
+      }
+    },
+    {
+      "name": "activity_log",
+      "request": {
+        "path": "/System/ActivityLog/Entries",
+        "query": {
+          "minDate": "{{ start | iso }}",
+          "startIndex": "{{ page.offset }}",
+          "limit": 200
+        }
+      },
+      "records": "Items",
+      "paginate": {
+        "type": "offset",
+        "size": 200
+      },
+      "incremental": {
+        "cursor": "date",
+        "start": "{{ config.start_date or (now | minus('90d') | date) }}"
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "Id"
+        },
+        "name": {
+          "type": "string",
+          "from": "Name"
+        },
+        "type": {
+          "type": "string",
+          "from": "Type"
+        },
+        "date": {
+          "type": "timestamp",
+          "from": "Date"
+        },
+        "user_id": {
+          "type": "string",
+          "from": "UserId"
+        },
+        "item_id": {
+          "type": "string",
+          "from": "ItemId"
+        },
+        "severity": {
+          "type": "string",
+          "from": "Severity"
+        },
+        "short_overview": {
+          "type": "string",
+          "from": "ShortOverview"
+        },
+        "overview": {
+          "type": "string",
+          "from": "Overview"
+        }
+      }
+    }
+  ]
+}

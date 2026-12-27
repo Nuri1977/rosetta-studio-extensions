@@ -1,0 +1,316 @@
+{
+  "inlet": 1,
+  "type": "source-argo-cd",
+  "displayName": "Argo CD",
+  "description": "Reads the applications, their deployment history, projects, clusters and repositories of an Argo CD server.",
+  "icon": {
+    "badge": "AR",
+    "color": "#ef7b4d"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-argo-cd",
+  "spec": {
+    "type": "object",
+    "title": "Argo CD",
+    "required": [
+      "base_url",
+      "api_token"
+    ],
+    "properties": {
+      "base_url": {
+        "type": "string",
+        "title": "Argo CD address",
+        "description": "The address you open the Argo CD web interface at, such as https://argocd.example.com.",
+        "order": 0
+      },
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "In Argo CD, Settings → Accounts → an account with the apiKey capability → Generate New (or argocd account generate-token). Read access to applications, projects, clusters and repositories is enough.",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "base": "{{ ((config.base_url ?? '') | trim) | match('^(.*?)(/api(/v1)?)?/*$', 1) }}",
+    "token": "{{ (config.api_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.base | matches('^https?://')) }}",
+      "message": "Give the address of your Argo CD, starting with https://."
+    },
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste an Argo CD API token (Settings → Accounts → Generate New)."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}/api/v1",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/session/userinfo"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Argo CD refused the API token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "fail": [
+      {
+        "when": "{{ not response.loggedIn }}",
+        "message": "Argo CD did not sign in with the API token."
+      }
+    ],
+    "success": "Connected to Argo CD as {{ response.username }}."
+  },
+  "defaults": {
+    "records": "items",
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "applications",
+      "request": {
+        "path": "/applications"
+      },
+      "primaryKey": "uid",
+      "columns": {
+        "name": {
+          "type": "string",
+          "from": "metadata.name"
+        },
+        "namespace": {
+          "type": "string",
+          "from": "metadata.namespace"
+        },
+        "uid": {
+          "type": "string",
+          "from": "metadata.uid"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "metadata.creationTimestamp"
+        },
+        "project": {
+          "type": "string",
+          "from": "spec.project"
+        },
+        "repo_url": {
+          "type": "string",
+          "from": "spec.source.repoURL"
+        },
+        "source_path": {
+          "type": "string",
+          "from": "spec.source.path"
+        },
+        "chart": {
+          "type": "string",
+          "from": "spec.source.chart"
+        },
+        "target_revision": {
+          "type": "string",
+          "from": "spec.source.targetRevision"
+        },
+        "sources": {
+          "type": "json",
+          "from": "spec.sources"
+        },
+        "destination_server": {
+          "type": "string",
+          "from": "spec.destination.server"
+        },
+        "destination_name": {
+          "type": "string",
+          "from": "spec.destination.name"
+        },
+        "destination_namespace": {
+          "type": "string",
+          "from": "spec.destination.namespace"
+        },
+        "sync_policy": {
+          "type": "json",
+          "from": "spec.syncPolicy"
+        },
+        "sync_status": {
+          "type": "string",
+          "from": "status.sync.status"
+        },
+        "sync_revision": {
+          "type": "string",
+          "from": "status.sync.revision"
+        },
+        "health_status": {
+          "type": "string",
+          "from": "status.health.status"
+        },
+        "operation_phase": {
+          "type": "string",
+          "from": "status.operationState.phase"
+        },
+        "operation_finished_at": {
+          "type": "timestamp",
+          "from": "status.operationState.finishedAt"
+        },
+        "reconciled_at": {
+          "type": "timestamp",
+          "from": "status.reconciledAt"
+        }
+      }
+    },
+    {
+      "name": "application_history",
+      "request": {
+        "path": "/applications"
+      },
+      "records": {
+        "path": "items",
+        "each": "status.history"
+      },
+      "primaryKey": [
+        "application_uid",
+        "id"
+      ],
+      "columns": {
+        "application_uid": {
+          "type": "string",
+          "value": "{{ parent.metadata.uid }}"
+        },
+        "application_name": {
+          "type": "string",
+          "value": "{{ parent.metadata.name }}"
+        },
+        "id": "integer",
+        "revision": "string",
+        "revisions": "json",
+        "deployed_at": {
+          "type": "timestamp",
+          "from": "deployedAt"
+        },
+        "deploy_started_at": {
+          "type": "timestamp",
+          "from": "deployStartedAt"
+        },
+        "repo_url": {
+          "type": "string",
+          "from": "source.repoURL"
+        },
+        "target_revision": {
+          "type": "string",
+          "from": "source.targetRevision"
+        },
+        "initiated_by": {
+          "type": "json",
+          "from": "initiatedBy"
+        }
+      }
+    },
+    {
+      "name": "projects",
+      "request": {
+        "path": "/projects"
+      },
+      "primaryKey": "uid",
+      "columns": {
+        "name": {
+          "type": "string",
+          "from": "metadata.name"
+        },
+        "namespace": {
+          "type": "string",
+          "from": "metadata.namespace"
+        },
+        "uid": {
+          "type": "string",
+          "from": "metadata.uid"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "metadata.creationTimestamp"
+        },
+        "description": {
+          "type": "string",
+          "from": "spec.description"
+        },
+        "source_repos": {
+          "type": "json",
+          "from": "spec.sourceRepos"
+        },
+        "destinations": {
+          "type": "json",
+          "from": "spec.destinations"
+        }
+      }
+    },
+    {
+      "name": "clusters",
+      "request": {
+        "path": "/clusters"
+      },
+      "primaryKey": "server",
+      "columns": {
+        "server": "string",
+        "name": "string",
+        "project": "string",
+        "namespaces": "json",
+        "connection_status": {
+          "type": "string",
+          "from": "connectionState.status"
+        },
+        "connection_message": {
+          "type": "string",
+          "from": "connectionState.message"
+        },
+        "server_version": {
+          "type": "string",
+          "from": "info.serverVersion"
+        },
+        "applications_count": {
+          "type": "integer",
+          "from": "info.applicationsCount"
+        },
+        "labels": "json"
+      }
+    },
+    {
+      "name": "repositories",
+      "request": {
+        "path": "/repositories"
+      },
+      "primaryKey": "repo",
+      "columns": {
+        "repo": "string",
+        "type": "string",
+        "name": "string",
+        "project": "string",
+        "connection_status": {
+          "type": "string",
+          "from": "connectionState.status"
+        },
+        "connection_message": {
+          "type": "string",
+          "from": "connectionState.message"
+        },
+        "connection_attempted_at": {
+          "type": "timestamp",
+          "from": "connectionState.attemptedAt"
+        }
+      }
+    }
+  ]
+}

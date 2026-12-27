@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-frappe-helpdesk",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Frappe Helpdesk",
+  "description": "A Frappe Helpdesk source for Rosetta Inlet: reads the tickets, agents, teams, customers and knowledge base articles of a Frappe Helpdesk site.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

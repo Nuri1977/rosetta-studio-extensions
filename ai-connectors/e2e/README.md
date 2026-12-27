@@ -1,6 +1,6 @@
 # AI connectors app test
 
-`ai-connectors.spec.ts` and `ai-connectors.chat.ts` run the AI connectors in the Rosetta Studio desktop app with Studio's own Playwright fixtures. They are not part of Studio: they are copied into a checkout of `rosettadb/dbt-studio` and run there.
+`ai-connectors.spec.ts` runs the AI connectors core in the Rosetta Studio desktop app with Studio's own Playwright fixtures. It is not part of Studio: it is copied into a checkout of `rosettadb/dbt-studio` and run there.
 
 ```bash
 git clone --depth 1 -b dev https://github.com/rosettadb/dbt-studio studio && cd studio
@@ -15,11 +15,5 @@ On Linux without a desktop, run the last line under `dbus-run-session` with an u
 
 What it checks, with a screenshot each (in `AI_CONNECTORS_EVIDENCE_DIR`, default `test-results/ai-connectors`):
 
-1. Settings → Extensions lists both extensions.
-2. The AI connectors page: a folder added and Local files switched on (Connected).
-3. Settings → AI Settings → MCP Servers lists Local files.
-4. Studio's MCP client connects to it and lists its tools.
-5. With `GEMINI_API_KEY` or `NVIDIA_NIM_API_KEY` set: the provider is added and switched on (the provider dialog is not screenshotted).
-6. The assistant answers a question that only the connector can answer (a file name inside the demo project).
-
-Keep `--trace off` when a key is set, so the key is not stored in a trace.
+1. Settings → Extensions lists the core.
+2. The AI connectors page opens.

@@ -1,0 +1,294 @@
+{
+  "inlet": 1,
+  "type": "source-navidrome",
+  "displayName": "Navidrome",
+  "description": "Reads the artists, albums, songs, playlists and genres of a Navidrome music server through the Subsonic API.",
+  "icon": {
+    "badge": "ND",
+    "color": "#3f51b5"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-navidrome",
+  "spec": {
+    "type": "object",
+    "title": "Navidrome",
+    "required": [
+      "url",
+      "username",
+      "password"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Navidrome address",
+        "description": "The address of your Navidrome server, such as https://music.example.com.",
+        "order": 0
+      },
+      "username": {
+        "type": "string",
+        "title": "Username",
+        "description": "A Navidrome user.",
+        "order": 1
+      },
+      "password": {
+        "type": "string",
+        "title": "Password",
+        "description": "That user's password. Only a salted hash of it is sent, as the Subsonic API asks.",
+        "secret": true,
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)(/rest)?/*$', 1) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the Navidrome address, starting with http:// or https://."
+    },
+    {
+      "when": "{{ not ((config.username ?? '') | trim) or not config.password }}",
+      "message": "Enter a Navidrome username and password."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/rest",
+    "auth": {
+      "type": "hook",
+      "name": "subsonicAuth"
+    }
+  },
+  "check": {
+    "request": {
+      "path": "/ping.view"
+    },
+    "errors": [
+      {
+        "status": 404,
+        "message": "No Subsonic API at that address."
+      }
+    ],
+    "fail": [
+      {
+        "when": "{{ subError(response) }}",
+        "message": "{{ subError(response) }}"
+      }
+    ],
+    "success": "Connected to {{ response[\"subsonic-response\"].type ?? \"a Subsonic server\" }} {{ response[\"subsonic-response\"].serverVersion ?? \"\" }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "artists",
+      "request": {
+        "path": "/getArtists.view"
+      },
+      "records": "{{ artists(response) }}",
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "album_count": {
+          "type": "integer",
+          "from": "albumCount"
+        },
+        "cover_art": {
+          "type": "string",
+          "from": "coverArt"
+        },
+        "artist_image_url": {
+          "type": "string",
+          "from": "artistImageUrl"
+        },
+        "starred": "timestamp",
+        "user_rating": {
+          "type": "integer",
+          "from": "userRating"
+        },
+        "music_brainz_id": {
+          "type": "string",
+          "from": "musicBrainzId"
+        },
+        "sort_name": {
+          "type": "string",
+          "from": "sortName"
+        }
+      }
+    },
+    {
+      "name": "albums",
+      "request": {
+        "path": "/getAlbumList2.view",
+        "query": {
+          "type": "alphabeticalByName",
+          "size": 500,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "records": "{{ sub(response, 'albumList2.album') }}",
+      "paginate": {
+        "type": "offset",
+        "size": 500
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "artist": "string",
+        "artist_id": {
+          "type": "string",
+          "from": "artistId"
+        },
+        "cover_art": {
+          "type": "string",
+          "from": "coverArt"
+        },
+        "song_count": {
+          "type": "integer",
+          "from": "songCount"
+        },
+        "duration": "integer",
+        "play_count": {
+          "type": "integer",
+          "from": "playCount"
+        },
+        "created": "timestamp",
+        "starred": "timestamp",
+        "played": "timestamp",
+        "year": "integer",
+        "genre": "string",
+        "user_rating": {
+          "type": "integer",
+          "from": "userRating"
+        },
+        "is_compilation": {
+          "type": "boolean",
+          "from": "isCompilation"
+        },
+        "music_brainz_id": {
+          "type": "string",
+          "from": "musicBrainzId"
+        },
+        "sort_name": {
+          "type": "string",
+          "from": "sortName"
+        }
+      }
+    },
+    {
+      "name": "songs",
+      "request": {
+        "path": "/search3.view",
+        "query": {
+          "query": "\"\"",
+          "artistCount": 0,
+          "albumCount": 0,
+          "songCount": 500,
+          "songOffset": "{{ page.offset }}"
+        }
+      },
+      "records": "{{ sub(response, 'searchResult3.song') }}",
+      "paginate": {
+        "type": "offset",
+        "size": 500
+      },
+      "columns": {
+        "id": "string",
+        "parent": "string",
+        "title": "string",
+        "album": "string",
+        "album_id": {
+          "type": "string",
+          "from": "albumId"
+        },
+        "artist": "string",
+        "artist_id": {
+          "type": "string",
+          "from": "artistId"
+        },
+        "track": "integer",
+        "disc_number": {
+          "type": "integer",
+          "from": "discNumber"
+        },
+        "year": "integer",
+        "genre": "string",
+        "size": "integer",
+        "content_type": {
+          "type": "string",
+          "from": "contentType"
+        },
+        "suffix": "string",
+        "duration": "integer",
+        "bit_rate": {
+          "type": "integer",
+          "from": "bitRate"
+        },
+        "path": "string",
+        "play_count": {
+          "type": "integer",
+          "from": "playCount"
+        },
+        "played": "timestamp",
+        "created": "timestamp",
+        "starred": "timestamp",
+        "user_rating": {
+          "type": "integer",
+          "from": "userRating"
+        },
+        "bpm": "integer",
+        "music_brainz_id": {
+          "type": "string",
+          "from": "musicBrainzId"
+        }
+      }
+    },
+    {
+      "name": "playlists",
+      "request": {
+        "path": "/getPlaylists.view"
+      },
+      "records": "{{ sub(response, 'playlists.playlist') }}",
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "comment": "string",
+        "owner": "string",
+        "public": "boolean",
+        "song_count": {
+          "type": "integer",
+          "from": "songCount"
+        },
+        "duration": "integer",
+        "created": "timestamp",
+        "changed": "timestamp",
+        "cover_art": {
+          "type": "string",
+          "from": "coverArt"
+        }
+      }
+    },
+    {
+      "name": "genres",
+      "request": {
+        "path": "/getGenres.view"
+      },
+      "records": "{{ sub(response, 'genres.genre') }}",
+      "primaryKey": "value",
+      "columns": {
+        "value": "string",
+        "song_count": {
+          "type": "integer",
+          "from": "songCount"
+        },
+        "album_count": {
+          "type": "integer",
+          "from": "albumCount"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,259 @@
+{
+  "inlet": 1,
+  "type": "source-tapfiliate",
+  "displayName": "Tapfiliate",
+  "description": "Reads the programs, affiliates, affiliate groups, customers, conversions, commissions and payments of a Tapfiliate account.",
+  "icon": {
+    "badge": "TF",
+    "color": "#4a90e2"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-tapfiliate",
+  "spec": {
+    "type": "object",
+    "title": "Tapfiliate",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "In Tapfiliate, your profile menu → Settings → API key. It reads the whole account.",
+        "secret": true,
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read conversions made on or after this day. Leave empty to read them all.",
+        "format": "date",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a Tapfiliate API key (Settings → API key)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.tapfiliate.com/1.6",
+    "auth": {
+      "type": "header",
+      "name": "X-Api-Key",
+      "value": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.errors[0].message }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/programs/"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Tapfiliate refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Tapfiliate ({{ response | length }} programs)."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "",
+    "paginate": {
+      "type": "link_header"
+    }
+  },
+  "streams": [
+    {
+      "name": "programs",
+      "request": {
+        "path": "/programs/"
+      },
+      "columns": {
+        "id": "string",
+        "title": "string",
+        "currency": "string",
+        "cookie_time": "integer",
+        "default_landing_page_url": "string",
+        "recurring": "boolean",
+        "recurring_cap": "integer",
+        "recurring_period_days": "integer",
+        "category": {
+          "type": "string",
+          "from": "program_category.name"
+        }
+      }
+    },
+    {
+      "name": "affiliates",
+      "request": {
+        "path": "/affiliates/"
+      },
+      "columns": {
+        "id": "string",
+        "firstname": "string",
+        "lastname": "string",
+        "email": "string",
+        "company_name": {
+          "type": "string",
+          "from": "company.name"
+        },
+        "country": {
+          "type": "string",
+          "from": "address.country.code"
+        },
+        "parent_id": "string",
+        "affiliate_group_id": "string",
+        "meta_data": {
+          "type": "json",
+          "from": "meta_data"
+        },
+        "custom_fields": {
+          "type": "json",
+          "from": "custom_fields"
+        },
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "name": "affiliate_groups",
+      "request": {
+        "path": "/affiliate-groups/"
+      },
+      "columns": {
+        "id": "string",
+        "title": "string",
+        "affiliate_count": "integer"
+      }
+    },
+    {
+      "name": "customers",
+      "request": {
+        "path": "/customers/"
+      },
+      "columns": {
+        "id": "integer",
+        "customer_id": "string",
+        "status": "string",
+        "program_id": {
+          "type": "string",
+          "from": "program.id"
+        },
+        "affiliate_id": {
+          "type": "string",
+          "from": "affiliate.id"
+        },
+        "meta_data": {
+          "type": "json",
+          "from": "meta_data"
+        },
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "name": "conversions",
+      "request": {
+        "path": "/conversions/",
+        "query": {
+          "date_from": "{{ start | date }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "external_id": "string",
+        "amount": "number",
+        "program_id": {
+          "type": "string",
+          "from": "program.id"
+        },
+        "currency": {
+          "type": "string",
+          "from": "program.currency"
+        },
+        "affiliate_id": {
+          "type": "string",
+          "from": "affiliate.id"
+        },
+        "customer_id": {
+          "type": "string",
+          "from": "customer.customer_id"
+        },
+        "click": {
+          "type": "json",
+          "from": "click"
+        },
+        "commissions": {
+          "type": "json",
+          "from": "commissions"
+        },
+        "meta_data": {
+          "type": "json",
+          "from": "meta_data"
+        },
+        "warnings": {
+          "type": "json",
+          "from": "warnings"
+        },
+        "created_at": "timestamp"
+      },
+      "incremental": {
+        "cursor": "created_at",
+        "start": "{{ config.start_date ?? null }}",
+        "filter": true
+      }
+    },
+    {
+      "name": "commissions",
+      "request": {
+        "path": "/commissions/"
+      },
+      "columns": {
+        "id": "integer",
+        "amount": "number",
+        "currency": "string",
+        "approved": "boolean",
+        "final": "boolean",
+        "kind": "string",
+        "commission_type": "string",
+        "conversion_sub_amount": "number",
+        "comment": "string",
+        "affiliate_id": {
+          "type": "string",
+          "from": "affiliate.id"
+        },
+        "conversion_id": {
+          "type": "integer",
+          "from": "conversion.id"
+        },
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "name": "payments",
+      "request": {
+        "path": "/payments/"
+      },
+      "columns": {
+        "id": "integer",
+        "amount": "number",
+        "currency": "string",
+        "affiliate_id": {
+          "type": "string",
+          "from": "affiliate.id"
+        },
+        "created_at": "timestamp"
+      }
+    }
+  ]
+}

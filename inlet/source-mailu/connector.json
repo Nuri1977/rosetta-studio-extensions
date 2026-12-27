@@ -1,0 +1,165 @@
+{
+  "inlet": 1,
+  "type": "source-mailu",
+  "displayName": "Mailu",
+  "description": "Reads the domains, users, aliases, alternative domains and relays of a Mailu mail server.",
+  "icon": {
+    "badge": "ML",
+    "color": "#1f6fb2"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-mailu",
+  "spec": {
+    "type": "object",
+    "title": "Mailu",
+    "required": [
+      "url",
+      "api_token"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Mailu address",
+        "description": "The address of your Mailu server, such as https://mail.example.com.",
+        "order": 0
+      },
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "The API_TOKEN set in mailu.env (with API=true). It reads and changes everything, so keep it safe; this source only reads.",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "base": "{{ (config.url ?? '') | trim | replace('/api/v1', '') | match('^(https?://[^/?#]+(/[^?#]*[^/?#])?)/*$', 1) }}",
+    "key": "{{ (config.api_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.base }}",
+      "message": "Fill in the address of your Mailu server, starting with https://."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste the API_TOKEN from mailu.env."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}/api/v1",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/domain"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Mailu refused the API token ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 404,
+        "message": "No Mailu API at that address; set API=true in mailu.env."
+      }
+    ],
+    "success": "Connected to Mailu at {{ vars.base }} ({{ response | length }} domains)."
+  },
+  "defaults": {
+    "records": "",
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "domains",
+      "primaryKey": "name",
+      "request": {
+        "path": "/domain"
+      },
+      "columns": {
+        "name": "string",
+        "comment": "string",
+        "max_users": "integer",
+        "max_aliases": "integer",
+        "max_quota_bytes": "integer",
+        "signup_enabled": "boolean",
+        "alternatives": "json"
+      }
+    },
+    {
+      "name": "users",
+      "primaryKey": "email",
+      "request": {
+        "path": "/user"
+      },
+      "columns": {
+        "email": "string",
+        "displayed_name": "string",
+        "comment": "string",
+        "enabled": "boolean",
+        "global_admin": "boolean",
+        "quota_bytes": "integer",
+        "quota_bytes_used": "integer",
+        "enable_imap": "boolean",
+        "enable_pop": "boolean",
+        "allow_spoofing": "boolean",
+        "forward_enabled": "boolean",
+        "forward_destination": "json",
+        "forward_keep": "boolean",
+        "reply_enabled": "boolean",
+        "spam_enabled": "boolean",
+        "spam_mark_as_read": "boolean",
+        "spam_threshold": "integer",
+        "change_pw_next_login": "boolean"
+      }
+    },
+    {
+      "name": "aliases",
+      "primaryKey": "email",
+      "request": {
+        "path": "/alias"
+      },
+      "columns": {
+        "email": "string",
+        "destination": "json",
+        "wildcard": "boolean",
+        "comment": "string"
+      }
+    },
+    {
+      "name": "alternative_domains",
+      "primaryKey": "name",
+      "request": {
+        "path": "/alternative"
+      },
+      "columns": {
+        "name": "string",
+        "domain": "string"
+      }
+    },
+    {
+      "name": "relays",
+      "primaryKey": "name",
+      "request": {
+        "path": "/relay"
+      },
+      "columns": {
+        "name": "string",
+        "smtp": "string",
+        "comment": "string"
+      }
+    }
+  ]
+}

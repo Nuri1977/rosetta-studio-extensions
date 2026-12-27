@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-buddy",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Buddy.Works",
+  "description": "A Buddy.Works source for Rosetta Inlet: reads the projects, pipelines, executions, members and groups of a Buddy.Works workspace.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

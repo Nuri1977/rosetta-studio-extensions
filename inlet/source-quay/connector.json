@@ -1,0 +1,263 @@
+{
+  "inlet": 1,
+  "type": "source-quay",
+  "displayName": "Quay",
+  "description": "Reads the repositories, tags, members, teams, robot accounts and usage logs of a Quay organization (quay.io or Red Hat Quay).",
+  "icon": {
+    "badge": "QU",
+    "color": "#40b4e5"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-quay",
+  "spec": {
+    "type": "object",
+    "title": "Quay",
+    "required": [
+      "organization",
+      "api_token"
+    ],
+    "properties": {
+      "base_url": {
+        "type": "string",
+        "title": "Quay address",
+        "description": "https://quay.io, or the address of your own Red Hat Quay registry.",
+        "default": "https://quay.io",
+        "order": 0
+      },
+      "organization": {
+        "type": "string",
+        "title": "Organization",
+        "description": "The organization to read, as it shows in its address (quay.io/organization/<name>).",
+        "order": 1
+      },
+      "api_token": {
+        "type": "string",
+        "title": "OAuth access token",
+        "description": "In the organization, Applications → Create New Application → Generate Token, with the scopes Administer Organization, View all visible repositories and Read User Information.",
+        "secret": true,
+        "order": 2
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Logs since",
+        "description": "The first sync reads usage logs from this date (YYYY-MM-DD); later syncs read only new ones. Empty means the last 30 days.",
+        "format": "date",
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "base": "{{ ((config.base_url ?? 'https://quay.io') | trim) | match('^(.*?)(/api(/v1)?)?/*$', 1) }}",
+    "org": "{{ ((config.organization ?? '') | trim) | match('^(.*/)?([^/]+?)/*$', 2) }}",
+    "token": "{{ (config.api_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.base | matches('^https?://')) }}",
+      "message": "Give the Quay address, starting with https:// (https://quay.io for the hosted service)."
+    },
+    {
+      "when": "{{ not vars.org }}",
+      "message": "Give the name of the Quay organization to read."
+    },
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste an OAuth access token from one of the organization's applications."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}/api/v1",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.error_message }}",
+      "{{ response.detail }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/organization/{{ vars.org | urlencode }}"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Quay refused the access token ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 404,
+        "message": "Quay has no organization {{ vars.org }} that this token can see."
+      }
+    ],
+    "success": "Connected to the Quay organization {{ response.name }}."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "repositories",
+      "request": {
+        "path": "/repository",
+        "query": {
+          "namespace": "{{ vars.org }}",
+          "last_modified": "true",
+          "popularity": "true",
+          "next_page": "{{ page.token }}"
+        }
+      },
+      "records": "repositories",
+      "primaryKey": "name",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.next_page }}"
+      },
+      "columns": {
+        "namespace": "string",
+        "name": "string",
+        "description": "string",
+        "is_public": "boolean",
+        "kind": "string",
+        "state": "string",
+        "last_modified": "timestamp",
+        "popularity": "number",
+        "is_starred": "boolean"
+      }
+    },
+    {
+      "name": "tags",
+      "request": {
+        "path": "/repository/{{ vars.org | urlencode }}/{{ slice.parent.name | urlencode }}/tag/",
+        "query": {
+          "limit": 100,
+          "page": "{{ page.number }}",
+          "onlyActiveTags": "true"
+        }
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "repositories"
+      },
+      "records": "tags",
+      "primaryKey": [
+        "repository",
+        "name"
+      ],
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "stop": "{{ not response.has_additional }}"
+      },
+      "columns": {
+        "repository": {
+          "type": "string",
+          "value": "{{ slice.parent.name }}"
+        },
+        "name": "string",
+        "manifest_digest": "string",
+        "is_manifest_list": "boolean",
+        "size": "integer",
+        "reversion": "boolean",
+        "start_ts": "timestamp",
+        "end_ts": "timestamp",
+        "last_modified": "timestamp",
+        "expiration": "timestamp"
+      }
+    },
+    {
+      "name": "members",
+      "request": {
+        "path": "/organization/{{ vars.org | urlencode }}/members"
+      },
+      "records": "members",
+      "primaryKey": "name",
+      "columns": {
+        "name": "string",
+        "kind": "string",
+        "teams": "json",
+        "repositories": "json"
+      }
+    },
+    {
+      "name": "teams",
+      "request": {
+        "path": "/organization/{{ vars.org | urlencode }}"
+      },
+      "records": "{{ response.teams | values }}",
+      "primaryKey": "name",
+      "columns": {
+        "name": "string",
+        "description": "string",
+        "role": "string",
+        "member_count": "integer",
+        "repo_count": "integer",
+        "can_view": "boolean",
+        "is_synced": "boolean"
+      }
+    },
+    {
+      "name": "robots",
+      "request": {
+        "path": "/organization/{{ vars.org | urlencode }}/robots",
+        "query": {
+          "permissions": "true"
+        }
+      },
+      "records": "robots",
+      "primaryKey": "name",
+      "columns": {
+        "name": "string",
+        "description": "string",
+        "created": "timestamp",
+        "last_accessed": "timestamp",
+        "teams": "json",
+        "repositories": "json"
+      }
+    },
+    {
+      "name": "logs",
+      "request": {
+        "path": "/organization/{{ vars.org | urlencode }}/logs",
+        "query": {
+          "starttime": "{{ start | date | match('^([0-9]+)-([0-9]+)-([0-9]+)', 2) }}/{{ start | date | match('^([0-9]+)-([0-9]+)-([0-9]+)', 3) }}/{{ start | date | match('^([0-9]+)-([0-9]+)-([0-9]+)', 1) }}",
+          "endtime": "{{ now | date | match('^([0-9]+)-([0-9]+)-([0-9]+)', 2) }}/{{ now | date | match('^([0-9]+)-([0-9]+)-([0-9]+)', 3) }}/{{ now | date | match('^([0-9]+)-([0-9]+)-([0-9]+)', 1) }}",
+          "next_page": "{{ page.token }}"
+        }
+      },
+      "records": "logs",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.next_page }}"
+      },
+      "incremental": {
+        "cursor": "datetime",
+        "start": "{{ config.start_date or (now | minus('30d') | date) }}",
+        "filter": true
+      },
+      "columns": {
+        "datetime": "timestamp",
+        "kind": "string",
+        "ip": "string",
+        "performer_name": {
+          "type": "string",
+          "from": "performer.name"
+        },
+        "performer_kind": {
+          "type": "string",
+          "from": "performer.kind"
+        },
+        "namespace_name": {
+          "type": "string",
+          "from": "namespace.name"
+        },
+        "metadata": "json"
+      }
+    }
+  ]
+}

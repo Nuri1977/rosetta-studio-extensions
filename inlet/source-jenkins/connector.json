@@ -1,0 +1,265 @@
+{
+  "inlet": 1,
+  "type": "source-jenkins",
+  "displayName": "Jenkins",
+  "description": "Reads the jobs, recent builds, agents (nodes), views and build queue of a Jenkins server.",
+  "icon": {
+    "badge": "JE",
+    "color": "#d33833"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-jenkins",
+  "spec": {
+    "type": "object",
+    "title": "Jenkins",
+    "required": [
+      "base_url",
+      "username",
+      "api_token"
+    ],
+    "properties": {
+      "base_url": {
+        "type": "string",
+        "title": "Jenkins address",
+        "description": "The address you open Jenkins at, such as https://jenkins.example.com or https://ci.example.com/jenkins.",
+        "order": 0
+      },
+      "username": {
+        "type": "string",
+        "title": "User name",
+        "description": "The Jenkins user the API token belongs to.",
+        "order": 1
+      },
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "In Jenkins, your name (top right) → Security → API Token → Add new token. The user needs Overall/Read and Job/Read.",
+        "secret": true,
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "base": "{{ ((config.base_url ?? '') | trim) | match('^(.*?)/*$', 1) }}",
+    "user": "{{ (config.username ?? '') | trim }}",
+    "token": "{{ (config.api_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.base | matches('^https?://')) }}",
+      "message": "Give the address of your Jenkins, starting with https://."
+    },
+    {
+      "when": "{{ not vars.user }}",
+      "message": "Give the Jenkins user name the API token belongs to."
+    },
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a Jenkins API token (your name → Security → API Token)."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}",
+    "auth": {
+      "type": "basic",
+      "username": "{{ vars.user }}",
+      "password": "{{ vars.token }}"
+    }
+  },
+  "check": {
+    "request": {
+      "path": "/api/json",
+      "query": {
+        "tree": "mode,nodeName,jobs[name]"
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Jenkins refused the user name or API token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Jenkins ({{ response.jobs | length }} jobs)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "jobs",
+      "request": {
+        "path": "/api/json",
+        "query": {
+          "tree": "jobs[name,fullName,url,color,buildable,description,lastBuild[number],lastSuccessfulBuild[number],lastFailedBuild[number]]"
+        }
+      },
+      "records": "jobs",
+      "primaryKey": "name",
+      "columns": {
+        "name": "string",
+        "full_name": {
+          "type": "string",
+          "from": "fullName"
+        },
+        "url": "string",
+        "color": "string",
+        "buildable": "boolean",
+        "description": "string",
+        "job_class": {
+          "type": "string",
+          "from": "_class"
+        },
+        "last_build_number": {
+          "type": "integer",
+          "from": "lastBuild.number"
+        },
+        "last_successful_build_number": {
+          "type": "integer",
+          "from": "lastSuccessfulBuild.number"
+        },
+        "last_failed_build_number": {
+          "type": "integer",
+          "from": "lastFailedBuild.number"
+        }
+      }
+    },
+    {
+      "name": "builds",
+      "request": {
+        "path": "/job/{{ slice.parent.name | urlencode }}/api/json",
+        "query": {
+          "tree": "builds[id,number,url,displayName,result,building,duration,estimatedDuration,timestamp,queueId,builtOn]"
+        }
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "jobs",
+        "where": "{{ record.buildable != null }}"
+      },
+      "records": "builds",
+      "primaryKey": [
+        "job_name",
+        "number"
+      ],
+      "columns": {
+        "job_name": {
+          "type": "string",
+          "value": "{{ slice.parent.name }}"
+        },
+        "number": "integer",
+        "id": "string",
+        "url": "string",
+        "display_name": {
+          "type": "string",
+          "from": "displayName"
+        },
+        "result": "string",
+        "building": "boolean",
+        "duration": "integer",
+        "estimated_duration": {
+          "type": "integer",
+          "from": "estimatedDuration"
+        },
+        "timestamp": "timestamp",
+        "queue_id": {
+          "type": "integer",
+          "from": "queueId"
+        },
+        "built_on": {
+          "type": "string",
+          "from": "builtOn"
+        }
+      }
+    },
+    {
+      "name": "nodes",
+      "request": {
+        "path": "/computer/api/json",
+        "query": {
+          "tree": "computer[displayName,description,idle,offline,temporarilyOffline,offlineCauseReason,numExecutors,jnlpAgent,assignedLabels[name]]"
+        }
+      },
+      "records": "computer",
+      "primaryKey": "display_name",
+      "columns": {
+        "display_name": {
+          "type": "string",
+          "from": "displayName"
+        },
+        "description": "string",
+        "idle": "boolean",
+        "offline": "boolean",
+        "temporarily_offline": {
+          "type": "boolean",
+          "from": "temporarilyOffline"
+        },
+        "offline_cause_reason": {
+          "type": "string",
+          "from": "offlineCauseReason"
+        },
+        "num_executors": {
+          "type": "integer",
+          "from": "numExecutors"
+        },
+        "jnlp_agent": {
+          "type": "boolean",
+          "from": "jnlpAgent"
+        },
+        "labels": {
+          "type": "json",
+          "from": "assignedLabels"
+        }
+      }
+    },
+    {
+      "name": "views",
+      "request": {
+        "path": "/api/json",
+        "query": {
+          "tree": "views[name,url,description]"
+        }
+      },
+      "records": "views",
+      "primaryKey": "name",
+      "columns": {
+        "name": "string",
+        "url": "string",
+        "description": "string"
+      }
+    },
+    {
+      "name": "queue_items",
+      "request": {
+        "path": "/queue/api/json",
+        "query": {
+          "tree": "items[id,inQueueSince,why,blocked,buildable,stuck,task[name,url]]"
+        }
+      },
+      "records": "items",
+      "primaryKey": "id",
+      "columns": {
+        "id": "integer",
+        "in_queue_since": {
+          "type": "timestamp",
+          "from": "inQueueSince"
+        },
+        "why": "string",
+        "blocked": "boolean",
+        "buildable": "boolean",
+        "stuck": "boolean",
+        "task_name": {
+          "type": "string",
+          "from": "task.name"
+        },
+        "task_url": {
+          "type": "string",
+          "from": "task.url"
+        }
+      }
+    }
+  ]
+}

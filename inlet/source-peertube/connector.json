@@ -1,0 +1,301 @@
+{
+  "inlet": 1,
+  "type": "source-peertube",
+  "displayName": "PeerTube",
+  "description": "Reads the public videos, channels, playlists and comments of a PeerTube account.",
+  "icon": {
+    "badge": "PT",
+    "color": "#f1680d"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-peertube",
+  "spec": {
+    "type": "object",
+    "title": "PeerTube",
+    "required": [
+      "server_url",
+      "account"
+    ],
+    "properties": {
+      "server_url": {
+        "type": "string",
+        "title": "Server",
+        "description": "The address of the PeerTube instance, such as https://framatube.org.",
+        "order": 0
+      },
+      "account": {
+        "type": "string",
+        "title": "Account",
+        "description": "The account name, as in the account page address (/a/<name>), or name@host for an account on another instance.",
+        "order": 1
+      },
+      "comments": {
+        "type": "boolean",
+        "title": "Read comments",
+        "description": "Also read the comment threads of every video, one request per video.",
+        "default": true,
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "server": "{{ ((config.server_url ?? '') | trim) | replace('/api/v1', '') | match('^(.*?)/*$', 1) }}",
+    "account": "{{ (config.account ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.server }}",
+      "message": "Fill in the address of the PeerTube instance."
+    },
+    {
+      "when": "{{ not ((config.account ?? '') | trim) }}",
+      "message": "Fill in the account name (from its /a/<name> page)."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.server }}/api/v1",
+    "auth": {
+      "type": "none"
+    },
+    "error": [
+      "{{ response.detail }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/accounts/{{ vars.account | urlencode }}"
+    },
+    "errors": [
+      {
+        "status": [
+          404
+        ],
+        "message": "PeerTube has no account named {{ config.account | trim }} ({{ error ?? 'not found' }})."
+      }
+    ],
+    "success": "Found {{ response.displayName }} on PeerTube ({{ response.followersCount }} followers)."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "data",
+    "paginate": {
+      "type": "offset",
+      "size": 100
+    },
+    "request": {
+      "query": {
+        "start": "{{ page.offset }}",
+        "count": 100
+      }
+    }
+  },
+  "streams": [
+    {
+      "name": "videos",
+      "request": {
+        "path": "/accounts/{{ vars.account | urlencode }}/videos",
+        "query": {
+          "sort": "-publishedAt"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "uuid": "string",
+        "short_uuid": {
+          "type": "string",
+          "from": "shortUUID"
+        },
+        "name": "string",
+        "description": "string",
+        "category": {
+          "type": "string",
+          "from": "category.label"
+        },
+        "licence": {
+          "type": "string",
+          "from": "licence.label"
+        },
+        "language": {
+          "type": "string",
+          "from": "language.id"
+        },
+        "privacy": {
+          "type": "string",
+          "from": "privacy.label"
+        },
+        "nsfw": "boolean",
+        "is_live": {
+          "type": "boolean",
+          "from": "isLive"
+        },
+        "duration": "integer",
+        "views": "integer",
+        "likes": "integer",
+        "dislikes": "integer",
+        "channel_name": {
+          "type": "string",
+          "from": "channel.name"
+        },
+        "account_name": {
+          "type": "string",
+          "from": "account.name"
+        },
+        "url": "string",
+        "published_at": {
+          "type": "timestamp",
+          "from": "publishedAt"
+        },
+        "originally_published_at": {
+          "type": "timestamp",
+          "from": "originallyPublishedAt"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "video_channels",
+      "request": {
+        "path": "/accounts/{{ vars.account | urlencode }}/video-channels"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "display_name": {
+          "type": "string",
+          "from": "displayName"
+        },
+        "description": "string",
+        "support": "string",
+        "followers_count": {
+          "type": "integer",
+          "from": "followersCount"
+        },
+        "following_count": {
+          "type": "integer",
+          "from": "followingCount"
+        },
+        "is_local": {
+          "type": "boolean",
+          "from": "isLocal"
+        },
+        "host": "string",
+        "url": "string",
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "playlists",
+      "request": {
+        "path": "/accounts/{{ vars.account | urlencode }}/video-playlists"
+      },
+      "columns": {
+        "id": "integer",
+        "uuid": "string",
+        "display_name": {
+          "type": "string",
+          "from": "displayName"
+        },
+        "description": "string",
+        "privacy": {
+          "type": "string",
+          "from": "privacy.label"
+        },
+        "type": {
+          "type": "string",
+          "from": "type.label"
+        },
+        "videos_length": {
+          "type": "integer",
+          "from": "videosLength"
+        },
+        "channel_name": {
+          "type": "string",
+          "from": "videoChannel.name"
+        },
+        "url": "string",
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "comments",
+      "enabled": "{{ config.comments ?? true }}",
+      "slices": {
+        "type": "parent",
+        "stream": "videos"
+      },
+      "request": {
+        "path": "/videos/{{ slice.parent.uuid }}/comment-threads"
+      },
+      "columns": {
+        "id": "integer",
+        "video_id": {
+          "type": "integer",
+          "from": "videoId"
+        },
+        "video_uuid": {
+          "type": "string",
+          "value": "{{ slice.parent.uuid }}"
+        },
+        "thread_id": {
+          "type": "integer",
+          "from": "threadId"
+        },
+        "in_reply_to_comment_id": {
+          "type": "integer",
+          "from": "inReplyToCommentId"
+        },
+        "text": "string",
+        "is_deleted": {
+          "type": "boolean",
+          "from": "isDeleted"
+        },
+        "total_replies": {
+          "type": "integer",
+          "from": "totalReplies"
+        },
+        "account_name": {
+          "type": "string",
+          "from": "account.name"
+        },
+        "account_host": {
+          "type": "string",
+          "from": "account.host"
+        },
+        "url": "string",
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        },
+        "deleted_at": {
+          "type": "timestamp",
+          "from": "deletedAt"
+        }
+      }
+    }
+  ]
+}

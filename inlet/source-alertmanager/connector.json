@@ -1,0 +1,225 @@
+{
+  "inlet": 1,
+  "type": "source-alertmanager",
+  "displayName": "Alertmanager",
+  "description": "Reads the alerts, silences and alert groups of a Prometheus Alertmanager.",
+  "icon": {
+    "badge": "AM",
+    "color": "#e6522c"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-alertmanager",
+  "spec": {
+    "type": "object",
+    "title": "Alertmanager",
+    "required": [
+      "url"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Alertmanager address",
+        "description": "The address of your Alertmanager, such as http://alertmanager.example.com:9093.",
+        "order": 0
+      },
+      "bearer_token": {
+        "type": "string",
+        "title": "Bearer token",
+        "description": "A token for a proxy in front of Alertmanager that wants one. Leave empty when there is none.",
+        "secret": true,
+        "order": 1
+      },
+      "username": {
+        "type": "string",
+        "title": "Username",
+        "description": "For basic authentication (web.config.file or a proxy), instead of a token.",
+        "order": 2
+      },
+      "password": {
+        "type": "string",
+        "title": "Password",
+        "description": "That user's password.",
+        "secret": true,
+        "order": 3
+      },
+      "include_inactive": {
+        "type": "boolean",
+        "title": "Include silenced and inhibited alerts",
+        "description": "Read silenced and inhibited alerts too, not only active ones.",
+        "default": true,
+        "order": 4
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)(/api/v2)?/*$', 1) }}",
+    "token": "{{ (config.bearer_token ?? '') | trim }}",
+    "user": "{{ (config.username ?? '') | trim }}",
+    "pass": "{{ config.password ?? '' }}",
+    "all": "{{ config.include_inactive ?? true }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the Alertmanager address, starting with http:// or https://."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/api/v2",
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "{{ if(vars.token, concat('Bearer ', vars.token), if(vars.user, concat('Basic ', (vars.user + ':' + vars.pass) | base64), null)) }}"
+    }
+  },
+  "check": {
+    "request": {
+      "path": "/status"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Alertmanager refused the sign-in ({{ error ?? status }}); check the token or the username and password."
+      },
+      {
+        "status": 404,
+        "message": "No Alertmanager API v2 at that address."
+      }
+    ],
+    "success": "Connected to Alertmanager {{ response.versionInfo.version ?? '' }}, cluster {{ response.cluster.status ?? '' }}."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "records": ""
+  },
+  "streams": [
+    {
+      "name": "alerts",
+      "request": {
+        "path": "/alerts",
+        "query": {
+          "active": true,
+          "silenced": "{{ vars.all }}",
+          "inhibited": "{{ vars.all }}",
+          "unprocessed": "{{ vars.all }}"
+        }
+      },
+      "primaryKey": "fingerprint",
+      "columns": {
+        "fingerprint": "string",
+        "alertname": {
+          "type": "string",
+          "from": "labels.alertname"
+        },
+        "state": {
+          "type": "string",
+          "from": "status.state"
+        },
+        "labels": "json",
+        "annotations": "json",
+        "starts_at": {
+          "type": "timestamp",
+          "from": "startsAt"
+        },
+        "ends_at": {
+          "type": "timestamp",
+          "from": "endsAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        },
+        "generator_url": {
+          "type": "string",
+          "from": "generatorURL"
+        },
+        "silenced_by": {
+          "type": "json",
+          "from": "status.silencedBy"
+        },
+        "inhibited_by": {
+          "type": "json",
+          "from": "status.inhibitedBy"
+        },
+        "receivers": "json"
+      }
+    },
+    {
+      "name": "silences",
+      "request": {
+        "path": "/silences"
+      },
+      "primaryKey": "id",
+      "columns": {
+        "id": "string",
+        "state": {
+          "type": "string",
+          "from": "status.state"
+        },
+        "matchers": "json",
+        "starts_at": {
+          "type": "timestamp",
+          "from": "startsAt"
+        },
+        "ends_at": {
+          "type": "timestamp",
+          "from": "endsAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        },
+        "created_by": {
+          "type": "string",
+          "from": "createdBy"
+        },
+        "comment": "string"
+      }
+    },
+    {
+      "name": "alert_groups",
+      "request": {
+        "path": "/alerts/groups",
+        "query": {
+          "silenced": "{{ vars.all }}",
+          "inhibited": "{{ vars.all }}"
+        }
+      },
+      "records": {
+        "path": "",
+        "each": "alerts"
+      },
+      "primaryKey": [
+        "group_key",
+        "fingerprint"
+      ],
+      "columns": {
+        "group_key": {
+          "type": "string",
+          "value": "{{ parent.receiver.name }} {{ parent.labels | json }}"
+        },
+        "receiver": {
+          "type": "string",
+          "value": "{{ parent.receiver.name }}"
+        },
+        "group_labels": {
+          "type": "json",
+          "value": "{{ parent.labels }}"
+        },
+        "fingerprint": "string",
+        "alertname": {
+          "type": "string",
+          "from": "labels.alertname"
+        },
+        "state": {
+          "type": "string",
+          "from": "status.state"
+        }
+      }
+    }
+  ]
+}

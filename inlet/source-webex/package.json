@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-webex",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Webex",
+  "description": "A Webex source for Rosetta Inlet: reads the spaces, teams, space memberships, meetings and recordings that a Webex user or bot can see.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

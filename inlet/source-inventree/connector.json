@@ -1,0 +1,243 @@
+{
+  "inlet": 1,
+  "type": "source-inventree",
+  "displayName": "InvenTree",
+  "description": "Reads the parts, categories, stock items, locations, companies and purchase and sales orders of an InvenTree server.",
+  "icon": {
+    "badge": "IT",
+    "color": "#1d7a46"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-inventree",
+  "spec": {
+    "type": "object",
+    "title": "InvenTree",
+    "required": [
+      "url",
+      "token"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "InvenTree address",
+        "description": "The address of your InvenTree server, such as https://inventree.example.com.",
+        "order": 0
+      },
+      "token": {
+        "type": "string",
+        "title": "API token",
+        "description": "An API token, made under User settings, API tokens (it starts with inv-).",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)(/api)?/*$', 1) }}",
+    "token": "{{ (config.token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the InvenTree address, starting with http:// or https://."
+    },
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Enter an InvenTree API token."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/api",
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "{{ concat('Token ', vars.token) }}"
+    },
+    "error": [
+      "{{ response.detail }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/user/me/"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "InvenTree refused the token ({{ error ?? 'invalid token' }})."
+      },
+      {
+        "status": 404,
+        "message": "No InvenTree API at that address."
+      }
+    ],
+    "success": "Signed in to InvenTree as {{ response.username }}."
+  },
+  "defaults": {
+    "request": {
+      "query": {
+        "limit": 100,
+        "offset": "{{ page.offset }}"
+      }
+    },
+    "records": "results",
+    "paginate": {
+      "type": "offset",
+      "size": 100,
+      "stop": "{{ not response.next }}"
+    },
+    "primaryKey": "pk"
+  },
+  "streams": [
+    {
+      "name": "part_categories",
+      "request": {
+        "path": "/part/category/"
+      },
+      "columns": {
+        "pk": "integer",
+        "name": "string",
+        "description": "string",
+        "parent": "integer",
+        "pathstring": "string",
+        "level": "integer",
+        "part_count": "integer",
+        "structural": "boolean",
+        "default_location": "integer"
+      }
+    },
+    {
+      "name": "parts",
+      "request": {
+        "path": "/part/"
+      },
+      "columns": {
+        "pk": "integer",
+        "name": "string",
+        "ipn": {
+          "type": "string",
+          "from": "IPN"
+        },
+        "description": "string",
+        "revision": "string",
+        "keywords": "string",
+        "category": "integer",
+        "units": "string",
+        "active": "boolean",
+        "assembly": "boolean",
+        "component": "boolean",
+        "purchaseable": "boolean",
+        "salable": "boolean",
+        "trackable": "boolean",
+        "virtual": "boolean",
+        "in_stock": "number",
+        "minimum_stock": "number",
+        "creation_date": "date"
+      }
+    },
+    {
+      "name": "stock_locations",
+      "request": {
+        "path": "/stock/location/"
+      },
+      "columns": {
+        "pk": "integer",
+        "name": "string",
+        "description": "string",
+        "parent": "integer",
+        "pathstring": "string",
+        "level": "integer",
+        "items": "integer",
+        "structural": "boolean",
+        "external": "boolean"
+      }
+    },
+    {
+      "name": "stock_items",
+      "request": {
+        "path": "/stock/"
+      },
+      "columns": {
+        "pk": "integer",
+        "part": "integer",
+        "quantity": "number",
+        "location": "integer",
+        "serial": "string",
+        "batch": "string",
+        "status": "integer",
+        "status_text": "string",
+        "purchase_price": "number",
+        "purchase_price_currency": "string",
+        "supplier_part": "integer",
+        "customer": "integer",
+        "expiry_date": "date",
+        "stocktake_date": "date",
+        "updated": "timestamp"
+      }
+    },
+    {
+      "name": "companies",
+      "request": {
+        "path": "/company/"
+      },
+      "columns": {
+        "pk": "integer",
+        "name": "string",
+        "description": "string",
+        "website": "string",
+        "email": "string",
+        "phone": "string",
+        "currency": "string",
+        "active": "boolean",
+        "is_customer": "boolean",
+        "is_supplier": "boolean",
+        "is_manufacturer": "boolean"
+      }
+    },
+    {
+      "name": "purchase_orders",
+      "request": {
+        "path": "/order/po/"
+      },
+      "columns": {
+        "pk": "integer",
+        "reference": "string",
+        "supplier": "integer",
+        "supplier_reference": "string",
+        "description": "string",
+        "status": "integer",
+        "status_text": "string",
+        "line_items": "integer",
+        "total_price": "number",
+        "order_currency": "string",
+        "creation_date": "date",
+        "issue_date": "date",
+        "target_date": "date",
+        "complete_date": "date"
+      }
+    },
+    {
+      "name": "sales_orders",
+      "request": {
+        "path": "/order/so/"
+      },
+      "columns": {
+        "pk": "integer",
+        "reference": "string",
+        "customer": "integer",
+        "customer_reference": "string",
+        "description": "string",
+        "status": "integer",
+        "status_text": "string",
+        "line_items": "integer",
+        "total_price": "number",
+        "order_currency": "string",
+        "creation_date": "date",
+        "target_date": "date",
+        "shipment_date": "date"
+      }
+    }
+  ]
+}

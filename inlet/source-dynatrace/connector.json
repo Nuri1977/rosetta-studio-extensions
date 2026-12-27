@@ -1,0 +1,407 @@
+{
+  "inlet": 1,
+  "type": "source-dynatrace",
+  "displayName": "Dynatrace",
+  "description": "Reads the problems, events, audit logs, hosts, services and SLOs of a Dynatrace environment.",
+  "icon": {
+    "badge": "DT",
+    "color": "#1496ff"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-dynatrace",
+  "spec": {
+    "type": "object",
+    "title": "Dynatrace",
+    "required": [
+      "environment_url",
+      "api_token"
+    ],
+    "properties": {
+      "environment_url": {
+        "type": "string",
+        "title": "Environment address",
+        "description": "The address of the environment, such as https://abc12345.live.dynatrace.com, or https://{your-domain}/e/{environment-id} for Managed.",
+        "order": 0
+      },
+      "api_token": {
+        "type": "string",
+        "title": "Access token",
+        "description": "An access token with the scopes problems.read, events.read, auditLogs.read, entities.read and slo.read.",
+        "secret": true,
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Read from",
+        "format": "date",
+        "description": "The first sync reads problems, events and audit logs from this day. Leave empty for the last 30 days.",
+        "order": 2
+      },
+      "lookback_days": {
+        "type": "integer",
+        "title": "Look back (days)",
+        "description": "Each sync reads problems that started this many days before the last one saved again, so open ones are updated when they close.",
+        "default": 3,
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.environment_url ?? '') | trim | replace('.apps.dynatrace.com', '.live.dynatrace.com') | match('^(https?://.*?)(/api/v2)?/*$', 1) }}",
+    "token": "{{ (config.api_token ?? '') | trim }}",
+    "from": "{{ config.start_date or (now | minus_days(30) | date) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the environment address, starting with https://."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/api/v2",
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "{{ concat('Api-Token ', vars.token) }}"
+    },
+    "error": [
+      "{{ response.error.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/problems",
+      "query": {
+        "pageSize": 1,
+        "from": "now-1d"
+      }
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "Dynatrace refused the access token ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 403,
+        "message": "The token is missing a scope ({{ error ?? 'forbidden' }}). It needs problems.read, events.read, auditLogs.read, entities.read and slo.read."
+      },
+      {
+        "status": 404,
+        "message": "No Dynatrace environment API at that address."
+      }
+    ],
+    "success": "Connected to the Dynatrace environment; {{ response.totalCount }} problems in the last day."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "token",
+      "token": "{{ response.nextPageKey }}",
+      "stop": "{{ not response.nextPageKey }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "problems",
+      "request": {
+        "path": "/problems",
+        "query": {
+          "pageSize": "{{ if(page.token, null, 500) }}",
+          "from": "{{ if(page.token, null, start | iso) }}",
+          "nextPageKey": "{{ page.token }}"
+        }
+      },
+      "records": "problems",
+      "primaryKey": "problem_id",
+      "incremental": {
+        "cursor": "start_time",
+        "start": "{{ vars.from }}",
+        "lookback": "{{ config.lookback_days ?? 3 }}d"
+      },
+      "columns": {
+        "problem_id": {
+          "type": "string",
+          "from": "problemId"
+        },
+        "display_id": {
+          "type": "string",
+          "from": "displayId"
+        },
+        "title": "string",
+        "impact_level": {
+          "type": "string",
+          "from": "impactLevel"
+        },
+        "severity_level": {
+          "type": "string",
+          "from": "severityLevel"
+        },
+        "status": "string",
+        "start_time": {
+          "type": "timestamp",
+          "from": "startTime"
+        },
+        "end_time": {
+          "type": "timestamp",
+          "value": "{{ if(record.endTime > 0, record.endTime, null) }}"
+        },
+        "root_cause_entity": {
+          "type": "json",
+          "from": "rootCauseEntity"
+        },
+        "affected_entities": {
+          "type": "json",
+          "from": "affectedEntities"
+        },
+        "impacted_entities": {
+          "type": "json",
+          "from": "impactedEntities"
+        },
+        "management_zones": {
+          "type": "json",
+          "from": "managementZones"
+        },
+        "entity_tags": {
+          "type": "json",
+          "from": "entityTags"
+        },
+        "problem_filters": {
+          "type": "json",
+          "from": "problemFilters"
+        }
+      }
+    },
+    {
+      "name": "events",
+      "request": {
+        "path": "/events",
+        "query": {
+          "pageSize": "{{ if(page.token, null, 1000) }}",
+          "from": "{{ if(page.token, null, start | iso) }}",
+          "nextPageKey": "{{ page.token }}"
+        }
+      },
+      "records": "events",
+      "primaryKey": "event_id",
+      "incremental": {
+        "cursor": "start_time",
+        "start": "{{ vars.from }}",
+        "lookback": "{{ config.lookback_days ?? 3 }}d"
+      },
+      "columns": {
+        "event_id": {
+          "type": "string",
+          "from": "eventId"
+        },
+        "event_type": {
+          "type": "string",
+          "from": "eventType"
+        },
+        "title": "string",
+        "status": "string",
+        "start_time": {
+          "type": "timestamp",
+          "from": "startTime"
+        },
+        "end_time": {
+          "type": "timestamp",
+          "value": "{{ if(record.endTime > 0, record.endTime, null) }}"
+        },
+        "entity_id": {
+          "type": "string",
+          "from": "entityId.entityId.id"
+        },
+        "entity_type": {
+          "type": "string",
+          "from": "entityId.entityId.type"
+        },
+        "entity_name": {
+          "type": "string",
+          "from": "entityId.name"
+        },
+        "correlation_id": {
+          "type": "string",
+          "from": "correlationId"
+        },
+        "under_maintenance": {
+          "type": "boolean",
+          "from": "underMaintenance"
+        },
+        "management_zones": {
+          "type": "json",
+          "from": "managementZones"
+        },
+        "properties": "json"
+      }
+    },
+    {
+      "name": "audit_logs",
+      "request": {
+        "path": "/auditlogs",
+        "query": {
+          "pageSize": "{{ if(page.token, null, 1000) }}",
+          "from": "{{ if(page.token, null, start | iso) }}",
+          "sort": "{{ if(page.token, null, 'timestamp') }}",
+          "nextPageKey": "{{ page.token }}"
+        }
+      },
+      "records": "auditLogs",
+      "primaryKey": "log_id",
+      "incremental": {
+        "cursor": "timestamp",
+        "start": "{{ vars.from }}",
+        "sorted": true
+      },
+      "columns": {
+        "log_id": {
+          "type": "string",
+          "from": "logId"
+        },
+        "event_type": {
+          "type": "string",
+          "from": "eventType"
+        },
+        "category": "string",
+        "entity_id": {
+          "type": "string",
+          "from": "entityId"
+        },
+        "environment_id": {
+          "type": "string",
+          "from": "environmentId"
+        },
+        "user": "string",
+        "user_type": {
+          "type": "string",
+          "from": "userType"
+        },
+        "user_origin": {
+          "type": "string",
+          "from": "userOrigin"
+        },
+        "timestamp": "timestamp",
+        "success": "boolean",
+        "message": "string",
+        "patch": "json"
+      }
+    },
+    {
+      "name": "hosts",
+      "request": {
+        "path": "/entities",
+        "query": {
+          "entitySelector": "{{ if(page.token, null, 'type(\"HOST\")') }}",
+          "pageSize": "{{ if(page.token, null, 500) }}",
+          "fields": "{{ if(page.token, null, '+properties,+tags,+managementZones,+lastSeenTms,+firstSeenTms') }}",
+          "from": "{{ if(page.token, null, 'now-1y') }}",
+          "nextPageKey": "{{ page.token }}"
+        }
+      },
+      "records": "entities",
+      "primaryKey": "entity_id",
+      "columns": {
+        "entity_id": {
+          "type": "string",
+          "from": "entityId"
+        },
+        "display_name": {
+          "type": "string",
+          "from": "displayName"
+        },
+        "type": "string",
+        "first_seen_tms": {
+          "type": "timestamp",
+          "from": "firstSeenTms"
+        },
+        "last_seen_tms": {
+          "type": "timestamp",
+          "from": "lastSeenTms"
+        },
+        "properties": "json",
+        "tags": "json",
+        "management_zones": {
+          "type": "json",
+          "from": "managementZones"
+        }
+      }
+    },
+    {
+      "name": "services",
+      "request": {
+        "path": "/entities",
+        "query": {
+          "entitySelector": "{{ if(page.token, null, 'type(\"SERVICE\")') }}",
+          "pageSize": "{{ if(page.token, null, 500) }}",
+          "fields": "{{ if(page.token, null, '+properties,+tags,+managementZones,+lastSeenTms,+firstSeenTms') }}",
+          "from": "{{ if(page.token, null, 'now-1y') }}",
+          "nextPageKey": "{{ page.token }}"
+        }
+      },
+      "records": "entities",
+      "primaryKey": "entity_id",
+      "columns": {
+        "entity_id": {
+          "type": "string",
+          "from": "entityId"
+        },
+        "display_name": {
+          "type": "string",
+          "from": "displayName"
+        },
+        "type": "string",
+        "first_seen_tms": {
+          "type": "timestamp",
+          "from": "firstSeenTms"
+        },
+        "last_seen_tms": {
+          "type": "timestamp",
+          "from": "lastSeenTms"
+        },
+        "properties": "json",
+        "tags": "json",
+        "management_zones": {
+          "type": "json",
+          "from": "managementZones"
+        }
+      }
+    },
+    {
+      "name": "slos",
+      "request": {
+        "path": "/slo",
+        "query": {
+          "pageSize": "{{ if(page.token, null, 500) }}",
+          "nextPageKey": "{{ page.token }}"
+        }
+      },
+      "records": "slo",
+      "primaryKey": "id",
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "description": "string",
+        "enabled": "boolean",
+        "status": "string",
+        "target": "number",
+        "warning": "number",
+        "evaluated_percentage": {
+          "type": "number",
+          "from": "evaluatedPercentage"
+        },
+        "error_budget": {
+          "type": "number",
+          "from": "errorBudget"
+        },
+        "timeframe": "string",
+        "evaluation_type": {
+          "type": "string",
+          "from": "evaluationType"
+        },
+        "metric_expression": {
+          "type": "string",
+          "from": "metricExpression"
+        },
+        "filter": "string",
+        "error": "string"
+      }
+    }
+  ]
+}

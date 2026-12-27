@@ -1,0 +1,188 @@
+{
+  "inlet": 1,
+  "type": "source-umbraco",
+  "displayName": "Umbraco",
+  "description": "Reads the published content and media of an Umbraco site through its Content Delivery API.",
+  "icon": {
+    "badge": "UM",
+    "color": "#3544b1"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-umbraco",
+  "spec": {
+    "type": "object",
+    "title": "Umbraco",
+    "required": [
+      "url"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Site address",
+        "description": "The address of your Umbraco site, such as https://www.example.com. The Content Delivery API must be switched on.",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "The Delivery API key from the site settings (DeliveryApi:ApiKey). Needed when public access is off, and to read media then too; leave empty for a public Delivery API.",
+        "secret": true,
+        "order": 1
+      },
+      "api_version": {
+        "type": "string",
+        "title": "API version",
+        "description": "v2 for Umbraco 14 and later, v1 for Umbraco 12 and 13.",
+        "enum": [
+          "v2",
+          "v1"
+        ],
+        "default": "v2",
+        "order": 2
+      },
+      "language": {
+        "type": "string",
+        "title": "Language",
+        "description": "An ISO code such as en-US, to read that culture of multilingual content. Leave empty for the default.",
+        "order": 3
+      },
+      "media_path": {
+        "type": "string",
+        "title": "Media folder",
+        "description": "The media folder whose items to read, such as /images/. The Media Delivery API must be switched on too.",
+        "default": "/",
+        "order": 4
+      }
+    }
+  },
+  "vars": {
+    "base": "{{ (config.url ?? '') | trim | match('^(https?://[^/?#]+)', 1) }}",
+    "key": "{{ (config.api_key ?? '') | trim or null }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.base }}",
+      "message": "Fill in the address of your Umbraco site, starting with https://."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}/umbraco/delivery/api/{{ config.api_version or 'v2' }}",
+    "headers": {
+      "api-key": "{{ vars.key }}",
+      "accept-language": "{{ (config.language ?? '') | trim or null }}"
+    },
+    "error": [
+      "{{ response.detail }}",
+      "{{ response.title }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/content",
+      "query": {
+        "take": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Umbraco refused the API key ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 404,
+        "message": "No Content Delivery API at that address; switch it on (DeliveryApi:Enabled)."
+      }
+    ],
+    "success": "Connected to the Content Delivery API of {{ vars.base }} ({{ response.total }} items)."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "items",
+    "paginate": {
+      "type": "offset",
+      "size": 100
+    },
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "content",
+      "request": {
+        "path": "/content",
+        "query": {
+          "skip": "{{ page.offset }}",
+          "take": 100,
+          "sort": "createDate:asc"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "create_date": {
+          "type": "timestamp",
+          "from": "createDate"
+        },
+        "update_date": {
+          "type": "timestamp",
+          "from": "updateDate"
+        },
+        "properties": "json",
+        "content_type": {
+          "type": "string",
+          "from": "contentType"
+        },
+        "path": {
+          "type": "string",
+          "from": "route.path"
+        },
+        "start_item_id": {
+          "type": "string",
+          "from": "route.startItem.id"
+        },
+        "cultures": "json"
+      }
+    },
+    {
+      "name": "media",
+      "request": {
+        "path": "/media",
+        "query": {
+          "fetch": "children:{{ (config.media_path ?? '/') | trim or '/' }}",
+          "skip": "{{ page.offset }}",
+          "take": 100,
+          "sort": "createDate:asc"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "create_date": {
+          "type": "timestamp",
+          "from": "createDate"
+        },
+        "update_date": {
+          "type": "timestamp",
+          "from": "updateDate"
+        },
+        "properties": "json",
+        "path": "string",
+        "media_type": {
+          "type": "string",
+          "from": "mediaType"
+        },
+        "url": "string",
+        "extension": "string",
+        "width": "integer",
+        "height": "integer",
+        "bytes": "integer",
+        "focal_point": {
+          "type": "json",
+          "from": "focalPoint"
+        },
+        "crops": "json"
+      }
+    }
+  ]
+}

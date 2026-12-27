@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-partnerstack",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: PartnerStack",
+  "description": "A PartnerStack source for Rosetta Inlet: reads the partnerships, customers, transactions, rewards, deals and groups of a PartnerStack partner program.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

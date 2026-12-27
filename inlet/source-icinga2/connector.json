@@ -1,0 +1,323 @@
+{
+  "inlet": 1,
+  "type": "source-icinga2",
+  "displayName": "Icinga 2",
+  "description": "Reads the hosts, services, downtimes and comments of an Icinga 2 monitoring server.",
+  "icon": {
+    "badge": "IC",
+    "color": "#06062c"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-icinga2",
+  "spec": {
+    "type": "object",
+    "title": "Icinga 2",
+    "required": [
+      "url",
+      "username",
+      "password"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Icinga 2 API address",
+        "description": "The address of the Icinga 2 API, such as https://icinga.example.com:5665.",
+        "order": 0
+      },
+      "username": {
+        "type": "string",
+        "title": "API user",
+        "description": "An ApiUser from api-users.conf.",
+        "order": 1
+      },
+      "password": {
+        "type": "string",
+        "title": "Password",
+        "description": "That API user's password.",
+        "secret": true,
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)(/v1)?/*$', 1) }}",
+    "user": "{{ (config.username ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the Icinga 2 API address, starting with https://."
+    },
+    {
+      "when": "{{ not vars.user }}",
+      "message": "Enter the API user."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/v1",
+    "auth": {
+      "type": "basic",
+      "username": "{{ vars.user }}",
+      "password": "{{ config.password ?? '' }}"
+    },
+    "error": [
+      "{{ response.status }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/status/IcingaApplication"
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "Icinga 2 refused the API user or password."
+      },
+      {
+        "status": 403,
+        "message": "The API user may not read the status; give it the permission status/query."
+      },
+      {
+        "status": 404,
+        "message": "No Icinga 2 API at that address."
+      }
+    ],
+    "success": "Connected to Icinga 2 {{ response.results[0].status.icingaapplication.app.version ?? '' }}."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "records": "results",
+    "primaryKey": "name"
+  },
+  "streams": [
+    {
+      "name": "hosts",
+      "request": {
+        "path": "/objects/hosts"
+      },
+      "columns": {
+        "name": "string",
+        "display_name": {
+          "type": "string",
+          "from": "attrs.display_name"
+        },
+        "address": {
+          "type": "string",
+          "from": "attrs.address"
+        },
+        "address6": {
+          "type": "string",
+          "from": "attrs.address6"
+        },
+        "state": {
+          "type": "integer",
+          "from": "attrs.state"
+        },
+        "state_type": {
+          "type": "integer",
+          "from": "attrs.state_type"
+        },
+        "last_check": {
+          "type": "timestamp",
+          "from": "attrs.last_check"
+        },
+        "last_state_change": {
+          "type": "timestamp",
+          "from": "attrs.last_state_change"
+        },
+        "check_command": {
+          "type": "string",
+          "from": "attrs.check_command"
+        },
+        "groups": {
+          "type": "json",
+          "from": "attrs.groups"
+        },
+        "vars": {
+          "type": "json",
+          "from": "attrs.vars"
+        },
+        "zone": {
+          "type": "string",
+          "from": "attrs.zone"
+        },
+        "acknowledgement": {
+          "type": "integer",
+          "from": "attrs.acknowledgement"
+        },
+        "downtime_depth": {
+          "type": "integer",
+          "from": "attrs.downtime_depth"
+        },
+        "enable_notifications": {
+          "type": "boolean",
+          "from": "attrs.enable_notifications"
+        },
+        "output": {
+          "type": "string",
+          "from": "attrs.last_check_result.output"
+        }
+      }
+    },
+    {
+      "name": "services",
+      "request": {
+        "path": "/objects/services"
+      },
+      "columns": {
+        "name": "string",
+        "service": {
+          "type": "string",
+          "from": "attrs.name"
+        },
+        "host_name": {
+          "type": "string",
+          "from": "attrs.host_name"
+        },
+        "display_name": {
+          "type": "string",
+          "from": "attrs.display_name"
+        },
+        "state": {
+          "type": "integer",
+          "from": "attrs.state"
+        },
+        "state_type": {
+          "type": "integer",
+          "from": "attrs.state_type"
+        },
+        "last_check": {
+          "type": "timestamp",
+          "from": "attrs.last_check"
+        },
+        "last_state_change": {
+          "type": "timestamp",
+          "from": "attrs.last_state_change"
+        },
+        "check_command": {
+          "type": "string",
+          "from": "attrs.check_command"
+        },
+        "groups": {
+          "type": "json",
+          "from": "attrs.groups"
+        },
+        "vars": {
+          "type": "json",
+          "from": "attrs.vars"
+        },
+        "zone": {
+          "type": "string",
+          "from": "attrs.zone"
+        },
+        "acknowledgement": {
+          "type": "integer",
+          "from": "attrs.acknowledgement"
+        },
+        "downtime_depth": {
+          "type": "integer",
+          "from": "attrs.downtime_depth"
+        },
+        "enable_notifications": {
+          "type": "boolean",
+          "from": "attrs.enable_notifications"
+        },
+        "output": {
+          "type": "string",
+          "from": "attrs.last_check_result.output"
+        }
+      }
+    },
+    {
+      "name": "downtimes",
+      "request": {
+        "path": "/objects/downtimes"
+      },
+      "columns": {
+        "name": "string",
+        "host_name": {
+          "type": "string",
+          "from": "attrs.host_name"
+        },
+        "service_name": {
+          "type": "string",
+          "from": "attrs.service_name"
+        },
+        "author": {
+          "type": "string",
+          "from": "attrs.author"
+        },
+        "comment": {
+          "type": "string",
+          "from": "attrs.comment"
+        },
+        "start_time": {
+          "type": "timestamp",
+          "from": "attrs.start_time"
+        },
+        "end_time": {
+          "type": "timestamp",
+          "from": "attrs.end_time"
+        },
+        "entry_time": {
+          "type": "timestamp",
+          "from": "attrs.entry_time"
+        },
+        "fixed": {
+          "type": "boolean",
+          "from": "attrs.fixed"
+        },
+        "duration": {
+          "type": "number",
+          "from": "attrs.duration"
+        },
+        "was_cancelled": {
+          "type": "boolean",
+          "from": "attrs.was_cancelled"
+        }
+      }
+    },
+    {
+      "name": "comments",
+      "request": {
+        "path": "/objects/comments"
+      },
+      "columns": {
+        "name": "string",
+        "host_name": {
+          "type": "string",
+          "from": "attrs.host_name"
+        },
+        "service_name": {
+          "type": "string",
+          "from": "attrs.service_name"
+        },
+        "author": {
+          "type": "string",
+          "from": "attrs.author"
+        },
+        "text": {
+          "type": "string",
+          "from": "attrs.text"
+        },
+        "entry_type": {
+          "type": "integer",
+          "from": "attrs.entry_type"
+        },
+        "entry_time": {
+          "type": "timestamp",
+          "from": "attrs.entry_time"
+        },
+        "expire_time": {
+          "type": "timestamp",
+          "from": "attrs.expire_time"
+        },
+        "persistent": {
+          "type": "boolean",
+          "from": "attrs.persistent"
+        }
+      }
+    }
+  ]
+}

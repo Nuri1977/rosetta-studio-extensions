@@ -1,0 +1,335 @@
+{
+  "inlet": 1,
+  "type": "source-moco",
+  "displayName": "MOCO",
+  "description": "Reads the companies, contacts, projects, users, activities (time entries), invoices and deals of a MOCO account.",
+  "icon": {
+    "badge": "MO",
+    "color": "#1f8a70"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-moco",
+  "spec": {
+    "type": "object",
+    "title": "MOCO",
+    "required": [
+      "domain",
+      "api_key"
+    ],
+    "properties": {
+      "domain": {
+        "type": "string",
+        "title": "MOCO subdomain",
+        "description": "The first part of your MOCO address: acme for acme.mocoapp.com.",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "In MOCO, your profile → Integrations → API key. It reads what your user can see.",
+        "secret": true,
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "The first sync reads records changed on or after this day. Leave empty to read them all.",
+        "format": "date",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "domain": "{{ (config.domain ?? '') | trim | lower | host | match('^([a-z0-9-]+)(\\.mocoapp\\.com)?$', 1) }}",
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.domain }}",
+      "message": "Give your MOCO subdomain, the acme in acme.mocoapp.com."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a MOCO API key (profile → Integrations)."
+    }
+  ],
+  "requester": {
+    "base": "https://{{ vars.domain }}.mocoapp.com/api/v1",
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "Token token={{ vars.key }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/users"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "MOCO refused the API key ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 404,
+        "message": "There is no MOCO account at {{ vars.domain }}.mocoapp.com."
+      }
+    ],
+    "success": "Signed in to MOCO at {{ vars.domain }}.mocoapp.com."
+  },
+  "templates": {
+    "changed": {
+      "request": {
+        "query": {
+          "updated_after": "{{ start | iso }}"
+        }
+      },
+      "incremental": {
+        "cursor": "updated_at",
+        "start": "{{ config.start_date or '2000-01-01' }}"
+      }
+    }
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "",
+    "paginate": {
+      "type": "link_header"
+    }
+  },
+  "streams": [
+    {
+      "name": "companies",
+      "use": "changed",
+      "request": {
+        "path": "/companies"
+      },
+      "columns": {
+        "id": "integer",
+        "type": "string",
+        "name": "string",
+        "identifier": "string",
+        "website": "string",
+        "email": "string",
+        "phone": "string",
+        "country_code": "string",
+        "currency": "string",
+        "vat_identifier": "string",
+        "user_id": {
+          "type": "integer",
+          "from": "user.id"
+        },
+        "tags": {
+          "type": "json",
+          "from": "tags"
+        },
+        "custom_properties": {
+          "type": "json",
+          "from": "custom_properties"
+        },
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "contacts",
+      "use": "changed",
+      "request": {
+        "path": "/contacts/people"
+      },
+      "columns": {
+        "id": "integer",
+        "gender": "string",
+        "firstname": "string",
+        "lastname": "string",
+        "title": "string",
+        "job_position": "string",
+        "work_email": "string",
+        "work_phone": "string",
+        "mobile_phone": "string",
+        "company_id": {
+          "type": "integer",
+          "from": "company.id"
+        },
+        "tags": {
+          "type": "json",
+          "from": "tags"
+        },
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "projects",
+      "use": "changed",
+      "request": {
+        "path": "/projects",
+        "query": {
+          "include_archived": true
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "identifier": "string",
+        "name": "string",
+        "active": "boolean",
+        "billable": "boolean",
+        "fixed_price": "boolean",
+        "retainer": "boolean",
+        "start_date": "date",
+        "finish_date": "date",
+        "currency": "string",
+        "budget": "number",
+        "hourly_rate": "number",
+        "customer_id": {
+          "type": "integer",
+          "from": "customer.id"
+        },
+        "leader_id": {
+          "type": "integer",
+          "from": "leader.id"
+        },
+        "tags": {
+          "type": "json",
+          "from": "tags"
+        },
+        "custom_properties": {
+          "type": "json",
+          "from": "custom_properties"
+        },
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "users",
+      "request": {
+        "path": "/users",
+        "query": {
+          "include_archived": true
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "firstname": "string",
+        "lastname": "string",
+        "active": "boolean",
+        "extern": "boolean",
+        "email": "string",
+        "mobile_phone": "string",
+        "unit_id": {
+          "type": "integer",
+          "from": "unit.id"
+        },
+        "unit_name": {
+          "type": "string",
+          "from": "unit.name"
+        },
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "activities",
+      "use": "changed",
+      "request": {
+        "path": "/activities"
+      },
+      "columns": {
+        "id": "integer",
+        "date": "date",
+        "hours": "number",
+        "seconds": "integer",
+        "description": "string",
+        "billed": "boolean",
+        "billable": "boolean",
+        "tag": "string",
+        "hourly_rate": "number",
+        "project_id": {
+          "type": "integer",
+          "from": "project.id"
+        },
+        "task_id": {
+          "type": "integer",
+          "from": "task.id"
+        },
+        "customer_id": {
+          "type": "integer",
+          "from": "customer.id"
+        },
+        "user_id": {
+          "type": "integer",
+          "from": "user.id"
+        },
+        "remote_service": "string",
+        "remote_id": "string",
+        "timer_started_at": "timestamp",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "invoices",
+      "use": "changed",
+      "request": {
+        "path": "/invoices"
+      },
+      "columns": {
+        "id": "integer",
+        "identifier": "string",
+        "title": "string",
+        "status": "string",
+        "date": "date",
+        "due_date": "date",
+        "customer_id": "integer",
+        "project_id": "integer",
+        "currency": "string",
+        "net_total": "number",
+        "tax": "number",
+        "gross_total": "number",
+        "tags": {
+          "type": "json",
+          "from": "tags"
+        },
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "deals",
+      "use": "changed",
+      "request": {
+        "path": "/deals"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "status": "string",
+        "money": "number",
+        "currency": "string",
+        "reminder_date": "date",
+        "closed_on": "date",
+        "user_id": {
+          "type": "integer",
+          "from": "user.id"
+        },
+        "company_id": {
+          "type": "integer",
+          "from": "company.id"
+        },
+        "category_name": {
+          "type": "string",
+          "from": "deal_category.name"
+        },
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    }
+  ]
+}

@@ -37,5 +37,6 @@ runRecordedApiSuite({
     assert.ok(requests.filter((r) => /^\/v(10\/projects|7\/deployments|5\/domains|4\/aliases)$/.test(r.path)).every((r) => r.query.get('teamId') === api.team), 'the team on team resources');
     assert.equal(await n("SELECT count(*) AS n FROM raw.project_env_vars WHERE to_json(raw.project_env_vars)::VARCHAR LIKE '%api.example.com%'"), 0, 'no values kept');
     assert.equal(await n("SELECT count(*) AS n FROM raw.projects WHERE name = 'site-3-renamed'"), 1);
+    assert.equal(await n("SELECT count(*) AS n FROM raw.projects WHERE latest_deployment_id IS NULL"), 0, 'latest deployment read from the list');
   },
 });

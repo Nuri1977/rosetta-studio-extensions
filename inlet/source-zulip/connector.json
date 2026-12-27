@@ -1,0 +1,200 @@
+{
+  "inlet": 1,
+  "type": "source-zulip",
+  "displayName": "Zulip",
+  "description": "Reads the users, channels, user groups and public channel messages of a Zulip organization.",
+  "icon": {
+    "badge": "ZU",
+    "color": "#6492fe"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-zulip",
+  "spec": {
+    "type": "object",
+    "title": "Zulip",
+    "required": [
+      "base_url",
+      "email",
+      "api_key"
+    ],
+    "properties": {
+      "base_url": {
+        "type": "string",
+        "title": "Zulip address",
+        "description": "The address of your organization, such as https://acme.zulipchat.com.",
+        "order": 0
+      },
+      "email": {
+        "type": "string",
+        "title": "Email",
+        "description": "The email of the user or bot the API key belongs to.",
+        "order": 1
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "Personal settings → Account & privacy → API key, or the key of a generic bot (Personal settings → Bots).",
+        "secret": true,
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "email": "{{ (config.email ?? '') | trim }}",
+    "base": "{{ ((config.base_url ?? '') | trim) | match('^(.*?)(/api(/v1)?)?/*$', 1) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.base | matches('^https?://')) }}",
+      "message": "Give the address of your Zulip, starting with https://."
+    },
+    {
+      "when": "{{ not vars.email or not vars.key }}",
+      "message": "Give the email and API key of a Zulip user or bot."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}/api/v1",
+    "auth": {
+      "type": "basic",
+      "username": "{{ vars.email }}",
+      "password": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.msg }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/users/me"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Zulip refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to Zulip as {{ response.full_name }}."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "users",
+      "request": {
+        "path": "/users"
+      },
+      "records": "members",
+      "primaryKey": "user_id",
+      "columns": {
+        "user_id": "integer",
+        "email": "string",
+        "delivery_email": "string",
+        "full_name": "string",
+        "role": "integer",
+        "is_active": "boolean",
+        "is_admin": "boolean",
+        "is_owner": "boolean",
+        "is_guest": "boolean",
+        "is_bot": "boolean",
+        "bot_type": "integer",
+        "timezone": "string",
+        "date_joined": "timestamp"
+      }
+    },
+    {
+      "name": "channels",
+      "request": {
+        "path": "/streams",
+        "query": {
+          "include_all_active": "false"
+        }
+      },
+      "records": "streams",
+      "primaryKey": "stream_id",
+      "columns": {
+        "stream_id": "integer",
+        "name": "string",
+        "description": "string",
+        "invite_only": "boolean",
+        "is_web_public": "boolean",
+        "is_archived": "boolean",
+        "history_public_to_subscribers": "boolean",
+        "message_retention_days": "integer",
+        "stream_post_policy": "integer",
+        "date_created": "timestamp"
+      }
+    },
+    {
+      "name": "user_groups",
+      "request": {
+        "path": "/user_groups"
+      },
+      "records": "user_groups",
+      "primaryKey": "id",
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "description": "string",
+        "is_system_group": "boolean",
+        "members": {
+          "type": "json",
+          "from": "members"
+        }
+      }
+    },
+    {
+      "name": "messages",
+      "request": {
+        "path": "/messages",
+        "query": {
+          "anchor": "{{ page.token ?? start ?? 0 }}",
+          "include_anchor": "false",
+          "num_before": 0,
+          "num_after": 1000,
+          "narrow": "[{\"operator\":\"streams\",\"operand\":\"public\"}]",
+          "apply_markdown": "false"
+        }
+      },
+      "records": "messages",
+      "primaryKey": "id",
+      "paginate": {
+        "type": "token",
+        "token": "{{ page.lastRecord.id }}",
+        "stop": "{{ response.found_newest }}"
+      },
+      "incremental": {
+        "cursor": "id",
+        "sorted": true
+      },
+      "columns": {
+        "id": "integer",
+        "sender_id": "integer",
+        "sender_full_name": "string",
+        "stream_id": "integer",
+        "channel": {
+          "type": "string",
+          "from": "display_recipient"
+        },
+        "topic": {
+          "type": "string",
+          "from": "subject"
+        },
+        "content": "string",
+        "type": "string",
+        "timestamp": "timestamp",
+        "last_edit_timestamp": "timestamp",
+        "reactions": {
+          "type": "json",
+          "from": "reactions"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-nextdns",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: NextDNS",
+  "description": "A NextDNS source for Rosetta Inlet: reads the profiles, query logs and query analytics of a NextDNS account.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-argo-cd",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Argo CD",
+  "description": "An Argo CD source for Rosetta Inlet: reads the applications, their deployment history, projects, clusters and repositories of an Argo CD server.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

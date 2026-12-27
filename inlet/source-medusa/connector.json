@@ -1,0 +1,244 @@
+{
+  "inlet": 1,
+  "type": "source-medusa",
+  "displayName": "Medusa",
+  "description": "Reads the products, orders, customers, regions and product categories of a Medusa store.",
+  "icon": {
+    "badge": "MD",
+    "color": "#7c3aed"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-medusa",
+  "spec": {
+    "type": "object",
+    "title": "Medusa",
+    "required": [
+      "base_url",
+      "api_key"
+    ],
+    "properties": {
+      "base_url": {
+        "type": "string",
+        "title": "Medusa backend address",
+        "description": "The address of your Medusa server (not the storefront), such as https://api.shop.example.com.",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "Secret API key",
+        "description": "In the Medusa admin, Settings → Secret API Keys → Create; it starts with sk_.",
+        "secret": true,
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "The first sync reads records changed on or after this day. Leave empty to read them all.",
+        "format": "date",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "base": "{{ (config.base_url ?? '') | trim | match('^(https?://.*?)(/admin)?/*$', 1) }}",
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.base }}",
+      "message": "Give the Medusa backend address, starting with https://."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Medusa secret API key (Settings → Secret API Keys)."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}/admin",
+    "auth": {
+      "type": "basic",
+      "username": "{{ vars.key }}",
+      "password": ""
+    },
+    "error": [
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/regions",
+      "query": {
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Medusa refused the secret API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to Medusa; the store has {{ response.count }} regions."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "paginate": {
+      "type": "offset",
+      "size": 100
+    },
+    "request": {
+      "query": {
+        "offset": "{{ page.offset }}",
+        "limit": 100
+      }
+    }
+  },
+  "streams": [
+    {
+      "name": "products",
+      "records": "products",
+      "request": {
+        "path": "/products",
+        "query": {
+          "order": "updated_at",
+          "updated_at[$gte]": "{{ start | iso }}"
+        }
+      },
+      "incremental": {
+        "cursor": "updated_at",
+        "start": "{{ config.start_date or '2000-01-01' }}"
+      },
+      "columns": {
+        "id": "string",
+        "title": "string",
+        "handle": "string",
+        "subtitle": "string",
+        "description": "string",
+        "status": "string",
+        "is_giftcard": "boolean",
+        "discountable": "boolean",
+        "thumbnail": "string",
+        "collection_id": "string",
+        "type_id": "string",
+        "weight": "number",
+        "origin_country": "string",
+        "variant_count": {
+          "type": "integer",
+          "value": "{{ (record.variants ?? []) | length }}"
+        },
+        "metadata": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp",
+        "deleted_at": "timestamp"
+      }
+    },
+    {
+      "name": "orders",
+      "records": "orders",
+      "request": {
+        "path": "/orders",
+        "query": {
+          "order": "updated_at",
+          "updated_at[$gte]": "{{ start | iso }}"
+        }
+      },
+      "incremental": {
+        "cursor": "updated_at",
+        "start": "{{ config.start_date or '2000-01-01' }}"
+      },
+      "columns": {
+        "id": "string",
+        "display_id": "integer",
+        "status": "string",
+        "email": "string",
+        "currency_code": "string",
+        "total": "number",
+        "subtotal": "number",
+        "tax_total": "number",
+        "shipping_total": "number",
+        "discount_total": "number",
+        "payment_status": "string",
+        "fulfillment_status": "string",
+        "customer_id": "string",
+        "region_id": "string",
+        "sales_channel_id": "string",
+        "canceled_at": "timestamp",
+        "metadata": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp",
+        "deleted_at": "timestamp"
+      }
+    },
+    {
+      "name": "customers",
+      "records": "customers",
+      "request": {
+        "path": "/customers",
+        "query": {
+          "order": "updated_at",
+          "updated_at[$gte]": "{{ start | iso }}"
+        }
+      },
+      "incremental": {
+        "cursor": "updated_at",
+        "start": "{{ config.start_date or '2000-01-01' }}"
+      },
+      "columns": {
+        "id": "string",
+        "email": "string",
+        "first_name": "string",
+        "last_name": "string",
+        "company_name": "string",
+        "phone": "string",
+        "has_account": "boolean",
+        "metadata": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp",
+        "deleted_at": "timestamp"
+      }
+    },
+    {
+      "name": "regions",
+      "records": "regions",
+      "request": {
+        "path": "/regions"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "currency_code": "string",
+        "automatic_taxes": "boolean",
+        "countries": {
+          "type": "json",
+          "value": "{{ (record.countries ?? []) | map('iso_2') }}"
+        },
+        "metadata": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp",
+        "deleted_at": "timestamp"
+      }
+    },
+    {
+      "name": "product_categories",
+      "records": "product_categories",
+      "request": {
+        "path": "/product-categories"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "handle": "string",
+        "description": "string",
+        "is_active": "boolean",
+        "is_internal": "boolean",
+        "rank": "integer",
+        "parent_category_id": "string",
+        "metadata": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp",
+        "deleted_at": "timestamp"
+      }
+    }
+  ]
+}
