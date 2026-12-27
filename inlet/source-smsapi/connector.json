@@ -1,0 +1,194 @@
+{
+  "inlet": 1,
+  "type": "source-smsapi",
+  "displayName": "SMSAPI",
+  "description": "Reads the profile, contacts, contact groups, blacklist, sender names and subusers of an SMSAPI account.",
+  "icon": {
+    "badge": "SA",
+    "color": "#e0002a"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-smsapi",
+  "spec": {
+    "type": "object",
+    "title": "SMSAPI",
+    "required": [
+      "token"
+    ],
+    "properties": {
+      "token": {
+        "type": "string",
+        "title": "OAuth token",
+        "description": "An SMSAPI OAuth token with the contacts and SMS scopes: Settings → API tokens (OAuth) in the customer portal.",
+        "secret": true,
+        "order": 0
+      },
+      "region": {
+        "type": "string",
+        "title": "Platform",
+        "enum": [
+          "smsapi.com",
+          "smsapi.pl"
+        ],
+        "default": "smsapi.com",
+        "description": "smsapi.com for the international platform, smsapi.pl for the Polish one; the token works only on the platform where it was made.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.token ?? '') | trim }}",
+    "host": "{{ if(config.region == 'smsapi.pl', 'api.smsapi.pl', 'api.smsapi.com') }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste an SMSAPI OAuth token."
+    }
+  ],
+  "requester": {
+    "base": "https://{{ vars.host }}",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/profile"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "SMSAPI refused the token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to SMSAPI as {{ response.username }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "collection",
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "profile",
+      "primaryKey": "username",
+      "records": "",
+      "request": {
+        "path": "/profile"
+      },
+      "columns": {
+        "username": "string",
+        "name": "string",
+        "email": "string",
+        "phone_number": "string",
+        "payment_type": "string",
+        "user_type": "string",
+        "points": "number"
+      }
+    },
+    {
+      "name": "contacts",
+      "request": {
+        "path": "/contacts",
+        "query": {
+          "offset": "{{ page.offset }}",
+          "limit": 100
+        }
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "columns": {
+        "id": "string",
+        "first_name": "string",
+        "last_name": "string",
+        "phone_number": "string",
+        "email": "string",
+        "gender": "string",
+        "birthday_date": "date",
+        "description": "string",
+        "city": "string",
+        "source": "string",
+        "date_created": "timestamp",
+        "date_updated": "timestamp",
+        "groups": "json"
+      }
+    },
+    {
+      "name": "groups",
+      "request": {
+        "path": "/contacts/groups"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "description": "string",
+        "contacts_count": "integer",
+        "idx": "string",
+        "created_by": "string",
+        "date_created": "timestamp",
+        "date_updated": "timestamp",
+        "permissions": "json"
+      }
+    },
+    {
+      "name": "blacklist",
+      "request": {
+        "path": "/blacklist/phone_numbers",
+        "query": {
+          "offset": "{{ page.offset }}",
+          "limit": 100
+        }
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "columns": {
+        "id": "string",
+        "phone_number": "string",
+        "expire_at": "timestamp",
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "name": "sender_names",
+      "primaryKey": "sender",
+      "records": "",
+      "request": {
+        "path": "/sms/sendernames"
+      },
+      "columns": {
+        "sender": "string",
+        "status": "string",
+        "is_default": "boolean",
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "name": "subusers",
+      "records": "",
+      "request": {
+        "path": "/subusers"
+      },
+      "columns": {
+        "id": "string",
+        "username": "string",
+        "active": "boolean",
+        "description": "string",
+        "points": "json"
+      }
+    }
+  ]
+}
