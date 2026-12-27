@@ -1,0 +1,220 @@
+{
+  "inlet": 1,
+  "type": "source-servicem8",
+  "displayName": "ServiceM8",
+  "description": "Reads the jobs, clients and job activities of a ServiceM8 account.",
+  "icon": {
+    "badge": "M8",
+    "color": "#1f8ff5"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-servicem8",
+  "spec": {
+    "type": "object",
+    "title": "ServiceM8",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "A ServiceM8 API key: Settings → API Keys.",
+        "secret": true,
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Records changed from this day on (YYYY-MM-DD) on the first sync.",
+        "default": "2010-01-01",
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a ServiceM8 API key."
+    }
+  ],
+  "requester": {
+    "base": "https://api.servicem8.com/api_1.0",
+    "auth": {
+      "type": "header",
+      "name": "X-API-Key",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.errorMessage }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/company.json",
+      "query": {
+        "$top": 1,
+        "cursor": "-1"
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "ServiceM8 refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to ServiceM8."
+  },
+  "defaults": {
+    "primaryKey": "uuid",
+    "records": "",
+    "incremental": {
+      "cursor": "edit_date",
+      "start": "{{ config.start_date ?? '2010-01-01' }}",
+      "lookback": "1d"
+    },
+    "paginate": {
+      "type": "token",
+      "token": "{{ headers[\"x-next-cursor\"] }}",
+      "stop": "{{ not headers[\"x-next-cursor\"] }}"
+    },
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "jobs",
+      "request": {
+        "path": "/job.json",
+        "query": {
+          "$filter": "edit_date gt '{{ start | iso | replace('T', ' ') | before('.') }}'",
+          "cursor": "{{ page.token ?? '-1' }}"
+        }
+      },
+      "columns": {
+        "uuid": "string",
+        "active": {
+          "type": "boolean",
+          "value": "{{ record.active == 1 or record.active == '1' }}"
+        },
+        "generated_job_id": "string",
+        "status": "string",
+        "date": "string",
+        "company_uuid": "string",
+        "created_by_staff_uuid": "string",
+        "category_uuid": "string",
+        "queue_uuid": "string",
+        "job_address": "string",
+        "billing_address": "string",
+        "job_description": "string",
+        "work_done_description": "string",
+        "purchase_order_number": "string",
+        "total_invoice_amount": "number",
+        "payment_amount": "number",
+        "payment_method": "string",
+        "payment_received": {
+          "type": "boolean",
+          "value": "{{ record.payment_received == 1 or record.payment_received == '1' }}"
+        },
+        "invoice_sent": {
+          "type": "boolean",
+          "value": "{{ record.invoice_sent == 1 or record.invoice_sent == '1' }}"
+        },
+        "quote_sent": {
+          "type": "boolean",
+          "value": "{{ record.quote_sent == 1 or record.quote_sent == '1' }}"
+        },
+        "quote_date": "string",
+        "work_order_date": "string",
+        "invoice_date": "string",
+        "completion_date": "string",
+        "geo_city": "string",
+        "geo_country": "string",
+        "lat": "number",
+        "lng": "number",
+        "badges": "string",
+        "edit_date": "timestamp"
+      }
+    },
+    {
+      "name": "clients",
+      "request": {
+        "path": "/company.json",
+        "query": {
+          "$filter": "edit_date gt '{{ start | iso | replace('T', ' ') | before('.') }}'",
+          "cursor": "{{ page.token ?? '-1' }}"
+        }
+      },
+      "columns": {
+        "uuid": "string",
+        "active": {
+          "type": "boolean",
+          "value": "{{ record.active == 1 or record.active == '1' }}"
+        },
+        "name": "string",
+        "is_individual": {
+          "type": "boolean",
+          "value": "{{ record.is_individual == 1 or record.is_individual == '1' }}"
+        },
+        "parent_company_uuid": "string",
+        "abn_number": "string",
+        "website": "string",
+        "address": "string",
+        "billing_address": "string",
+        "address_city": "string",
+        "address_state": "string",
+        "address_postcode": "string",
+        "address_country": "string",
+        "payment_terms": "string",
+        "tax_rate_uuid": "string",
+        "badges": "string",
+        "edit_date": "timestamp"
+      }
+    },
+    {
+      "name": "job_activities",
+      "request": {
+        "path": "/jobactivity.json",
+        "query": {
+          "$filter": "edit_date gt '{{ start | iso | replace('T', ' ') | before('.') }}'",
+          "cursor": "{{ page.token ?? '-1' }}"
+        }
+      },
+      "columns": {
+        "uuid": "string",
+        "active": {
+          "type": "boolean",
+          "value": "{{ record.active == 1 or record.active == '1' }}"
+        },
+        "job_uuid": "string",
+        "staff_uuid": "string",
+        "start_date": "string",
+        "end_date": "string",
+        "activity_was_scheduled": {
+          "type": "boolean",
+          "value": "{{ record.activity_was_scheduled == 1 or record.activity_was_scheduled == '1' }}"
+        },
+        "activity_was_recorded": {
+          "type": "boolean",
+          "value": "{{ record.activity_was_recorded == 1 or record.activity_was_recorded == '1' }}"
+        },
+        "has_been_opened": {
+          "type": "boolean",
+          "value": "{{ record.has_been_opened == 1 or record.has_been_opened == '1' }}"
+        },
+        "travel_time_in_seconds": "integer",
+        "travel_distance_in_meters": "integer",
+        "material_uuid": "string",
+        "edit_by_staff_uuid": "string",
+        "edit_date": "timestamp"
+      }
+    }
+  ]
+}
