@@ -1,0 +1,336 @@
+{
+  "inlet": 1,
+  "type": "source-influxdb",
+  "displayName": "InfluxDB",
+  "description": "Reads the organizations, buckets, tasks, task runs, dashboards and labels of an InfluxDB 2 instance or InfluxDB Cloud.",
+  "icon": {
+    "badge": "IX",
+    "color": "#9b2aff"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-influxdb",
+  "spec": {
+    "type": "object",
+    "title": "InfluxDB",
+    "required": [
+      "url",
+      "token"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "InfluxDB address",
+        "description": "The address of your InfluxDB 2 instance, such as http://influx.example.com:8086, or your InfluxDB Cloud region URL.",
+        "order": 0
+      },
+      "token": {
+        "type": "string",
+        "title": "API token",
+        "description": "An API token with read access to the organization's buckets, tasks, dashboards and labels.",
+        "secret": true,
+        "order": 1
+      },
+      "org": {
+        "type": "string",
+        "title": "Organization",
+        "description": "The organization name to read buckets, tasks and dashboards of. Leave empty for every organization the token can see.",
+        "order": 2
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "How far back to read task runs on the first sync, such as 2026-01-01. Leave empty for every run InfluxDB keeps.",
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)(/api/v2)?/*$', 1) }}",
+    "token": "{{ (config.token ?? '') | trim }}",
+    "org": "{{ ((config.org ?? '') | trim) or null }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the InfluxDB address, starting with http:// or https://."
+    },
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Enter an InfluxDB API token."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/api/v2",
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "{{ concat('Token ', vars.token) }}"
+    },
+    "error": [
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/orgs",
+      "query": {
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "InfluxDB refused the token ({{ error ?? \"unauthorized access\" }}); check the API token."
+      },
+      {
+        "status": 404,
+        "message": "No InfluxDB 2 API at that address."
+      }
+    ],
+    "success": "Connected to InfluxDB."
+  },
+  "defaults": {
+    "primaryKey": "id"
+  },
+  "streams": [
+    {
+      "name": "organizations",
+      "request": {
+        "path": "/orgs",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "records": "orgs",
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "description": "string",
+        "status": "string",
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "buckets",
+      "request": {
+        "path": "/buckets",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}",
+          "org": "{{ vars.org }}"
+        }
+      },
+      "records": "buckets",
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "columns": {
+        "id": "string",
+        "org_id": {
+          "type": "string",
+          "from": "orgID"
+        },
+        "name": "string",
+        "type": "string",
+        "description": "string",
+        "rp": "string",
+        "schema_type": {
+          "type": "string",
+          "from": "schemaType"
+        },
+        "retention_seconds": {
+          "type": "integer",
+          "value": "{{ (record.retentionRules ?? []) | map(\"everySeconds\") | first }}"
+        },
+        "retention_rules": {
+          "type": "json",
+          "from": "retentionRules"
+        },
+        "labels": "json",
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "tasks",
+      "request": {
+        "path": "/tasks",
+        "query": {
+          "limit": 100,
+          "after": "{{ page.token }}",
+          "org": "{{ vars.org }}"
+        }
+      },
+      "records": "tasks",
+      "paginate": {
+        "type": "token",
+        "token": "{{ if(((response.tasks ?? []) | length) == 100, page.lastRecord.id, null) }}"
+      },
+      "columns": {
+        "id": "string",
+        "org_id": {
+          "type": "string",
+          "from": "orgID"
+        },
+        "org": "string",
+        "name": "string",
+        "description": "string",
+        "owner_id": {
+          "type": "string",
+          "from": "ownerID"
+        },
+        "status": "string",
+        "every": "string",
+        "cron": "string",
+        "offset": "string",
+        "flux": "string",
+        "last_run_status": {
+          "type": "string",
+          "from": "lastRunStatus"
+        },
+        "last_run_error": {
+          "type": "string",
+          "from": "lastRunError"
+        },
+        "latest_completed": {
+          "type": "timestamp",
+          "from": "latestCompleted"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        },
+        "labels": "json"
+      }
+    },
+    {
+      "name": "task_runs",
+      "slices": {
+        "type": "parent",
+        "stream": "tasks"
+      },
+      "request": {
+        "path": "/tasks/{{ slice.parent.id }}/runs",
+        "query": {
+          "limit": 100,
+          "after": "{{ page.token }}",
+          "afterTime": "{{ if(start, start | iso, null) }}"
+        }
+      },
+      "records": "runs",
+      "paginate": {
+        "type": "token",
+        "token": "{{ if(((response.runs ?? []) | length) == 100, page.lastRecord.id, null) }}"
+      },
+      "incremental": {
+        "cursor": "scheduled_for",
+        "start": "{{ config.start_date }}",
+        "filter": true
+      },
+      "columns": {
+        "id": "string",
+        "task_id": {
+          "type": "string",
+          "from": "taskID"
+        },
+        "status": "string",
+        "scheduled_for": {
+          "type": "timestamp",
+          "from": "scheduledFor"
+        },
+        "requested_at": {
+          "type": "timestamp",
+          "from": "requestedAt"
+        },
+        "started_at": {
+          "type": "timestamp",
+          "from": "startedAt"
+        },
+        "finished_at": {
+          "type": "timestamp",
+          "from": "finishedAt"
+        },
+        "log": "json"
+      }
+    },
+    {
+      "name": "dashboards",
+      "request": {
+        "path": "/dashboards",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}",
+          "org": "{{ vars.org }}"
+        }
+      },
+      "records": "dashboards",
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "columns": {
+        "id": "string",
+        "org_id": {
+          "type": "string",
+          "from": "orgID"
+        },
+        "name": "string",
+        "description": "string",
+        "created_at": {
+          "type": "timestamp",
+          "from": "meta.createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "meta.updatedAt"
+        },
+        "cell_count": {
+          "type": "integer",
+          "value": "{{ (record.cells ?? []) | length }}"
+        },
+        "labels": "json"
+      }
+    },
+    {
+      "name": "labels",
+      "request": {
+        "path": "/labels"
+      },
+      "records": "labels",
+      "paginate": {
+        "type": "none"
+      },
+      "columns": {
+        "id": "string",
+        "org_id": {
+          "type": "string",
+          "from": "orgID"
+        },
+        "name": "string",
+        "properties": "json"
+      }
+    }
+  ]
+}
