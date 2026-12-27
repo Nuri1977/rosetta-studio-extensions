@@ -1,0 +1,181 @@
+{
+  "inlet": 1,
+  "type": "source-dropbox-sign",
+  "displayName": "Dropbox Sign",
+  "description": "Reads the signature requests, signatures, templates and bulk send jobs of a Dropbox Sign (HelloSign) account.",
+  "icon": {
+    "badge": "DS",
+    "color": "#0061fe"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-dropbox-sign",
+  "spec": {
+    "type": "object",
+    "title": "Dropbox Sign",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "An API key from Settings → API in Dropbox Sign.",
+        "secret": true,
+        "order": 0
+      },
+      "account_id": {
+        "type": "string",
+        "title": "Account ID",
+        "description": "Read the requests of this team member instead of your own, or \"all\" for the whole team (team admins only). Leave empty for your own.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "account": "{{ (config.account_id ?? '') | trim or null }}"
+  },
+  "requester": {
+    "base": "https://api.hellosign.com/v3",
+    "auth": {
+      "type": "basic",
+      "username": "{{ vars.key }}",
+      "password": ""
+    },
+    "error": [
+      "{{ response.error.error_msg }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/account"
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "Dropbox Sign refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to Dropbox Sign as {{ response.account.email_address }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "paginate": {
+      "type": "page_number",
+      "size": 100,
+      "startAt": 1,
+      "stop": "{{ response.list_info.page >= response.list_info.num_pages }}"
+    },
+    "request": {
+      "query": {
+        "page": "{{ page.number }}",
+        "page_size": 100
+      }
+    }
+  },
+  "templates": {
+    "requests": {
+      "request": {
+        "path": "/signature_request/list",
+        "query": {
+          "account_id": "{{ vars.account }}"
+        }
+      }
+    }
+  },
+  "streams": [
+    {
+      "name": "signature_requests",
+      "use": "requests",
+      "records": "signature_requests",
+      "primaryKey": "signature_request_id",
+      "columns": {
+        "signature_request_id": "string",
+        "title": "string",
+        "subject": "string",
+        "message": "string",
+        "requester_email_address": "string",
+        "is_complete": "boolean",
+        "is_declined": "boolean",
+        "has_error": "boolean",
+        "test_mode": "boolean",
+        "created_at": "timestamp",
+        "expires_at": "timestamp",
+        "signer_count": {
+          "type": "integer",
+          "value": "{{ record.signatures | length }}"
+        },
+        "cc_email_addresses": "json",
+        "metadata": "json",
+        "custom_fields": "json",
+        "template_ids": "json",
+        "details_url": "string"
+      }
+    },
+    {
+      "name": "signatures",
+      "use": "requests",
+      "records": {
+        "path": "signature_requests",
+        "each": "signatures"
+      },
+      "primaryKey": "signature_id",
+      "columns": {
+        "signature_id": "string",
+        "signature_request_id": {
+          "type": "string",
+          "value": "{{ parent.signature_request_id }}"
+        },
+        "signer_email_address": "string",
+        "signer_name": "string",
+        "signer_role": "string",
+        "order": "integer",
+        "status_code": "string",
+        "decline_reason": "string",
+        "signed_at": "timestamp",
+        "last_viewed_at": "timestamp",
+        "last_reminded_at": "timestamp",
+        "has_pin": "boolean",
+        "has_sms_auth": "boolean"
+      }
+    },
+    {
+      "name": "templates",
+      "request": {
+        "path": "/template/list",
+        "query": {
+          "account_id": "{{ vars.account }}"
+        }
+      },
+      "records": "templates",
+      "primaryKey": "template_id",
+      "columns": {
+        "template_id": "string",
+        "title": "string",
+        "message": "string",
+        "updated_at": "timestamp",
+        "is_creator": "boolean",
+        "can_edit": "boolean",
+        "is_locked": "boolean",
+        "is_embedded": "boolean",
+        "signer_roles": "json",
+        "cc_roles": "json",
+        "metadata": "json",
+        "accounts": "json"
+      }
+    },
+    {
+      "name": "bulk_send_jobs",
+      "request": {
+        "path": "/bulk_send_job/list"
+      },
+      "records": "bulk_send_jobs",
+      "primaryKey": "bulk_send_job_id",
+      "columns": {
+        "bulk_send_job_id": "string",
+        "total": "integer",
+        "is_creator": "boolean",
+        "created_at": "timestamp"
+      }
+    }
+  ]
+}
