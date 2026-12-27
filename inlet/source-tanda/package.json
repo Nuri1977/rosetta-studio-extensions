@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-tanda",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Tanda",
+  "description": "A Tanda source for Rosetta Inlet: reads the shifts, rostered schedules, leave, users, locations and teams of a Tanda (Workforce.com) organisation.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
