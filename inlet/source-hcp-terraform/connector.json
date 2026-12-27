@@ -1,0 +1,372 @@
+{
+  "inlet": 1,
+  "type": "source-hcp-terraform",
+  "displayName": "HCP Terraform",
+  "description": "Reads the workspaces, runs, projects, teams, members and agent pools of an HCP Terraform or Terraform Enterprise organization.",
+  "icon": {
+    "badge": "TF",
+    "color": "#7b42bc"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-hcp-terraform",
+  "spec": {
+    "type": "object",
+    "title": "HCP Terraform",
+    "required": [
+      "api_token",
+      "organization"
+    ],
+    "properties": {
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "A user or team API token: Account settings → Tokens → Create an API token, or an organization's Teams → a team → Team API token. Organization tokens cannot list runs.",
+        "secret": true,
+        "order": 0
+      },
+      "organization": {
+        "type": "string",
+        "title": "Organization",
+        "description": "The organization name, as in app.terraform.io/app/<organization>.",
+        "order": 1
+      },
+      "base_url": {
+        "type": "string",
+        "title": "Address",
+        "description": "Leave as is for HCP Terraform; for Terraform Enterprise give your own address.",
+        "default": "https://app.terraform.io",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.api_token ?? '') | trim }}",
+    "org": "{{ ((config.organization ?? '') | trim) | urlencode }}",
+    "base": "{{ ((config.base_url ?? 'https://app.terraform.io') | trim) | match('^(.*?)(/api(/v2)?)?/*$', 1) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.base | matches('^https?://')) }}",
+      "message": "Give an address starting with https://, or leave it as https://app.terraform.io."
+    },
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste an HCP Terraform API token."
+    },
+    {
+      "when": "{{ not vars.org }}",
+      "message": "Give the organization name."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}/api/v2",
+    "headers": {
+      "accept": "application/vnd.api+json"
+    },
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.errors[0].detail }}",
+      "{{ response.errors[0].title }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/organizations/{{ vars.org }}"
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "HCP Terraform refused the API token ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 404,
+        "message": "HCP Terraform has no organization {{ config.organization }} that this token can see."
+      }
+    ],
+    "success": "Connected to the {{ response.data.attributes.name }} organization."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "data",
+    "paginate": {
+      "type": "next_url",
+      "url": "{{ response.links.next }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "workspaces",
+      "request": {
+        "path": "/organizations/{{ vars.org }}/workspaces",
+        "query": {
+          "page[size]": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": {
+          "type": "string",
+          "from": "attributes.name"
+        },
+        "description": {
+          "type": "string",
+          "from": "attributes.description"
+        },
+        "execution_mode": {
+          "type": "string",
+          "from": "attributes.execution-mode"
+        },
+        "terraform_version": {
+          "type": "string",
+          "from": "attributes.terraform-version"
+        },
+        "auto_apply": {
+          "type": "boolean",
+          "from": "attributes.auto-apply"
+        },
+        "locked": {
+          "type": "boolean",
+          "from": "attributes.locked"
+        },
+        "resource_count": {
+          "type": "integer",
+          "from": "attributes.resource-count"
+        },
+        "working_directory": {
+          "type": "string",
+          "from": "attributes.working-directory"
+        },
+        "source": {
+          "type": "string",
+          "from": "attributes.source"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "attributes.created-at"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "attributes.updated-at"
+        },
+        "latest_change_at": {
+          "type": "timestamp",
+          "from": "attributes.latest-change-at"
+        },
+        "vcs_repo": {
+          "type": "string",
+          "from": "attributes.vcs-repo.identifier"
+        },
+        "tag_names": {
+          "type": "json",
+          "from": "attributes.tag-names"
+        },
+        "project_id": {
+          "type": "string",
+          "from": "relationships.project.data.id"
+        },
+        "current_run_id": {
+          "type": "string",
+          "from": "relationships.current-run.data.id"
+        }
+      }
+    },
+    {
+      "name": "runs",
+      "request": {
+        "path": "/workspaces/{{ slice.parent.id }}/runs",
+        "query": {
+          "page[size]": 100
+        }
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "workspaces"
+      },
+      "columns": {
+        "id": "string",
+        "workspace_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "status": {
+          "type": "string",
+          "from": "attributes.status"
+        },
+        "message": {
+          "type": "string",
+          "from": "attributes.message"
+        },
+        "source": {
+          "type": "string",
+          "from": "attributes.source"
+        },
+        "trigger_reason": {
+          "type": "string",
+          "from": "attributes.trigger-reason"
+        },
+        "is_destroy": {
+          "type": "boolean",
+          "from": "attributes.is-destroy"
+        },
+        "has_changes": {
+          "type": "boolean",
+          "from": "attributes.has-changes"
+        },
+        "plan_only": {
+          "type": "boolean",
+          "from": "attributes.plan-only"
+        },
+        "auto_apply": {
+          "type": "boolean",
+          "from": "attributes.auto-apply"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "attributes.created-at"
+        },
+        "applied_at": {
+          "type": "timestamp",
+          "from": "attributes.status-timestamps.applied-at"
+        },
+        "errored_at": {
+          "type": "timestamp",
+          "from": "attributes.status-timestamps.errored-at"
+        },
+        "created_by": {
+          "type": "string",
+          "from": "relationships.created-by.data.id"
+        },
+        "configuration_version_id": {
+          "type": "string",
+          "from": "relationships.configuration-version.data.id"
+        }
+      }
+    },
+    {
+      "name": "projects",
+      "request": {
+        "path": "/organizations/{{ vars.org }}/projects",
+        "query": {
+          "page[size]": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": {
+          "type": "string",
+          "from": "attributes.name"
+        },
+        "description": {
+          "type": "string",
+          "from": "attributes.description"
+        },
+        "workspace_count": {
+          "type": "integer",
+          "from": "attributes.workspace-count"
+        },
+        "team_count": {
+          "type": "integer",
+          "from": "attributes.team-count"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "attributes.created-at"
+        }
+      }
+    },
+    {
+      "name": "teams",
+      "request": {
+        "path": "/organizations/{{ vars.org }}/teams",
+        "query": {
+          "page[size]": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": {
+          "type": "string",
+          "from": "attributes.name"
+        },
+        "users_count": {
+          "type": "integer",
+          "from": "attributes.users-count"
+        },
+        "visibility": {
+          "type": "string",
+          "from": "attributes.visibility"
+        },
+        "sso_team_id": {
+          "type": "string",
+          "from": "attributes.sso-team-id"
+        },
+        "organization_access": {
+          "type": "json",
+          "from": "attributes.organization-access"
+        }
+      }
+    },
+    {
+      "name": "organization_memberships",
+      "request": {
+        "path": "/organizations/{{ vars.org }}/organization-memberships",
+        "query": {
+          "page[size]": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "status": {
+          "type": "string",
+          "from": "attributes.status"
+        },
+        "email": {
+          "type": "string",
+          "from": "attributes.email"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "attributes.created-at"
+        },
+        "user_id": {
+          "type": "string",
+          "from": "relationships.user.data.id"
+        },
+        "team_ids": {
+          "type": "json",
+          "from": "relationships.teams.data"
+        }
+      }
+    },
+    {
+      "name": "agent_pools",
+      "request": {
+        "path": "/organizations/{{ vars.org }}/agent-pools",
+        "query": {
+          "page[size]": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": {
+          "type": "string",
+          "from": "attributes.name"
+        },
+        "organization_scoped": {
+          "type": "boolean",
+          "from": "attributes.organization-scoped"
+        },
+        "agent_count": {
+          "type": "integer",
+          "from": "attributes.agent-count"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "attributes.created-at"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-hcp-terraform",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: HCP Terraform",
+  "description": "An HCP Terraform source for Rosetta Inlet: reads the workspaces, runs, projects, teams, members and agent pools of an HCP Terraform or Terraform Enterprise organization.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
