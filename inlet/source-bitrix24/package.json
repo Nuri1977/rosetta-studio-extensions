@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-bitrix24",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Bitrix24",
+  "description": "A Bitrix24 source for Rosetta Inlet: reads the deals, leads, contacts, companies, activities, tasks and users of a Bitrix24 portal.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

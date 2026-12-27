@@ -1,0 +1,517 @@
+{
+  "inlet": 1,
+  "type": "source-bitrix24",
+  "displayName": "Bitrix24",
+  "description": "Reads the deals, leads, contacts, companies, activities, tasks and users of a Bitrix24 portal through an inbound webhook.",
+  "icon": {
+    "badge": "B24",
+    "color": "#2fc6f6"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-bitrix24",
+  "spec": {
+    "type": "object",
+    "title": "Bitrix24",
+    "required": [
+      "webhook_url"
+    ],
+    "properties": {
+      "webhook_url": {
+        "type": "string",
+        "title": "Webhook address",
+        "description": "The address of an inbound webhook, such as https://acme.bitrix24.com/rest/1/abc123/ (Developer resources, Other, Inbound webhook, with CRM, Tasks and Users allowed).",
+        "secret": true,
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read records changed since this day (YYYY-MM-DD). Empty for everything.",
+        "format": "date",
+        "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "base": "{{ (config.webhook_url ?? '') | trim | match('^(https://[A-Za-z0-9.-]+/rest/\\d+/[A-Za-z0-9_]+)/?$', 1) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.base }}",
+      "message": "Paste the whole webhook address, such as https://acme.bitrix24.com/rest/1/abc123/."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}",
+    "auth": {
+      "type": "none"
+    },
+    "error": [
+      "{{ response.error_description }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/user.current.json"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Bitrix24 refused the webhook ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Bitrix24 as {{ response.result.NAME }} {{ response.result.LAST_NAME }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "result",
+    "paginate": {
+      "type": "offset",
+      "size": 50,
+      "stop": "{{ response.next == null }}"
+    },
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "deals",
+      "request": {
+        "path": "/crm.deal.list.json",
+        "query": {
+          "start": "{{ page.offset | int }}",
+          "order[DATE_MODIFY]": "ASC",
+          "filter[>DATE_MODIFY]": "{{ start | iso }}",
+          "select[]": "*"
+        }
+      },
+      "incremental": {
+        "cursor": "date_modify",
+        "start": "{{ config.start_date or '2010-01-01' }}",
+        "filter": true,
+        "sorted": true
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "ID"
+        },
+        "title": {
+          "type": "string",
+          "from": "TITLE"
+        },
+        "type_id": {
+          "type": "string",
+          "from": "TYPE_ID"
+        },
+        "stage_id": {
+          "type": "string",
+          "from": "STAGE_ID"
+        },
+        "category_id": {
+          "type": "integer",
+          "from": "CATEGORY_ID"
+        },
+        "opportunity": {
+          "type": "number",
+          "from": "OPPORTUNITY"
+        },
+        "currency_id": {
+          "type": "string",
+          "from": "CURRENCY_ID"
+        },
+        "company_id": {
+          "type": "integer",
+          "from": "COMPANY_ID"
+        },
+        "contact_id": {
+          "type": "integer",
+          "from": "CONTACT_ID"
+        },
+        "assigned_by_id": {
+          "type": "integer",
+          "from": "ASSIGNED_BY_ID"
+        },
+        "source_id": {
+          "type": "string",
+          "from": "SOURCE_ID"
+        },
+        "closed": {
+          "type": "string",
+          "from": "CLOSED"
+        },
+        "begindate": {
+          "type": "timestamp",
+          "from": "BEGINDATE"
+        },
+        "closedate": {
+          "type": "timestamp",
+          "from": "CLOSEDATE"
+        },
+        "date_create": {
+          "type": "timestamp",
+          "from": "DATE_CREATE"
+        },
+        "date_modify": {
+          "type": "timestamp",
+          "from": "DATE_MODIFY"
+        }
+      }
+    },
+    {
+      "name": "leads",
+      "request": {
+        "path": "/crm.lead.list.json",
+        "query": {
+          "start": "{{ page.offset | int }}",
+          "order[DATE_MODIFY]": "ASC",
+          "filter[>DATE_MODIFY]": "{{ start | iso }}",
+          "select[]": "*"
+        }
+      },
+      "incremental": {
+        "cursor": "date_modify",
+        "start": "{{ config.start_date or '2010-01-01' }}",
+        "filter": true,
+        "sorted": true
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "ID"
+        },
+        "title": {
+          "type": "string",
+          "from": "TITLE"
+        },
+        "name": {
+          "type": "string",
+          "from": "NAME"
+        },
+        "last_name": {
+          "type": "string",
+          "from": "LAST_NAME"
+        },
+        "status_id": {
+          "type": "string",
+          "from": "STATUS_ID"
+        },
+        "source_id": {
+          "type": "string",
+          "from": "SOURCE_ID"
+        },
+        "opportunity": {
+          "type": "number",
+          "from": "OPPORTUNITY"
+        },
+        "currency_id": {
+          "type": "string",
+          "from": "CURRENCY_ID"
+        },
+        "company_title": {
+          "type": "string",
+          "from": "COMPANY_TITLE"
+        },
+        "assigned_by_id": {
+          "type": "integer",
+          "from": "ASSIGNED_BY_ID"
+        },
+        "date_create": {
+          "type": "timestamp",
+          "from": "DATE_CREATE"
+        },
+        "date_modify": {
+          "type": "timestamp",
+          "from": "DATE_MODIFY"
+        }
+      }
+    },
+    {
+      "name": "contacts",
+      "request": {
+        "path": "/crm.contact.list.json",
+        "query": {
+          "start": "{{ page.offset | int }}",
+          "order[DATE_MODIFY]": "ASC",
+          "filter[>DATE_MODIFY]": "{{ start | iso }}",
+          "select[]": "*"
+        }
+      },
+      "incremental": {
+        "cursor": "date_modify",
+        "start": "{{ config.start_date or '2010-01-01' }}",
+        "filter": true,
+        "sorted": true
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "ID"
+        },
+        "name": {
+          "type": "string",
+          "from": "NAME"
+        },
+        "last_name": {
+          "type": "string",
+          "from": "LAST_NAME"
+        },
+        "post": {
+          "type": "string",
+          "from": "POST"
+        },
+        "company_id": {
+          "type": "integer",
+          "from": "COMPANY_ID"
+        },
+        "type_id": {
+          "type": "string",
+          "from": "TYPE_ID"
+        },
+        "source_id": {
+          "type": "string",
+          "from": "SOURCE_ID"
+        },
+        "assigned_by_id": {
+          "type": "integer",
+          "from": "ASSIGNED_BY_ID"
+        },
+        "date_create": {
+          "type": "timestamp",
+          "from": "DATE_CREATE"
+        },
+        "date_modify": {
+          "type": "timestamp",
+          "from": "DATE_MODIFY"
+        }
+      }
+    },
+    {
+      "name": "companies",
+      "request": {
+        "path": "/crm.company.list.json",
+        "query": {
+          "start": "{{ page.offset | int }}",
+          "order[DATE_MODIFY]": "ASC",
+          "filter[>DATE_MODIFY]": "{{ start | iso }}",
+          "select[]": "*"
+        }
+      },
+      "incremental": {
+        "cursor": "date_modify",
+        "start": "{{ config.start_date or '2010-01-01' }}",
+        "filter": true,
+        "sorted": true
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "ID"
+        },
+        "title": {
+          "type": "string",
+          "from": "TITLE"
+        },
+        "company_type": {
+          "type": "string",
+          "from": "COMPANY_TYPE"
+        },
+        "industry": {
+          "type": "string",
+          "from": "INDUSTRY"
+        },
+        "employees": {
+          "type": "string",
+          "from": "EMPLOYEES"
+        },
+        "revenue": {
+          "type": "number",
+          "from": "REVENUE"
+        },
+        "currency_id": {
+          "type": "string",
+          "from": "CURRENCY_ID"
+        },
+        "assigned_by_id": {
+          "type": "integer",
+          "from": "ASSIGNED_BY_ID"
+        },
+        "date_create": {
+          "type": "timestamp",
+          "from": "DATE_CREATE"
+        },
+        "date_modify": {
+          "type": "timestamp",
+          "from": "DATE_MODIFY"
+        }
+      }
+    },
+    {
+      "name": "activities",
+      "request": {
+        "path": "/crm.activity.list.json",
+        "query": {
+          "start": "{{ page.offset | int }}",
+          "order[LAST_UPDATED]": "ASC",
+          "filter[>LAST_UPDATED]": "{{ start | iso }}",
+          "select[]": "*"
+        }
+      },
+      "incremental": {
+        "cursor": "last_updated",
+        "start": "{{ config.start_date or '2010-01-01' }}",
+        "filter": true,
+        "sorted": true
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "ID"
+        },
+        "owner_id": {
+          "type": "integer",
+          "from": "OWNER_ID"
+        },
+        "owner_type_id": {
+          "type": "integer",
+          "from": "OWNER_TYPE_ID"
+        },
+        "type_id": {
+          "type": "integer",
+          "from": "TYPE_ID"
+        },
+        "subject": {
+          "type": "string",
+          "from": "SUBJECT"
+        },
+        "direction": {
+          "type": "integer",
+          "from": "DIRECTION"
+        },
+        "completed": {
+          "type": "string",
+          "from": "COMPLETED"
+        },
+        "responsible_id": {
+          "type": "integer",
+          "from": "RESPONSIBLE_ID"
+        },
+        "start_time": {
+          "type": "timestamp",
+          "from": "START_TIME"
+        },
+        "end_time": {
+          "type": "timestamp",
+          "from": "END_TIME"
+        },
+        "created": {
+          "type": "timestamp",
+          "from": "CREATED"
+        },
+        "last_updated": {
+          "type": "timestamp",
+          "from": "LAST_UPDATED"
+        }
+      }
+    },
+    {
+      "name": "tasks",
+      "request": {
+        "path": "/tasks.task.list.json",
+        "query": {
+          "start": "{{ page.offset | int }}",
+          "order[CHANGED_DATE]": "asc",
+          "filter[>CHANGED_DATE]": "{{ start | iso }}"
+        }
+      },
+      "records": "result.tasks",
+      "incremental": {
+        "cursor": "changed_date",
+        "start": "{{ config.start_date or '2010-01-01' }}",
+        "filter": true,
+        "sorted": true
+      },
+      "columns": {
+        "id": "integer",
+        "title": "string",
+        "status": "integer",
+        "priority": "integer",
+        "group_id": {
+          "type": "integer",
+          "from": "groupId"
+        },
+        "created_by": {
+          "type": "integer",
+          "from": "createdBy"
+        },
+        "responsible_id": {
+          "type": "integer",
+          "from": "responsibleId"
+        },
+        "deadline": "timestamp",
+        "closed_date": {
+          "type": "timestamp",
+          "from": "closedDate"
+        },
+        "created_date": {
+          "type": "timestamp",
+          "from": "createdDate"
+        },
+        "changed_date": {
+          "type": "timestamp",
+          "from": "changedDate"
+        }
+      }
+    },
+    {
+      "name": "users",
+      "request": {
+        "path": "/user.get.json",
+        "query": {
+          "start": "{{ page.offset | int }}"
+        }
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "ID"
+        },
+        "active": {
+          "type": "boolean",
+          "from": "ACTIVE"
+        },
+        "name": {
+          "type": "string",
+          "from": "NAME"
+        },
+        "last_name": {
+          "type": "string",
+          "from": "LAST_NAME"
+        },
+        "email": {
+          "type": "string",
+          "from": "EMAIL"
+        },
+        "work_position": {
+          "type": "string",
+          "from": "WORK_POSITION"
+        },
+        "uf_department": {
+          "type": "json",
+          "from": "UF_DEPARTMENT"
+        },
+        "date_register": {
+          "type": "timestamp",
+          "from": "DATE_REGISTER"
+        },
+        "last_login": {
+          "type": "timestamp",
+          "from": "LAST_LOGIN"
+        }
+      }
+    }
+  ]
+}
