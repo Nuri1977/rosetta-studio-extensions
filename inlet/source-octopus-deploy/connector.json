@@ -1,0 +1,385 @@
+{
+  "inlet": 1,
+  "type": "source-octopus-deploy",
+  "displayName": "Octopus Deploy",
+  "description": "Reads the spaces, projects, environments, deployment targets, releases and deployments of an Octopus Deploy server.",
+  "icon": {
+    "badge": "OD",
+    "color": "#2f93e0"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-octopus-deploy",
+  "spec": {
+    "type": "object",
+    "title": "Octopus Deploy",
+    "required": [
+      "base_url",
+      "api_key"
+    ],
+    "properties": {
+      "base_url": {
+        "type": "string",
+        "title": "Octopus address",
+        "description": "The address you open Octopus at, such as https://mycompany.octopus.app.",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "In Octopus, your profile → My API Keys → New API key (it starts with API-).",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "base": "{{ ((config.base_url ?? '') | trim) | match('^(.*?)(/app.*|/api)?/*$', 1) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.base | matches('^https?://')) }}",
+      "message": "Give the Octopus address, starting with https://."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste an Octopus API key (My API Keys)."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}/api",
+    "auth": {
+      "type": "header",
+      "name": "X-Octopus-ApiKey",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.ErrorMessage }}",
+      "{{ response.Errors[0] }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/users/me"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Octopus refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to Octopus as {{ response.Username }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "Items",
+    "paginate": {
+      "type": "offset",
+      "size": 100
+    }
+  },
+  "streams": [
+    {
+      "name": "spaces",
+      "request": {
+        "path": "/spaces",
+        "query": {
+          "skip": "{{ page.offset }}",
+          "take": 100
+        }
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "Id"
+        },
+        "name": {
+          "type": "string",
+          "from": "Name"
+        },
+        "slug": {
+          "type": "string",
+          "from": "Slug"
+        },
+        "description": {
+          "type": "string",
+          "from": "Description"
+        },
+        "is_default": {
+          "type": "boolean",
+          "from": "IsDefault"
+        },
+        "task_queue_stopped": {
+          "type": "boolean",
+          "from": "TaskQueueStopped"
+        }
+      }
+    },
+    {
+      "name": "projects",
+      "request": {
+        "path": "/{{ slice.parent.id }}/projects",
+        "query": {
+          "skip": "{{ page.offset }}",
+          "take": 100
+        }
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "spaces"
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "Id"
+        },
+        "space_id": {
+          "type": "string",
+          "from": "SpaceId"
+        },
+        "name": {
+          "type": "string",
+          "from": "Name"
+        },
+        "slug": {
+          "type": "string",
+          "from": "Slug"
+        },
+        "description": {
+          "type": "string",
+          "from": "Description"
+        },
+        "is_disabled": {
+          "type": "boolean",
+          "from": "IsDisabled"
+        },
+        "project_group_id": {
+          "type": "string",
+          "from": "ProjectGroupId"
+        },
+        "lifecycle_id": {
+          "type": "string",
+          "from": "LifecycleId"
+        },
+        "tenanted_deployment_mode": {
+          "type": "string",
+          "from": "TenantedDeploymentMode"
+        }
+      }
+    },
+    {
+      "name": "environments",
+      "request": {
+        "path": "/{{ slice.parent.id }}/environments",
+        "query": {
+          "skip": "{{ page.offset }}",
+          "take": 100
+        }
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "spaces"
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "Id"
+        },
+        "space_id": {
+          "type": "string",
+          "from": "SpaceId"
+        },
+        "name": {
+          "type": "string",
+          "from": "Name"
+        },
+        "slug": {
+          "type": "string",
+          "from": "Slug"
+        },
+        "description": {
+          "type": "string",
+          "from": "Description"
+        },
+        "sort_order": {
+          "type": "integer",
+          "from": "SortOrder"
+        },
+        "use_guided_failure": {
+          "type": "boolean",
+          "from": "UseGuidedFailure"
+        },
+        "allow_dynamic_infrastructure": {
+          "type": "boolean",
+          "from": "AllowDynamicInfrastructure"
+        }
+      }
+    },
+    {
+      "name": "deployment_targets",
+      "request": {
+        "path": "/{{ slice.parent.id }}/machines",
+        "query": {
+          "skip": "{{ page.offset }}",
+          "take": 100
+        }
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "spaces"
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "Id"
+        },
+        "space_id": {
+          "type": "string",
+          "from": "SpaceId"
+        },
+        "name": {
+          "type": "string",
+          "from": "Name"
+        },
+        "is_disabled": {
+          "type": "boolean",
+          "from": "IsDisabled"
+        },
+        "health_status": {
+          "type": "string",
+          "from": "HealthStatus"
+        },
+        "status_summary": {
+          "type": "string",
+          "from": "StatusSummary"
+        },
+        "roles": {
+          "type": "json",
+          "from": "Roles"
+        },
+        "environment_ids": {
+          "type": "json",
+          "from": "EnvironmentIds"
+        },
+        "communication_style": {
+          "type": "string",
+          "from": "Endpoint.CommunicationStyle"
+        },
+        "machine_policy_id": {
+          "type": "string",
+          "from": "MachinePolicyId"
+        }
+      }
+    },
+    {
+      "name": "releases",
+      "request": {
+        "path": "/{{ slice.parent.id }}/releases",
+        "query": {
+          "skip": "{{ page.offset }}",
+          "take": 100
+        }
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "spaces"
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "Id"
+        },
+        "space_id": {
+          "type": "string",
+          "from": "SpaceId"
+        },
+        "version": {
+          "type": "string",
+          "from": "Version"
+        },
+        "project_id": {
+          "type": "string",
+          "from": "ProjectId"
+        },
+        "channel_id": {
+          "type": "string",
+          "from": "ChannelId"
+        },
+        "release_notes": {
+          "type": "string",
+          "from": "ReleaseNotes"
+        },
+        "assembled": {
+          "type": "timestamp",
+          "from": "Assembled"
+        }
+      }
+    },
+    {
+      "name": "deployments",
+      "request": {
+        "path": "/{{ slice.parent.id }}/deployments",
+        "query": {
+          "skip": "{{ page.offset }}",
+          "take": 100
+        }
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "spaces"
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "Id"
+        },
+        "space_id": {
+          "type": "string",
+          "from": "SpaceId"
+        },
+        "name": {
+          "type": "string",
+          "from": "Name"
+        },
+        "release_id": {
+          "type": "string",
+          "from": "ReleaseId"
+        },
+        "project_id": {
+          "type": "string",
+          "from": "ProjectId"
+        },
+        "environment_id": {
+          "type": "string",
+          "from": "EnvironmentId"
+        },
+        "channel_id": {
+          "type": "string",
+          "from": "ChannelId"
+        },
+        "tenant_id": {
+          "type": "string",
+          "from": "TenantId"
+        },
+        "task_id": {
+          "type": "string",
+          "from": "TaskId"
+        },
+        "deployed_by": {
+          "type": "string",
+          "from": "DeployedBy"
+        },
+        "failure_encountered": {
+          "type": "boolean",
+          "from": "FailureEncountered"
+        },
+        "created": {
+          "type": "timestamp",
+          "from": "Created"
+        }
+      }
+    }
+  ]
+}
