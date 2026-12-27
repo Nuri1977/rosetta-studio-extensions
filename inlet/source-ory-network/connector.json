@@ -1,0 +1,161 @@
+{
+  "inlet": 1,
+  "type": "source-ory-network",
+  "displayName": "Ory Network",
+  "description": "Reads the identities, sessions and OAuth2 clients of an Ory Network project.",
+  "icon": {
+    "badge": "OR",
+    "color": "#5528ff"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-ory-network",
+  "spec": {
+    "type": "object",
+    "title": "Ory Network",
+    "required": [
+      "project_url",
+      "api_key"
+    ],
+    "properties": {
+      "project_url": {
+        "type": "string",
+        "title": "Project URL",
+        "description": "The API endpoint of the project, such as https://affectionate-tesla-abc123.projects.oryapis.com (Ory Console → Project settings), or its custom domain.",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "Project API key",
+        "description": "An Ory project API key (ory_pat_…): Ory Console → Project settings → API keys.",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "origin": "{{ (config.project_url ?? '') | trim | lower | match('^(?:https?://)?([^/?#]+)', 1) }}",
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.origin }}",
+      "message": "Fill in the project URL, such as https://<slug>.projects.oryapis.com."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste an Ory project API key (Project settings → API keys)."
+    }
+  ],
+  "requester": {
+    "base": "https://{{ vars.origin }}",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.error.reason }}",
+      "{{ response.error.message }}",
+      "{{ response.error_description }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/admin/identities",
+      "query": {
+        "page_size": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Ory refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to the Ory Network project {{ vars.origin }}."
+  },
+  "defaults": {
+    "dedupe": true,
+    "paginate": {
+      "type": "link_header"
+    }
+  },
+  "streams": [
+    {
+      "name": "identities",
+      "primaryKey": "id",
+      "records": "",
+      "request": {
+        "path": "/admin/identities",
+        "query": {
+          "page_size": 250
+        }
+      },
+      "columns": {
+        "id": "string",
+        "schema_id": "string",
+        "state": "string",
+        "state_changed_at": "timestamp",
+        "traits": "json",
+        "verifiable_addresses": "json",
+        "recovery_addresses": "json",
+        "metadata_public": "json",
+        "organization_id": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "sessions",
+      "primaryKey": "id",
+      "records": "",
+      "request": {
+        "path": "/admin/sessions",
+        "query": {
+          "page_size": 250
+        }
+      },
+      "columns": {
+        "id": "string",
+        "active": "boolean",
+        "identity_id": {
+          "type": "string",
+          "from": "identity.id"
+        },
+        "authenticator_assurance_level": "string",
+        "authentication_methods": "json",
+        "devices": "json",
+        "authenticated_at": "timestamp",
+        "issued_at": "timestamp",
+        "expires_at": "timestamp"
+      }
+    },
+    {
+      "name": "oauth2_clients",
+      "primaryKey": "client_id",
+      "records": "",
+      "request": {
+        "path": "/admin/clients",
+        "query": {
+          "page_size": 250
+        }
+      },
+      "columns": {
+        "client_id": "string",
+        "client_name": "string",
+        "owner": "string",
+        "scope": "string",
+        "grant_types": "json",
+        "response_types": "json",
+        "redirect_uris": "json",
+        "audience": "json",
+        "token_endpoint_auth_method": "string",
+        "skip_consent": "boolean",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    }
+  ]
+}
