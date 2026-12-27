@@ -1,0 +1,248 @@
+{
+  "inlet": 1,
+  "type": "source-buddy",
+  "displayName": "Buddy.Works",
+  "description": "Reads the projects, pipelines, executions, members and groups of a Buddy.Works workspace.",
+  "icon": {
+    "badge": "BW",
+    "color": "#1a86fd"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-buddy",
+  "spec": {
+    "type": "object",
+    "title": "Buddy.Works",
+    "required": [
+      "api_token",
+      "workspace"
+    ],
+    "properties": {
+      "api_token": {
+        "type": "string",
+        "title": "Personal access token",
+        "description": "A personal access token from My profile → API tokens in Buddy, with the WORKSPACE, PROJECT_INFO, EXECUTION_INFO and MEMBER_EMAIL scopes.",
+        "secret": true,
+        "order": 0
+      },
+      "workspace": {
+        "type": "string",
+        "title": "Workspace",
+        "description": "The workspace's domain, as in its address: acme in app.buddy.works/acme.",
+        "order": 1
+      },
+      "base_url": {
+        "type": "string",
+        "title": "API address",
+        "description": "https://api.buddy.works for the US cloud, https://api.eu.buddy.works for the EU cloud, or https://{your-server}/api for Buddy On-Premises.",
+        "default": "https://api.buddy.works",
+        "order": 2
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Executions from",
+        "format": "date",
+        "description": "Executions that started before this day are left out. Leave empty for all.",
+        "order": 3
+      },
+      "lookback_days": {
+        "type": "integer",
+        "title": "Look back (days)",
+        "description": "Each sync keeps executions that started this many days before the last one saved again, so running ones are updated when they finish.",
+        "default": 1,
+        "order": 4
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.api_token ?? '') | trim }}",
+    "ws": "{{ (config.workspace ?? '') | trim | match('^(?:https?://[^/]+/)?/*([^/]+)/*$', 1) }}",
+    "base": "{{ (config.base_url or 'https://api.buddy.works') | trim | match('^(https?://.*?)/*$', 1) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.ws }}",
+      "message": "Enter the workspace's domain."
+    },
+    {
+      "when": "{{ not vars.base }}",
+      "message": "Enter the API address, starting with https://."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.errors | map('message') | join('; ') }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/workspaces/{{ vars.ws | urlencode }}"
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "Buddy refused the token ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 403,
+        "message": "The token is missing a scope ({{ error ?? 'forbidden' }})."
+      },
+      {
+        "status": 404,
+        "message": "No workspace with that domain that this token can read."
+      }
+    ],
+    "success": "Connected to the Buddy workspace {{ response.name }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "paginate": {
+      "type": "page_number",
+      "size": 100,
+      "startAt": 1
+    },
+    "request": {
+      "query": {
+        "page": "{{ page.number }}",
+        "per_page": 100
+      }
+    }
+  },
+  "streams": [
+    {
+      "name": "projects",
+      "request": {
+        "path": "/workspaces/{{ vars.ws | urlencode }}/projects"
+      },
+      "records": "projects",
+      "primaryKey": "name",
+      "columns": {
+        "name": "string",
+        "display_name": "string",
+        "status": "string",
+        "html_url": "string",
+        "create_date": "timestamp",
+        "created_by": {
+          "type": "string",
+          "from": "created_by.name"
+        },
+        "integration": {
+          "type": "string",
+          "from": "integration.type"
+        },
+        "external_project_id": "string"
+      }
+    },
+    {
+      "name": "pipelines",
+      "slices": {
+        "type": "parent",
+        "stream": "projects"
+      },
+      "request": {
+        "path": "/workspaces/{{ vars.ws | urlencode }}/projects/{{ slice.parent.name | urlencode }}/pipelines"
+      },
+      "records": "pipelines",
+      "columns": {
+        "id": "integer",
+        "project_name": {
+          "type": "string",
+          "value": "{{ slice.parent.name }}"
+        },
+        "name": "string",
+        "on": "string",
+        "refs": "json",
+        "events": "json",
+        "priority": "string",
+        "disabled": "boolean",
+        "last_execution_status": "string",
+        "last_execution_revision": "string",
+        "create_date": "timestamp",
+        "creator": {
+          "type": "string",
+          "from": "creator.name"
+        },
+        "html_url": "string"
+      }
+    },
+    {
+      "name": "executions",
+      "slices": {
+        "type": "parent",
+        "stream": "pipelines"
+      },
+      "request": {
+        "path": "/workspaces/{{ vars.ws | urlencode }}/projects/{{ slice.parent.project_name | urlencode }}/pipelines/{{ slice.parent.id }}/executions"
+      },
+      "records": "executions",
+      "incremental": {
+        "cursor": "start_date",
+        "start": "{{ config.start_date or null }}",
+        "lookback": "{{ config.lookback_days ?? 1 }}d",
+        "filter": true
+      },
+      "columns": {
+        "id": "integer",
+        "pipeline_id": {
+          "type": "integer",
+          "value": "{{ slice.parent.id }}"
+        },
+        "project_name": {
+          "type": "string",
+          "value": "{{ slice.parent.project_name }}"
+        },
+        "status": "string",
+        "mode": "string",
+        "refresh": "boolean",
+        "clear_cache": "boolean",
+        "comment": "string",
+        "branch": {
+          "type": "string",
+          "from": "branch.name"
+        },
+        "revision": {
+          "type": "string",
+          "from": "to_revision.revision"
+        },
+        "creator": {
+          "type": "string",
+          "from": "creator.name"
+        },
+        "start_date": "timestamp",
+        "finish_date": "timestamp",
+        "html_url": "string"
+      }
+    },
+    {
+      "name": "members",
+      "request": {
+        "path": "/workspaces/{{ vars.ws | urlencode }}/members"
+      },
+      "records": "members",
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "email": "string",
+        "admin": "boolean",
+        "workspace_owner": "boolean",
+        "html_url": "string"
+      }
+    },
+    {
+      "name": "groups",
+      "request": {
+        "path": "/workspaces/{{ vars.ws | urlencode }}/groups"
+      },
+      "records": "groups",
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "description": "string",
+        "html_url": "string"
+      }
+    }
+  ]
+}
