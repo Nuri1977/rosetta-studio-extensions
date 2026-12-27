@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-enchant",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Enchant",
+  "description": "An Enchant source for Rosetta Inlet: reads the tickets, customers, users, inboxes and labels of an Enchant help desk.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

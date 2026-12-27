@@ -1,0 +1,190 @@
+{
+  "inlet": 1,
+  "type": "source-meistertask",
+  "displayName": "MeisterTask",
+  "description": "Reads the projects, sections, labels, people and tasks of a MeisterTask account.",
+  "icon": {
+    "badge": "MT",
+    "color": "#00b6e0"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-meistertask",
+  "spec": {
+    "type": "object",
+    "title": "MeisterTask",
+    "required": [
+      "access_token"
+    ],
+    "properties": {
+      "access_token": {
+        "type": "string",
+        "title": "Personal access token",
+        "description": "A Meister personal access token with the meistertask scope: in your Meister account, Developer → Personal access tokens.",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.access_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a Meister personal access token."
+    }
+  ],
+  "requester": {
+    "base": "https://www.meistertask.com/api",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.errors[0].message }}",
+      "{{ response.error }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/projects",
+      "query": {
+        "items_per_page": "1"
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "MeisterTask refused the access token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to MeisterTask."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "",
+    "dedupe": true,
+    "paginate": {
+      "type": "page_number",
+      "size": 50
+    }
+  },
+  "streams": [
+    {
+      "name": "projects",
+      "request": {
+        "path": "/projects",
+        "query": {
+          "items_per_page": "50",
+          "page": "{{ page.number }}",
+          "status": "all"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "token": "string",
+        "name": "string",
+        "notes": "string",
+        "status": "integer",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "sections",
+      "slices": {
+        "type": "parent",
+        "stream": "projects"
+      },
+      "request": {
+        "path": "/projects/{{ slice.parent.id }}/sections",
+        "query": {
+          "items_per_page": "50",
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "description": "string",
+        "project_id": "integer",
+        "sequence": "number",
+        "status": "integer",
+        "color": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "labels",
+      "slices": {
+        "type": "parent",
+        "stream": "projects"
+      },
+      "request": {
+        "path": "/projects/{{ slice.parent.id }}/labels",
+        "query": {
+          "items_per_page": "50",
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "color": "string",
+        "project_id": "integer",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "persons",
+      "request": {
+        "path": "/persons",
+        "query": {
+          "items_per_page": "50",
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "firstname": "string",
+        "lastname": "string",
+        "email": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "tasks",
+      "request": {
+        "path": "/tasks",
+        "query": {
+          "items_per_page": "50",
+          "page": "{{ page.number }}",
+          "status": "all"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "token": "string",
+        "name": "string",
+        "notes": "string",
+        "status": "integer",
+        "project_id": "integer",
+        "section_id": "integer",
+        "section_name": "string",
+        "assigned_to_id": "integer",
+        "due": "timestamp",
+        "sequence": "number",
+        "tracked_time": "integer",
+        "created_at": "timestamp",
+        "updated_at": "timestamp",
+        "status_updated_at": "timestamp"
+      }
+    }
+  ]
+}
