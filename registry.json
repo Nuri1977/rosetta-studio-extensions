@@ -2423,6 +2423,20 @@
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
     },
     {
+      "id": "rosetta-studio.inlet-source-buttercms",
+      "name": "inlet-source-buttercms",
+      "displayName": "Inlet source: ButterCMS",
+      "description": "A ButterCMS source for Rosetta Inlet: reads the blog posts, authors, categories, tags and pages of a ButterCMS account.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-buttercms",
+      "download": "dist/rosetta-studio.inlet-source-buttercms-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
       "id": "rosetta-studio.inlet-source-buttondown",
       "name": "inlet-source-buttondown",
       "displayName": "Inlet source: Buttondown",
@@ -2829,6 +2843,20 @@
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
     },
     {
+      "id": "rosetta-studio.inlet-source-cloudsmith",
+      "name": "inlet-source-cloudsmith",
+      "displayName": "Inlet source: Cloudsmith",
+      "description": "A Cloudsmith source for Rosetta Inlet: reads the repositories, packages, members and teams of a Cloudsmith workspace.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-cloudsmith",
+      "download": "dist/rosetta-studio.inlet-source-cloudsmith-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
       "id": "rosetta-studio.inlet-source-cloudtalk",
       "name": "inlet-source-cloudtalk",
       "displayName": "Inlet source: CloudTalk",
@@ -2983,6 +3011,20 @@
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
     },
     {
+      "id": "rosetta-studio.inlet-source-coolify",
+      "name": "inlet-source-coolify",
+      "displayName": "Inlet source: Coolify",
+      "description": "A Coolify source for Rosetta Inlet: reads the projects, servers, applications, databases, services and teams of a Coolify instance.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-coolify",
+      "download": "dist/rosetta-studio.inlet-source-coolify-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
       "id": "rosetta-studio.inlet-source-copper",
       "name": "inlet-source-copper",
       "displayName": "Inlet source: Copper",
@@ -2992,6 +3034,20 @@
       "category": "ingestion",
       "path": "inlet/source-copper",
       "download": "dist/rosetta-studio.inlet-source-copper-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
+      "id": "rosetta-studio.inlet-source-cosmic",
+      "name": "inlet-source-cosmic",
+      "displayName": "Inlet source: Cosmic",
+      "description": "A Cosmic source for Rosetta Inlet: reads the object types, objects and media of a Cosmic bucket.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-cosmic",
+      "download": "dist/rosetta-studio.inlet-source-cosmic-0.1.0.zip",
       "studio": ">=2.0.0",
       "author": "Rosetta Studio core team",
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
@@ -3244,6 +3300,20 @@
       "category": "ingestion",
       "path": "inlet/source-dnsimple",
       "download": "dist/rosetta-studio.inlet-source-dnsimple-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
+      "id": "rosetta-studio.inlet-source-doppler",
+      "name": "inlet-source-doppler",
+      "displayName": "Inlet source: Doppler",
+      "description": "A Doppler source for Rosetta Inlet: reads the projects, environments, configs, members, groups and activity log of a Doppler workplace, never secret values.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-doppler",
+      "download": "dist/rosetta-studio.inlet-source-doppler-0.1.0.zip",
       "studio": ">=2.0.0",
       "author": "Rosetta Studio core team",
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
@@ -4439,6 +4509,20 @@
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
     },
     {
+      "id": "rosetta-studio.inlet-source-hcp-terraform",
+      "name": "inlet-source-hcp-terraform",
+      "displayName": "Inlet source: HCP Terraform",
+      "description": "An HCP Terraform source for Rosetta Inlet: reads the workspaces, runs, projects, teams, members and agent pools of an HCP Terraform or Terraform Enterprise organization.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-hcp-terraform",
+      "download": "dist/rosetta-studio.inlet-source-hcp-terraform-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
       "id": "rosetta-studio.inlet-source-headscale",
       "name": "inlet-source-headscale",
       "displayName": "Inlet source: Headscale",
@@ -5190,6 +5274,20 @@
       "category": "ingestion",
       "path": "inlet/source-kustomer",
       "download": "dist/rosetta-studio.inlet-source-kustomer-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
+      "id": "rosetta-studio.inlet-source-kutt",
+      "name": "inlet-source-kutt",
+      "displayName": "Inlet source: Kutt",
+      "description": "A Kutt source for Rosetta Inlet: reads the short links, their visit stats and the domains of a Kutt account.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-kutt",
+      "download": "dist/rosetta-studio.inlet-source-kutt-0.1.0.zip",
       "studio": ">=2.0.0",
       "author": "Rosetta Studio core team",
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
@@ -7435,6 +7533,20 @@
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
     },
     {
+      "id": "rosetta-studio.inlet-source-rundeck",
+      "name": "inlet-source-rundeck",
+      "displayName": "Inlet source: Rundeck",
+      "description": "A Rundeck source for Rosetta Inlet: reads the projects, jobs and executions of a Rundeck or Runbook Automation server.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-rundeck",
+      "download": "dist/rosetta-studio.inlet-source-rundeck-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
       "id": "rosetta-studio.inlet-source-sabnzbd",
       "name": "inlet-source-sabnzbd",
       "displayName": "Inlet source: SABnzbd",
@@ -8256,6 +8368,20 @@
       "category": "ingestion",
       "path": "inlet/source-survicate",
       "download": "dist/rosetta-studio.inlet-source-survicate-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
+      "id": "rosetta-studio.inlet-source-swell",
+      "name": "inlet-source-swell",
+      "displayName": "Inlet source: Swell",
+      "description": "A Swell source for Rosetta Inlet: reads the products, categories, customer accounts, orders, subscriptions and payments of a Swell store.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-swell",
+      "download": "dist/rosetta-studio.inlet-source-swell-0.1.0.zip",
       "studio": ">=2.0.0",
       "author": "Rosetta Studio core team",
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
@@ -9348,6 +9474,20 @@
       "category": "ingestion",
       "path": "inlet/source-zoom",
       "download": "dist/rosetta-studio.inlet-source-zoom-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
+      "id": "rosetta-studio.inlet-source-zulip",
+      "name": "inlet-source-zulip",
+      "displayName": "Inlet source: Zulip",
+      "description": "A Zulip source for Rosetta Inlet: reads the users, channels, user groups and public channel messages of a Zulip organization.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-zulip",
+      "download": "dist/rosetta-studio.inlet-source-zulip-0.1.0.zip",
       "studio": ">=2.0.0",
       "author": "Rosetta Studio core team",
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
