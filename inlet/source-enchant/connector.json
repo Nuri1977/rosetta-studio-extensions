@@ -1,0 +1,208 @@
+{
+  "inlet": 1,
+  "type": "source-enchant",
+  "displayName": "Enchant",
+  "description": "Reads the tickets, customers, users, inboxes and labels of an Enchant help desk.",
+  "icon": {
+    "badge": "EN",
+    "color": "#6c47ff"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-enchant",
+  "spec": {
+    "type": "object",
+    "title": "Enchant",
+    "required": [
+      "site",
+      "api_token"
+    ],
+    "properties": {
+      "site": {
+        "type": "string",
+        "title": "Site",
+        "description": "The first part of your Enchant address: acme for acme.enchant.com.",
+        "order": 0
+      },
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "An Enchant API token: Settings → Developers → API tokens.",
+        "secret": true,
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "Read tickets updated on or after this day (YYYY-MM-DD). Empty for all of them.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "site": "{{ (config.site ?? '') | trim | lower | host | match('^([a-z0-9-]+)(\\.enchant\\.com)?$', 1) }}",
+    "token": "{{ (config.api_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.site }}",
+      "message": "The site is the first part of your Enchant address, such as acme for acme.enchant.com."
+    },
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste an Enchant API token."
+    }
+  ],
+  "requester": {
+    "base": "https://{{ vars.site }}.enchant.com/api/v1",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/users",
+      "query": {
+        "per_page": "1"
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Enchant refused the API token for {{ vars.site }} ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 404,
+        "message": "There is no Enchant site at {{ vars.site }}.enchant.com."
+      }
+    ],
+    "success": "Connected to Enchant site {{ vars.site }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "",
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "tickets",
+      "paginate": {
+        "type": "page_number",
+        "size": 100
+      },
+      "incremental": {
+        "cursor": "updated_at",
+        "start": "{{ config.start_date }}",
+        "floor": "{{ config.start_date }}"
+      },
+      "request": {
+        "path": "/tickets",
+        "query": {
+          "per_page": "100",
+          "page": "{{ page.number }}",
+          "sort": "updated_at",
+          "since_updated_at": "{{ start | iso }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "number": "integer",
+        "state": "string",
+        "subject": "string",
+        "type": "string",
+        "summary": "string",
+        "inbox_id": "string",
+        "user_id": "string",
+        "customer_id": "string",
+        "label_ids": "json",
+        "reply_to": "string",
+        "spam": "boolean",
+        "trash": "boolean",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "customers",
+      "paginate": {
+        "type": "page_number",
+        "size": 100
+      },
+      "request": {
+        "path": "/customers",
+        "query": {
+          "per_page": "100",
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "first_name": "string",
+        "last_name": "string",
+        "summary": "string",
+        "contacts": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "users",
+      "paginate": {
+        "type": "page_number",
+        "size": 100
+      },
+      "request": {
+        "path": "/users",
+        "query": {
+          "per_page": "100",
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "first_name": "string",
+        "last_name": "string",
+        "email": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "inboxes",
+      "paginate": {
+        "type": "none"
+      },
+      "request": {
+        "path": "/inboxes"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "email": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "labels",
+      "paginate": {
+        "type": "none"
+      },
+      "request": {
+        "path": "/labels"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "color": "string"
+      }
+    }
+  ]
+}
