@@ -10,6 +10,12 @@ How a connector is built:
 - **Studio gives MCP tools to the assistant in Ask mode as well and asks nothing before they run.** So a connector asks for itself before a tool that changes something, with Studio's own prompt (`TerminalConfirmGate`, which follows Autopilot), as [github/approvals.js](github/approvals.js) does, or leaves such tools out.
 - `category` is `ai-connector`; the zip is built with `npm run pack -- ai-connectors/<name>`.
 
+Studio's built-in AI is the core that every connector plugs into, so there is no core extension to install.
+
+To add one, add only its folder `ai-connectors/<name>/` and its zip in `dist/`. The folder has a `listing.json` with the text for the lists: `readme` (what it adds) and `key` (the key or token it needs, or `no`). Leave `registry.json`, `README.md`, `EVIDENCE.md` and the table below alone: the Lists workflow builds them from the folders after merge, so pull requests for different connectors don't clash.
+
+<!-- ai-connector-list start: built by `npm run lists` from each ai-connectors/<folder>; edit those, not this table -->
 | Extension | Folder | Needs a key |
 |---|---|---|
 | [GitHub](github) | `ai-connectors/github` | GitHub token |
+<!-- ai-connector-list end -->

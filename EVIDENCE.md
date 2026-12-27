@@ -11,7 +11,13 @@ The `evidence/` folders are left out of the installable zips in `dist/`.
 
 106 of 109 extensions have screenshots (Microsoft Fabric was tested on a live warehouse, without screenshots yet). n/a means the database has no dbt adapter.
 
-AI connectors have screenshots of their own: [GitHub](ai-connectors/github) ([installed](ai-connectors/github/evidence/1-installed.png), [connected](ai-connectors/github/evidence/2-connected.png), [chat](ai-connectors/github/evidence/3-chat.png), [approval](ai-connectors/github/evidence/4-approval.png)).
+AI connectors have screenshots of their own:
+
+<!-- ai-connector-list start: built by `npm run lists` from each ai-connectors/<folder>; edit those, not this table -->
+| AI connector | Screenshots |
+|---|---|
+| [GitHub](ai-connectors/github) | [installed](ai-connectors/github/evidence/1-installed.png), [connected](ai-connectors/github/evidence/2-connected.png), [chat](ai-connectors/github/evidence/3-chat.png), [approval](ai-connectors/github/evidence/4-approval.png) |
+<!-- ai-connector-list end -->
 
 | Extension | 1 Connection | 2 SQL Editor | 3 Notebook | 4 dbt debug | Notes |
 |---|---|---|---|---|---|

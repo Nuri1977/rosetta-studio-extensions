@@ -858,9 +858,11 @@ The full list, with versions and download links, is [`registry.json`](registry.j
 
 Each one adds an MCP server to **Settings → AI → MCP Servers** while it is switched on; press **Connect** there to give its tools to the assistant. [ai-connectors/README.md](ai-connectors/README.md) says how they are built.
 
+<!-- ai-connector-list start: built by `npm run lists` from each ai-connectors/<folder>; edit those, not this table -->
 | Extension | Id | Tier | Adds |
 |---|---|---|---|
 | [GitHub](ai-connectors/github) | `rosetta-studio.github` | official | Read and change repositories, files, issues and pull requests (GitHub's official MCP server); asks before changes except in Autopilot, needs a GitHub token |
+<!-- ai-connector-list end -->
 
 ### Test evidence
 
@@ -914,11 +916,13 @@ These releases are an early beta. The zip names keep each extension's own versio
 
 The Inlet entries (category `ingestion`) are not written by hand. `npm run lists` builds them, and the Inlet tables in this file, [inlet/README.md](inlet/README.md) and [TESTING.md](TESTING.md), from each `inlet/<folder>`: the entry from its `package.json`, the table text from its `listing.json` (which can also set `description`, `tier`, `author` or `repository` for the entry). The Lists workflow runs it on `main` after each merge and commits the result, so a pull request that adds an Inlet source touches nothing outside its folder and its zip, and two such pull requests don't clash. `npm run validate` and the release workflow use the entries as built, so they don't wait for that commit.
 
+The AI connector entries (category `ai-connector`) work the same way: they, and the AI connector tables in this file, [ai-connectors/README.md](ai-connectors/README.md) and [EVIDENCE.md](EVIDENCE.md), are built from each `ai-connectors/<folder>`. A pull request that adds a connector touches nothing outside its folder and its zip.
+
 ## Commands
 
 ```
 npm run validate        check registry.json against every extension's package.json
-npm run lists           rebuild the Inlet entries and tables from inlet/ (--check: only report)
+npm run lists           rebuild the Inlet and AI connector entries and tables from their folders (--check: only report)
 npm run pack -- db2     build dist/<id>-<version>.zip from extensions/db2
 npm run pack -- inlet/core   the same for an Inlet extension or an AI connector, by its path
 npm test                run every extension's tests

@@ -1,12 +1,12 @@
 // Checks registry.json against the extensions it lists: every entry points at
 // a folder whose package.json agrees with it, ids and connection folders are
 // unique, and every extension folder is listed. Exits 1 with the problems.
-// The Inlet entries are checked as scripts/lists.mjs builds them from inlet/,
-// so a pull request that adds a source passes before the Lists workflow
+// The Inlet and AI connector entries are checked as scripts/lists.mjs builds
+// them from inlet/ and ai-connectors/, so a pull request that adds one passes before the Lists workflow
 // writes its entry into registry.json on main.
 import fs from 'node:fs';
 import path from 'node:path';
-import { root, buildRegistry, inletFolders } from './lists.mjs';
+import { root, aiConnectorFolders, buildRegistry, inletFolders } from './lists.mjs';
 
 const NAME = /^[a-z0-9-]+$/;
 const VERSION = /^\d+\.\d+\.\d+$/;
@@ -23,6 +23,7 @@ const problems = [];
 const problem = (where, text) => problems.push(`${where}: ${text}`);
 
 for (const item of inletFolders()) item.problems.forEach((text) => problem(`inlet/${item.folder}`, text));
+for (const item of aiConnectorFolders()) item.problems.forEach((text) => problem(`ai-connectors/${item.folder}`, text));
 const registry = buildRegistry();
 if (registry.schemaVersion !== 1) problem('registry.json', 'schemaVersion must be 1');
 const entries = Array.isArray(registry.extensions) ? registry.extensions : [];
