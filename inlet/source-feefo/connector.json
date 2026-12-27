@@ -1,0 +1,176 @@
+{
+  "inlet": 1,
+  "type": "source-feefo",
+  "displayName": "Feefo",
+  "description": "Reads the public service and product reviews of a Feefo merchant.",
+  "icon": {
+    "badge": "FF",
+    "color": "#ffcc00"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-feefo",
+  "spec": {
+    "type": "object",
+    "title": "Feefo",
+    "required": [
+      "merchant_identifier"
+    ],
+    "properties": {
+      "merchant_identifier": {
+        "type": "string",
+        "title": "Merchant identifier",
+        "description": "The merchant identifier Feefo gave the account, as in your Feefo review page address (feefo.com/en-GB/reviews/<identifier>).",
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "merchant": "{{ (config.merchant_identifier ?? '') | trim | lower }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.merchant }}",
+      "message": "Type the Feefo merchant identifier, as in your Feefo review page address."
+    }
+  ],
+  "requester": {
+    "base": "https://api.feefo.com/api/20",
+    "auth": {
+      "type": "none"
+    },
+    "error": [
+      "{{ response.errors | join(\", \") }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/reviews/all",
+      "query": {
+        "merchant_identifier": "{{ vars.merchant }}",
+        "page_size": "1"
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          400,
+          404
+        ],
+        "message": "Feefo knows no merchant {{ vars.merchant }} ({{ error ?? 'not found' }})."
+      }
+    ],
+    "success": "Connected to Feefo merchant {{ vars.merchant }}."
+  },
+  "defaults": {
+    "dedupe": true,
+    "paginate": {
+      "type": "page_number",
+      "stopOnEmpty": false,
+      "stop": "{{ response.summary.meta.current_page >= response.summary.meta.pages }}"
+    },
+    "request": {
+      "path": "/reviews/all",
+      "query": {
+        "merchant_identifier": "{{ vars.merchant }}",
+        "since_period": "all",
+        "page_size": "100",
+        "page": "{{ page.number }}",
+        "sort": "-updated_date"
+      }
+    }
+  },
+  "streams": [
+    {
+      "name": "service_reviews",
+      "primaryKey": "id",
+      "records": {
+        "path": "reviews",
+        "where": "{{ record.service.id }}"
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "service.id"
+        },
+        "title": {
+          "type": "string",
+          "from": "service.title"
+        },
+        "review": {
+          "type": "string",
+          "from": "service.review"
+        },
+        "rating": {
+          "type": "integer",
+          "from": "service.rating.rating"
+        },
+        "helpful_votes": {
+          "type": "integer",
+          "from": "service.helpful_votes"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "service.created_at"
+        },
+        "thread": {
+          "type": "json",
+          "from": "service.thread"
+        },
+        "customer_display_name": {
+          "type": "string",
+          "from": "customer.display_name"
+        },
+        "customer_display_location": {
+          "type": "string",
+          "from": "customer.display_location"
+        },
+        "products_purchased": "json",
+        "url": "string",
+        "last_updated_date": "timestamp"
+      }
+    },
+    {
+      "name": "product_reviews",
+      "primaryKey": "id",
+      "records": {
+        "path": "reviews",
+        "each": "products"
+      },
+      "columns": {
+        "id": "string",
+        "review": "string",
+        "rating": {
+          "type": "integer",
+          "from": "rating.rating"
+        },
+        "helpful_votes": "integer",
+        "created_at": "timestamp",
+        "product_sku": {
+          "type": "string",
+          "from": "product.sku"
+        },
+        "product_parent_sku": {
+          "type": "string",
+          "from": "product.parent_sku"
+        },
+        "product_title": {
+          "type": "string",
+          "from": "product.title"
+        },
+        "attributes": "json",
+        "service_review_id": {
+          "type": "string",
+          "value": "{{ parent.service.id }}"
+        },
+        "customer_display_name": {
+          "type": "string",
+          "value": "{{ parent.customer.display_name }}"
+        },
+        "last_updated_date": {
+          "type": "string",
+          "value": "{{ parent.last_updated_date }}"
+        }
+      }
+    }
+  ]
+}

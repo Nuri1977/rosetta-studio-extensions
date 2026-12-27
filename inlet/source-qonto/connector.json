@@ -1,0 +1,215 @@
+{
+  "inlet": 1,
+  "type": "source-qonto",
+  "displayName": "Qonto",
+  "description": "Reads the bank accounts, transactions, team members and labels of a Qonto organization.",
+  "icon": {
+    "badge": "QO",
+    "color": "#1d1d1b"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-qonto",
+  "spec": {
+    "type": "object",
+    "title": "Qonto",
+    "required": [
+      "login",
+      "secret_key"
+    ],
+    "properties": {
+      "login": {
+        "type": "string",
+        "title": "Login",
+        "description": "The organization login: in Qonto, Settings → Integrations & partnerships → API key.",
+        "order": 0
+      },
+      "secret_key": {
+        "type": "string",
+        "title": "Secret key",
+        "description": "The secret key from the same page.",
+        "secret": true,
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "Read transactions updated on or after this day (YYYY-MM-DD). Empty for all of them.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "login": "{{ (config.login ?? '') | trim }}",
+    "secret": "{{ (config.secret_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.login or not vars.secret }}",
+      "message": "Paste the Qonto login and secret key (Settings → Integrations & partnerships → API key)."
+    }
+  ],
+  "requester": {
+    "base": "https://thirdparty.qonto.com/v2",
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "{{ vars.login }}:{{ vars.secret }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.errors | map(\"detail\") | join(\", \") }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/organization"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Qonto refused the login and secret key for {{ vars.login }} ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Qonto organization {{ vars.login }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "bank_accounts",
+      "records": "organization.bank_accounts",
+      "paginate": {
+        "type": "none"
+      },
+      "request": {
+        "path": "/organization"
+      },
+      "columns": {
+        "id": "string",
+        "slug": "string",
+        "name": "string",
+        "iban": "string",
+        "bic": "string",
+        "currency": "string",
+        "status": "string",
+        "main": "boolean",
+        "balance": "number",
+        "balance_cents": "integer",
+        "authorized_balance": "number",
+        "authorized_balance_cents": "integer",
+        "is_external_account": "boolean",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "transactions",
+      "records": "transactions",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "stop": "{{ not response.meta.next_page }}"
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "bank_accounts"
+      },
+      "incremental": {
+        "cursor": "updated_at",
+        "start": "{{ config.start_date }}",
+        "floor": "{{ config.start_date }}"
+      },
+      "request": {
+        "path": "/transactions",
+        "query": {
+          "bank_account_id": "{{ slice.parent.id }}",
+          "updated_at_from": "{{ start | iso }}",
+          "sort_by": "updated_at:asc",
+          "per_page": "100",
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "transaction_id": "string",
+        "bank_account_id": "string",
+        "amount": "number",
+        "amount_cents": "integer",
+        "local_amount": "number",
+        "local_amount_cents": "integer",
+        "currency": "string",
+        "local_currency": "string",
+        "side": "string",
+        "operation_type": "string",
+        "status": "string",
+        "label": "string",
+        "clean_counterparty_name": "string",
+        "reference": "string",
+        "note": "string",
+        "vat_amount": "number",
+        "vat_rate": "number",
+        "initiator_id": "string",
+        "card_last_digits": "string",
+        "label_ids": "json",
+        "attachment_ids": "json",
+        "cashflow_category": {
+          "type": "string",
+          "from": "cashflow_category.name"
+        },
+        "settled_at": "timestamp",
+        "emitted_at": "timestamp",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "memberships",
+      "records": "memberships",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "stop": "{{ not response.meta.next_page }}"
+      },
+      "request": {
+        "path": "/memberships",
+        "query": {
+          "per_page": "100",
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "first_name": "string",
+        "last_name": "string",
+        "role": "string",
+        "team_id": "string",
+        "status": "string"
+      }
+    },
+    {
+      "name": "labels",
+      "records": "labels",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "stop": "{{ not response.meta.next_page }}"
+      },
+      "request": {
+        "path": "/labels",
+        "query": {
+          "per_page": "100",
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "parent_id": "string"
+      }
+    }
+  ]
+}

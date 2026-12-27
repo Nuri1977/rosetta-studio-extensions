@@ -1,0 +1,382 @@
+{
+  "inlet": 1,
+  "type": "source-rebilly",
+  "displayName": "Rebilly",
+  "description": "Reads the customers, transactions, invoices, products and plans of a Rebilly organization.",
+  "icon": {
+    "badge": "RB",
+    "color": "#0044d4"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-rebilly",
+  "spec": {
+    "type": "object",
+    "title": "Rebilly",
+    "required": [
+      "organization_id",
+      "api_key"
+    ],
+    "properties": {
+      "organization_id": {
+        "type": "string",
+        "title": "Organization ID",
+        "description": "The organization ID: in Rebilly, Settings → Organizations (it is also in the address of the dashboard).",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "Secret API key",
+        "description": "A secret API key: Settings → API keys → Create API key.",
+        "secret": true,
+        "order": 1
+      },
+      "sandbox": {
+        "type": "boolean",
+        "title": "Sandbox",
+        "default": false,
+        "description": "Read the sandbox (api-sandbox.rebilly.com) instead of the live account.",
+        "order": 2
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "Read customers, transactions and invoices changed on or after this day (YYYY-MM-DD). Empty for the last year.",
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "org": "{{ (config.organization_id ?? '') | trim }}",
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "host": "{{ if(config.sandbox, 'api-sandbox.rebilly.com', 'api.rebilly.com') }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.org }}",
+      "message": "Type the Rebilly organization ID."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Rebilly secret API key."
+    }
+  ],
+  "requester": {
+    "base": "https://{{ vars.host }}/organizations/{{ vars.org }}",
+    "auth": {
+      "type": "header",
+      "name": "REB-APIKEY",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.error }}",
+      "{{ response.detail }}",
+      "{{ response.title }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/products",
+      "query": {
+        "limit": "1"
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Rebilly refused the API key for organization {{ vars.org }} ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 404,
+        "message": "Rebilly has no organization {{ vars.org }}."
+      }
+    ],
+    "success": "Connected to Rebilly organization {{ vars.org }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "",
+    "dedupe": true,
+    "paginate": {
+      "type": "offset",
+      "size": 1000
+    }
+  },
+  "templates": {
+    "changed": {
+      "incremental": {
+        "cursor": "updated_time",
+        "start": "{{ config.start_date or (now | minus('365d') | date) }}",
+        "floor": "{{ config.start_date }}"
+      },
+      "slices": {
+        "type": "time_windows",
+        "from": "{{ start }}",
+        "to": "{{ now }}",
+        "step": "30d"
+      }
+    }
+  },
+  "streams": [
+    {
+      "name": "customers",
+      "use": "changed",
+      "request": {
+        "path": "/customers",
+        "query": {
+          "limit": "1000",
+          "offset": "{{ page.offset }}",
+          "sort": "updatedTime",
+          "filter": "updatedTime:{{ slice.start | iso }}..{{ slice.end | iso }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "email": "string",
+        "first_name": {
+          "type": "string",
+          "from": "firstName"
+        },
+        "last_name": {
+          "type": "string",
+          "from": "lastName"
+        },
+        "website_id": {
+          "type": "string",
+          "from": "websiteId"
+        },
+        "revision": "integer",
+        "lifetime_revenue_usd": {
+          "type": "number",
+          "from": "lifetimeRevenue.amountUsd"
+        },
+        "primary_address": {
+          "type": "json",
+          "from": "primaryAddress"
+        },
+        "created_time": {
+          "type": "timestamp",
+          "from": "createdTime"
+        },
+        "updated_time": {
+          "type": "timestamp",
+          "from": "updatedTime"
+        }
+      }
+    },
+    {
+      "name": "transactions",
+      "use": "changed",
+      "request": {
+        "path": "/transactions",
+        "query": {
+          "limit": "1000",
+          "offset": "{{ page.offset }}",
+          "sort": "updatedTime",
+          "filter": "updatedTime:{{ slice.start | iso }}..{{ slice.end | iso }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "customer_id": {
+          "type": "string",
+          "from": "customerId"
+        },
+        "website_id": {
+          "type": "string",
+          "from": "websiteId"
+        },
+        "type": "string",
+        "status": "string",
+        "result": "string",
+        "amount": "number",
+        "currency": "string",
+        "gateway_account_id": {
+          "type": "string",
+          "from": "gatewayAccountId"
+        },
+        "gateway_name": {
+          "type": "string",
+          "from": "gatewayName"
+        },
+        "invoice_ids": {
+          "type": "json",
+          "from": "invoiceIds"
+        },
+        "parent_transaction_id": {
+          "type": "string",
+          "from": "parentTransactionId"
+        },
+        "is_processed_outside": {
+          "type": "boolean",
+          "from": "isProcessedOutside"
+        },
+        "processed_time": {
+          "type": "timestamp",
+          "from": "processedTime"
+        },
+        "created_time": {
+          "type": "timestamp",
+          "from": "createdTime"
+        },
+        "updated_time": {
+          "type": "timestamp",
+          "from": "updatedTime"
+        }
+      }
+    },
+    {
+      "name": "invoices",
+      "use": "changed",
+      "request": {
+        "path": "/invoices",
+        "query": {
+          "limit": "1000",
+          "offset": "{{ page.offset }}",
+          "sort": "updatedTime",
+          "filter": "updatedTime:{{ slice.start | iso }}..{{ slice.end | iso }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "invoice_number": {
+          "type": "integer",
+          "from": "invoiceNumber"
+        },
+        "customer_id": {
+          "type": "string",
+          "from": "customerId"
+        },
+        "website_id": {
+          "type": "string",
+          "from": "websiteId"
+        },
+        "subscription_id": {
+          "type": "string",
+          "from": "subscriptionId"
+        },
+        "status": "string",
+        "currency": "string",
+        "amount": "number",
+        "amount_due": {
+          "type": "number",
+          "from": "amountDue"
+        },
+        "subtotal_amount": {
+          "type": "number",
+          "from": "subtotalAmount"
+        },
+        "discount_amount": {
+          "type": "number",
+          "from": "discountAmount"
+        },
+        "tax_amount": {
+          "type": "number",
+          "from": "taxAmount"
+        },
+        "shipping_amount": {
+          "type": "number",
+          "from": "shippingAmount"
+        },
+        "issued_time": {
+          "type": "timestamp",
+          "from": "issuedTime"
+        },
+        "due_time": {
+          "type": "timestamp",
+          "from": "dueTime"
+        },
+        "paid_time": {
+          "type": "timestamp",
+          "from": "paidTime"
+        },
+        "voided_time": {
+          "type": "timestamp",
+          "from": "voidedTime"
+        },
+        "created_time": {
+          "type": "timestamp",
+          "from": "createdTime"
+        },
+        "updated_time": {
+          "type": "timestamp",
+          "from": "updatedTime"
+        }
+      }
+    },
+    {
+      "name": "products",
+      "request": {
+        "path": "/products",
+        "query": {
+          "limit": "1000",
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "description": "string",
+        "unit_label": {
+          "type": "string",
+          "from": "unitLabel"
+        },
+        "requires_shipping": {
+          "type": "boolean",
+          "from": "requiresShipping"
+        },
+        "tax_category_id": {
+          "type": "string",
+          "from": "taxCategoryId"
+        },
+        "created_time": {
+          "type": "timestamp",
+          "from": "createdTime"
+        },
+        "updated_time": {
+          "type": "timestamp",
+          "from": "updatedTime"
+        }
+      }
+    },
+    {
+      "name": "plans",
+      "request": {
+        "path": "/plans",
+        "query": {
+          "limit": "1000",
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "product_id": {
+          "type": "string",
+          "from": "productId"
+        },
+        "currency": "string",
+        "is_active": {
+          "type": "boolean",
+          "from": "isActive"
+        },
+        "pricing": "json",
+        "recurring_interval": {
+          "type": "json",
+          "from": "recurringInterval"
+        },
+        "trial": "json",
+        "created_time": {
+          "type": "timestamp",
+          "from": "createdTime"
+        },
+        "updated_time": {
+          "type": "timestamp",
+          "from": "updatedTime"
+        }
+      }
+    }
+  ]
+}

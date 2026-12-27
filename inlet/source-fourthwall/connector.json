@@ -1,0 +1,289 @@
+{
+  "inlet": 1,
+  "type": "source-fourthwall",
+  "displayName": "Fourthwall",
+  "description": "Reads the orders, products and product variants of a Fourthwall shop.",
+  "icon": {
+    "badge": "4W",
+    "color": "#111111"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-fourthwall",
+  "spec": {
+    "type": "object",
+    "title": "Fourthwall",
+    "required": [
+      "username",
+      "password"
+    ],
+    "properties": {
+      "username": {
+        "type": "string",
+        "title": "API username",
+        "description": "The Open API username: in Fourthwall, Settings → For developers → Open API → Create API user.",
+        "order": 0
+      },
+      "password": {
+        "type": "string",
+        "title": "API password",
+        "description": "The password of the same API user.",
+        "secret": true,
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "Read orders updated after this day (YYYY-MM-DD). Empty for all of them.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "user": "{{ (config.username ?? '') | trim }}",
+    "pass": "{{ (config.password ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.user or not vars.pass }}",
+      "message": "Paste the username and password of a Fourthwall Open API user."
+    }
+  ],
+  "requester": {
+    "base": "https://api.fourthwall.com/open-api/v1.0",
+    "auth": {
+      "type": "basic",
+      "username": "{{ vars.user }}",
+      "password": "{{ vars.pass }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/products",
+      "query": {
+        "size": "1"
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Fourthwall refused the API user {{ vars.user }} ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Fourthwall as {{ vars.user }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "dedupe": true,
+    "paginate": {
+      "type": "page_number",
+      "startAt": 0,
+      "stopOnEmpty": false,
+      "stop": "{{ page.number + 1 >= response.totalPages }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "orders",
+      "records": "results",
+      "incremental": {
+        "cursor": "updated_at",
+        "start": "{{ config.start_date }}",
+        "floor": "{{ config.start_date }}",
+        "filter": true
+      },
+      "request": {
+        "path": "/order",
+        "query": {
+          "size": "100",
+          "page": "{{ page.number }}",
+          "updatedAt[gt]": "{{ start | iso }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "friendly_id": {
+          "type": "string",
+          "from": "friendlyId"
+        },
+        "shop_id": {
+          "type": "string",
+          "from": "shopId"
+        },
+        "checkout_id": {
+          "type": "string",
+          "from": "checkoutId"
+        },
+        "promotion_id": {
+          "type": "string",
+          "from": "promotionId"
+        },
+        "status": "string",
+        "email": "string",
+        "email_marketing_opt_in": {
+          "type": "boolean",
+          "from": "emailMarketingOptIn"
+        },
+        "username": "string",
+        "message": "string",
+        "subtotal": {
+          "type": "number",
+          "from": "amounts.subtotal.value"
+        },
+        "subtotal_currency": {
+          "type": "string",
+          "from": "amounts.subtotal.currency"
+        },
+        "shipping": {
+          "type": "number",
+          "from": "amounts.shipping.value"
+        },
+        "shipping_currency": {
+          "type": "string",
+          "from": "amounts.shipping.currency"
+        },
+        "tax": {
+          "type": "number",
+          "from": "amounts.tax.value"
+        },
+        "tax_currency": {
+          "type": "string",
+          "from": "amounts.tax.currency"
+        },
+        "donation": {
+          "type": "number",
+          "from": "amounts.donation.value"
+        },
+        "donation_currency": {
+          "type": "string",
+          "from": "amounts.donation.currency"
+        },
+        "discount": {
+          "type": "number",
+          "from": "amounts.discount.value"
+        },
+        "discount_currency": {
+          "type": "string",
+          "from": "amounts.discount.currency"
+        },
+        "total": {
+          "type": "number",
+          "from": "amounts.total.value"
+        },
+        "total_currency": {
+          "type": "string",
+          "from": "amounts.total.currency"
+        },
+        "source_type": {
+          "type": "string",
+          "from": "source.type"
+        },
+        "offers": "json",
+        "shipping_address": {
+          "type": "json",
+          "from": "shipping.address"
+        },
+        "metadata": "json",
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "products",
+      "records": "results",
+      "request": {
+        "path": "/products",
+        "query": {
+          "size": "100",
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "slug": "string",
+        "description": "string",
+        "type": "string",
+        "state": "string",
+        "access": "string",
+        "images": "json",
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "product_variants",
+      "records": {
+        "path": "results",
+        "each": "variants"
+      },
+      "request": {
+        "path": "/products",
+        "query": {
+          "size": "100",
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "product_id": {
+          "type": "string",
+          "value": "{{ parent.id }}"
+        },
+        "name": "string",
+        "sku": "string",
+        "unit_price": {
+          "type": "number",
+          "from": "unitPrice.value"
+        },
+        "unit_price_currency": {
+          "type": "string",
+          "from": "unitPrice.currency"
+        },
+        "compare_at_price": {
+          "type": "number",
+          "from": "compareAtPrice.value"
+        },
+        "compare_at_price_currency": {
+          "type": "string",
+          "from": "compareAtPrice.currency"
+        },
+        "unit_cost": {
+          "type": "number",
+          "from": "unitCost.value"
+        },
+        "unit_cost_currency": {
+          "type": "string",
+          "from": "unitCost.currency"
+        },
+        "attributes": "json",
+        "stock_type": {
+          "type": "string",
+          "from": "stock.type"
+        },
+        "in_stock": {
+          "type": "integer",
+          "from": "stock.inStock"
+        }
+      }
+    }
+  ]
+}

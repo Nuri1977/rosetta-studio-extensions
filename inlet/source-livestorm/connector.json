@@ -1,0 +1,250 @@
+{
+  "inlet": 1,
+  "type": "source-livestorm",
+  "displayName": "Livestorm",
+  "description": "Reads the events, sessions and team members of a Livestorm workspace.",
+  "icon": {
+    "badge": "LS",
+    "color": "#0bb07b"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-livestorm",
+  "spec": {
+    "type": "object",
+    "title": "Livestorm",
+    "required": [
+      "api_token"
+    ],
+    "properties": {
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "A Livestorm API token: Account settings → Integrations → Public API → Generate a token.",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.api_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a Livestorm API token."
+    }
+  ],
+  "requester": {
+    "base": "https://api.livestorm.co/v1",
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "{{ vars.token }}"
+    },
+    "headers": {
+      "accept": "application/vnd.api+json"
+    },
+    "error": [
+      "{{ response.errors | map(\"title\") | join(\", \") }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/ping"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Livestorm refused the API token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Livestorm."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "data",
+    "dedupe": true,
+    "paginate": {
+      "type": "page_number",
+      "startAt": 0,
+      "size": 100,
+      "stop": "{{ page.number + 1 >= response.meta.page_count }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "events",
+      "request": {
+        "path": "/events",
+        "query": {
+          "page[number]": "{{ page.number }}",
+          "page[size]": "100"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "title": {
+          "type": "string",
+          "from": "attributes.title"
+        },
+        "slug": {
+          "type": "string",
+          "from": "attributes.slug"
+        },
+        "status": {
+          "type": "string",
+          "from": "attributes.status"
+        },
+        "description": {
+          "type": "string",
+          "from": "attributes.description"
+        },
+        "language": {
+          "type": "string",
+          "from": "attributes.language"
+        },
+        "registration_link": {
+          "type": "string",
+          "from": "attributes.registration_link"
+        },
+        "estimated_duration": {
+          "type": "integer",
+          "from": "attributes.estimated_duration"
+        },
+        "sessions_count": {
+          "type": "integer",
+          "from": "attributes.sessions_count"
+        },
+        "recording_enabled": {
+          "type": "boolean",
+          "from": "attributes.recording_enabled"
+        },
+        "recording_public": {
+          "type": "boolean",
+          "from": "attributes.recording_public"
+        },
+        "owner": {
+          "type": "json",
+          "from": "attributes.owner"
+        },
+        "published_at": {
+          "type": "timestamp",
+          "from": "attributes.published_at"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "attributes.created_at"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "attributes.updated_at"
+        }
+      }
+    },
+    {
+      "name": "sessions",
+      "request": {
+        "path": "/sessions",
+        "query": {
+          "page[number]": "{{ page.number }}",
+          "page[size]": "100"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "event_id": {
+          "type": "string",
+          "from": "attributes.event_id"
+        },
+        "status": {
+          "type": "string",
+          "from": "attributes.status"
+        },
+        "timezone": {
+          "type": "string",
+          "from": "attributes.timezone"
+        },
+        "name": {
+          "type": "string",
+          "from": "attributes.name"
+        },
+        "attendees_count": {
+          "type": "integer",
+          "from": "attributes.attendees_count"
+        },
+        "registrants_count": {
+          "type": "integer",
+          "from": "attributes.registrants_count"
+        },
+        "duration": {
+          "type": "integer",
+          "from": "attributes.duration"
+        },
+        "estimated_started_at": {
+          "type": "timestamp",
+          "from": "attributes.estimated_started_at"
+        },
+        "started_at": {
+          "type": "timestamp",
+          "from": "attributes.started_at"
+        },
+        "ended_at": {
+          "type": "timestamp",
+          "from": "attributes.ended_at"
+        },
+        "canceled_at": {
+          "type": "timestamp",
+          "from": "attributes.canceled_at"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "attributes.created_at"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "attributes.updated_at"
+        }
+      }
+    },
+    {
+      "name": "users",
+      "request": {
+        "path": "/users",
+        "query": {
+          "page[number]": "{{ page.number }}",
+          "page[size]": "100"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "role": {
+          "type": "string",
+          "from": "attributes.role"
+        },
+        "email": {
+          "type": "string",
+          "from": "attributes.email"
+        },
+        "first_name": {
+          "type": "string",
+          "from": "attributes.first_name"
+        },
+        "last_name": {
+          "type": "string",
+          "from": "attributes.last_name"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "attributes.created_at"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "attributes.updated_at"
+        }
+      }
+    }
+  ]
+}

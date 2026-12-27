@@ -1,0 +1,280 @@
+{
+  "inlet": 1,
+  "type": "source-accelo",
+  "displayName": "Accelo",
+  "description": "Reads the companies, contacts, projects (jobs), tickets (issues) and staff of an Accelo deployment.",
+  "icon": {
+    "badge": "AC",
+    "color": "#3c8dde"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-accelo",
+  "spec": {
+    "type": "object",
+    "title": "Accelo",
+    "required": [
+      "deployment",
+      "client_id",
+      "client_secret"
+    ],
+    "properties": {
+      "deployment": {
+        "type": "string",
+        "title": "Deployment",
+        "description": "The first part of your Accelo address: acme for acme.accelo.com.",
+        "order": 0
+      },
+      "client_id": {
+        "type": "string",
+        "title": "Client ID",
+        "description": "The client ID of a service application: Configurations → API → Register Application, type Service.",
+        "order": 1
+      },
+      "client_secret": {
+        "type": "string",
+        "title": "Client secret",
+        "description": "The client secret of the same application.",
+        "secret": true,
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "deployment": "{{ (config.deployment ?? '') | trim | lower | host | match('^([a-z0-9-]+)(\\.(api\\.)?accelo\\.com)?$', 1) }}",
+    "id": "{{ (config.client_id ?? '') | trim }}",
+    "secret": "{{ (config.client_secret ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.deployment }}",
+      "message": "The deployment is the first part of your Accelo address, such as acme for acme.accelo.com."
+    },
+    {
+      "when": "{{ not vars.id or not vars.secret }}",
+      "message": "Paste the client ID and secret of an Accelo service application."
+    }
+  ],
+  "requester": {
+    "base": "https://{{ vars.deployment }}.api.accelo.com/api/v0",
+    "auth": {
+      "type": "client_credentials",
+      "tokenUrl": "https://{{ vars.deployment }}.api.accelo.com/oauth2/v0/token",
+      "clientId": "{{ vars.id }}",
+      "clientSecret": "{{ vars.secret }}",
+      "scope": "read(all)",
+      "sendAs": "basic"
+    },
+    "error": [
+      "{{ response.meta.message }}",
+      "{{ response.error_description }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/staff",
+      "query": {
+        "_limit": "1"
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          400,
+          401,
+          403
+        ],
+        "message": "Accelo refused the application for {{ vars.deployment }} ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Accelo deployment {{ vars.deployment }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "response",
+    "dedupe": true,
+    "paginate": {
+      "type": "page_number",
+      "startAt": 0,
+      "size": 100
+    }
+  },
+  "streams": [
+    {
+      "name": "companies",
+      "request": {
+        "path": "/companies",
+        "query": {
+          "_limit": "100",
+          "_page": "{{ page.number }}",
+          "_fields": "_ALL"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "website": "string",
+        "phone": "string",
+        "fax": "string",
+        "standing": "string",
+        "status": "string",
+        "comments": "string",
+        "custom_id": "string",
+        "date_created": {
+          "type": "timestamp",
+          "value": "{{ record.date_created | int }}"
+        },
+        "date_modified": {
+          "type": "timestamp",
+          "value": "{{ record.date_modified | int }}"
+        },
+        "date_last_interacted": {
+          "type": "timestamp",
+          "value": "{{ record.date_last_interacted | int }}"
+        }
+      }
+    },
+    {
+      "name": "contacts",
+      "request": {
+        "path": "/contacts",
+        "query": {
+          "_limit": "100",
+          "_page": "{{ page.number }}",
+          "_fields": "_ALL"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "firstname": "string",
+        "surname": "string",
+        "email": "string",
+        "phone": "string",
+        "mobile": "string",
+        "title": "string",
+        "standing": "string",
+        "status": "string",
+        "default_affiliation": "integer",
+        "date_created": {
+          "type": "timestamp",
+          "value": "{{ record.date_created | int }}"
+        },
+        "date_modified": {
+          "type": "timestamp",
+          "value": "{{ record.date_modified | int }}"
+        },
+        "date_last_interacted": {
+          "type": "timestamp",
+          "value": "{{ record.date_last_interacted | int }}"
+        }
+      }
+    },
+    {
+      "name": "jobs",
+      "request": {
+        "path": "/jobs",
+        "query": {
+          "_limit": "100",
+          "_page": "{{ page.number }}",
+          "_fields": "_ALL"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "title": "string",
+        "description": "string",
+        "against_type": "string",
+        "against_id": "integer",
+        "company": "integer",
+        "manager": "integer",
+        "standing": "string",
+        "status": "string",
+        "type": "string",
+        "date_created": {
+          "type": "timestamp",
+          "value": "{{ record.date_created | int }}"
+        },
+        "date_started": {
+          "type": "timestamp",
+          "value": "{{ record.date_started | int }}"
+        },
+        "date_due": {
+          "type": "timestamp",
+          "value": "{{ record.date_due | int }}"
+        },
+        "date_completed": {
+          "type": "timestamp",
+          "value": "{{ record.date_completed | int }}"
+        },
+        "date_modified": {
+          "type": "timestamp",
+          "value": "{{ record.date_modified | int }}"
+        }
+      }
+    },
+    {
+      "name": "issues",
+      "request": {
+        "path": "/issues",
+        "query": {
+          "_limit": "100",
+          "_page": "{{ page.number }}",
+          "_fields": "_ALL"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "title": "string",
+        "description": "string",
+        "against_type": "string",
+        "against_id": "integer",
+        "company": "integer",
+        "assignee": "integer",
+        "standing": "string",
+        "status": "string",
+        "issue_type": "string",
+        "class": "string",
+        "date_submitted": {
+          "type": "timestamp",
+          "value": "{{ record.date_submitted | int }}"
+        },
+        "date_opened": {
+          "type": "timestamp",
+          "value": "{{ record.date_opened | int }}"
+        },
+        "date_resolved": {
+          "type": "timestamp",
+          "value": "{{ record.date_resolved | int }}"
+        },
+        "date_closed": {
+          "type": "timestamp",
+          "value": "{{ record.date_closed | int }}"
+        },
+        "date_modified": {
+          "type": "timestamp",
+          "value": "{{ record.date_modified | int }}"
+        }
+      }
+    },
+    {
+      "name": "staff",
+      "request": {
+        "path": "/staff",
+        "query": {
+          "_limit": "100",
+          "_page": "{{ page.number }}",
+          "_fields": "_ALL"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "firstname": "string",
+        "surname": "string",
+        "email": "string",
+        "username": "string",
+        "position": "string",
+        "standing": "string",
+        "access_level": "string"
+      }
+    }
+  ]
+}

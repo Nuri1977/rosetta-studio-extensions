@@ -1,0 +1,231 @@
+{
+  "inlet": 1,
+  "type": "source-stamped",
+  "displayName": "Stamped",
+  "description": "Reads the product reviews and questions of a Stamped store.",
+  "icon": {
+    "badge": "ST",
+    "color": "#1d3557"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-stamped",
+  "spec": {
+    "type": "object",
+    "title": "Stamped",
+    "required": [
+      "store_hash",
+      "public_key",
+      "private_key"
+    ],
+    "properties": {
+      "store_hash": {
+        "type": "string",
+        "title": "Store hash",
+        "description": "The store hash: in Stamped, Settings → API Keys.",
+        "order": 0
+      },
+      "public_key": {
+        "type": "string",
+        "title": "Public API key",
+        "description": "The public API key from the same page.",
+        "order": 1
+      },
+      "private_key": {
+        "type": "string",
+        "title": "Private API key",
+        "description": "The private API key from the same page.",
+        "secret": true,
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "store": "{{ (config.store_hash ?? '') | trim }}",
+    "pub": "{{ (config.public_key ?? '') | trim }}",
+    "priv": "{{ (config.private_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.store }}",
+      "message": "Type the Stamped store hash (Settings → API Keys)."
+    },
+    {
+      "when": "{{ not vars.pub or not vars.priv }}",
+      "message": "Paste the Stamped public and private API keys."
+    }
+  ],
+  "requester": {
+    "base": "https://stamped.io/api/v2/{{ vars.store }}",
+    "auth": {
+      "type": "basic",
+      "username": "{{ vars.pub }}",
+      "password": "{{ vars.priv }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/dashboard/reviews",
+      "query": {
+        "page": "1",
+        "limit": "1"
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Stamped refused the API keys for store {{ vars.store }} ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 404,
+        "message": "Stamped has no store {{ vars.store }}."
+      }
+    ],
+    "success": "Connected to Stamped store {{ vars.store }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "results",
+    "dedupe": true,
+    "paginate": {
+      "type": "page_number",
+      "size": 100,
+      "stop": "{{ page.number * 100 >= response.total }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "reviews",
+      "request": {
+        "path": "/dashboard/reviews",
+        "query": {
+          "page": "{{ page.number }}",
+          "limit": "100"
+        }
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "review.id"
+        },
+        "product_id": {
+          "type": "string",
+          "from": "review.productId"
+        },
+        "product_name": {
+          "type": "string",
+          "from": "review.productName"
+        },
+        "product_sku": {
+          "type": "string",
+          "from": "review.productSKU"
+        },
+        "author": {
+          "type": "string",
+          "from": "review.author"
+        },
+        "location": {
+          "type": "string",
+          "from": "review.location"
+        },
+        "rating": {
+          "type": "integer",
+          "from": "review.rating"
+        },
+        "title": {
+          "type": "string",
+          "from": "review.title"
+        },
+        "body": {
+          "type": "string",
+          "from": "review.body"
+        },
+        "review_state": {
+          "type": "integer",
+          "from": "review.reviewState"
+        },
+        "verified_type": {
+          "type": "integer",
+          "from": "review.reviewVerifiedType"
+        },
+        "votes_up": {
+          "type": "integer",
+          "from": "review.votesUp"
+        },
+        "votes_down": {
+          "type": "integer",
+          "from": "review.votesDown"
+        },
+        "reply": {
+          "type": "string",
+          "from": "review.reply"
+        },
+        "tags": {
+          "type": "json",
+          "from": "review.tags"
+        },
+        "date_created": {
+          "type": "timestamp",
+          "from": "review.dateCreated"
+        },
+        "date_replied": {
+          "type": "timestamp",
+          "from": "review.dateReplied"
+        }
+      }
+    },
+    {
+      "name": "questions",
+      "request": {
+        "path": "/dashboard/questions",
+        "query": {
+          "page": "{{ page.number }}",
+          "limit": "100"
+        }
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "question.id"
+        },
+        "product_id": {
+          "type": "string",
+          "from": "question.productId"
+        },
+        "product_name": {
+          "type": "string",
+          "from": "question.productName"
+        },
+        "author": {
+          "type": "string",
+          "from": "question.author"
+        },
+        "body": {
+          "type": "string",
+          "from": "question.body"
+        },
+        "reply": {
+          "type": "string",
+          "from": "question.reply"
+        },
+        "state": {
+          "type": "integer",
+          "from": "question.questionState"
+        },
+        "date_created": {
+          "type": "timestamp",
+          "from": "question.dateCreated"
+        },
+        "date_replied": {
+          "type": "timestamp",
+          "from": "question.dateReplied"
+        }
+      }
+    }
+  ]
+}
