@@ -1,0 +1,242 @@
+{
+  "inlet": 1,
+  "type": "source-ynab",
+  "displayName": "YNAB",
+  "description": "Reads the accounts, categories, payees, months and transactions of a YNAB budget.",
+  "icon": {
+    "badge": "YN",
+    "color": "#3b5eda"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-ynab",
+  "spec": {
+    "type": "object",
+    "title": "YNAB",
+    "required": [
+      "access_token"
+    ],
+    "properties": {
+      "access_token": {
+        "type": "string",
+        "title": "Personal access token",
+        "description": "A YNAB personal access token: Account settings → Developer settings → New token.",
+        "secret": true,
+        "order": 0
+      },
+      "budget_id": {
+        "type": "string",
+        "title": "Budget ID",
+        "default": "last-used",
+        "description": "The budget to read: its ID from the budget's web address, or last-used for the budget opened last.",
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "Transactions dated before this day are not read. Empty reads them all.",
+        "order": 2
+      },
+      "lookback_days": {
+        "type": "integer",
+        "title": "Look back (days)",
+        "default": 30,
+        "description": "Each sync reads this many days again before the newest transaction date it saw, to catch edits and cleared ones.",
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.access_token ?? '') | trim }}",
+    "budget": "{{ ((config.budget_id ?? '') | trim) or 'last-used' }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a YNAB personal access token."
+    }
+  ],
+  "requester": {
+    "base": "https://api.ynab.com/v1",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.error.detail }}",
+      "{{ response.error.name }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/budgets/{{ vars.budget }}/settings"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "YNAB refused the access token ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 404,
+        "message": "YNAB has no budget {{ vars.budget }} for this token."
+      }
+    ],
+    "success": "Connected to YNAB."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "budgets",
+      "records": "data.budgets",
+      "request": {
+        "path": "/budgets"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "last_modified_on": "timestamp",
+        "first_month": "date",
+        "last_month": "date",
+        "date_format": "json",
+        "currency_format": "json"
+      }
+    },
+    {
+      "name": "accounts",
+      "records": "data.accounts",
+      "request": {
+        "path": "/budgets/{{ vars.budget }}/accounts"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "type": "string",
+        "on_budget": "boolean",
+        "closed": "boolean",
+        "note": "string",
+        "balance": "integer",
+        "cleared_balance": "integer",
+        "uncleared_balance": "integer",
+        "transfer_payee_id": "string",
+        "direct_import_linked": "boolean",
+        "direct_import_in_error": "boolean",
+        "last_reconciled_at": "timestamp",
+        "deleted": "boolean"
+      }
+    },
+    {
+      "name": "category_groups",
+      "records": "data.category_groups",
+      "request": {
+        "path": "/budgets/{{ vars.budget }}/categories"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "hidden": "boolean",
+        "deleted": "boolean"
+      }
+    },
+    {
+      "name": "categories",
+      "records": {
+        "path": "data.category_groups",
+        "each": "categories"
+      },
+      "request": {
+        "path": "/budgets/{{ vars.budget }}/categories"
+      },
+      "columns": {
+        "id": "string",
+        "category_group_id": "string",
+        "category_group_name": "string",
+        "name": "string",
+        "hidden": "boolean",
+        "note": "string",
+        "budgeted": "integer",
+        "activity": "integer",
+        "balance": "integer",
+        "goal_type": "string",
+        "goal_target": "integer",
+        "goal_percentage_complete": "integer",
+        "deleted": "boolean"
+      }
+    },
+    {
+      "name": "payees",
+      "records": "data.payees",
+      "request": {
+        "path": "/budgets/{{ vars.budget }}/payees"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "transfer_account_id": "string",
+        "deleted": "boolean"
+      }
+    },
+    {
+      "name": "months",
+      "records": "data.months",
+      "primaryKey": "month",
+      "request": {
+        "path": "/budgets/{{ vars.budget }}/months"
+      },
+      "columns": {
+        "month": "date",
+        "note": "string",
+        "income": "integer",
+        "budgeted": "integer",
+        "activity": "integer",
+        "to_be_budgeted": "integer",
+        "age_of_money": "integer",
+        "deleted": "boolean"
+      }
+    },
+    {
+      "name": "transactions",
+      "records": "data.transactions",
+      "request": {
+        "path": "/budgets/{{ vars.budget }}/transactions",
+        "query": {
+          "since_date": "{{ start | date }}"
+        }
+      },
+      "incremental": {
+        "cursor": "date",
+        "start": "{{ config.start_date }}",
+        "lookback": "{{ config.lookback_days ?? 30 }}d"
+      },
+      "columns": {
+        "id": "string",
+        "date": "date",
+        "amount": "integer",
+        "memo": "string",
+        "cleared": "string",
+        "approved": "boolean",
+        "flag_color": "string",
+        "account_id": "string",
+        "account_name": "string",
+        "payee_id": "string",
+        "payee_name": "string",
+        "category_id": "string",
+        "category_name": "string",
+        "transfer_account_id": "string",
+        "transfer_transaction_id": "string",
+        "matched_transaction_id": "string",
+        "import_id": "string",
+        "import_payee_name": "string",
+        "debt_transaction_type": "string",
+        "deleted": "boolean",
+        "subtransactions": "json"
+      }
+    }
+  ]
+}

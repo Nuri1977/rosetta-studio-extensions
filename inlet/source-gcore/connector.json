@@ -1,0 +1,192 @@
+{
+  "inlet": 1,
+  "type": "source-gcore",
+  "displayName": "Gcore CDN",
+  "description": "Reads the CDN resources, origin groups and resource rules of a Gcore account.",
+  "icon": {
+    "badge": "GC",
+    "color": "#ff4c00"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-gcore",
+  "spec": {
+    "type": "object",
+    "title": "Gcore CDN",
+    "required": [
+      "api_token"
+    ],
+    "properties": {
+      "api_token": {
+        "type": "string",
+        "title": "Permanent API token",
+        "description": "A Gcore permanent API token: Profile → API tokens → Create token (a read-only role is enough).",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.api_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a Gcore permanent API token."
+    }
+  ],
+  "requester": {
+    "base": "https://api.gcore.com",
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "apikey {{ vars.token }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.detail }}",
+      "{{ response.errors | json }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/cdn/resources",
+      "query": {
+        "limit": "1"
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Gcore refused the API token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Gcore CDN."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "results"
+  },
+  "streams": [
+    {
+      "name": "cdn_resources",
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response.next }}"
+      },
+      "request": {
+        "path": "/cdn/resources",
+        "query": {
+          "limit": "100",
+          "offset": "0"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "description": "string",
+        "cname": "string",
+        "secondary_hostnames": {
+          "type": "json",
+          "from": "secondaryHostnames"
+        },
+        "active": "boolean",
+        "enabled": "boolean",
+        "status": "string",
+        "deleted": "boolean",
+        "suspended": "boolean",
+        "suspend_date": "timestamp",
+        "origin_group_id": {
+          "type": "integer",
+          "from": "originGroup"
+        },
+        "origin_group_name": {
+          "type": "string",
+          "from": "originGroup_name"
+        },
+        "origin_protocol": {
+          "type": "string",
+          "from": "originProtocol"
+        },
+        "ssl_enabled": {
+          "type": "boolean",
+          "from": "sslEnabled"
+        },
+        "ssl_data_id": {
+          "type": "integer",
+          "from": "sslData"
+        },
+        "shielded": "boolean",
+        "shield_dc": "string",
+        "client_id": {
+          "type": "integer",
+          "from": "client"
+        },
+        "options": "json",
+        "created": "timestamp",
+        "updated": "timestamp"
+      }
+    },
+    {
+      "name": "origin_groups",
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response.next }}"
+      },
+      "request": {
+        "path": "/cdn/origin_groups",
+        "query": {
+          "limit": "100",
+          "offset": "0"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "use_next": "boolean",
+        "proxy_next_upstream": "json",
+        "has_related_resources": "boolean",
+        "sources": "json"
+      }
+    },
+    {
+      "name": "resource_rules",
+      "records": "",
+      "paginate": {
+        "type": "none"
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "cdn_resources"
+      },
+      "request": {
+        "path": "/cdn/resources/{{ slice.parent.id }}/rules"
+      },
+      "columns": {
+        "id": "integer",
+        "resource_id": {
+          "type": "integer",
+          "value": "{{ slice.parent.id }}"
+        },
+        "name": "string",
+        "rule": "string",
+        "rule_type": {
+          "type": "integer",
+          "from": "ruleType"
+        },
+        "active": "boolean",
+        "weight": "integer",
+        "origin_group_id": {
+          "type": "integer",
+          "from": "originGroup"
+        },
+        "override_origin_protocol": {
+          "type": "string",
+          "from": "overrideOriginProtocol"
+        },
+        "options": "json"
+      }
+    }
+  ]
+}

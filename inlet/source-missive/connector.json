@@ -1,0 +1,228 @@
+{
+  "inlet": 1,
+  "type": "source-missive",
+  "displayName": "Missive",
+  "description": "Reads the conversations, contacts, contact books, organizations and canned responses of a Missive account.",
+  "icon": {
+    "badge": "MI",
+    "color": "#2266e3"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-missive",
+  "spec": {
+    "type": "object",
+    "title": "Missive",
+    "required": [
+      "api_token"
+    ],
+    "properties": {
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "A Missive API token: Preferences → API → Create a new token (needs a Productive plan).",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.api_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a Missive API token."
+    }
+  ],
+  "requester": {
+    "base": "https://public.missiveapp.com/v1",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.error }}",
+      "{{ response.errors | json }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/organizations",
+      "query": {
+        "limit": "1"
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Missive refused the API token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Missive."
+  },
+  "defaults": {
+    "primaryKey": "id"
+  },
+  "streams": [
+    {
+      "name": "organizations",
+      "records": "organizations",
+      "paginate": {
+        "type": "offset",
+        "size": 200
+      },
+      "request": {
+        "path": "/organizations",
+        "query": {
+          "limit": "200",
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string"
+      }
+    },
+    {
+      "name": "contact_books",
+      "records": "contact_books",
+      "paginate": {
+        "type": "offset",
+        "size": 200
+      },
+      "request": {
+        "path": "/contact_books",
+        "query": {
+          "limit": "200",
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "description": "string",
+        "user_id": {
+          "type": "string",
+          "from": "user"
+        },
+        "organization_id": {
+          "type": "string",
+          "from": "organization"
+        },
+        "share_with_organization": "boolean",
+        "share_with_team": "boolean",
+        "share_with_users": "json"
+      }
+    },
+    {
+      "name": "contacts",
+      "records": "contacts",
+      "paginate": {
+        "type": "offset",
+        "size": 200
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "contact_books"
+      },
+      "request": {
+        "path": "/contacts",
+        "query": {
+          "contact_book": "{{ slice.parent.id }}",
+          "order": "last_modified",
+          "limit": "200",
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "contact_book_id": {
+          "type": "string",
+          "from": "contact_book"
+        },
+        "first_name": "string",
+        "last_name": "string",
+        "middle_name": "string",
+        "company": "string",
+        "starred": "boolean",
+        "deleted": "boolean",
+        "infos": "json",
+        "memberships": "json",
+        "modified_at": "timestamp"
+      }
+    },
+    {
+      "name": "conversations",
+      "records": "conversations",
+      "dedupe": true,
+      "paginate": {
+        "type": "token",
+        "token": "{{ page.lastRecord.last_activity_at | unix }}",
+        "stop": "{{ (response.conversations | length) < 50 }}"
+      },
+      "request": {
+        "path": "/conversations",
+        "query": {
+          "all": "true",
+          "limit": "50",
+          "until": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "subject": "string",
+        "latest_message_subject": "string",
+        "color": "string",
+        "messages_count": "integer",
+        "attachments_count": "integer",
+        "organization_id": {
+          "type": "string",
+          "from": "organization.id"
+        },
+        "team_name": {
+          "type": "string",
+          "from": "team.name"
+        },
+        "users": "json",
+        "assignees": "json",
+        "authors": "json",
+        "shared_labels": "json",
+        "web_url": "string",
+        "app_url": "string",
+        "created_at": "timestamp",
+        "last_activity_at": "timestamp"
+      }
+    },
+    {
+      "name": "responses",
+      "records": "responses",
+      "paginate": {
+        "type": "none"
+      },
+      "request": {
+        "path": "/responses"
+      },
+      "columns": {
+        "id": "string",
+        "title": "string",
+        "subject": "string",
+        "body": "string",
+        "organization_id": {
+          "type": "string",
+          "from": "organization"
+        },
+        "user_id": {
+          "type": "string",
+          "from": "user"
+        },
+        "share_with_team": "boolean",
+        "shared_labels": "json",
+        "attachments": "json",
+        "modified_at": "timestamp"
+      }
+    }
+  ]
+}

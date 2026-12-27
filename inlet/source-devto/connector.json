@@ -1,0 +1,196 @@
+{
+  "inlet": 1,
+  "type": "source-devto",
+  "displayName": "DEV Community",
+  "description": "Reads your articles with their stats, your followers and reading list from DEV (dev.to) or another Forem community.",
+  "icon": {
+    "badge": "DV",
+    "color": "#0a0a0a"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-devto",
+  "spec": {
+    "type": "object",
+    "title": "DEV Community",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "A DEV API key: dev.to/settings/extensions → DEV Community API Keys → Generate API Key.",
+        "secret": true,
+        "order": 0
+      },
+      "base_url": {
+        "type": "string",
+        "title": "Community address",
+        "default": "https://dev.to",
+        "description": "The address of the Forem community; dev.to for DEV.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "base": "{{ (((config.base_url ?? '') | trim) or 'https://dev.to') | match('^(.*?)/*$', 1) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a DEV API key."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}/api",
+    "auth": {
+      "type": "header",
+      "name": "api-key",
+      "value": "{{ vars.key }}"
+    },
+    "headers": {
+      "accept": "application/vnd.forem.api-v1+json"
+    },
+    "error": [
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/users/me"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "DEV refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to DEV as {{ response.username }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": ""
+  },
+  "streams": [
+    {
+      "name": "user",
+      "paginate": {
+        "type": "none"
+      },
+      "request": {
+        "path": "/users/me"
+      },
+      "columns": {
+        "id": "integer",
+        "username": "string",
+        "name": "string",
+        "summary": "string",
+        "location": "string",
+        "website_url": "string",
+        "twitter_username": "string",
+        "github_username": "string",
+        "joined_at": "string",
+        "profile_image": "string"
+      }
+    },
+    {
+      "name": "articles",
+      "dedupe": true,
+      "paginate": {
+        "type": "page_number",
+        "size": 100
+      },
+      "request": {
+        "path": "/articles/me/all",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": "100"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "title": "string",
+        "description": "string",
+        "slug": "string",
+        "path": "string",
+        "url": "string",
+        "canonical_url": "string",
+        "published": "boolean",
+        "published_at": "timestamp",
+        "comments_count": "integer",
+        "public_reactions_count": "integer",
+        "positive_reactions_count": "integer",
+        "page_views_count": "integer",
+        "reading_time_minutes": "integer",
+        "tag_list": "json",
+        "cover_image": "string",
+        "body_markdown": "string",
+        "organization_username": {
+          "type": "string",
+          "from": "organization.username"
+        }
+      }
+    },
+    {
+      "name": "followers",
+      "paginate": {
+        "type": "page_number",
+        "size": 100
+      },
+      "request": {
+        "path": "/followers/users",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": "100"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "user_id": "integer",
+        "name": "string",
+        "username": "string",
+        "path": "string",
+        "profile_image": "string",
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "name": "reading_list",
+      "paginate": {
+        "type": "page_number",
+        "size": 100
+      },
+      "request": {
+        "path": "/readinglist",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": "100"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "status": "string",
+        "created_at": "timestamp",
+        "article_id": {
+          "type": "integer",
+          "from": "article.id"
+        },
+        "article_title": {
+          "type": "string",
+          "from": "article.title"
+        },
+        "article_url": {
+          "type": "string",
+          "from": "article.url"
+        },
+        "article_author": {
+          "type": "string",
+          "from": "article.user.username"
+        }
+      }
+    }
+  ]
+}

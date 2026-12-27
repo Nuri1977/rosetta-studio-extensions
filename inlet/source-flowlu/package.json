@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-flowlu",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Flowlu",
+  "description": "A Flowlu source for Rosetta Inlet: reads the CRM accounts, opportunities, pipelines and pipeline stages of a Flowlu workspace.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
