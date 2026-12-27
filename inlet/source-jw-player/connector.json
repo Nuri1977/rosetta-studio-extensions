@@ -1,0 +1,210 @@
+{
+  "inlet": 1,
+  "type": "source-jw-player",
+  "displayName": "JW Player",
+  "description": "Reads the media, playlists and players of a JW Player property.",
+  "icon": {
+    "badge": "JW",
+    "color": "#e11d48"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-jw-player",
+  "spec": {
+    "type": "object",
+    "title": "JW Player",
+    "required": [
+      "site_id",
+      "api_secret"
+    ],
+    "properties": {
+      "site_id": {
+        "type": "string",
+        "title": "Property ID",
+        "description": "The 8-character property (site) ID: Properties in the JWP dashboard.",
+        "pattern": "^\\s*[A-Za-z0-9]{8}\\s*$",
+        "order": 0
+      },
+      "api_secret": {
+        "type": "string",
+        "title": "API v2 secret",
+        "description": "The v2 API secret of that property: Settings → API Credentials in the JWP dashboard.",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "site": "{{ (config.site_id ?? '') | trim }}",
+    "secret": "{{ (config.api_secret ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.site or not vars.secret }}",
+      "message": "Type the property ID and paste its v2 API secret."
+    }
+  ],
+  "requester": {
+    "base": "https://api.jwplayer.com/v2",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.secret }}"
+    },
+    "error": [
+      "{{ response.errors[0].description }}",
+      "{{ response.errors[0].code }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/sites/{{ vars.site }}/media/",
+      "query": {
+        "page": 1,
+        "page_length": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "JW Player refused the API secret ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 404,
+        "message": "JW Player has no property {{ vars.site }}."
+      }
+    ],
+    "success": "Connected to JW Player property {{ vars.site }}: {{ response.total }} media."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "paginate": {
+      "type": "page_number",
+      "size": 500,
+      "startAt": 1,
+      "stop": "{{ page.number * 500 >= (response.total ?? 0) }}"
+    },
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "media",
+      "records": "media",
+      "request": {
+        "path": "/sites/{{ vars.site }}/media/",
+        "query": {
+          "page": "{{ page.number }}",
+          "page_length": 500,
+          "sort": "created:asc"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "type": "string",
+        "media_type": "string",
+        "status": "string",
+        "error_message": "string",
+        "external_id": "string",
+        "duration": "number",
+        "hosting_type": "string",
+        "title": {
+          "type": "string",
+          "from": "metadata.title"
+        },
+        "description": {
+          "type": "string",
+          "from": "metadata.description"
+        },
+        "author": {
+          "type": "string",
+          "from": "metadata.author"
+        },
+        "category": {
+          "type": "string",
+          "from": "metadata.category"
+        },
+        "permalink": {
+          "type": "string",
+          "from": "metadata.permalink"
+        },
+        "language": {
+          "type": "string",
+          "from": "metadata.language"
+        },
+        "tags": {
+          "type": "json",
+          "from": "metadata.tags"
+        },
+        "custom_params": {
+          "type": "json",
+          "from": "metadata.custom_params"
+        },
+        "publish_start_date": {
+          "type": "timestamp",
+          "from": "metadata.publish_start_date"
+        },
+        "publish_end_date": {
+          "type": "timestamp",
+          "from": "metadata.publish_end_date"
+        },
+        "created": "timestamp",
+        "last_modified": "timestamp"
+      }
+    },
+    {
+      "name": "playlists",
+      "records": "playlists",
+      "request": {
+        "path": "/sites/{{ vars.site }}/playlists/",
+        "query": {
+          "page": "{{ page.number }}",
+          "page_length": 500,
+          "sort": "created:asc"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "type": "string",
+        "title": {
+          "type": "string",
+          "from": "metadata.title"
+        },
+        "description": {
+          "type": "string",
+          "from": "metadata.description"
+        },
+        "playlist_type": {
+          "type": "string",
+          "from": "metadata.type"
+        },
+        "metadata": "json",
+        "created": "timestamp",
+        "last_modified": "timestamp"
+      }
+    },
+    {
+      "name": "players",
+      "records": "players",
+      "request": {
+        "path": "/sites/{{ vars.site }}/players/",
+        "query": {
+          "page": "{{ page.number }}",
+          "page_length": 500,
+          "sort": "created:asc"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "type": "string",
+        "name": {
+          "type": "string",
+          "from": "metadata.name"
+        },
+        "metadata": "json",
+        "created": "timestamp",
+        "last_modified": "timestamp"
+      }
+    }
+  ]
+}
