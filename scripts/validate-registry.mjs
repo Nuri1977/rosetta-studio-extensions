@@ -15,7 +15,7 @@ const TIERS = ['official', 'community'];
 // its sources (inlet/). The rest are kept for kinds of extension still to come.
 const CATEGORIES = ['database', 'ingestion', 'screen', 'agent', 'file-view', 'tool', 'other'];
 // Which folder each category's extensions live in.
-const FOLDER_OF = { database: 'extensions', ingestion: 'inlet' };
+const FOLDER_OF = { database: 'extensions', ingestion: 'inlet', agent: 'ai-connectors' };
 const REQUIRED = ['id', 'name', 'displayName', 'description', 'version', 'tier', 'category', 'path', 'download', 'studio'];
 
 const problems = [];
@@ -83,8 +83,8 @@ for (const entry of entries) {
   }
 }
 
-// Every extension folder is listed: extensions/<name> and inlet/<name>.
-for (const parent of ['extensions', 'inlet']) {
+// Every extension folder is listed: extensions/<name>, inlet/<name> and ai-connectors/<name>.
+for (const parent of ['extensions', 'inlet', 'ai-connectors']) {
   const dir = path.join(root, parent);
   if (!fs.existsSync(dir)) continue;
   for (const folder of fs.readdirSync(dir)) {

@@ -1,0 +1,113 @@
+name: AI connectors app test
+
+# Runs the AI connectors in the Rosetta Studio desktop app (built from the
+# public rosettadb/dbt-studio repository) under a virtual display, and keeps
+# the screenshots as a download on the run.
+#
+# On a pull request it checks the parts that need no AI key: the extensions
+# install, Local files connects, Studio lists it under MCP Servers and starts
+# its server. Started by hand (Actions > AI connectors app test > Run
+# workflow) it also adds an AI provider from the repository secrets
+# GEMINI_API_KEY and NVIDIA_NIM_API_KEY and has the assistant use the
+# connector in a chat. The keys stay in GitHub's secrets: the test puts them
+# into Studio's provider form with a page script, tracing is off, and
+# GitHub hides secret values in the log.
+
+on:
+  pull_request:
+    paths:
+      - 'ai-connectors/**'
+      - 'scripts/ai-connectors/**'
+      - '.github/workflows/ai-connectors-app-test.yml'
+  workflow_dispatch:
+    inputs:
+      studio_ref:
+        description: 'Branch or tag of rosettadb/dbt-studio to build'
+        default: 'dev'
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          # The Node inside Studio's Electron.
+          node-version: 20
+      - run: node --test ai-connectors/core/tests/*.test.js
+      - run: node --test ai-connectors/connector-filesystem/tests/*.test.js
+
+  app-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        provider: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["gemini","nvidia"]' || '["none"]') }}
+    steps:
+      - name: Check out the extensions
+        uses: actions/checkout@v4
+        with:
+          path: extensions
+
+      - name: Check out Rosetta Studio
+        uses: actions/checkout@v4
+        with:
+          repository: rosettadb/dbt-studio
+          ref: ${{ github.event.inputs.studio_ref || 'dev' }}
+          path: studio
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install Studio's dependencies
+        working-directory: studio
+        run: npm ci
+
+      - name: Build Studio
+        working-directory: studio
+        run: |
+          npm run prestart
+          npm run build:renderer
+          mkdir -p .erb/renderer
+          cp -R release/app/dist/renderer/* .erb/renderer/
+        env:
+          SKIP_NOTARIZATION: 'true'
+
+      - name: Install a virtual display and a keyring
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb dbus-x11 gnome-keyring libnss3 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1
+          sudo apt-get install -y libasound2t64 || sudo apt-get install -y libasound2
+
+      - name: Add the AI connectors test to Studio's e2e tests
+        run: |
+          mkdir -p studio/e2e/tests/ai-connectors
+          cp extensions/ai-connectors/e2e/*.ts studio/e2e/tests/ai-connectors/
+
+      - name: Run the app test
+        working-directory: studio
+        env:
+          CI: 'true'
+          AI_CONNECTORS_REPO: ${{ github.workspace }}/extensions
+          AI_CONNECTORS_EVIDENCE_DIR: ${{ github.workspace }}/evidence/${{ matrix.provider }}
+          GEMINI_API_KEY: ${{ matrix.provider == 'gemini' && secrets.GEMINI_API_KEY || '' }}
+          NVIDIA_NIM_API_KEY: ${{ matrix.provider == 'nvidia' && secrets.NVIDIA_NIM_API_KEY || '' }}
+        run: |
+          if [ "${{ matrix.provider }}" != "none" ] && [ -z "$GEMINI_API_KEY$NVIDIA_NIM_API_KEY" ]; then
+            echo "::warning::The ${{ matrix.provider }} secret is not set, so the chat step is skipped."
+          fi
+          dbus-run-session -- bash -c 'echo -n ci | gnome-keyring-daemon --unlock --components=secrets > /dev/null; xvfb-run -a -s "-screen 0 1600x1000x24" npx playwright test e2e/tests/ai-connectors --trace off --reporter=line'
+
+      - name: Keep the screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-connectors-evidence-${{ matrix.provider }}
+          path: evidence/${{ matrix.provider }}/*.png
+          if-no-files-found: warn

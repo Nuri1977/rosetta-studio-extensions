@@ -11,6 +11,11 @@
       "id": "ingestion",
       "displayName": "Ingestion",
       "description": "Rosetta Inlet and its source connectors: move data from a database, files or a SaaS app into one of your Studio connections."
+    },
+    {
+      "id": "agent",
+      "displayName": "AI connectors",
+      "description": "Connectors for Studio's AI assistant: each one adds an MCP server with tools from another app or your folders, set up on the AI connectors page in Settings."
     }
   ],
   "extensions": [
@@ -7682,6 +7687,34 @@
       "category": "ingestion",
       "path": "inlet/source-zuora",
       "download": "dist/rosetta-studio.inlet-source-zuora-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
+      "id": "rosetta-studio.ai-connectors",
+      "name": "ai-connectors",
+      "displayName": "Rosetta AI connectors",
+      "description": "Connectors for Studio's AI assistant: each connector adds an MCP server with tools from another app or your folders, switched on and set up on the AI connectors page in Settings. Connectors are separate extensions that plug into this core.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "agent",
+      "path": "ai-connectors/core",
+      "download": "dist/rosetta-studio.ai-connectors-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
+      "id": "rosetta-studio.ai-connector-filesystem",
+      "name": "ai-connector-filesystem",
+      "displayName": "AI connector: Local files",
+      "description": "Lets Studio's AI assistant list, read, search and edit files in the folders you pick, through the open source Filesystem MCP server. Needs no key; it runs on Studio's own Node.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "agent",
+      "path": "ai-connectors/connector-filesystem",
+      "download": "dist/rosetta-studio.ai-connector-filesystem-0.1.0.zip",
       "studio": ">=2.0.0",
       "author": "Rosetta Studio core team",
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"

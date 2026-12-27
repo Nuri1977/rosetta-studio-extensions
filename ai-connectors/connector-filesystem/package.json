@@ -1,0 +1,20 @@
+{
+  "name": "ai-connector-filesystem",
+  "publisher": "rosetta-studio",
+  "displayName": "AI connector: Local files",
+  "description": "Lets Studio's AI assistant list, read, search and edit files in the folders you pick, through the open source Filesystem MCP server. Needs no key; it runs on Studio's own Node.",
+  "category": "agent",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.ai-connectors"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

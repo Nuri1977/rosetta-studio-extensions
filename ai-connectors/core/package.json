@@ -1,0 +1,19 @@
+{
+  "name": "ai-connectors",
+  "publisher": "rosetta-studio",
+  "displayName": "Rosetta AI connectors",
+  "description": "Connectors for Studio's AI assistant: each connector adds an MCP server with tools from another app or your folders, switched on and set up on the AI connectors page in Settings. Connectors are separate extensions that plug into this core.",
+  "category": "agent",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "renderer": "renderer.js",
+  "extensionDependencies": [],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

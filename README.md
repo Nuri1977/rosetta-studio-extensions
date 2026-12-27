@@ -20,19 +20,19 @@ EVIDENCE.md            the test screenshots of every extension, in one table
 
 ## Extensions
 
-Every extension has a category, which Studio can use to group extensions. The category is the `category` field in the extension's `package.json` and in its `registry.json` entry, and the `categories` list at the top of `registry.json` gives each one its display name. There are two categories today:
+Every extension has a category, which Studio can use to group extensions. The category is the `category` field in the extension's `package.json` and in its `registry.json` entry, and the `categories` list at the top of `registry.json` gives each one its display name. There are three categories today:
 
 | Category | `category` | What it holds | Folder |
 |---|---|---|---|
 | **Database** | `database` | Database connections that Studio does not have built in | [`extensions/`](extensions) |
 | **Ingestion** | `ingestion` | Rosetta Inlet, the core and its source connectors | [`inlet/`](inlet) |
+| **AI connectors** | `agent` | Connectors for Studio's AI assistant: the core and the connectors that add MCP servers | [`ai-connectors/`](ai-connectors) |
 
-The two stay separate: an Inlet source has its own driver and shares no code with a Database extension, so it works with only Inlet installed. Names kept for kinds of extension that come later, as in [ROADMAP.md](ROADMAP.md):
+The groups stay separate: an Inlet source has its own driver and shares no code with a Database extension, so it works with only Inlet installed, and the AI connectors share no code with either. Names kept for kinds of extension that come later, as in [ROADMAP.md](ROADMAP.md):
 
 | Later | `category` |
 |---|---|
 | Screens | `screen` |
-| Agent tools | `agent` |
 | File views | `file-view` |
 | Tools | `tool` |
 
@@ -601,6 +601,15 @@ The full list, with versions and download links, is [`registry.json`](registry.j
 | [Inlet source: Zoom](inlet/source-zoom) | `rosetta-studio.inlet-source-zoom` | official | Reads users, groups, scheduled meetings and cloud recordings of a Zoom account; tested on recorded API responses, not yet on a real account |
 | [Inlet source: Zuora](inlet/source-zuora) | `rosetta-studio.inlet-source-zuora` | official | Reads accounts, contacts, subscriptions, rate plans and charges, the product catalog, invoices and invoice items, credit memos, payments, refunds and usage of a Zuora tenant; tested on recorded API responses, not yet on a real account |
 <!-- inlet-list end -->
+
+### AI connectors (`agent`)
+
+Connectors for Studio's AI assistant, switched on and set up on the AI connectors page in Settings. Each one adds an MCP server under Settings → AI Settings → MCP Servers. How a connector is made and how they are tested: [ai-connectors/README.md](ai-connectors/README.md).
+
+| Extension | Id | Tier | Adds |
+|---|---|---|---|
+| [Rosetta AI connectors](ai-connectors/core) | `rosetta-studio.ai-connectors` | official | The AI connectors page in Settings, connector settings (secrets in Studio's keystore) and one MCP server per switched-on connector |
+| [AI connector: Local files](ai-connectors/connector-filesystem) | `rosetta-studio.ai-connector-filesystem` | official | The assistant lists, reads, searches and edits files in the folders you pick (open source Filesystem MCP server, no key); tested in the desktop app |
 
 ### Test evidence
 

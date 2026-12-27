@@ -7,8 +7,8 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let failed = false;
-// Database extensions in extensions/, Inlet extensions in inlet/.
-for (const parent of ['extensions', 'inlet']) {
+// Database extensions in extensions/, Inlet extensions in inlet/, AI connectors in ai-connectors/.
+for (const parent of ['extensions', 'inlet', 'ai-connectors']) {
   const dir = path.join(root, parent);
   if (!fs.existsSync(dir)) continue;
   for (const name of fs.readdirSync(dir)) {
