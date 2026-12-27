@@ -15,6 +15,7 @@ This folder is the registry's section for Inlet, next to the database extensions
 | [Inlet source: Acuity Scheduling](source-acuity) | `rosetta-studio.inlet-source-acuity` | `inlet/source-acuity` | Acuity Scheduling appointments, calendars, appointment types and intake forms (a config file) |
 | [Inlet source: AdGuard Home](source-adguard-home) | `rosetta-studio.inlet-source-adguard-home` | `inlet/source-adguard-home` | AdGuard Home DNS query log, clients, filter lists, rewrites and statistics (a config file) |
 | [Inlet source: Adyen](source-adyen) | `rosetta-studio.inlet-source-adyen` | `inlet/source-adyen` | Reads company and merchant accounts, stores, payment terminals and terminal actions, webhooks, payment method settings, users and API credentials of an Adyen account and, for a balance platform, its transactions and transfers. Adyen's APIs do not list payments (a config file) |
+| [Inlet source: Affise](source-affise) | `rosetta-studio.inlet-source-affise` | `inlet/source-affise` | Affise offers, partners and conversions (a config file) |
 | [Inlet source: AfterShip](source-aftership) | `rosetta-studio.inlet-source-aftership` | `inlet/source-aftership` | Reads the trackings, checkpoints and couriers of an AfterShip account (a config file) |
 | [Inlet source: Agile CRM](source-agile-crm) | `rosetta-studio.inlet-source-agile-crm` | `inlet/source-agile-crm` | Agile CRM contacts, companies, deals and users (a config file) |
 | [Inlet source: Aha!](source-aha) | `rosetta-studio.inlet-source-aha` | `inlet/source-aha` | Aha! features, ideas, releases and workspaces (a config file) |
@@ -53,6 +54,8 @@ This folder is the registry's section for Inlet, next to the database extensions
 | [Inlet source: Baremetrics](source-baremetrics) | `rosetta-studio.inlet-source-baremetrics` | `inlet/source-baremetrics` | Baremetrics data sources, customers, subscriptions and plans (a config file) |
 | [Inlet source: Basecamp](source-basecamp) | `rosetta-studio.inlet-source-basecamp` | `inlet/source-basecamp` | Reads projects, people, to-do lists, to-dos, messages, comments, documents, uploads, schedule entries, card table cards and check-in answers of a Basecamp account (a config file, with hooks) |
 | [Inlet source: Baserow](source-baserow) | `rosetta-studio.inlet-source-baserow` | `inlet/source-baserow` | Baserow tables, fields and rows (a config file) |
+| [Inlet source: Bazaarvoice](source-bazaarvoice) | `rosetta-studio.inlet-source-bazaarvoice` | `inlet/source-bazaarvoice` | Bazaarvoice reviews, questions, answers and products (a config file, with hooks) |
+| [Inlet source: Beamer](source-beamer) | `rosetta-studio.inlet-source-beamer` | `inlet/source-beamer` | Beamer changelog posts, feature requests and NPS answers (a config file) |
 | [Inlet source: beehiiv](source-beehiiv) | `rosetta-studio.inlet-source-beehiiv` | `inlet/source-beehiiv` | Reads the subscriptions, posts, segments and custom fields of a beehiiv publication (a config file) |
 | [Inlet source: Better Stack](source-better-stack) | `rosetta-studio.inlet-source-better-stack` | `inlet/source-better-stack` | Reads the monitors, heartbeats, incidents, monitor groups and status pages of a Better Stack Uptime team (a config file) |
 | [Inlet source: Bexio](source-bexio) | `rosetta-studio.inlet-source-bexio` | `inlet/source-bexio` | Bexio contacts, invoices, orders, quotes and articles (a config file) |
@@ -145,6 +148,7 @@ This folder is the registry's section for Inlet, next to the database extensions
 | [Inlet source: Dependency-Track](source-dependency-track) | `rosetta-studio.inlet-source-dependency-track` | `inlet/source-dependency-track` | Dependency-Track projects, components, findings, policy violations and policies (a config file) |
 | [Inlet source: deSEC](source-desec) | `rosetta-studio.inlet-source-desec` | `inlet/source-desec` | deSEC domains and DNS record sets (a config file) |
 | [Inlet source: Deskpro](source-deskpro) | `rosetta-studio.inlet-source-deskpro` | `inlet/source-deskpro` | Deskpro tickets, ticket messages, people, organizations, agents and departments (a config file) |
+| [Inlet source: DEV Community](source-devto) | `rosetta-studio.inlet-source-devto` | `inlet/source-devto` | DEV Community (Forem) own articles with stats, followers and reading list (a config file) |
 | [Inlet source: Device42](source-device42) | `rosetta-studio.inlet-source-device42` | `inlet/source-device42` | Device42 devices, IP addresses, buildings, customers and software (a config file) |
 | [Inlet source: Dialpad](source-dialpad) | `rosetta-studio.inlet-source-dialpad` | `inlet/source-dialpad` | Reads the calls, users, offices, departments, call centers, numbers and contacts of a Dialpad company (a config file) |
 | [Inlet source: DigitalOcean](source-digitalocean) | `rosetta-studio.inlet-source-digitalocean` | `inlet/source-digitalocean` | Reads the droplets, volumes, managed databases, apps, domains, projects and actions of a DigitalOcean team (a config file) |
@@ -200,6 +204,7 @@ This folder is the registry's section for Inlet, next to the database extensions
 | [Inlet source: Fleet](source-fleet) | `rosetta-studio.inlet-source-fleet` | `inlet/source-fleet` | Fleet (fleetdm) hosts, teams, users, policies, queries and software (a config file) |
 | [Inlet source: Flipt](source-flipt) | `rosetta-studio.inlet-source-flipt` | `inlet/source-flipt` | Flipt namespaces, feature flags and segments (a config file) |
 | [Inlet source: Float](source-float) | `rosetta-studio.inlet-source-float` | `inlet/source-float` | Float people, projects, clients, scheduled tasks, departments, time off and accounts (a config file) |
+| [Inlet source: Flowlu](source-flowlu) | `rosetta-studio.inlet-source-flowlu` | `inlet/source-flowlu` | Flowlu CRM accounts, opportunities, pipelines and pipeline stages (a config file) |
 | [Inlet source: Flutterwave](source-flutterwave) | `rosetta-studio.inlet-source-flutterwave` | `inlet/source-flutterwave` | Flutterwave transactions, transfers and subaccounts (a config file) |
 | [Inlet source: Fly.io](source-fly-io) | `rosetta-studio.inlet-source-fly-io` | `inlet/source-fly-io` | Fly.io apps, Machines and volumes (a config file) |
 | [Inlet source: folk](source-folk) | `rosetta-studio.inlet-source-folk` | `inlet/source-folk` | folk people, companies and groups (a config file) |
@@ -212,6 +217,7 @@ This folder is the registry's section for Inlet, next to the database extensions
 | [Inlet source: FreeAgent](source-freeagent) | `rosetta-studio.inlet-source-freeagent` | `inlet/source-freeagent` | FreeAgent contacts, invoices, bills, projects and bank accounts (a config file) |
 | [Inlet source: FreeScout](source-freescout) | `rosetta-studio.inlet-source-freescout` | `inlet/source-freescout` | FreeScout conversations, customers, mailboxes, users and tags (a config file) |
 | [Inlet source: FreshBooks](source-freshbooks) | `rosetta-studio.inlet-source-freshbooks` | `inlet/source-freshbooks` | Reads clients, invoices, payments, expenses, items, taxes, estimates, credit notes, other income, bills, projects, time entries, team members and services of a FreshBooks business (a config file, with hooks) |
+| [Inlet source: Freshcaller](source-freshcaller) | `rosetta-studio.inlet-source-freshcaller` | `inlet/source-freshcaller` | Freshcaller calls, users and teams (a config file) |
 | [Inlet source: Freshchat](source-freshchat) | `rosetta-studio.inlet-source-freshchat` | `inlet/source-freshchat` | Freshchat agents, groups, channels, users, conversations and messages (a config file) |
 | [Inlet source: Freshdesk](source-freshdesk) | `rosetta-studio.inlet-source-freshdesk` | `inlet/source-freshdesk` | Reads tickets, contacts, companies, agents, groups and satisfaction ratings of a Freshdesk help desk (a config file) |
 | [Inlet source: Freshsales](source-freshsales) | `rosetta-studio.inlet-source-freshsales` | `inlet/source-freshsales` | Reads contacts, accounts, deals, sales activities, tasks, appointments, users, deal pipelines and stages, and saved views of a Freshsales (Freshworks CRM) account (a config file) |
@@ -223,6 +229,7 @@ This folder is the registry's section for Inlet, next to the database extensions
 | [Inlet source: FullStory](source-fullstory) | `rosetta-studio.inlet-source-fullstory` | `inlet/source-fullstory` | Reads the segments, users and identified users' sessions (with links to replay them) of a FullStory org (a config file) |
 | [Inlet source: FusionAuth](source-fusionauth) | `rosetta-studio.inlet-source-fusionauth` | `inlet/source-fusionauth` | FusionAuth tenants, applications, groups, users, audit log, login records and event log (a config file) |
 | [Inlet source: Gandi](source-gandi) | `rosetta-studio.inlet-source-gandi` | `inlet/source-gandi` | Gandi domains, organizations, LiveDNS zones and DNS records (a config file) |
+| [Inlet source: Gcore CDN](source-gcore) | `rosetta-studio.inlet-source-gcore` | `inlet/source-gcore` | Gcore CDN resources, origin groups and resource rules (a config file) |
 | [Inlet source: GetResponse](source-getresponse) | `rosetta-studio.inlet-source-getresponse` | `inlet/source-getresponse` | Reads the lists, contacts, newsletters, autoresponders and custom fields of a GetResponse account (a config file) |
 | [Inlet source: Ghost](source-ghost) | `rosetta-studio.inlet-source-ghost` | `inlet/source-ghost` | Reads the published posts, pages, tags, authors and tiers of a Ghost site (a config file) |
 | [Inlet source: Ghost Inspector](source-ghost-inspector) | `rosetta-studio.inlet-source-ghost-inspector` | `inlet/source-ghost-inspector` | Ghost Inspector folders, suites, tests, test results and suite results (a config file) |
@@ -282,6 +289,7 @@ This folder is the registry's section for Inlet, next to the database extensions
 | [Inlet source: Icinga 2](source-icinga2) | `rosetta-studio.inlet-source-icinga2` | `inlet/source-icinga2` | Icinga 2 hosts, services, downtimes and comments (a config file) |
 | [Inlet source: ilert](source-ilert) | `rosetta-studio.inlet-source-ilert` | `inlet/source-ilert` | ilert alerts, alert sources, escalation policies, schedules, users, teams, services and status incidents (a config file) |
 | [Inlet source: ImageKit](source-imagekit) | `rosetta-studio.inlet-source-imagekit` | `inlet/source-imagekit` | ImageKit media library files and folders, custom metadata fields, origins and URL endpoints (a config file) |
+| [Inlet source: imgix](source-imgix) | `rosetta-studio.inlet-source-imgix` | `inlet/source-imgix` | imgix sources and Asset Manager assets (a config file) |
 | [Inlet source: Immich](source-immich) | `rosetta-studio.inlet-source-immich` | `inlet/source-immich` | Immich assets (photos and videos), albums, people, tags and users (a config file) |
 | [Inlet source: incident.io](source-incident-io) | `rosetta-studio.inlet-source-incident-io` | `inlet/source-incident-io` | incident.io incidents, follow-ups, severities, statuses and users (a config file) |
 | [Inlet source: InfluxDB](source-influxdb) | `rosetta-studio.inlet-source-influxdb` | `inlet/source-influxdb` | InfluxDB organizations, buckets, tasks, task runs, dashboards and labels (a config file) |
@@ -305,6 +313,7 @@ This folder is the registry's section for Inlet, next to the database extensions
 | [Inlet source: Jotform](source-jotform) | `rosetta-studio.inlet-source-jotform` | `inlet/source-jotform` | Reads the account, forms, form questions, submissions and reports of your Jotform account (standard, EU or HIPAA) (a config file, with hooks) |
 | [Inlet source: Judge.me](source-judge-me) | `rosetta-studio.inlet-source-judge-me` | `inlet/source-judge-me` | Reads the reviews, products and shop details of a Judge.me shop (a config file) |
 | [Inlet source: JumpCloud](source-jumpcloud) | `rosetta-studio.inlet-source-jumpcloud` | `inlet/source-jumpcloud` | JumpCloud users, devices, user groups, device groups and SSO applications (a config file) |
+| [Inlet source: Junip](source-junip) | `rosetta-studio.inlet-source-junip` | `inlet/source-junip` | Junip products, product reviews and store reviews (a config file) |
 | [Inlet source: JustCall](source-justcall) | `rosetta-studio.inlet-source-justcall` | `inlet/source-justcall` | JustCall calls, users and phone numbers (a config file) |
 | [Inlet source: Kajabi](source-kajabi) | `rosetta-studio.inlet-source-kajabi` | `inlet/source-kajabi` | Reads the sites, products, offers, customers, purchases and contacts of a Kajabi account (a config file) |
 | [Inlet source: Kanboard](source-kanboard) | `rosetta-studio.inlet-source-kanboard` | `inlet/source-kanboard` | Kanboard projects, open and closed tasks, columns, categories and users (a config file) |
@@ -337,6 +346,7 @@ This folder is the registry's section for Inlet, next to the database extensions
 | [Inlet source: Langfuse](source-langfuse) | `rosetta-studio.inlet-source-langfuse` | `inlet/source-langfuse` | Langfuse traces, observations, sessions, scores, prompts and datasets (a config file) |
 | [Inlet source: Lattice](source-lattice) | `rosetta-studio.inlet-source-lattice` | `inlet/source-lattice` | Reads the people, departments, goals, review cycles, feedback and check-in updates of a Lattice company (a config file) |
 | [Inlet source: LaunchDarkly](source-launchdarkly) | `rosetta-studio.inlet-source-launchdarkly` | `inlet/source-launchdarkly` | Reads projects, environments, feature flags, each flag's state in each environment, segments, metrics, account members, teams, custom roles, webhooks and the audit log of a LaunchDarkly account (a config file) |
+| [Inlet source: LeadDyno](source-leaddyno) | `rosetta-studio.inlet-source-leaddyno` | `inlet/source-leaddyno` | LeadDyno affiliates, leads and purchases (a config file) |
 | [Inlet source: LearnUpon](source-learnupon) | `rosetta-studio.inlet-source-learnupon` | `inlet/source-learnupon` | LearnUpon users, courses, enrollments and groups (a config file) |
 | [Inlet source: LearnWorlds](source-learnworlds) | `rosetta-studio.inlet-source-learnworlds` | `inlet/source-learnworlds` | Reads the users, courses, bundles and payments of a LearnWorlds school (a config file) |
 | [Inlet source: lemlist](source-lemlist) | `rosetta-studio.inlet-source-lemlist` | `inlet/source-lemlist` | Reads the campaigns, activities (emails sent, opened, clicked, replied, bounced, LinkedIn steps ...) and unsubscribes of a lemlist team (a config file) |
@@ -362,6 +372,7 @@ This folder is the registry's section for Inlet, next to the database extensions
 | [Inlet source: LoyaltyLion](source-loyaltylion) | `rosetta-studio.inlet-source-loyaltylion` | `inlet/source-loyaltylion` | LoyaltyLion customers, point activities and point transactions (a config file) |
 | [Inlet source: Loyverse](source-loyverse) | `rosetta-studio.inlet-source-loyverse` | `inlet/source-loyverse` | Loyverse POS receipts, items, customers, categories, stores, employees and inventory levels (a config file) |
 | [Inlet source: Luma](source-luma) | `rosetta-studio.inlet-source-luma` | `inlet/source-luma` | Luma events, guests, people and person tags (a config file) |
+| [Inlet source: Lunch Money](source-lunch-money) | `rosetta-studio.inlet-source-lunch-money` | `inlet/source-lunch-money` | Lunch Money transactions (incremental by date), categories, tags, assets and linked accounts (a config file) |
 | [Inlet source: Magento (Adobe Commerce)](source-magento) | `rosetta-studio.inlet-source-magento` | `inlet/source-magento` | Reads orders, invoices, credit memos, shipments, customers, products, categories, customer groups, websites, store views, CMS pages and blocks, inventory sources, cart price rules and coupons of a Magento Open Source or Adobe Commerce store (a config file, with hooks) |
 | [Inlet source: Mailchimp](source-mailchimp) | `rosetta-studio.inlet-source-mailchimp` | `inlet/source-mailchimp` | Reads audiences, audience members, campaigns, campaign reports and automations of a Mailchimp account (a config file) |
 | [Inlet source: Mailcoach](source-mailcoach) | `rosetta-studio.inlet-source-mailcoach` | `inlet/source-mailcoach` | Mailcoach email lists, subscribers, tags, campaigns and templates (a config file) |
@@ -392,6 +403,7 @@ This folder is the registry's section for Inlet, next to the database extensions
 | [Inlet source: Microsoft Advertising](source-microsoft-ads) | `rosetta-studio.inlet-source-microsoft-ads` | `inlet/source-microsoft-ads` | Reads accounts, campaigns, ad groups, ads, keywords and daily campaign, ad group, ad and keyword performance reports of Microsoft Advertising accounts (a config file, with hooks) |
 | [Inlet source: Miniflux](source-miniflux) | `rosetta-studio.inlet-source-miniflux` | `inlet/source-miniflux` | Miniflux feeds, categories and entries (a config file) |
 | [Inlet source: Miro](source-miro) | `rosetta-studio.inlet-source-miro` | `inlet/source-miro` | Reads boards, board members, board items, frames, tags and connectors of a Miro team, and, on the Enterprise plan, organization members, teams, team members and audit logs (a config file, with hooks) |
+| [Inlet source: Missive](source-missive) | `rosetta-studio.inlet-source-missive` | `inlet/source-missive` | Missive conversations, contacts, contact books, organizations and canned responses (a config file) |
 | [Inlet source: Mixpanel](source-mixpanel) | `rosetta-studio.inlet-source-mixpanel` | `inlet/source-mixpanel` | Reads events, user profiles, cohorts and annotations of a Mixpanel project (a config file, with hooks) |
 | [Inlet source: MOCO](source-moco) | `rosetta-studio.inlet-source-moco` | `inlet/source-moco` | MOCO companies, contacts, projects, users, activities, invoices and deals (a config file) |
 | [Inlet source: Mollie](source-mollie) | `rosetta-studio.inlet-source-mollie` | `inlet/source-mollie` | Reads the payments, refunds, chargebacks, customers and subscriptions of a Mollie account (a config file) |
@@ -500,6 +512,7 @@ This folder is the registry's section for Inlet, next to the database extensions
 | [Inlet source: Proxmox VE](source-proxmox-ve) | `rosetta-studio.inlet-source-proxmox-ve` | `inlet/source-proxmox-ve` | Proxmox VE nodes, virtual machines and containers, storage, recent tasks, pools and users (a config file) |
 | [Inlet source: Pterodactyl](source-pterodactyl) | `rosetta-studio.inlet-source-pterodactyl` | `inlet/source-pterodactyl` | Pterodactyl users, servers, nodes, allocations, locations and nests (a config file) |
 | [Inlet source: Pulumi Cloud](source-pulumi-cloud) | `rosetta-studio.inlet-source-pulumi-cloud` | `inlet/source-pulumi-cloud` | Pulumi Cloud stacks, stack updates, members and teams (a config file) |
+| [Inlet source: Qovery](source-qovery) | `rosetta-studio.inlet-source-qovery` | `inlet/source-qovery` | Qovery organizations, projects, environments and applications (a config file) |
 | [Inlet source: Quaderno](source-quaderno) | `rosetta-studio.inlet-source-quaderno` | `inlet/source-quaderno` | Quaderno contacts, invoices, credit notes and items (a config file) |
 | [Inlet source: Qualtrics](source-qualtrics) | `rosetta-studio.inlet-source-qualtrics` | `inlet/source-qualtrics` | Reads surveys, survey questions, survey responses, distributions and, if you choose, users, groups, XM Directory directories, mailing lists and contacts of a Qualtrics account; responses incremental on their last modified date. (a config file, with hooks) |
 | [Inlet source: Quay](source-quay) | `rosetta-studio.inlet-source-quay` | `inlet/source-quay` | Quay repositories, tags, members, teams, robot accounts and usage logs (a config file) |
@@ -530,6 +543,7 @@ This folder is the registry's section for Inlet, next to the database extensions
 | [Inlet source: Rewardful](source-rewardful) | `rosetta-studio.inlet-source-rewardful` | `inlet/source-rewardful` | Rewardful affiliates, referrals and commissions (a config file) |
 | [Inlet source: Rippling](source-rippling) | `rosetta-studio.inlet-source-rippling` | `inlet/source-rippling` | Reads the employees, departments, teams, levels, work locations and leave requests of a Rippling company (a config file) |
 | [Inlet source: Rocket.Chat](source-rocket-chat) | `rosetta-studio.inlet-source-rocket-chat` | `inlet/source-rocket-chat` | Rocket.Chat public channels, messages and users (a config file) |
+| [Inlet source: Rocketlane](source-rocketlane) | `rosetta-studio.inlet-source-rocketlane` | `inlet/source-rocketlane` | Rocketlane projects, tasks, users and time entries (a config file) |
 | [Inlet source: Rollbar](source-rollbar) | `rosetta-studio.inlet-source-rollbar` | `inlet/source-rollbar` | Reads items, occurrences, deploys and environments of a Rollbar project and, with an account access token, the account's projects, teams, users and team memberships (a config file) |
 | [Inlet source: Rootly](source-rootly) | `rosetta-studio.inlet-source-rootly` | `inlet/source-rootly` | Rootly incidents, services, teams, severities and users (a config file) |
 | [Inlet source: Rundeck](source-rundeck) | `rosetta-studio.inlet-source-rundeck` | `inlet/source-rundeck` | Rundeck projects, jobs and executions (a config file) |
@@ -585,6 +599,7 @@ This folder is the registry's section for Inlet, next to the database extensions
 | [Inlet source: SparkPost](source-sparkpost) | `rosetta-studio.inlet-source-sparkpost` | `inlet/source-sparkpost` | Reads the message events (injections, deliveries, opens, clicks, bounces ...), templates, sending domains, recipient lists and suppression list of a SparkPost account (a config file) |
 | [Inlet source: SpinupWP](source-spinupwp) | `rosetta-studio.inlet-source-spinupwp` | `inlet/source-spinupwp` | SpinupWP servers, sites and events (a config file) |
 | [Inlet source: Split](source-split) | `rosetta-studio.inlet-source-split` | `inlet/source-split` | Split workspaces, environments, feature flags, segments and traffic types (a config file) |
+| [Inlet source: Splitwise](source-splitwise) | `rosetta-studio.inlet-source-splitwise` | `inlet/source-splitwise` | Splitwise groups, friends, expenses (incremental) and categories (a config file) |
 | [Inlet source: Splunk On-Call](source-splunk-on-call) | `rosetta-studio.inlet-source-splunk-on-call` | `inlet/source-splunk-on-call` | Splunk On-Call (formerly VictorOps) users, teams, escalation policies, routing keys and incident history (a config file) |
 | [Inlet source: Spree Commerce](source-spree) | `rosetta-studio.inlet-source-spree` | `inlet/source-spree` | Spree Commerce orders, products, variants, users and taxons, through the Platform API (a config file) |
 | [Inlet source: SproutVideo](source-sproutvideo) | `rosetta-studio.inlet-source-sproutvideo` | `inlet/source-sproutvideo` | SproutVideo videos, playlists and tags (a config file) |
@@ -598,6 +613,7 @@ This folder is the registry's section for Inlet, next to the database extensions
 | [Inlet source: Statuspage](source-statuspage) | `rosetta-studio.inlet-source-statuspage` | `inlet/source-statuspage` | Reads pages, components, component groups, incidents and their updates, subscribers, metrics, incident templates and, if you choose, page access users and groups of Atlassian Statuspage (a config file) |
 | [Inlet source: Storyblok](source-storyblok) | `rosetta-studio.inlet-source-storyblok` | `inlet/source-storyblok` | Reads the stories, components, assets, datasources and tags of a Storyblok space (a config file) |
 | [Inlet source: Strapi](source-strapi) | `rosetta-studio.inlet-source-strapi` | `inlet/source-strapi` | Strapi collection type entries (a config file) |
+| [Inlet source: Strava](source-strava) | `rosetta-studio.inlet-source-strava` | `inlet/source-strava` | Strava athlete, activities (incremental), athlete totals and clubs (a config file) |
 | [Inlet source: Streak](source-streak) | `rosetta-studio.inlet-source-streak` | `inlet/source-streak` | Streak pipelines, boxes, box tasks and teams (a config file) |
 | [Inlet source: Stripe](source-stripe) | `rosetta-studio.inlet-source-stripe` | `inlet/source-stripe` | Reads customers, charges, payments, invoices, subscriptions and more from Stripe (a config file) |
 | [Inlet source: Sumo Logic](source-sumo-logic) | `rosetta-studio.inlet-source-sumo-logic` | `inlet/source-sumo-logic` | Sumo Logic users, roles, collectors, partitions and dashboards (a config file) |
@@ -612,6 +628,7 @@ This folder is the registry's section for Inlet, next to the database extensions
 | [Inlet source: Tailscale](source-tailscale) | `rosetta-studio.inlet-source-tailscale` | `inlet/source-tailscale` | Tailscale devices, users, auth keys and webhooks (a config file) |
 | [Inlet source: TalentLMS](source-talentlms) | `rosetta-studio.inlet-source-talentlms` | `inlet/source-talentlms` | TalentLMS users, courses, enrollments, groups, branches and categories (a config file) |
 | [Inlet source: Tally](source-tally) | `rosetta-studio.inlet-source-tally` | `inlet/source-tally` | Reads the forms, form submissions and workspaces of a Tally account (a config file) |
+| [Inlet source: Tallyfy](source-tallyfy) | `rosetta-studio.inlet-source-tallyfy` | `inlet/source-tallyfy` | Tallyfy templates, processes, process tasks and members (a config file) |
 | [Inlet source: Tandoor Recipes](source-tandoor) | `rosetta-studio.inlet-source-tandoor` | `inlet/source-tandoor` | Tandoor Recipes recipes, keywords, foods, units and cook log (a config file) |
 | [Inlet source: Tapfiliate](source-tapfiliate) | `rosetta-studio.inlet-source-tapfiliate` | `inlet/source-tapfiliate` | Tapfiliate programs, affiliates, affiliate groups, customers, conversions, commissions and payments (a config file) |
 | [Inlet source: Tautulli](source-tautulli) | `rosetta-studio.inlet-source-tautulli` | `inlet/source-tautulli` | Tautulli watch history, users, libraries and recently added items from Plex (a config file) |
@@ -627,6 +644,7 @@ This folder is the registry's section for Inlet, next to the database extensions
 | [Inlet source: Thinkific](source-thinkific) | `rosetta-studio.inlet-source-thinkific` | `inlet/source-thinkific` | Reads the users, courses, enrollments, orders and products of a Thinkific school (a config file) |
 | [Inlet source: Tick](source-tick) | `rosetta-studio.inlet-source-tick` | `inlet/source-tick` | Tick clients, projects, tasks, users and time entries (a config file) |
 | [Inlet source: Ticket Tailor](source-ticket-tailor) | `rosetta-studio.inlet-source-ticket-tailor` | `inlet/source-ticket-tailor` | Ticket Tailor event series, events, orders and issued tickets (a config file) |
+| [Inlet source: TickTick](source-ticktick) | `rosetta-studio.inlet-source-ticktick` | `inlet/source-ticktick` | TickTick lists, sections and open tasks (a config file) |
 | [Inlet source: Tidio](source-tidio) | `rosetta-studio.inlet-source-tidio` | `inlet/source-tidio` | Tidio contacts, operators, departments and tickets (a config file) |
 | [Inlet source: TidyCal](source-tidycal) | `rosetta-studio.inlet-source-tidycal` | `inlet/source-tidycal` | TidyCal bookings, booking types, contacts and teams (a config file) |
 | [Inlet source: TikTok Ads](source-tiktok-ads) | `rosetta-studio.inlet-source-tiktok-ads` | `inlet/source-tiktok-ads` | Reads advertisers, campaigns, ad groups, ads and daily campaign and ad reports of TikTok advertiser accounts (a config file, with hooks) |
@@ -682,6 +700,7 @@ This folder is the registry's section for Inlet, next to the database extensions
 | [Inlet source: Wix](source-wix) | `rosetta-studio.inlet-source-wix` | `inlet/source-wix` | Wix contacts, store products, collections and orders (a config file) |
 | [Inlet source: WooCommerce](source-woocommerce) | `rosetta-studio.inlet-source-woocommerce` | `inlet/source-woocommerce` | Reads orders, order line items, products, product variations, product categories, customers, coupons and refunds of a WooCommerce store (a config file, with hooks) |
 | [Inlet source: Woodpecker](source-woodpecker) | `rosetta-studio.inlet-source-woodpecker` | `inlet/source-woodpecker` | Woodpecker campaigns, prospects and campaign prospects (a config file) |
+| [Inlet source: Wootric](source-wootric) | `rosetta-studio.inlet-source-wootric` | `inlet/source-wootric` | Wootric (InMoment) end users, NPS responses and declines (a config file) |
 | [Inlet source: WordPress](source-wordpress) | `rosetta-studio.inlet-source-wordpress` | `inlet/source-wordpress` | Reads the posts, pages, comments, categories, tags, users and media of a WordPress site (a config file) |
 | [Inlet source: Workable](source-workable) | `rosetta-studio.inlet-source-workable` | `inlet/source-workable` | Reads jobs, candidates, job activities, members, external recruiters, pipeline stages, disqualification reasons, events and, if you choose, departments and requisitions of a Workable account (a config file, with hooks) |
 | [Inlet source: WorkOS](source-workos) | `rosetta-studio.inlet-source-workos` | `inlet/source-workos` | WorkOS organizations, users, organization memberships, directories and SSO connections (a config file) |
@@ -690,6 +709,7 @@ This folder is the registry's section for Inlet, next to the database extensions
 | [Inlet source: Wufoo](source-wufoo) | `rosetta-studio.inlet-source-wufoo` | `inlet/source-wufoo` | Wufoo forms, form fields, entries, reports and users (a config file) |
 | [Inlet source: Xendit](source-xendit) | `rosetta-studio.inlet-source-xendit` | `inlet/source-xendit` | Xendit invoices, transactions, payment requests, refunds and payment methods (a config file) |
 | [Inlet source: Xero](source-xero) | `rosetta-studio.inlet-source-xero` | `inlet/source-xero` | Reads contacts, invoices, credit notes, payments, bank transactions, accounts and items of a Xero organisation (a config file, with hooks) |
+| [Inlet source: YNAB](source-ynab) | `rosetta-studio.inlet-source-ynab` | `inlet/source-ynab` | YNAB budgets, accounts, categories, payees, months and transactions (incremental by date) (a config file) |
 | [Inlet source: Yotpo](source-yotpo) | `rosetta-studio.inlet-source-yotpo` | `inlet/source-yotpo` | Reads the reviews and products of a Yotpo store (a config file, with hooks) |
 | [Inlet source: Yousign](source-yousign) | `rosetta-studio.inlet-source-yousign` | `inlet/source-yousign` | Yousign signature requests and their signers, contacts, users, workspaces and templates (a config file) |
 | [Inlet source: YouTrack](source-youtrack) | `rosetta-studio.inlet-source-youtrack` | `inlet/source-youtrack` | Reads the issues, projects, users, work items and tags of a YouTrack instance (a config file) |
