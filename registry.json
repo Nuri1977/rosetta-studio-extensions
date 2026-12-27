@@ -1723,6 +1723,20 @@
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
     },
     {
+      "id": "rosetta-studio.inlet-source-alertmanager",
+      "name": "inlet-source-alertmanager",
+      "displayName": "Inlet source: Alertmanager",
+      "description": "An Alertmanager source for Rosetta Inlet: reads the alerts, silences and alert groups of a Prometheus Alertmanager.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-alertmanager",
+      "download": "dist/rosetta-studio.inlet-source-alertmanager-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
       "id": "rosetta-studio.inlet-source-algolia",
       "name": "inlet-source-algolia",
       "displayName": "Inlet source: Algolia",
@@ -1956,6 +1970,20 @@
       "category": "ingestion",
       "path": "inlet/source-aweber",
       "download": "dist/rosetta-studio.inlet-source-aweber-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
+      "id": "rosetta-studio.inlet-source-awx",
+      "name": "inlet-source-awx",
+      "displayName": "Inlet source: AWX",
+      "description": "An AWX source for Rosetta Inlet: reads the organizations, inventories, hosts, projects, job templates and jobs of an AWX server.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-awx",
+      "download": "dist/rosetta-studio.inlet-source-awx-0.1.0.zip",
       "studio": ">=2.0.0",
       "author": "Rosetta Studio core team",
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
@@ -2558,6 +2586,20 @@
       "category": "ingestion",
       "path": "inlet/source-checkly",
       "download": "dist/rosetta-studio.inlet-source-checkly-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
+      "id": "rosetta-studio.inlet-source-checkmk",
+      "name": "inlet-source-checkmk",
+      "displayName": "Inlet source: Checkmk",
+      "description": "A Checkmk source for Rosetta Inlet: reads the hosts, folders, host groups and the current host and service states of a Checkmk site.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-checkmk",
+      "download": "dist/rosetta-studio.inlet-source-checkmk-0.1.0.zip",
       "studio": ">=2.0.0",
       "author": "Rosetta Studio core team",
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
@@ -4019,6 +4061,20 @@
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
     },
     {
+      "id": "rosetta-studio.inlet-source-grist",
+      "name": "inlet-source-grist",
+      "displayName": "Inlet source: Grist",
+      "description": "A Grist source for Rosetta Inlet: reads the organizations, workspaces, documents, tables and table records of a Grist account.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-grist",
+      "download": "dist/rosetta-studio.inlet-source-grist-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
       "id": "rosetta-studio.inlet-source-groove",
       "name": "inlet-source-groove",
       "displayName": "Inlet source: Groove",
@@ -4313,6 +4369,20 @@
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
     },
     {
+      "id": "rosetta-studio.inlet-source-icinga2",
+      "name": "inlet-source-icinga2",
+      "displayName": "Inlet source: Icinga 2",
+      "description": "An Icinga 2 source for Rosetta Inlet: reads the hosts, services, downtimes and comments of an Icinga 2 monitoring server.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-icinga2",
+      "download": "dist/rosetta-studio.inlet-source-icinga2-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
       "id": "rosetta-studio.inlet-source-incident-io",
       "name": "inlet-source-incident-io",
       "displayName": "Inlet source: incident.io",
@@ -4378,6 +4448,20 @@
       "category": "ingestion",
       "path": "inlet/source-intercom",
       "download": "dist/rosetta-studio.inlet-source-intercom-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
+      "id": "rosetta-studio.inlet-source-inventree",
+      "name": "inlet-source-inventree",
+      "displayName": "Inlet source: InvenTree",
+      "description": "An InvenTree source for Rosetta Inlet: reads the parts, categories, stock items, locations, companies and purchase and sales orders of an InvenTree server.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-inventree",
+      "download": "dist/rosetta-studio.inlet-source-inventree-0.1.0.zip",
       "studio": ">=2.0.0",
       "author": "Rosetta Studio core team",
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
@@ -4546,6 +4630,20 @@
       "category": "ingestion",
       "path": "inlet/source-keap",
       "download": "dist/rosetta-studio.inlet-source-keap-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
+      "id": "rosetta-studio.inlet-source-keycloak",
+      "name": "inlet-source-keycloak",
+      "displayName": "Inlet source: Keycloak",
+      "description": "A Keycloak source for Rosetta Inlet: reads the users, groups, clients and realm roles of a Keycloak realm.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-keycloak",
+      "download": "dist/rosetta-studio.inlet-source-keycloak-0.1.0.zip",
       "studio": ">=2.0.0",
       "author": "Rosetta Studio core team",
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
@@ -5302,6 +5400,20 @@
       "category": "ingestion",
       "path": "inlet/source-mysql",
       "download": "dist/rosetta-studio.inlet-source-mysql-0.2.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
+      "id": "rosetta-studio.inlet-source-n8n",
+      "name": "inlet-source-n8n",
+      "displayName": "Inlet source: n8n",
+      "description": "An n8n source for Rosetta Inlet: reads the workflows, executions, tags and users of an n8n instance.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-n8n",
+      "download": "dist/rosetta-studio.inlet-source-n8n-0.1.0.zip",
       "studio": ">=2.0.0",
       "author": "Rosetta Studio core team",
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
@@ -6240,6 +6352,20 @@
       "category": "ingestion",
       "path": "inlet/source-ramp",
       "download": "dist/rosetta-studio.inlet-source-ramp-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
+      "id": "rosetta-studio.inlet-source-rancher",
+      "name": "inlet-source-rancher",
+      "displayName": "Inlet source: Rancher",
+      "description": "A Rancher source for Rosetta Inlet: reads the clusters, nodes, projects, users and global role bindings of a Rancher server.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-rancher",
+      "download": "dist/rosetta-studio.inlet-source-rancher-0.1.0.zip",
       "studio": ">=2.0.0",
       "author": "Rosetta Studio core team",
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
@@ -7654,6 +7780,20 @@
       "category": "ingestion",
       "path": "inlet/source-twilio",
       "download": "dist/rosetta-studio.inlet-source-twilio-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
+      "id": "rosetta-studio.inlet-source-typebot",
+      "name": "inlet-source-typebot",
+      "displayName": "Inlet source: Typebot",
+      "description": "A Typebot source for Rosetta Inlet: reads the workspaces, typebots and chat results of a Typebot account.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-typebot",
+      "download": "dist/rosetta-studio.inlet-source-typebot-0.1.0.zip",
       "studio": ">=2.0.0",
       "author": "Rosetta Studio core team",
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
