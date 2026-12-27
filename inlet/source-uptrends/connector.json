@@ -134,7 +134,8 @@
         },
         "created_date": {
           "type": "timestamp",
-          "from": "CreatedDate"
+          "value": "{{ if(record.CreatedDate, concat(record.CreatedDate, 'Z')) }}",
+          "description": "Uptrends gives it without a time zone (the account's own); kept as if it were UTC"
         },
         "selected_checkpoints": {
           "type": "json",
@@ -297,7 +298,8 @@
         },
         "timestamp": {
           "type": "timestamp",
-          "from": "Attributes.Timestamp"
+          "value": "{{ concat(record.Attributes.Timestamp, 'Z') }}",
+          "description": "Uptrends gives it without a time zone (the account's own); kept as if it were UTC"
         },
         "error_code": {
           "type": "integer",
