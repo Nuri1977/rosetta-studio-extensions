@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-fusionauth",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: FusionAuth",
+  "description": "A FusionAuth source for Rosetta Inlet: reads the tenants, applications, groups, users, audit log, login records and event log of a FusionAuth instance, hosted or self-hosted.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

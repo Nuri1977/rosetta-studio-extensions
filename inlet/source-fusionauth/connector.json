@@ -1,0 +1,356 @@
+{
+  "inlet": 1,
+  "type": "source-fusionauth",
+  "displayName": "FusionAuth",
+  "description": "Reads the tenants, applications, groups, users, audit log, login records and event log of a FusionAuth instance.",
+  "icon": {
+    "badge": "FA",
+    "color": "#f58320"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-fusionauth",
+  "spec": {
+    "type": "object",
+    "title": "FusionAuth",
+    "required": [
+      "url",
+      "api_key"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "FusionAuth address",
+        "description": "The address of your FusionAuth instance, such as https://auth.example.com or https://example.fusionauth.io.",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "An API key from Settings → API Keys, with GET on the endpoints listed in this source's README.",
+        "secret": true,
+        "order": 1
+      },
+      "tenant_id": {
+        "type": "string",
+        "title": "Tenant ID",
+        "description": "Leave empty to read every tenant; give a tenant ID when the API key is locked to one tenant or you want only one.",
+        "order": 2
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "How far back to read the audit log, login records and event log on the first sync, such as 2026-01-01. Leave empty for everything.",
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)(/api)?/*$', 1) }}",
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "tenant": "{{ ((config.tenant_id ?? '') | trim) or null }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the FusionAuth address, starting with http:// or https://."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Enter a FusionAuth API key."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/api",
+    "headers": {
+      "X-FusionAuth-TenantId": "{{ vars.tenant }}"
+    },
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.generalErrors[0].message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/application"
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "FusionAuth refused the API key; check it, and that it may GET /api/application."
+      }
+    ],
+    "success": "Connected to FusionAuth; it has {{ (response.applications ?? []) | length }} applications."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "tenants",
+      "request": {
+        "path": "/tenant"
+      },
+      "records": "tenants",
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "issuer": "string",
+        "state": "string",
+        "insert_instant": {
+          "type": "timestamp",
+          "from": "insertInstant"
+        },
+        "last_update_instant": {
+          "type": "timestamp",
+          "from": "lastUpdateInstant"
+        },
+        "data": "json"
+      }
+    },
+    {
+      "name": "applications",
+      "request": {
+        "path": "/application"
+      },
+      "records": "applications",
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "tenant_id": {
+          "type": "string",
+          "from": "tenantId"
+        },
+        "active": "boolean",
+        "state": "string",
+        "verify_registration": {
+          "type": "boolean",
+          "from": "verifyRegistration"
+        },
+        "roles": "json",
+        "insert_instant": {
+          "type": "timestamp",
+          "from": "insertInstant"
+        },
+        "last_update_instant": {
+          "type": "timestamp",
+          "from": "lastUpdateInstant"
+        },
+        "data": "json"
+      }
+    },
+    {
+      "name": "groups",
+      "request": {
+        "path": "/group"
+      },
+      "records": "groups",
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "tenant_id": {
+          "type": "string",
+          "from": "tenantId"
+        },
+        "roles": "json",
+        "insert_instant": {
+          "type": "timestamp",
+          "from": "insertInstant"
+        },
+        "last_update_instant": {
+          "type": "timestamp",
+          "from": "lastUpdateInstant"
+        },
+        "data": "json"
+      }
+    },
+    {
+      "name": "users",
+      "request": {
+        "path": "/user/search",
+        "query": {
+          "numberOfResults": 100,
+          "startRow": "{{ page.offset }}",
+          "queryString": "*",
+          "sortFields[0].name": "insertInstant"
+        }
+      },
+      "records": "users",
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "columns": {
+        "id": "string",
+        "tenant_id": {
+          "type": "string",
+          "from": "tenantId"
+        },
+        "email": "string",
+        "username": "string",
+        "first_name": {
+          "type": "string",
+          "from": "firstName"
+        },
+        "last_name": {
+          "type": "string",
+          "from": "lastName"
+        },
+        "full_name": {
+          "type": "string",
+          "from": "fullName"
+        },
+        "active": "boolean",
+        "verified": "boolean",
+        "password_change_required": {
+          "type": "boolean",
+          "from": "passwordChangeRequired"
+        },
+        "timezone": "string",
+        "preferred_languages": {
+          "type": "json",
+          "from": "preferredLanguages"
+        },
+        "insert_instant": {
+          "type": "timestamp",
+          "from": "insertInstant"
+        },
+        "last_update_instant": {
+          "type": "timestamp",
+          "from": "lastUpdateInstant"
+        },
+        "last_login_instant": {
+          "type": "timestamp",
+          "from": "lastLoginInstant"
+        },
+        "two_factor_enabled": {
+          "type": "boolean",
+          "value": "{{ ((record.twoFactor.methods ?? []) | length) > 0 }}"
+        },
+        "registrations": "json",
+        "memberships": "json",
+        "data": "json"
+      }
+    },
+    {
+      "name": "audit_logs",
+      "request": {
+        "path": "/system/audit-log/search",
+        "query": {
+          "numberOfResults": 100,
+          "startRow": "{{ page.offset }}",
+          "start": "{{ if(start, (start | unix) * 1000, null) }}"
+        }
+      },
+      "records": "auditLogs",
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "incremental": {
+        "cursor": "insert_instant",
+        "start": "{{ config.start_date }}",
+        "filter": true
+      },
+      "columns": {
+        "id": "integer",
+        "insert_instant": {
+          "type": "timestamp",
+          "from": "insertInstant"
+        },
+        "insert_user": {
+          "type": "string",
+          "from": "insertUser"
+        },
+        "message": "string",
+        "reason": "string",
+        "data": "json"
+      }
+    },
+    {
+      "name": "login_records",
+      "request": {
+        "path": "/system/login-record/search",
+        "query": {
+          "numberOfResults": 100,
+          "startRow": "{{ page.offset }}",
+          "start": "{{ if(start, (start | unix) * 1000, null) }}"
+        }
+      },
+      "records": "logins",
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "primaryKey": [
+        "user_id",
+        "instant",
+        "application_id"
+      ],
+      "incremental": {
+        "cursor": "instant",
+        "start": "{{ config.start_date }}",
+        "filter": true
+      },
+      "columns": {
+        "user_id": {
+          "type": "string",
+          "from": "userId"
+        },
+        "instant": "timestamp",
+        "application_id": {
+          "type": "string",
+          "value": "{{ record.applicationId ?? '' }}"
+        },
+        "application_name": {
+          "type": "string",
+          "from": "applicationName"
+        },
+        "login_id": {
+          "type": "string",
+          "from": "loginId"
+        },
+        "ip_address": {
+          "type": "string",
+          "from": "ipAddress"
+        },
+        "location": "json"
+      }
+    },
+    {
+      "name": "event_logs",
+      "request": {
+        "path": "/system/event-log/search",
+        "query": {
+          "numberOfResults": 100,
+          "startRow": "{{ page.offset }}",
+          "start": "{{ if(start, (start | unix) * 1000, null) }}"
+        }
+      },
+      "records": "eventLogs",
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "incremental": {
+        "cursor": "insert_instant",
+        "start": "{{ config.start_date }}",
+        "filter": true
+      },
+      "columns": {
+        "id": "integer",
+        "insert_instant": {
+          "type": "timestamp",
+          "from": "insertInstant"
+        },
+        "type": "string",
+        "message": "string"
+      }
+    }
+  ]
+}
