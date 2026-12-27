@@ -1,0 +1,182 @@
+{
+  "inlet": 1,
+  "type": "source-intruder",
+  "displayName": "Intruder",
+  "description": "Reads the targets, scans, issues and issue occurrences of an Intruder vulnerability scanning account.",
+  "icon": {
+    "badge": "IN",
+    "color": "#1f2a44"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-intruder",
+  "spec": {
+    "type": "object",
+    "title": "Intruder",
+    "required": [
+      "api_token"
+    ],
+    "properties": {
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "An API token from Intruder, Account → API. Only admins can make one, and it reads the whole account.",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.api_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Enter an Intruder API token."
+    }
+  ],
+  "requester": {
+    "base": "https://api.intruder.io/v1",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.detail }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/targets/",
+      "query": {
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "Intruder refused the API token ({{ error ?? \"unauthorized\" }})."
+      },
+      {
+        "status": 403,
+        "message": "This Intruder API token may not read the account ({{ error ?? \"forbidden\" }})."
+      }
+    ],
+    "success": "Connected to Intruder ({{ response.count ?? 0 }} targets)."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "results",
+    "paginate": {
+      "type": "next_url",
+      "url": "{{ response.next }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "targets",
+      "request": {
+        "path": "/targets/",
+        "query": {
+          "limit": 100
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "address": "string",
+        "display_address": "string",
+        "ip_address": "string",
+        "hostnames": "json",
+        "target_type": "string",
+        "target_status": "string",
+        "license_type": "string",
+        "tags": "json",
+        "has_api_schemas": "boolean",
+        "has_authentications": "boolean",
+        "waf_provider": "string",
+        "waf_interference": "boolean",
+        "last_scanned": "timestamp"
+      }
+    },
+    {
+      "name": "scans",
+      "request": {
+        "path": "/scans/",
+        "query": {
+          "limit": 100
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "status": "string",
+        "scan_type": "string",
+        "schedule_period": "string",
+        "target_addresses": "json",
+        "throttled": "boolean",
+        "web_ports_only": "boolean",
+        "created_at": "timestamp",
+        "start_time": "timestamp",
+        "completed_time": "timestamp"
+      }
+    },
+    {
+      "name": "issues",
+      "request": {
+        "path": "/issues/",
+        "query": {
+          "limit": 100
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "title": "string",
+        "severity": "string",
+        "vulnerability_category": "string",
+        "exploit_likelihood": "string",
+        "cvss_score": "number",
+        "first_seen_at": "timestamp",
+        "description": "string",
+        "remediation": "string"
+      }
+    },
+    {
+      "name": "occurrences",
+      "primaryKey": [
+        "issue_id",
+        "occurrence_id"
+      ],
+      "request": {
+        "path": "/issues/{{ slice.parent.id }}/occurrences/",
+        "query": {
+          "limit": 100
+        }
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "issues"
+      },
+      "columns": {
+        "issue_id": {
+          "type": "integer",
+          "value": "{{ slice.parent.id }}"
+        },
+        "occurrence_id": "integer",
+        "id": "integer",
+        "target": "string",
+        "display_address": "string",
+        "port": "integer",
+        "protocol": "string",
+        "extra_info": "json",
+        "age": "string",
+        "snoozed": "boolean",
+        "snooze_reason": "string",
+        "snooze_until": "date",
+        "snooze_details": "string",
+        "exploit_likelihood": "string",
+        "cvss_score": "number",
+        "cves": "json",
+        "first_seen_at": "timestamp",
+        "target_last_scanned_at": "timestamp"
+      }
+    }
+  ]
+}
