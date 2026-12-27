@@ -1,0 +1,206 @@
+{
+  "inlet": 1,
+  "type": "source-coolify",
+  "displayName": "Coolify",
+  "description": "Reads the projects, servers, applications, databases, services and teams of a Coolify instance.",
+  "icon": {
+    "badge": "CO",
+    "color": "#6b16ed"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-coolify",
+  "spec": {
+    "type": "object",
+    "title": "Coolify",
+    "required": [
+      "base_url",
+      "api_token"
+    ],
+    "properties": {
+      "base_url": {
+        "type": "string",
+        "title": "Coolify address",
+        "description": "The address you open Coolify at, such as https://coolify.example.com or https://app.coolify.io for Coolify Cloud.",
+        "order": 0
+      },
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "In Coolify, Keys & Tokens → API tokens → Create. Read access is enough.",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.api_token ?? '') | trim }}",
+    "base": "{{ ((config.base_url ?? '') | trim) | match('^(.*?)(/api(/v1)?)?/*$', 1) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.base | matches('^https?://')) }}",
+      "message": "Give the address of your Coolify, starting with https://."
+    },
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a Coolify API token (Keys & Tokens → API tokens)."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}/api/v1",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/projects"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Coolify refused the API token ({{ error ?? 'unauthenticated' }})."
+      }
+    ],
+    "success": "Connected to Coolify ({{ response | length }} projects)."
+  },
+  "defaults": {
+    "primaryKey": "uuid",
+    "records": "",
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "projects",
+      "request": {
+        "path": "/projects"
+      },
+      "columns": {
+        "uuid": "string",
+        "id": "integer",
+        "name": "string",
+        "description": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "servers",
+      "request": {
+        "path": "/servers"
+      },
+      "columns": {
+        "uuid": "string",
+        "id": "integer",
+        "name": "string",
+        "description": "string",
+        "ip": "string",
+        "user": "string",
+        "port": "integer",
+        "proxy_type": "string",
+        "is_reachable": {
+          "type": "boolean",
+          "from": "settings.is_reachable"
+        },
+        "is_usable": {
+          "type": "boolean",
+          "from": "settings.is_usable"
+        },
+        "is_build_server": {
+          "type": "boolean",
+          "from": "settings.is_build_server"
+        },
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "applications",
+      "request": {
+        "path": "/applications"
+      },
+      "columns": {
+        "uuid": "string",
+        "id": "integer",
+        "name": "string",
+        "description": "string",
+        "fqdn": "string",
+        "status": "string",
+        "build_pack": "string",
+        "git_repository": "string",
+        "git_branch": "string",
+        "git_commit_sha": "string",
+        "ports_exposes": "string",
+        "environment_id": "integer",
+        "destination_id": "integer",
+        "last_online_at": "timestamp",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "databases",
+      "request": {
+        "path": "/databases"
+      },
+      "columns": {
+        "uuid": "string",
+        "id": "integer",
+        "name": "string",
+        "description": "string",
+        "database_type": "string",
+        "image": "string",
+        "status": "string",
+        "is_public": "boolean",
+        "public_port": "integer",
+        "environment_id": "integer",
+        "destination_id": "integer",
+        "last_online_at": "timestamp",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "services",
+      "request": {
+        "path": "/services"
+      },
+      "columns": {
+        "uuid": "string",
+        "id": "integer",
+        "name": "string",
+        "description": "string",
+        "service_type": "string",
+        "status": "string",
+        "server_id": "integer",
+        "environment_id": "integer",
+        "destination_id": "integer",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "teams",
+      "request": {
+        "path": "/teams"
+      },
+      "primaryKey": "id",
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "description": "string",
+        "personal_team": "boolean",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    }
+  ]
+}
