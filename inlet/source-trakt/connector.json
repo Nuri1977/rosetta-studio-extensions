@@ -1,0 +1,309 @@
+{
+  "inlet": 1,
+  "type": "source-trakt",
+  "displayName": "Trakt",
+  "description": "Reads the watch history, ratings and watchlist of a public Trakt profile.",
+  "icon": {
+    "badge": "TR",
+    "color": "#ed1c24"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-trakt",
+  "spec": {
+    "type": "object",
+    "title": "Trakt",
+    "required": [
+      "client_id",
+      "username"
+    ],
+    "properties": {
+      "client_id": {
+        "type": "string",
+        "title": "Client ID",
+        "description": "The Client ID of a Trakt API app: Settings → Your API Apps → New Application.",
+        "secret": true,
+        "order": 0
+      },
+      "username": {
+        "type": "string",
+        "title": "User name",
+        "description": "The Trakt user (the slug in the profile's address). The profile must be public.",
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read history watched on or after this day (YYYY-MM-DD). Empty for all of it.",
+        "format": "date",
+        "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.client_id ?? '') | trim }}",
+    "user": "{{ (config.username ?? '') | trim | lower | match('([^/]+)/?$', 1) | urlencode }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste the Client ID of a Trakt API app (Settings → Your API Apps)."
+    },
+    {
+      "when": "{{ not vars.user }}",
+      "message": "Fill in the Trakt user name."
+    }
+  ],
+  "requester": {
+    "base": "https://api.trakt.tv/users/{{ vars.user }}",
+    "headers": {
+      "trakt-api-version": "2"
+    },
+    "auth": {
+      "type": "header",
+      "name": "trakt-api-key",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.error_description }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": ""
+    },
+    "errors": [
+      {
+        "status": 403,
+        "message": "Trakt refused the Client ID (invalid API key or unapproved app)."
+      },
+      {
+        "status": 401,
+        "message": "The Trakt profile {{ vars.user }} is private, so it cannot be read without signing in."
+      },
+      {
+        "status": 404,
+        "message": "Trakt has no user {{ vars.user }}."
+      }
+    ],
+    "success": "Connected to Trakt: {{ response.name or response.username }}'s profile."
+  },
+  "defaults": {
+    "records": "",
+    "dedupe": true,
+    "paginate": {
+      "type": "page_number",
+      "size": 100,
+      "startAt": 1
+    }
+  },
+  "streams": [
+    {
+      "name": "history",
+      "primaryKey": "id",
+      "request": {
+        "path": "/history",
+        "query": {
+          "page": "{{ page.number }}",
+          "limit": 100,
+          "start_at": "{{ start | iso }}"
+        }
+      },
+      "incremental": {
+        "cursor": "watched_at",
+        "start": "{{ config.start_date or '2000-01-01' }}"
+      },
+      "columns": {
+        "id": "integer",
+        "watched_at": "timestamp",
+        "action": "string",
+        "type": "string",
+        "movie_title": {
+          "type": "string",
+          "from": "movie.title"
+        },
+        "movie_year": {
+          "type": "integer",
+          "from": "movie.year"
+        },
+        "movie_trakt_id": {
+          "type": "integer",
+          "from": "movie.ids.trakt"
+        },
+        "movie_imdb_id": {
+          "type": "string",
+          "from": "movie.ids.imdb"
+        },
+        "show_title": {
+          "type": "string",
+          "from": "show.title"
+        },
+        "show_year": {
+          "type": "integer",
+          "from": "show.year"
+        },
+        "show_trakt_id": {
+          "type": "integer",
+          "from": "show.ids.trakt"
+        },
+        "season_number": {
+          "type": "integer",
+          "from": "season.number"
+        },
+        "episode_season": {
+          "type": "integer",
+          "from": "episode.season"
+        },
+        "episode_number": {
+          "type": "integer",
+          "from": "episode.number"
+        },
+        "episode_title": {
+          "type": "string",
+          "from": "episode.title"
+        },
+        "episode_trakt_id": {
+          "type": "integer",
+          "from": "episode.ids.trakt"
+        }
+      }
+    },
+    {
+      "name": "ratings",
+      "primaryKey": [
+        "type",
+        "item_trakt_id"
+      ],
+      "request": {
+        "path": "/ratings",
+        "query": {
+          "page": "{{ page.number }}",
+          "limit": 100
+        }
+      },
+      "columns": {
+        "item_trakt_id": {
+          "type": "integer",
+          "value": "{{ coalesce(record.episode.ids.trakt, record.season.ids.trakt, record.movie.ids.trakt, record.show.ids.trakt) }}"
+        },
+        "rated_at": "timestamp",
+        "rating": "integer",
+        "type": "string",
+        "movie_title": {
+          "type": "string",
+          "from": "movie.title"
+        },
+        "movie_year": {
+          "type": "integer",
+          "from": "movie.year"
+        },
+        "movie_trakt_id": {
+          "type": "integer",
+          "from": "movie.ids.trakt"
+        },
+        "movie_imdb_id": {
+          "type": "string",
+          "from": "movie.ids.imdb"
+        },
+        "show_title": {
+          "type": "string",
+          "from": "show.title"
+        },
+        "show_year": {
+          "type": "integer",
+          "from": "show.year"
+        },
+        "show_trakt_id": {
+          "type": "integer",
+          "from": "show.ids.trakt"
+        },
+        "season_number": {
+          "type": "integer",
+          "from": "season.number"
+        },
+        "episode_season": {
+          "type": "integer",
+          "from": "episode.season"
+        },
+        "episode_number": {
+          "type": "integer",
+          "from": "episode.number"
+        },
+        "episode_title": {
+          "type": "string",
+          "from": "episode.title"
+        },
+        "episode_trakt_id": {
+          "type": "integer",
+          "from": "episode.ids.trakt"
+        }
+      }
+    },
+    {
+      "name": "watchlist",
+      "primaryKey": "id",
+      "request": {
+        "path": "/watchlist",
+        "query": {
+          "page": "{{ page.number }}",
+          "limit": 100
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "rank": "integer",
+        "listed_at": "timestamp",
+        "notes": "string",
+        "type": "string",
+        "movie_title": {
+          "type": "string",
+          "from": "movie.title"
+        },
+        "movie_year": {
+          "type": "integer",
+          "from": "movie.year"
+        },
+        "movie_trakt_id": {
+          "type": "integer",
+          "from": "movie.ids.trakt"
+        },
+        "movie_imdb_id": {
+          "type": "string",
+          "from": "movie.ids.imdb"
+        },
+        "show_title": {
+          "type": "string",
+          "from": "show.title"
+        },
+        "show_year": {
+          "type": "integer",
+          "from": "show.year"
+        },
+        "show_trakt_id": {
+          "type": "integer",
+          "from": "show.ids.trakt"
+        },
+        "season_number": {
+          "type": "integer",
+          "from": "season.number"
+        },
+        "episode_season": {
+          "type": "integer",
+          "from": "episode.season"
+        },
+        "episode_number": {
+          "type": "integer",
+          "from": "episode.number"
+        },
+        "episode_title": {
+          "type": "string",
+          "from": "episode.title"
+        },
+        "episode_trakt_id": {
+          "type": "integer",
+          "from": "episode.ids.trakt"
+        }
+      }
+    }
+  ]
+}
