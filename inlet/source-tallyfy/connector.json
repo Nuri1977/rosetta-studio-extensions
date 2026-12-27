@@ -1,0 +1,205 @@
+{
+  "inlet": 1,
+  "type": "source-tallyfy",
+  "displayName": "Tallyfy",
+  "description": "Reads the templates (blueprints), processes, process tasks and members of a Tallyfy organization.",
+  "icon": {
+    "badge": "TY",
+    "color": "#3fb65b"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-tallyfy",
+  "spec": {
+    "type": "object",
+    "title": "Tallyfy",
+    "required": [
+      "organization_id",
+      "token"
+    ],
+    "properties": {
+      "organization_id": {
+        "type": "string",
+        "title": "Organization ID",
+        "description": "Your organization ID, shown in Tallyfy under Settings, Integrations, REST API.",
+        "order": 0
+      },
+      "token": {
+        "type": "string",
+        "title": "Access token",
+        "description": "Your personal access token from the same page. Sent as a bearer token.",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "org": "{{ (config.organization_id ?? '') | trim }}",
+    "token": "{{ (config.token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.org }}",
+      "message": "Fill in the Tallyfy organization ID."
+    },
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a Tallyfy access token."
+    }
+  ],
+  "requester": {
+    "base": "https://go.tallyfy.com/api/organizations/{{ vars.org }}",
+    "headers": {
+      "X-Tallyfy-Client": "APIClient"
+    },
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/checklists",
+      "query": {
+        "per_page": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Tallyfy refused the access token ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 404,
+        "message": "Tallyfy does not know organization {{ vars.org }}."
+      }
+    ],
+    "success": "Connected to Tallyfy ({{ response.meta.pagination.total }} templates)."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "data",
+    "paginate": {
+      "type": "page_number",
+      "size": 100,
+      "stop": "{{ response.meta.pagination.current_page >= response.meta.pagination.total_pages }}"
+    },
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "templates",
+      "request": {
+        "path": "/checklists",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "title": "string",
+        "summary": "string",
+        "type": "string",
+        "owner_id": "integer",
+        "is_public": "boolean",
+        "created_at": "timestamp",
+        "last_updated": "timestamp",
+        "archived_at": "timestamp"
+      }
+    },
+    {
+      "name": "processes",
+      "request": {
+        "path": "/runs",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "checklist_id": "string",
+        "checklist_title": "string",
+        "status": "string",
+        "tasks_done": {
+          "type": "integer",
+          "from": "progress.complete"
+        },
+        "tasks_total": {
+          "type": "integer",
+          "from": "progress.total"
+        },
+        "percent_done": {
+          "type": "number",
+          "from": "progress.percent"
+        },
+        "started_by": "integer",
+        "owner_id": "integer",
+        "due_date": "timestamp",
+        "created_at": "timestamp",
+        "last_updated": "timestamp",
+        "completed_at": "timestamp",
+        "archived_at": "timestamp"
+      }
+    },
+    {
+      "name": "process_tasks",
+      "request": {
+        "path": "/runs/{{ slice.parent.id }}/tasks",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": 100
+        }
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "processes"
+      },
+      "columns": {
+        "id": "string",
+        "run_id": "string",
+        "step_id": "string",
+        "title": "string",
+        "task_type": "string",
+        "status": "string",
+        "position": "integer",
+        "owners": "json",
+        "deadline": "timestamp",
+        "started_at": "timestamp",
+        "completed_at": "timestamp",
+        "completer_id": "integer",
+        "created_at": "timestamp",
+        "last_updated": "timestamp"
+      }
+    },
+    {
+      "name": "members",
+      "request": {
+        "path": "/users",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": 100
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "email": "string",
+        "first_name": "string",
+        "last_name": "string",
+        "job_title": "string",
+        "role": "string",
+        "status": "string",
+        "timezone": "string",
+        "last_login_at": "timestamp",
+        "created_at": "timestamp"
+      }
+    }
+  ]
+}

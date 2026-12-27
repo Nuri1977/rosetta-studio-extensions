@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-leaddyno",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: LeadDyno",
+  "description": "A LeadDyno source for Rosetta Inlet: reads the affiliates, leads and purchases of a LeadDyno affiliate program.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

@@ -1,0 +1,176 @@
+{
+  "inlet": 1,
+  "type": "source-junip",
+  "displayName": "Junip",
+  "description": "Reads the products, product reviews and store reviews of a Junip store.",
+  "icon": {
+    "badge": "JU",
+    "color": "#121212"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-junip",
+  "spec": {
+    "type": "object",
+    "title": "Junip",
+    "required": [
+      "store_key"
+    ],
+    "properties": {
+      "store_key": {
+        "type": "string",
+        "title": "Store key",
+        "description": "The store key from Junip (Settings, Integrations, API). Sent in the Junip-Store-Key header.",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.store_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Junip store key."
+    }
+  ],
+  "requester": {
+    "base": "https://api.juniphq.com/v1",
+    "auth": {
+      "type": "header",
+      "name": "Junip-Store-Key",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.errors[0].detail }}",
+      "{{ response.errors[0].message }}",
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/products",
+      "query": {
+        "page[size]": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Junip refused the store key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Junip."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "products",
+      "request": {
+        "path": "/products",
+        "query": {
+          "page[size]": 50,
+          "page[after]": "{{ page.token }}"
+        }
+      },
+      "records": "products",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.meta.page.after }}",
+        "stop": "{{ not response.meta.page.after }}"
+      },
+      "columns": {
+        "id": "integer",
+        "remote_id": "string",
+        "title": "string",
+        "handle": "string",
+        "image_url": "string",
+        "rating_average": "number",
+        "rating_count": "integer",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "product_reviews",
+      "request": {
+        "path": "/product_reviews",
+        "query": {
+          "page[size]": 50,
+          "page[after]": "{{ page.token }}"
+        }
+      },
+      "records": "product_reviews",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.meta.page.after }}",
+        "stop": "{{ not response.meta.page.after }}"
+      },
+      "columns": {
+        "id": "integer",
+        "rating": "integer",
+        "title": "string",
+        "body": "string",
+        "verified_buyer": "boolean",
+        "state": "string",
+        "up_vote_count": "integer",
+        "down_vote_count": "integer",
+        "customer_first_name": {
+          "type": "string",
+          "from": "customer.first_name"
+        },
+        "customer_last_name": {
+          "type": "string",
+          "from": "customer.last_name"
+        },
+        "photo_urls": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp",
+        "product_id": "integer"
+      }
+    },
+    {
+      "name": "store_reviews",
+      "request": {
+        "path": "/store_reviews",
+        "query": {
+          "page[size]": 50,
+          "page[after]": "{{ page.token }}"
+        }
+      },
+      "records": "store_reviews",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.meta.page.after }}",
+        "stop": "{{ not response.meta.page.after }}"
+      },
+      "columns": {
+        "id": "integer",
+        "rating": "integer",
+        "title": "string",
+        "body": "string",
+        "verified_buyer": "boolean",
+        "state": "string",
+        "up_vote_count": "integer",
+        "down_vote_count": "integer",
+        "customer_first_name": {
+          "type": "string",
+          "from": "customer.first_name"
+        },
+        "customer_last_name": {
+          "type": "string",
+          "from": "customer.last_name"
+        },
+        "photo_urls": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    }
+  ]
+}

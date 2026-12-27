@@ -1,0 +1,215 @@
+{
+  "inlet": 1,
+  "type": "source-wootric",
+  "displayName": "Wootric",
+  "description": "Reads the end users, survey responses and declines of a Wootric (InMoment) account.",
+  "icon": {
+    "badge": "WO",
+    "color": "#25b0d8"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-wootric",
+  "spec": {
+    "type": "object",
+    "title": "Wootric",
+    "required": [
+      "client_id",
+      "client_secret"
+    ],
+    "properties": {
+      "client_id": {
+        "type": "string",
+        "title": "Client ID",
+        "description": "From Wootric (Settings, API), for the account to read.",
+        "order": 0
+      },
+      "client_secret": {
+        "type": "string",
+        "title": "Client secret",
+        "description": "The secret shown with the client ID.",
+        "secret": true,
+        "order": 1
+      },
+      "region": {
+        "type": "string",
+        "title": "Region",
+        "description": "us for app.wootric.com, eu for app.wootric.eu.",
+        "enum": [
+          "us",
+          "eu"
+        ],
+        "default": "us",
+        "order": 2
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read what was created since this day (YYYY-MM-DD). Empty for one year back.",
+        "format": "date",
+        "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$",
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "id": "{{ (config.client_id ?? '') | trim }}",
+    "secret": "{{ (config.client_secret ?? '') | trim }}",
+    "host": "{{ config.region == 'eu' and 'https://api.wootric.eu' or 'https://api.wootric.com' }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.id or not vars.secret }}",
+      "message": "Fill in the Wootric client ID and secret."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.host }}/v1",
+    "auth": {
+      "type": "client_credentials",
+      "tokenUrl": "{{ vars.host }}/oauth/token",
+      "clientId": "{{ vars.id }}",
+      "clientSecret": "{{ vars.secret }}"
+    },
+    "error": [
+      "{{ response.error_description }}",
+      "{{ response.error }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/end_users",
+      "query": {
+        "per_page": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          400,
+          401,
+          403
+        ],
+        "message": "Wootric refused the client ID and secret ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Wootric."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "",
+    "paginate": {
+      "type": "page_number",
+      "size": 50,
+      "maxPages": 30
+    },
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "end_users",
+      "request": {
+        "path": "/end_users",
+        "query": {
+          "created[gte]": "{{ slice.start | unix }}",
+          "created[lt]": "{{ slice.end | unix }}",
+          "sort_order": "asc",
+          "page": "{{ page.number }}",
+          "per_page": 50
+        }
+      },
+      "slices": {
+        "type": "time_windows",
+        "from": "{{ start }}",
+        "to": "{{ now }}",
+        "step": "30d"
+      },
+      "incremental": {
+        "cursor": "created_at",
+        "start": "{{ config.start_date or (now | minus_days(365) | date) }}",
+        "filter": true
+      },
+      "columns": {
+        "id": "integer",
+        "email": "string",
+        "external_id": "string",
+        "external_created_at": "timestamp",
+        "last_surveyed": "timestamp",
+        "page_views_count": "integer",
+        "properties": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "responses",
+      "request": {
+        "path": "/responses",
+        "query": {
+          "created[gte]": "{{ slice.start | unix }}",
+          "created[lt]": "{{ slice.end | unix }}",
+          "sort_order": "asc",
+          "page": "{{ page.number }}",
+          "per_page": 50
+        }
+      },
+      "slices": {
+        "type": "time_windows",
+        "from": "{{ start }}",
+        "to": "{{ now }}",
+        "step": "30d"
+      },
+      "incremental": {
+        "cursor": "created_at",
+        "start": "{{ config.start_date or (now | minus_days(365) | date) }}",
+        "filter": true
+      },
+      "columns": {
+        "id": "integer",
+        "end_user_id": "integer",
+        "survey_id": "integer",
+        "score": "integer",
+        "text": "string",
+        "completed": "boolean",
+        "excluded_from_calculations": "boolean",
+        "origin_url": "string",
+        "ip_address": "string",
+        "tags": "json",
+        "end_user_properties": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "declines",
+      "request": {
+        "path": "/declines",
+        "query": {
+          "created[gte]": "{{ slice.start | unix }}",
+          "created[lt]": "{{ slice.end | unix }}",
+          "sort_order": "asc",
+          "page": "{{ page.number }}",
+          "per_page": 50
+        }
+      },
+      "slices": {
+        "type": "time_windows",
+        "from": "{{ start }}",
+        "to": "{{ now }}",
+        "step": "30d"
+      },
+      "incremental": {
+        "cursor": "created_at",
+        "start": "{{ config.start_date or (now | minus_days(365) | date) }}",
+        "filter": true
+      },
+      "columns": {
+        "id": "integer",
+        "end_user_id": "integer",
+        "survey_id": "integer",
+        "origin_url": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    }
+  ]
+}
