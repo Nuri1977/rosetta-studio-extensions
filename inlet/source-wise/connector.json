@@ -1,0 +1,296 @@
+{
+  "inlet": 1,
+  "type": "source-wise",
+  "displayName": "Wise",
+  "description": "Reads the profiles, balances, transfers and recipients of a Wise (formerly TransferWise) account.",
+  "icon": {
+    "badge": "WI",
+    "color": "#9fe870"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-wise",
+  "spec": {
+    "type": "object",
+    "title": "Wise",
+    "required": [
+      "api_token"
+    ],
+    "properties": {
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "In Wise, Settings → Developer tools → API tokens → Add new token, with Read only access (business accounts; personal accounts in some regions).",
+        "secret": true,
+        "order": 0
+      },
+      "sandbox": {
+        "type": "boolean",
+        "title": "Sandbox",
+        "description": "Read the Wise sandbox (api.sandbox.transferwise.tech) instead of the live service.",
+        "default": false,
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Transfers since",
+        "description": "The first sync reads transfers created from this date (YYYY-MM-DD). Empty means the last 365 days.",
+        "format": "date",
+        "order": 2
+      },
+      "lookback_days": {
+        "type": "integer",
+        "title": "Days read again",
+        "description": "Each sync reads this many days before the last transfer again, to pick up status changes.",
+        "default": 14,
+        "minimum": 0,
+        "maximum": 90,
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.api_token ?? '') | trim }}",
+    "base": "{{ if(config.sandbox, 'https://api.sandbox.transferwise.tech', 'https://api.wise.com') }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a Wise API token (Settings → Developer tools → API tokens)."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ (response.errors | first).message }}",
+      "{{ response.error_description }}",
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/v2/profiles"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Wise refused the API token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Wise ({{ response | length }} profiles)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "profiles",
+      "request": {
+        "path": "/v2/profiles"
+      },
+      "records": "",
+      "primaryKey": "id",
+      "columns": {
+        "id": "integer",
+        "public_id": {
+          "type": "string",
+          "from": "publicId"
+        },
+        "user_id": {
+          "type": "integer",
+          "from": "userId"
+        },
+        "type": "string",
+        "full_name": {
+          "type": "string",
+          "from": "fullName"
+        },
+        "current_state": {
+          "type": "string",
+          "from": "currentState"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "balances",
+      "slices": {
+        "type": "parent",
+        "stream": "profiles"
+      },
+      "request": {
+        "path": "/v4/profiles/{{ slice.parent.id }}/balances",
+        "query": {
+          "types": "STANDARD,SAVINGS"
+        }
+      },
+      "records": "",
+      "primaryKey": "id",
+      "columns": {
+        "id": "integer",
+        "profile_id": {
+          "type": "integer",
+          "value": "{{ slice.parent.id }}"
+        },
+        "currency": "string",
+        "type": "string",
+        "name": "string",
+        "amount": {
+          "type": "number",
+          "from": "amount.value"
+        },
+        "reserved_amount": {
+          "type": "number",
+          "from": "reservedAmount.value"
+        },
+        "cash_amount": {
+          "type": "number",
+          "from": "cashAmount.value"
+        },
+        "total_worth": {
+          "type": "number",
+          "from": "totalWorth.value"
+        },
+        "visible": "boolean",
+        "creation_time": {
+          "type": "timestamp",
+          "from": "creationTime"
+        },
+        "modification_time": {
+          "type": "timestamp",
+          "from": "modificationTime"
+        }
+      }
+    },
+    {
+      "name": "transfers",
+      "slices": {
+        "type": "parent",
+        "stream": "profiles"
+      },
+      "request": {
+        "path": "/v1/transfers",
+        "query": {
+          "profile": "{{ slice.parent.id }}",
+          "limit": 100,
+          "offset": "{{ page.offset }}",
+          "createdDateStart": "{{ start | iso }}"
+        }
+      },
+      "records": "",
+      "primaryKey": "id",
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "incremental": {
+        "cursor": "created",
+        "start": "{{ config.start_date or (now | minus('365d') | date) }}",
+        "lookback": "{{ config.lookback_days ?? 14 }}d",
+        "floor": "{{ config.start_date or null }}"
+      },
+      "columns": {
+        "id": "integer",
+        "profile_id": {
+          "type": "integer",
+          "value": "{{ slice.parent.id }}"
+        },
+        "status": "string",
+        "reference": "string",
+        "details_reference": {
+          "type": "string",
+          "from": "details.reference"
+        },
+        "source_currency": {
+          "type": "string",
+          "from": "sourceCurrency"
+        },
+        "source_value": {
+          "type": "number",
+          "from": "sourceValue"
+        },
+        "target_currency": {
+          "type": "string",
+          "from": "targetCurrency"
+        },
+        "target_value": {
+          "type": "number",
+          "from": "targetValue"
+        },
+        "rate": "number",
+        "target_account": {
+          "type": "integer",
+          "from": "targetAccount"
+        },
+        "quote_uuid": {
+          "type": "string",
+          "from": "quoteUuid"
+        },
+        "has_active_issues": {
+          "type": "boolean",
+          "from": "hasActiveIssues"
+        },
+        "customer_transaction_id": {
+          "type": "string",
+          "from": "customerTransactionId"
+        },
+        "created": "timestamp"
+      }
+    },
+    {
+      "name": "recipients",
+      "slices": {
+        "type": "parent",
+        "stream": "profiles"
+      },
+      "request": {
+        "path": "/v2/accounts",
+        "query": {
+          "profileId": "{{ slice.parent.id }}",
+          "size": 100,
+          "seekPosition": "{{ page.token }}"
+        }
+      },
+      "records": "content",
+      "primaryKey": "id",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.seekPositionForNext }}"
+      },
+      "columns": {
+        "id": "integer",
+        "profile_id": {
+          "type": "integer",
+          "from": "profileId"
+        },
+        "currency": "string",
+        "type": "string",
+        "name": {
+          "type": "string",
+          "from": "name.fullName"
+        },
+        "active": "boolean",
+        "owned_by_customer": {
+          "type": "boolean",
+          "from": "ownedByCustomer"
+        },
+        "country": "string"
+      }
+    }
+  ]
+}
