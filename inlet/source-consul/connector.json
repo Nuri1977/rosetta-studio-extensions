@@ -1,0 +1,301 @@
+{
+  "inlet": 1,
+  "type": "source-consul",
+  "displayName": "Consul",
+  "description": "Reads the nodes, service instances, health checks and agent members of a HashiCorp Consul datacenter.",
+  "icon": {
+    "badge": "CO",
+    "color": "#e03875"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-consul",
+  "spec": {
+    "type": "object",
+    "title": "Consul",
+    "required": [
+      "url"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Consul address",
+        "description": "The address of a Consul agent, such as http://consul.example.com:8500.",
+        "order": 0
+      },
+      "token": {
+        "type": "string",
+        "title": "ACL token",
+        "description": "The Secret ID of an ACL token that can read nodes, services and the agent. Leave empty when ACLs are off.",
+        "secret": true,
+        "order": 1
+      },
+      "datacenter": {
+        "type": "string",
+        "title": "Datacenter",
+        "description": "The datacenter to read. Leave empty for the agent's own.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)(/v1)?/*$', 1) }}",
+    "token": "{{ (config.token ?? '') | trim }}",
+    "dc": "{{ (config.datacenter ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the Consul address, starting with http:// or https://."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/v1",
+    "auth": {
+      "type": "header",
+      "name": "X-Consul-Token",
+      "value": "{{ vars.token or null }}"
+    }
+  },
+  "check": {
+    "request": {
+      "path": "/agent/self"
+    },
+    "errors": [
+      {
+        "status": 403,
+        "message": "Consul refused the token (Permission denied); it needs agent read access."
+      },
+      {
+        "status": 404,
+        "message": "No Consul API at that address."
+      }
+    ],
+    "success": "Connected to Consul {{ response.Config.Version ?? '' }}, datacenter {{ response.Config.Datacenter ?? '' }}."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "records": ""
+  },
+  "streams": [
+    {
+      "name": "nodes",
+      "request": {
+        "path": "/catalog/nodes",
+        "query": {
+          "dc": "{{ vars.dc or null }}"
+        }
+      },
+      "primaryKey": [
+        "datacenter",
+        "node"
+      ],
+      "columns": {
+        "node": {
+          "type": "string",
+          "from": "Node"
+        },
+        "datacenter": {
+          "type": "string",
+          "from": "Datacenter"
+        },
+        "id": {
+          "type": "string",
+          "from": "ID"
+        },
+        "address": {
+          "type": "string",
+          "from": "Address"
+        },
+        "tagged_addresses": {
+          "type": "json",
+          "from": "TaggedAddresses"
+        },
+        "meta": {
+          "type": "json",
+          "from": "Meta"
+        },
+        "create_index": {
+          "type": "integer",
+          "from": "CreateIndex"
+        },
+        "modify_index": {
+          "type": "integer",
+          "from": "ModifyIndex"
+        }
+      }
+    },
+    {
+      "name": "service_instances",
+      "request": {
+        "path": "/catalog/node-services/{{ slice.parent.node | urlencode }}",
+        "query": {
+          "dc": "{{ vars.dc or null }}"
+        }
+      },
+      "records": "Services",
+      "slices": {
+        "type": "parent",
+        "stream": "nodes"
+      },
+      "primaryKey": [
+        "node",
+        "id"
+      ],
+      "columns": {
+        "node": {
+          "type": "string",
+          "value": "{{ slice.parent.node }}"
+        },
+        "id": {
+          "type": "string",
+          "from": "ID"
+        },
+        "service": {
+          "type": "string",
+          "from": "Service"
+        },
+        "kind": {
+          "type": "string",
+          "from": "Kind"
+        },
+        "tags": {
+          "type": "json",
+          "from": "Tags"
+        },
+        "address": {
+          "type": "string",
+          "from": "Address"
+        },
+        "port": {
+          "type": "integer",
+          "from": "Port"
+        },
+        "meta": {
+          "type": "json",
+          "from": "Meta"
+        },
+        "namespace": {
+          "type": "string",
+          "from": "Namespace"
+        },
+        "partition": {
+          "type": "string",
+          "from": "Partition"
+        },
+        "create_index": {
+          "type": "integer",
+          "from": "CreateIndex"
+        },
+        "modify_index": {
+          "type": "integer",
+          "from": "ModifyIndex"
+        }
+      }
+    },
+    {
+      "name": "checks",
+      "request": {
+        "path": "/health/state/any",
+        "query": {
+          "dc": "{{ vars.dc or null }}"
+        }
+      },
+      "primaryKey": [
+        "node",
+        "check_id"
+      ],
+      "columns": {
+        "node": {
+          "type": "string",
+          "from": "Node"
+        },
+        "check_id": {
+          "type": "string",
+          "from": "CheckID"
+        },
+        "name": {
+          "type": "string",
+          "from": "Name"
+        },
+        "status": {
+          "type": "string",
+          "from": "Status"
+        },
+        "notes": {
+          "type": "string",
+          "from": "Notes"
+        },
+        "output": {
+          "type": "string",
+          "from": "Output"
+        },
+        "service_id": {
+          "type": "string",
+          "from": "ServiceID"
+        },
+        "service_name": {
+          "type": "string",
+          "from": "ServiceName"
+        },
+        "service_tags": {
+          "type": "json",
+          "from": "ServiceTags"
+        },
+        "type": {
+          "type": "string",
+          "from": "Type"
+        },
+        "namespace": {
+          "type": "string",
+          "from": "Namespace"
+        },
+        "create_index": {
+          "type": "integer",
+          "from": "CreateIndex"
+        },
+        "modify_index": {
+          "type": "integer",
+          "from": "ModifyIndex"
+        }
+      }
+    },
+    {
+      "name": "members",
+      "request": {
+        "path": "/agent/members"
+      },
+      "primaryKey": "name",
+      "columns": {
+        "name": {
+          "type": "string",
+          "from": "Name"
+        },
+        "address": {
+          "type": "string",
+          "from": "Addr"
+        },
+        "port": {
+          "type": "integer",
+          "from": "Port"
+        },
+        "status": {
+          "type": "integer",
+          "from": "Status"
+        },
+        "tags": {
+          "type": "json",
+          "from": "Tags"
+        },
+        "protocol_cur": {
+          "type": "integer",
+          "from": "ProtocolCur"
+        },
+        "delegate_cur": {
+          "type": "integer",
+          "from": "DelegateCur"
+        }
+      }
+    }
+  ]
+}

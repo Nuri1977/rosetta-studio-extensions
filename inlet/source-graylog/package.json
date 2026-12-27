@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-graylog",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Graylog",
+  "description": "A Graylog source for Rosetta Inlet: reads the streams, index sets, inputs, users, dashboards and other views, event definitions and events of a Graylog server.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

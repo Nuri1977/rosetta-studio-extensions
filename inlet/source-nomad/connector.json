@@ -1,0 +1,468 @@
+{
+  "inlet": 1,
+  "type": "source-nomad",
+  "displayName": "Nomad",
+  "description": "Reads the jobs, nodes, allocations, deployments and evaluations of a HashiCorp Nomad cluster.",
+  "icon": {
+    "badge": "NO",
+    "color": "#00ca8e"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-nomad",
+  "spec": {
+    "type": "object",
+    "title": "Nomad",
+    "required": [
+      "url"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Nomad address",
+        "description": "The address of a Nomad server or client agent, such as http://nomad.example.com:4646.",
+        "order": 0
+      },
+      "token": {
+        "type": "string",
+        "title": "ACL token",
+        "description": "The Secret ID of an ACL token with read access to the namespaces, nodes and agent. Leave empty when ACLs are off.",
+        "secret": true,
+        "order": 1
+      },
+      "namespace": {
+        "type": "string",
+        "title": "Namespace",
+        "description": "The namespace to read, or * for every namespace the token can see.",
+        "default": "*",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)(/v1)?/*$', 1) }}",
+    "token": "{{ (config.token ?? '') | trim }}",
+    "ns": "{{ ((config.namespace ?? '') | trim) or '*' }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the Nomad address, starting with http:// or https://."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/v1",
+    "auth": {
+      "type": "header",
+      "name": "X-Nomad-Token",
+      "value": "{{ vars.token or null }}"
+    },
+    "error": [
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/agent/self"
+    },
+    "errors": [
+      {
+        "status": 403,
+        "message": "Nomad refused the token (Permission denied); it needs agent read access."
+      },
+      {
+        "status": 404,
+        "message": "No Nomad API at that address."
+      }
+    ],
+    "success": "Connected to Nomad {{ response.config.Version.Version ?? '' }} in region {{ response.config.Region ?? '' }}."
+  },
+  "defaults": {
+    "primaryKey": "id"
+  },
+  "streams": [
+    {
+      "name": "jobs",
+      "request": {
+        "path": "/jobs",
+        "query": {
+          "per_page": 200,
+          "next_token": "{{ page.token }}",
+          "namespace": "{{ vars.ns }}"
+        }
+      },
+      "records": "",
+      "paginate": {
+        "type": "token",
+        "token": "{{ headers['x-nomad-nexttoken'] }}"
+      },
+      "primaryKey": [
+        "namespace",
+        "id"
+      ],
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "ID"
+        },
+        "namespace": {
+          "type": "string",
+          "from": "Namespace"
+        },
+        "name": {
+          "type": "string",
+          "from": "Name"
+        },
+        "parent_id": {
+          "type": "string",
+          "from": "ParentID"
+        },
+        "type": {
+          "type": "string",
+          "from": "Type"
+        },
+        "priority": {
+          "type": "integer",
+          "from": "Priority"
+        },
+        "status": {
+          "type": "string",
+          "from": "Status"
+        },
+        "status_description": {
+          "type": "string",
+          "from": "StatusDescription"
+        },
+        "stop": {
+          "type": "boolean",
+          "from": "Stop"
+        },
+        "periodic": {
+          "type": "boolean",
+          "from": "Periodic"
+        },
+        "parameterized_job": {
+          "type": "boolean",
+          "from": "ParameterizedJob"
+        },
+        "datacenters": {
+          "type": "json",
+          "from": "Datacenters"
+        },
+        "job_summary": {
+          "type": "json",
+          "from": "JobSummary"
+        },
+        "create_index": {
+          "type": "integer",
+          "from": "CreateIndex"
+        },
+        "modify_index": {
+          "type": "integer",
+          "from": "ModifyIndex"
+        },
+        "job_modify_index": {
+          "type": "integer",
+          "from": "JobModifyIndex"
+        },
+        "submit_time": {
+          "type": "timestamp",
+          "value": "{{ if(record.SubmitTime, record.SubmitTime / 1000000, null) }}"
+        }
+      }
+    },
+    {
+      "name": "nodes",
+      "request": {
+        "path": "/nodes",
+        "query": {
+          "per_page": 200,
+          "next_token": "{{ page.token }}"
+        }
+      },
+      "records": "",
+      "paginate": {
+        "type": "token",
+        "token": "{{ headers['x-nomad-nexttoken'] }}"
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "ID"
+        },
+        "name": {
+          "type": "string",
+          "from": "Name"
+        },
+        "datacenter": {
+          "type": "string",
+          "from": "Datacenter"
+        },
+        "node_class": {
+          "type": "string",
+          "from": "NodeClass"
+        },
+        "node_pool": {
+          "type": "string",
+          "from": "NodePool"
+        },
+        "address": {
+          "type": "string",
+          "from": "Address"
+        },
+        "version": {
+          "type": "string",
+          "from": "Version"
+        },
+        "status": {
+          "type": "string",
+          "from": "Status"
+        },
+        "status_description": {
+          "type": "string",
+          "from": "StatusDescription"
+        },
+        "drain": {
+          "type": "boolean",
+          "from": "Drain"
+        },
+        "scheduling_eligibility": {
+          "type": "string",
+          "from": "SchedulingEligibility"
+        },
+        "drivers": {
+          "type": "json",
+          "from": "Drivers"
+        },
+        "last_drain": {
+          "type": "json",
+          "from": "LastDrain"
+        },
+        "create_index": {
+          "type": "integer",
+          "from": "CreateIndex"
+        },
+        "modify_index": {
+          "type": "integer",
+          "from": "ModifyIndex"
+        }
+      }
+    },
+    {
+      "name": "allocations",
+      "request": {
+        "path": "/allocations",
+        "query": {
+          "per_page": 200,
+          "next_token": "{{ page.token }}",
+          "namespace": "{{ vars.ns }}"
+        }
+      },
+      "records": "",
+      "paginate": {
+        "type": "token",
+        "token": "{{ headers['x-nomad-nexttoken'] }}"
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "ID"
+        },
+        "namespace": {
+          "type": "string",
+          "from": "Namespace"
+        },
+        "name": {
+          "type": "string",
+          "from": "Name"
+        },
+        "eval_id": {
+          "type": "string",
+          "from": "EvalID"
+        },
+        "node_id": {
+          "type": "string",
+          "from": "NodeID"
+        },
+        "node_name": {
+          "type": "string",
+          "from": "NodeName"
+        },
+        "job_id": {
+          "type": "string",
+          "from": "JobID"
+        },
+        "job_version": {
+          "type": "integer",
+          "from": "JobVersion"
+        },
+        "task_group": {
+          "type": "string",
+          "from": "TaskGroup"
+        },
+        "desired_status": {
+          "type": "string",
+          "from": "DesiredStatus"
+        },
+        "client_status": {
+          "type": "string",
+          "from": "ClientStatus"
+        },
+        "client_description": {
+          "type": "string",
+          "from": "ClientDescription"
+        },
+        "deployment_status": {
+          "type": "json",
+          "from": "DeploymentStatus"
+        },
+        "task_states": {
+          "type": "json",
+          "from": "TaskStates"
+        },
+        "create_index": {
+          "type": "integer",
+          "from": "CreateIndex"
+        },
+        "modify_index": {
+          "type": "integer",
+          "from": "ModifyIndex"
+        },
+        "create_time": {
+          "type": "timestamp",
+          "value": "{{ if(record.CreateTime, record.CreateTime / 1000000, null) }}"
+        },
+        "modify_time": {
+          "type": "timestamp",
+          "value": "{{ if(record.ModifyTime, record.ModifyTime / 1000000, null) }}"
+        }
+      }
+    },
+    {
+      "name": "deployments",
+      "request": {
+        "path": "/deployments",
+        "query": {
+          "per_page": 200,
+          "next_token": "{{ page.token }}",
+          "namespace": "{{ vars.ns }}"
+        }
+      },
+      "records": "",
+      "paginate": {
+        "type": "token",
+        "token": "{{ headers['x-nomad-nexttoken'] }}"
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "ID"
+        },
+        "namespace": {
+          "type": "string",
+          "from": "Namespace"
+        },
+        "job_id": {
+          "type": "string",
+          "from": "JobID"
+        },
+        "job_version": {
+          "type": "integer",
+          "from": "JobVersion"
+        },
+        "status": {
+          "type": "string",
+          "from": "Status"
+        },
+        "status_description": {
+          "type": "string",
+          "from": "StatusDescription"
+        },
+        "task_groups": {
+          "type": "json",
+          "from": "TaskGroups"
+        },
+        "create_index": {
+          "type": "integer",
+          "from": "CreateIndex"
+        },
+        "modify_index": {
+          "type": "integer",
+          "from": "ModifyIndex"
+        }
+      }
+    },
+    {
+      "name": "evaluations",
+      "request": {
+        "path": "/evaluations",
+        "query": {
+          "per_page": 200,
+          "next_token": "{{ page.token }}",
+          "namespace": "{{ vars.ns }}"
+        }
+      },
+      "records": "",
+      "paginate": {
+        "type": "token",
+        "token": "{{ headers['x-nomad-nexttoken'] }}"
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "ID"
+        },
+        "namespace": {
+          "type": "string",
+          "from": "Namespace"
+        },
+        "priority": {
+          "type": "integer",
+          "from": "Priority"
+        },
+        "type": {
+          "type": "string",
+          "from": "Type"
+        },
+        "triggered_by": {
+          "type": "string",
+          "from": "TriggeredBy"
+        },
+        "job_id": {
+          "type": "string",
+          "from": "JobID"
+        },
+        "node_id": {
+          "type": "string",
+          "from": "NodeID"
+        },
+        "deployment_id": {
+          "type": "string",
+          "from": "DeploymentID"
+        },
+        "status": {
+          "type": "string",
+          "from": "Status"
+        },
+        "status_description": {
+          "type": "string",
+          "from": "StatusDescription"
+        },
+        "create_index": {
+          "type": "integer",
+          "from": "CreateIndex"
+        },
+        "modify_index": {
+          "type": "integer",
+          "from": "ModifyIndex"
+        },
+        "create_time": {
+          "type": "timestamp",
+          "value": "{{ if(record.CreateTime, record.CreateTime / 1000000, null) }}"
+        },
+        "modify_time": {
+          "type": "timestamp",
+          "value": "{{ if(record.ModifyTime, record.ModifyTime / 1000000, null) }}"
+        }
+      }
+    }
+  ]
+}

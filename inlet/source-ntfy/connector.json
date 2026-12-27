@@ -1,0 +1,144 @@
+{
+  "inlet": 1,
+  "type": "source-ntfy",
+  "displayName": "ntfy",
+  "description": "Reads the cached messages of the ntfy topics you name, from ntfy.sh or your own ntfy server.",
+  "icon": {
+    "badge": "NT",
+    "color": "#338574"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-ntfy",
+  "spec": {
+    "type": "object",
+    "title": "ntfy",
+    "required": [
+      "topics"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Server address",
+        "description": "https://ntfy.sh, or the address of your own ntfy server.",
+        "default": "https://ntfy.sh",
+        "order": 0
+      },
+      "topics": {
+        "type": "string",
+        "title": "Topics",
+        "description": "The topics to read, separated by commas, such as backups,alerts.",
+        "order": 1
+      },
+      "access_token": {
+        "type": "string",
+        "title": "Access token",
+        "description": "An access token (starts with tk_) for protected topics. Leave empty for open topics or when you use a username and password.",
+        "secret": true,
+        "order": 2
+      },
+      "username": {
+        "type": "string",
+        "title": "Username",
+        "description": "For protected topics, instead of a token.",
+        "order": 3
+      },
+      "password": {
+        "type": "string",
+        "title": "Password",
+        "description": "That user's password.",
+        "secret": true,
+        "order": 4
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ ((config.url ?? '') | trim | match('^(https?://.*?)/*$', 1)) or 'https://ntfy.sh' }}",
+    "topics": "{{ (config.topics ?? '') | replace(' ', '') | split(',') | compact }}",
+    "first": "{{ vars.topics | first }}",
+    "token": "{{ (config.access_token ?? '') | trim }}",
+    "user": "{{ (config.username ?? '') | trim }}",
+    "pass": "{{ config.password ?? '' }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the ntfy server address, starting with https://."
+    },
+    {
+      "when": "{{ not vars.first }}",
+      "message": "Name at least one topic to read."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}",
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "{{ if(vars.token, concat('Bearer ', vars.token), if(vars.user, concat('Basic ', (vars.user + ':' + vars.pass) | base64), null)) }}"
+    },
+    "error": [
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/{{ vars.first | urlencode }}/json",
+      "query": {
+        "poll": 1,
+        "since": "1m"
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "ntfy refused to let you read the topic {{ vars.first }} ({{ error ?? 'forbidden' }}); check the token or the username and password."
+      }
+    ],
+    "success": "Read the topic {{ vars.first }} on ntfy."
+  },
+  "streams": [
+    {
+      "name": "messages",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.topics }}"
+      },
+      "request": {
+        "path": "/{{ slice.value | urlencode }}/json",
+        "query": {
+          "poll": 1,
+          "since": "{{ if(start, start | unix, 'all') }}"
+        }
+      },
+      "records": {
+        "hook": "parseMessages"
+      },
+      "paginate": {
+        "type": "none"
+      },
+      "primaryKey": "id",
+      "incremental": {
+        "cursor": "time",
+        "filter": true
+      },
+      "columns": {
+        "id": "string",
+        "topic": "string",
+        "time": "timestamp",
+        "expires": "timestamp",
+        "event": "string",
+        "title": "string",
+        "message": "string",
+        "priority": "integer",
+        "tags": "json",
+        "click": "string",
+        "icon": "string",
+        "attachment": "json",
+        "actions": "json",
+        "content_type": "string"
+      }
+    }
+  ]
+}
