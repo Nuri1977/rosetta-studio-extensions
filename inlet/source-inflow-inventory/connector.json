@@ -1,0 +1,342 @@
+{
+  "inlet": 1,
+  "type": "source-inflow-inventory",
+  "displayName": "inFlow Inventory",
+  "description": "Reads the products, customers, vendors, locations, sales orders and purchase orders of an inFlow Inventory company.",
+  "icon": {
+    "badge": "IF",
+    "color": "#1f6fb2"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-inflow-inventory",
+  "spec": {
+    "type": "object",
+    "title": "inFlow Inventory",
+    "required": [
+      "company_id",
+      "api_key"
+    ],
+    "properties": {
+      "company_id": {
+        "type": "string",
+        "title": "Company ID",
+        "description": "The company ID shown on inFlow's API keys page (Options → Integrations → API keys).",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "An inFlow API key from the same page (an administrator makes it).",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "company": "{{ (config.company_id ?? '') | trim | lower }}",
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.company | matches('^[0-9a-f-]{8,}$')) }}",
+      "message": "The company ID is the long ID on inFlow's API keys page, such as 9b2f5c1e-...."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste an inFlow API key."
+    }
+  ],
+  "requester": {
+    "base": "https://cloudapi.inflowinventory.com/{{ vars.company }}",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.key }}"
+    },
+    "headers": {
+      "accept": "application/json;version=2026-10-14"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.title }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/locations",
+      "query": {
+        "count": "1"
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "inFlow refused the API key for company {{ vars.company }} ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 404,
+        "message": "inFlow has no company {{ vars.company }}."
+      }
+    ],
+    "success": "Connected to inFlow company {{ vars.company }}."
+  },
+  "defaults": {
+    "records": "",
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "products",
+      "primaryKey": "product_id",
+      "paginate": {
+        "type": "token",
+        "token": "{{ page.lastRecord.productId }}",
+        "stop": "{{ page.count < 100 }}"
+      },
+      "request": {
+        "path": "/products",
+        "query": {
+          "count": "100",
+          "after": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "product_id": {
+          "type": "string",
+          "from": "productId"
+        },
+        "name": "string",
+        "sku": "string",
+        "barcode": "string",
+        "description": "string",
+        "item_type": {
+          "type": "string",
+          "from": "itemType"
+        },
+        "category_id": {
+          "type": "string",
+          "from": "categoryId"
+        },
+        "is_active": {
+          "type": "boolean",
+          "from": "isActive"
+        },
+        "last_modified_date_time": {
+          "type": "timestamp",
+          "from": "lastModifiedDateTime"
+        },
+        "timestamp": "string"
+      }
+    },
+    {
+      "name": "customers",
+      "primaryKey": "customer_id",
+      "paginate": {
+        "type": "token",
+        "token": "{{ page.lastRecord.customerId }}",
+        "stop": "{{ page.count < 100 }}"
+      },
+      "request": {
+        "path": "/customers",
+        "query": {
+          "count": "100",
+          "after": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "customer_id": {
+          "type": "string",
+          "from": "customerId"
+        },
+        "name": "string",
+        "email": "string",
+        "phone": "string",
+        "contact_name": {
+          "type": "string",
+          "from": "contactName"
+        },
+        "is_active": {
+          "type": "boolean",
+          "from": "isActive"
+        },
+        "last_modified_date_time": {
+          "type": "timestamp",
+          "from": "lastModifiedDateTime"
+        },
+        "timestamp": "string"
+      }
+    },
+    {
+      "name": "vendors",
+      "primaryKey": "vendor_id",
+      "paginate": {
+        "type": "token",
+        "token": "{{ page.lastRecord.vendorId }}",
+        "stop": "{{ page.count < 100 }}"
+      },
+      "request": {
+        "path": "/vendors",
+        "query": {
+          "count": "100",
+          "after": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "vendor_id": {
+          "type": "string",
+          "from": "vendorId"
+        },
+        "name": "string",
+        "email": "string",
+        "phone": "string",
+        "is_active": {
+          "type": "boolean",
+          "from": "isActive"
+        },
+        "last_modified_date_time": {
+          "type": "timestamp",
+          "from": "lastModifiedDateTime"
+        },
+        "timestamp": "string"
+      }
+    },
+    {
+      "name": "locations",
+      "primaryKey": "location_id",
+      "paginate": {
+        "type": "token",
+        "token": "{{ page.lastRecord.locationId }}",
+        "stop": "{{ page.count < 100 }}"
+      },
+      "request": {
+        "path": "/locations",
+        "query": {
+          "count": "100",
+          "after": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "location_id": {
+          "type": "string",
+          "from": "locationId"
+        },
+        "name": "string",
+        "abbreviation": "string",
+        "is_active": {
+          "type": "boolean",
+          "from": "isActive"
+        },
+        "timestamp": "string"
+      }
+    },
+    {
+      "name": "sales_orders",
+      "primaryKey": "sales_order_id",
+      "paginate": {
+        "type": "token",
+        "token": "{{ page.lastRecord.salesOrderId }}",
+        "stop": "{{ page.count < 100 }}"
+      },
+      "request": {
+        "path": "/sales-orders",
+        "query": {
+          "count": "100",
+          "after": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "sales_order_id": {
+          "type": "string",
+          "from": "salesOrderId"
+        },
+        "order_number": {
+          "type": "string",
+          "from": "orderNumber"
+        },
+        "customer_id": {
+          "type": "string",
+          "from": "customerId"
+        },
+        "location_id": {
+          "type": "string",
+          "from": "locationId"
+        },
+        "order_date": {
+          "type": "timestamp",
+          "from": "orderDate"
+        },
+        "inventory_status": {
+          "type": "string",
+          "from": "inventoryStatus"
+        },
+        "payment_status": {
+          "type": "string",
+          "from": "paymentStatus"
+        },
+        "total": "number",
+        "currency_id": {
+          "type": "string",
+          "from": "currencyId"
+        },
+        "last_modified_date_time": {
+          "type": "timestamp",
+          "from": "lastModifiedDateTime"
+        },
+        "timestamp": "string"
+      }
+    },
+    {
+      "name": "purchase_orders",
+      "primaryKey": "purchase_order_id",
+      "paginate": {
+        "type": "token",
+        "token": "{{ page.lastRecord.purchaseOrderId }}",
+        "stop": "{{ page.count < 100 }}"
+      },
+      "request": {
+        "path": "/purchase-orders",
+        "query": {
+          "count": "100",
+          "after": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "purchase_order_id": {
+          "type": "string",
+          "from": "purchaseOrderId"
+        },
+        "order_number": {
+          "type": "string",
+          "from": "orderNumber"
+        },
+        "vendor_id": {
+          "type": "string",
+          "from": "vendorId"
+        },
+        "location_id": {
+          "type": "string",
+          "from": "locationId"
+        },
+        "order_date": {
+          "type": "timestamp",
+          "from": "orderDate"
+        },
+        "inventory_status": {
+          "type": "string",
+          "from": "inventoryStatus"
+        },
+        "payment_status": {
+          "type": "string",
+          "from": "paymentStatus"
+        },
+        "total": "number",
+        "last_modified_date_time": {
+          "type": "timestamp",
+          "from": "lastModifiedDateTime"
+        },
+        "timestamp": "string"
+      }
+    }
+  ]
+}
