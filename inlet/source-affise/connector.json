@@ -1,0 +1,205 @@
+{
+  "inlet": 1,
+  "type": "source-affise",
+  "displayName": "Affise",
+  "description": "Reads the offers, partners (affiliates) and conversions of an Affise network.",
+  "icon": {
+    "badge": "AF",
+    "color": "#1d4ed8"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-affise",
+  "spec": {
+    "type": "object",
+    "title": "Affise",
+    "required": [
+      "api_domain",
+      "api_key"
+    ],
+    "properties": {
+      "api_domain": {
+        "type": "string",
+        "title": "API domain",
+        "description": "The API address of your network, as shown in Affise (Settings, Tracking domains or the API page): api-acme.affise.com.",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "An admin API key from Affise (your profile, API key). Sent in the API-Key header.",
+        "secret": true,
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read conversions from this day (YYYY-MM-DD). Empty for 30 days back.",
+        "format": "date",
+        "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "host": "{{ (config.api_domain ?? '') | trim | replace('https://', '') | replace('http://', '') | replace('/', '') }}",
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.host }}",
+      "message": "Fill in the Affise API domain, such as api-acme.affise.com."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste an Affise API key."
+    }
+  ],
+  "requester": {
+    "base": "https://{{ vars.host }}/3.0",
+    "auth": {
+      "type": "header",
+      "name": "API-Key",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.error }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/offers",
+      "query": {
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Affise refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Affise ({{ response.pagination.total_count }} offers)."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "paginate": {
+      "type": "page_number",
+      "size": 100,
+      "stop": "{{ not response.pagination.next_page }}"
+    },
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "offers",
+      "request": {
+        "path": "/offers",
+        "query": {
+          "page": "{{ page.number }}",
+          "limit": 100
+        }
+      },
+      "records": "offers",
+      "columns": {
+        "id": "integer",
+        "offer_id": "string",
+        "title": "string",
+        "status": "string",
+        "privacy": "string",
+        "is_top": "integer",
+        "url": "string",
+        "preview_url": "string",
+        "advertiser_id": {
+          "type": "string",
+          "from": "advertiser"
+        },
+        "categories": "json",
+        "payments": "json",
+        "caps": "json",
+        "created_at": "string",
+        "updated_at": "string"
+      }
+    },
+    {
+      "name": "partners",
+      "request": {
+        "path": "/admin/partners",
+        "query": {
+          "page": "{{ page.number }}",
+          "limit": 100
+        }
+      },
+      "records": "partners",
+      "columns": {
+        "id": "integer",
+        "login": "string",
+        "email": "string",
+        "status": "string",
+        "ref": "string",
+        "country": "string",
+        "manager_id": {
+          "type": "string",
+          "from": "manager.id"
+        },
+        "balance": "json",
+        "created_at": "string",
+        "updated_at": "string"
+      }
+    },
+    {
+      "name": "conversions",
+      "request": {
+        "path": "/stats/conversions",
+        "query": {
+          "date_from": "{{ slice.start | date }}",
+          "date_to": "{{ slice.end | minus('1d') | date }}",
+          "page": "{{ page.number }}",
+          "limit": 100
+        }
+      },
+      "records": "conversions",
+      "slices": {
+        "type": "time_windows",
+        "from": "{{ start }}",
+        "to": "{{ now | plus_days(1) | date }}",
+        "step": "7d"
+      },
+      "incremental": {
+        "cursor": "created_at",
+        "start": "{{ config.start_date or (now | minus_days(30) | date) }}",
+        "lookback": "1d"
+      },
+      "columns": {
+        "id": "string",
+        "action_id": "string",
+        "status": "string",
+        "click_id": "string",
+        "offer_id": {
+          "type": "integer",
+          "from": "offer.offer_id"
+        },
+        "offer_title": {
+          "type": "string",
+          "from": "offer.title"
+        },
+        "partner_id": {
+          "type": "integer",
+          "from": "partner.id"
+        },
+        "goal": "string",
+        "country": "string",
+        "ip": "string",
+        "currency": "string",
+        "payouts": "number",
+        "revenue": "number",
+        "sub1": "string",
+        "sub2": "string",
+        "sub3": "string",
+        "created_at": "string"
+      }
+    }
+  ]
+}
