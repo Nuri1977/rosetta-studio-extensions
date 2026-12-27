@@ -1,0 +1,201 @@
+{
+  "inlet": 1,
+  "type": "source-rundeck",
+  "displayName": "Rundeck",
+  "description": "Reads the projects, jobs and executions of a Rundeck or Runbook Automation server.",
+  "icon": {
+    "badge": "RD",
+    "color": "#f73f39"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-rundeck",
+  "spec": {
+    "type": "object",
+    "title": "Rundeck",
+    "required": [
+      "base_url",
+      "api_token"
+    ],
+    "properties": {
+      "base_url": {
+        "type": "string",
+        "title": "Rundeck address",
+        "description": "The address you open Rundeck at, such as https://rundeck.example.com.",
+        "order": 0
+      },
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "Your user menu → Profile → User API Tokens → +. A token of a user who can read the projects is enough.",
+        "secret": true,
+        "order": 1
+      },
+      "api_version": {
+        "type": "integer",
+        "title": "API version",
+        "description": "The Rundeck API version to call. 41 works with Rundeck 4.x and 5.x.",
+        "default": 41,
+        "order": 2
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Only read executions that ended on or after this day. Leave empty for all.",
+        "format": "date",
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.api_token ?? '') | trim }}",
+    "base": "{{ ((config.base_url ?? '') | trim) | match('^(.*?)(/api(/\\d+)?)?/*$', 1) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.base | matches('^https?://')) }}",
+      "message": "Give the address of your Rundeck, starting with https://."
+    },
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a Rundeck user API token (Profile → User API Tokens)."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}/api/{{ config.api_version ?? 41 }}",
+    "auth": {
+      "type": "header",
+      "name": "X-Rundeck-Auth-Token",
+      "value": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/projects"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Rundeck refused the API token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Rundeck ({{ response | length }} projects)."
+  },
+  "defaults": {
+    "records": "",
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "projects",
+      "request": {
+        "path": "/projects"
+      },
+      "primaryKey": "name",
+      "columns": {
+        "name": "string",
+        "label": "string",
+        "description": "string",
+        "url": "string"
+      }
+    },
+    {
+      "name": "jobs",
+      "request": {
+        "path": "/project/{{ slice.parent.name | urlencode }}/jobs"
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "projects"
+      },
+      "primaryKey": "id",
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "group": "string",
+        "project": "string",
+        "description": "string",
+        "enabled": "boolean",
+        "scheduled": "boolean",
+        "schedule_enabled": {
+          "type": "boolean",
+          "from": "scheduleEnabled"
+        },
+        "permalink": "string"
+      }
+    },
+    {
+      "name": "executions",
+      "request": {
+        "path": "/project/{{ slice.parent.name | urlencode }}/executions",
+        "query": {
+          "max": 500,
+          "offset": "{{ page.offset }}",
+          "begin": "{{ if(start, start | iso, null) }}"
+        }
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "projects"
+      },
+      "records": "executions",
+      "primaryKey": "id",
+      "paginate": {
+        "type": "offset",
+        "size": 500,
+        "stop": "{{ response.paging.offset + response.paging.count >= response.paging.total }}"
+      },
+      "incremental": {
+        "cursor": "date_ended",
+        "start": "{{ config.start_date ?? null }}"
+      },
+      "columns": {
+        "id": "integer",
+        "status": "string",
+        "project": "string",
+        "user": "string",
+        "description": "string",
+        "argstring": "string",
+        "job_id": {
+          "type": "string",
+          "from": "job.id"
+        },
+        "job_name": {
+          "type": "string",
+          "from": "job.name"
+        },
+        "job_group": {
+          "type": "string",
+          "from": "job.group"
+        },
+        "date_started": {
+          "type": "timestamp",
+          "from": "date-started.date"
+        },
+        "date_ended": {
+          "type": "timestamp",
+          "from": "date-ended.date"
+        },
+        "server_uuid": {
+          "type": "string",
+          "from": "serverUUID"
+        },
+        "successful_nodes": {
+          "type": "json",
+          "from": "successfulNodes"
+        },
+        "failed_nodes": {
+          "type": "json",
+          "from": "failedNodes"
+        },
+        "permalink": "string"
+      }
+    }
+  ]
+}
