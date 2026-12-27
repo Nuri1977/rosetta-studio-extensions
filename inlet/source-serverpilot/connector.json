@@ -1,0 +1,148 @@
+{
+  "inlet": 1,
+  "type": "source-serverpilot",
+  "displayName": "ServerPilot",
+  "description": "Reads the servers, system users, apps and databases of a ServerPilot account.",
+  "icon": {
+    "badge": "SP",
+    "color": "#1f8ceb"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-serverpilot",
+  "spec": {
+    "type": "object",
+    "title": "ServerPilot",
+    "required": [
+      "client_id",
+      "api_key"
+    ],
+    "properties": {
+      "client_id": {
+        "type": "string",
+        "title": "Client ID",
+        "description": "Your API client ID: in ServerPilot, Account → API.",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "The API key shown beside the client ID (Account → API). It can read and change everything on the account; this source only reads.",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "id": "{{ (config.client_id ?? '') | trim }}",
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.id or not vars.key }}",
+      "message": "Fill in the ServerPilot client ID and API key (Account → API)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.serverpilot.io/v1",
+    "auth": {
+      "type": "basic",
+      "username": "{{ vars.id }}",
+      "password": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.error.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/servers"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "ServerPilot refused the client ID or API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to ServerPilot: {{ response.data | length }} servers."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "servers",
+      "records": "data",
+      "request": {
+        "path": "/servers"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "autoupdates": "boolean",
+        "firewall": "boolean",
+        "deny_unknown_domains": "boolean",
+        "lastaddress": "string",
+        "lastconn": "timestamp",
+        "datecreated": "timestamp",
+        "created": "timestamp",
+        "available_runtimes": "json"
+      }
+    },
+    {
+      "name": "sysusers",
+      "records": "data",
+      "request": {
+        "path": "/sysusers"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "serverid": "string"
+      }
+    },
+    {
+      "name": "apps",
+      "records": "data",
+      "request": {
+        "path": "/apps"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "sysuserid": "string",
+        "serverid": "string",
+        "runtime": "string",
+        "domains": "json",
+        "ssl": "json",
+        "autossl": "json",
+        "datecreated": "timestamp"
+      }
+    },
+    {
+      "name": "dbs",
+      "records": "data",
+      "request": {
+        "path": "/dbs"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "appid": "string",
+        "serverid": "string",
+        "user_id": {
+          "type": "string",
+          "from": "user.id"
+        },
+        "user_name": {
+          "type": "string",
+          "from": "user.name"
+        }
+      }
+    }
+  ]
+}
