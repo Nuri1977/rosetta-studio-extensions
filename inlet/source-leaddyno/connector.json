@@ -1,0 +1,162 @@
+{
+  "inlet": 1,
+  "type": "source-leaddyno",
+  "displayName": "LeadDyno",
+  "description": "Reads the affiliates, leads and purchases of a LeadDyno affiliate program.",
+  "icon": {
+    "badge": "LD",
+    "color": "#e8542f"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-leaddyno",
+  "spec": {
+    "type": "object",
+    "title": "LeadDyno",
+    "required": [
+      "private_key"
+    ],
+    "properties": {
+      "private_key": {
+        "type": "string",
+        "title": "Private key",
+        "description": "The private API key from LeadDyno (Settings, Integrations, API keys). Sent as the key parameter.",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.private_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a LeadDyno private key."
+    }
+  ],
+  "requester": {
+    "base": "https://api.leaddyno.com/v1",
+    "auth": {
+      "type": "query",
+      "name": "key",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.error }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/affiliates",
+      "query": {
+        "page": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "LeadDyno refused the private key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to LeadDyno."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "",
+    "paginate": {
+      "type": "page_number",
+      "size": 100
+    },
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "affiliates",
+      "request": {
+        "path": "/affiliates",
+        "query": {
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "email": "string",
+        "first_name": "string",
+        "last_name": "string",
+        "status": "string",
+        "affiliate_code": "string",
+        "affiliate_url": "string",
+        "paypal_email": "string",
+        "pending_approval": "boolean",
+        "unsubscribed": "boolean",
+        "affiliate_type": {
+          "type": "string",
+          "from": "affiliate_type.name"
+        },
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "leads",
+      "request": {
+        "path": "/leads",
+        "query": {
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "email": "string",
+        "crm_id": "string",
+        "affiliate_id": {
+          "type": "integer",
+          "from": "affiliate.id"
+        },
+        "affiliate_email": {
+          "type": "string",
+          "from": "affiliate.email"
+        },
+        "url": "string",
+        "referrer": "string",
+        "campaign": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "purchases",
+      "request": {
+        "path": "/purchases",
+        "query": {
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "purchase_code": "string",
+        "purchase_amount": "number",
+        "plan_code": "string",
+        "note": "string",
+        "cancelled": "boolean",
+        "lead_id": {
+          "type": "integer",
+          "from": "lead.id"
+        },
+        "lead_email": {
+          "type": "string",
+          "from": "lead.email"
+        },
+        "affiliate_id": {
+          "type": "integer",
+          "from": "affiliate.id"
+        },
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    }
+  ]
+}
