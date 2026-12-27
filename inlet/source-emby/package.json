@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-emby",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Emby",
+  "description": "An Emby source for Rosetta Inlet: reads the users, libraries, media items, activity log, sessions and devices of an Emby media server.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
