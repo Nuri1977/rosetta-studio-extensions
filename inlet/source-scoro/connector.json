@@ -1,0 +1,323 @@
+{
+  "inlet": 1,
+  "type": "source-scoro",
+  "displayName": "Scoro",
+  "description": "Reads the projects, contacts, tasks, invoices, time entries and users of a Scoro account.",
+  "icon": {
+    "badge": "SC",
+    "color": "#21a4d6"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-scoro",
+  "spec": {
+    "type": "object",
+    "title": "Scoro",
+    "required": [
+      "company_account_id",
+      "api_key"
+    ],
+    "properties": {
+      "company_account_id": {
+        "type": "string",
+        "title": "Company account ID",
+        "description": "The first part of your Scoro address: acme for acme.scoro.com.",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "An API key from Scoro (Settings, External connections, API). Sent in each request body, as Scoro asks.",
+        "secret": true,
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read records changed since this day (YYYY-MM-DD). Empty for everything.",
+        "format": "date",
+        "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "account": "{{ (config.company_account_id ?? '') | trim | lower | host | match('^([a-z0-9-]+)(\\.scoro\\.com)?$', 1) }}",
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.account }}",
+      "message": "Type the first part of your Scoro address, such as acme for acme.scoro.com."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Scoro API key."
+    }
+  ],
+  "requester": {
+    "base": "https://{{ vars.account }}.scoro.com/api/v2",
+    "auth": {
+      "type": "none"
+    },
+    "error": [
+      "{{ response.messages.error | first }}",
+      "{{ response.status }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "method": "POST",
+      "path": "/users/list",
+      "json": {
+        "lang": "eng",
+        "company_account_id": "{{ vars.account }}",
+        "apiKey": "{{ vars.key }}",
+        "request": {},
+        "per_page": 1,
+        "page": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Scoro refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Scoro account {{ vars.account }}."
+  },
+  "defaults": {
+    "records": "data",
+    "paginate": {
+      "type": "page_number",
+      "size": 100
+    },
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "projects",
+      "request": {
+        "method": "POST",
+        "path": "/projects/list",
+        "json": {
+          "lang": "eng",
+          "company_account_id": "{{ vars.account }}",
+          "apiKey": "{{ vars.key }}",
+          "request": {},
+          "per_page": 100,
+          "page": "{{ page.number | int }}",
+          "filter": {
+            "modified_date": {
+              "from_date": "{{ start | iso }}"
+            }
+          }
+        }
+      },
+      "primaryKey": "project_id",
+      "incremental": {
+        "cursor": "modified_date",
+        "start": "{{ config.start_date or '2010-01-01' }}",
+        "filter": true
+      },
+      "columns": {
+        "project_id": "integer",
+        "no": "string",
+        "project_name": "string",
+        "company_id": "integer",
+        "company_name": "string",
+        "manager_id": "integer",
+        "status": "string",
+        "status_name": "string",
+        "date": "date",
+        "deadline": "date",
+        "duration": "string",
+        "budget_type": "string",
+        "is_private": "boolean",
+        "modified_date": "timestamp"
+      }
+    },
+    {
+      "name": "contacts",
+      "request": {
+        "method": "POST",
+        "path": "/contacts/list",
+        "json": {
+          "lang": "eng",
+          "company_account_id": "{{ vars.account }}",
+          "apiKey": "{{ vars.key }}",
+          "request": {},
+          "per_page": 100,
+          "page": "{{ page.number | int }}",
+          "filter": {
+            "modified_date": {
+              "from_date": "{{ start | iso }}"
+            }
+          }
+        }
+      },
+      "primaryKey": "contact_id",
+      "incremental": {
+        "cursor": "modified_date",
+        "start": "{{ config.start_date or '2010-01-01' }}",
+        "filter": true
+      },
+      "columns": {
+        "contact_id": "integer",
+        "contact_type": "string",
+        "name": "string",
+        "lastname": "string",
+        "id_code": "string",
+        "position": "string",
+        "manager_id": "integer",
+        "means_of_contact": "json",
+        "is_supplier": "boolean",
+        "is_client": "boolean",
+        "modified_date": "timestamp"
+      }
+    },
+    {
+      "name": "tasks",
+      "request": {
+        "method": "POST",
+        "path": "/tasks/list",
+        "json": {
+          "lang": "eng",
+          "company_account_id": "{{ vars.account }}",
+          "apiKey": "{{ vars.key }}",
+          "request": {},
+          "per_page": 100,
+          "page": "{{ page.number | int }}",
+          "filter": {
+            "modified_date": {
+              "from_date": "{{ start | iso }}"
+            }
+          }
+        }
+      },
+      "primaryKey": "activity_id",
+      "incremental": {
+        "cursor": "modified_date",
+        "start": "{{ config.start_date or '2010-01-01' }}",
+        "filter": true
+      },
+      "columns": {
+        "activity_id": "integer",
+        "event_name": "string",
+        "project_id": "integer",
+        "company_id": "integer",
+        "owner_id": "integer",
+        "status": "string",
+        "is_completed": "boolean",
+        "datetime_due": "timestamp",
+        "duration_planned": "string",
+        "modified_date": "timestamp"
+      }
+    },
+    {
+      "name": "invoices",
+      "request": {
+        "method": "POST",
+        "path": "/invoices/list",
+        "json": {
+          "lang": "eng",
+          "company_account_id": "{{ vars.account }}",
+          "apiKey": "{{ vars.key }}",
+          "request": {},
+          "per_page": 100,
+          "page": "{{ page.number | int }}",
+          "filter": {
+            "modified_date": {
+              "from_date": "{{ start | iso }}"
+            }
+          }
+        }
+      },
+      "primaryKey": "id",
+      "incremental": {
+        "cursor": "modified_date",
+        "start": "{{ config.start_date or '2010-01-01' }}",
+        "filter": true
+      },
+      "columns": {
+        "id": "integer",
+        "no": "string",
+        "company_id": "integer",
+        "project_id": "integer",
+        "sum": "number",
+        "vat_sum": "number",
+        "currency": "string",
+        "date": "date",
+        "deadline": "date",
+        "status": "string",
+        "paid_sum": "number",
+        "modified_date": "timestamp"
+      }
+    },
+    {
+      "name": "time_entries",
+      "request": {
+        "method": "POST",
+        "path": "/timeEntries/list",
+        "json": {
+          "lang": "eng",
+          "company_account_id": "{{ vars.account }}",
+          "apiKey": "{{ vars.key }}",
+          "request": {},
+          "per_page": 100,
+          "page": "{{ page.number | int }}",
+          "filter": {
+            "modified_date": {
+              "from_date": "{{ start | iso }}"
+            }
+          }
+        }
+      },
+      "primaryKey": "time_entry_id",
+      "incremental": {
+        "cursor": "modified_date",
+        "start": "{{ config.start_date or '2010-01-01' }}",
+        "filter": true
+      },
+      "columns": {
+        "time_entry_id": "integer",
+        "event_id": "integer",
+        "user_id": "integer",
+        "time_entry_type": "string",
+        "start_datetime": "timestamp",
+        "end_datetime": "timestamp",
+        "duration": "string",
+        "billable_duration": "string",
+        "is_billable": "boolean",
+        "is_confirmed": "boolean",
+        "modified_date": "timestamp"
+      }
+    },
+    {
+      "name": "users",
+      "request": {
+        "method": "POST",
+        "path": "/users/list",
+        "json": {
+          "lang": "eng",
+          "company_account_id": "{{ vars.account }}",
+          "apiKey": "{{ vars.key }}",
+          "request": {},
+          "per_page": 100,
+          "page": "{{ page.number | int }}"
+        }
+      },
+      "primaryKey": "id",
+      "columns": {
+        "id": "integer",
+        "username": "string",
+        "firstname": "string",
+        "lastname": "string",
+        "email": "string",
+        "is_active": "boolean",
+        "position": "string"
+      }
+    }
+  ]
+}
