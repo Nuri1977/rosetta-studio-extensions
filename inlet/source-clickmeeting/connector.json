@@ -1,0 +1,183 @@
+{
+  "inlet": 1,
+  "type": "source-clickmeeting",
+  "displayName": "ClickMeeting",
+  "description": "Reads the webinar and meeting rooms, their sessions and the attendees of each session from a ClickMeeting account.",
+  "icon": {
+    "badge": "CM",
+    "color": "#0d6ef9"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-clickmeeting",
+  "spec": {
+    "type": "object",
+    "title": "ClickMeeting",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "The API key from ClickMeeting (Account settings, API). Sent in the X-Api-Key header.",
+        "secret": true,
+        "order": 0
+      },
+      "read_attendees": {
+        "type": "boolean",
+        "title": "Read attendees",
+        "description": "Also read who attended each session (one request per session).",
+        "default": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a ClickMeeting API key (Account settings, API)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.clickmeeting.com/v1",
+    "auth": {
+      "type": "header",
+      "name": "X-Api-Key",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.errors[0].message }}",
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/conferences/active"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "ClickMeeting refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to ClickMeeting ({{ response | length }} active rooms)."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "",
+    "paginate": {
+      "type": "none"
+    },
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "conferences",
+      "slices": {
+        "type": "list",
+        "values": [
+          "active",
+          "inactive"
+        ]
+      },
+      "request": {
+        "path": "/conferences/{{ slice.value }}",
+        "query": {
+          "page": "{{ page.number }}"
+        }
+      },
+      "paginate": {
+        "type": "page_number",
+        "size": 250,
+        "startAt": 1,
+        "maxPages": 400
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "name_url": "string",
+        "room_url": "string",
+        "status": "string",
+        "room_type": "string",
+        "access_type": "integer",
+        "permanent_room": "boolean",
+        "registration_enabled": {
+          "type": "boolean",
+          "value": "{{ record.registration_enabled == 1 }}"
+        },
+        "lobby_enabled": {
+          "type": "boolean",
+          "value": "{{ record.lobby_enabled == 1 or record.lobby_enabled == '1' }}"
+        },
+        "timezone": "string",
+        "timezone_offset": "integer",
+        "starts_at": "timestamp",
+        "ends_at": "timestamp",
+        "recorder_list": "json",
+        "settings": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "sessions",
+      "slices": {
+        "type": "parent",
+        "stream": "conferences"
+      },
+      "request": {
+        "path": "/conferences/{{ slice.parent.id }}/sessions"
+      },
+      "columns": {
+        "id": "integer",
+        "room_id": {
+          "type": "integer",
+          "value": "{{ slice.parent.id }}"
+        },
+        "start_date": "timestamp",
+        "end_date": "timestamp",
+        "max_visitors": "integer",
+        "total_visitors": "integer"
+      }
+    },
+    {
+      "name": "attendees",
+      "enabled": "{{ config.read_attendees ?? true }}",
+      "primaryKey": [
+        "session_id",
+        "uid"
+      ],
+      "slices": {
+        "type": "parent",
+        "stream": "sessions"
+      },
+      "request": {
+        "path": "/conferences/{{ slice.parent.room_id }}/sessions/{{ slice.parent.id }}/attendees"
+      },
+      "columns": {
+        "uid": "string",
+        "session_id": {
+          "type": "integer",
+          "value": "{{ slice.parent.id }}"
+        },
+        "room_id": {
+          "type": "integer",
+          "value": "{{ slice.parent.room_id }}"
+        },
+        "nickname": "string",
+        "email": "string",
+        "role": "string",
+        "device": "string",
+        "rating": "string",
+        "rating_comment": "string",
+        "polls": "json"
+      }
+    }
+  ]
+}
