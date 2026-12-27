@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-icinga2",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Icinga 2",
+  "description": "An Icinga 2 source for Rosetta Inlet: reads the hosts, services, downtimes and comments of an Icinga 2 monitoring server.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
