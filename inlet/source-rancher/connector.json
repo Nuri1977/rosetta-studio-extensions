@@ -1,0 +1,221 @@
+{
+  "inlet": 1,
+  "type": "source-rancher",
+  "displayName": "Rancher",
+  "description": "Reads the clusters, nodes, projects, users and global role bindings of a Rancher server.",
+  "icon": {
+    "badge": "RA",
+    "color": "#2453ff"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-rancher",
+  "spec": {
+    "type": "object",
+    "title": "Rancher",
+    "required": [
+      "url",
+      "token"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Rancher address",
+        "description": "The address of your Rancher server, such as https://rancher.example.com.",
+        "order": 0
+      },
+      "token": {
+        "type": "string",
+        "title": "API key",
+        "description": "The bearer token of an API key (token-xxxxx:secret), made under your avatar, Account & API Keys, with no scope.",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)(/v3)?/*$', 1) }}",
+    "token": "{{ (config.token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the Rancher address, starting with https://."
+    },
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Enter a Rancher API key."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/v3",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/users",
+      "query": {
+        "me": true
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Rancher refused the API key ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 404,
+        "message": "No Rancher v3 API at that address."
+      }
+    ],
+    "success": "Signed in to Rancher as {{ response.data[0].username ?? '' }}."
+  },
+  "defaults": {
+    "request": {
+      "query": {
+        "limit": 1000
+      }
+    },
+    "records": "data",
+    "paginate": {
+      "type": "next_url",
+      "url": "{{ response.pagination.next }}"
+    },
+    "primaryKey": "id"
+  },
+  "streams": [
+    {
+      "name": "clusters",
+      "request": {
+        "path": "/clusters"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "description": "string",
+        "state": "string",
+        "transitioning": "string",
+        "provider": "string",
+        "driver": "string",
+        "kubernetes_version": {
+          "type": "string",
+          "from": "version.gitVersion"
+        },
+        "node_count": {
+          "type": "integer",
+          "from": "nodeCount"
+        },
+        "capacity": "json",
+        "allocatable": "json",
+        "requested": "json",
+        "labels": "json",
+        "created": "timestamp"
+      }
+    },
+    {
+      "name": "nodes",
+      "request": {
+        "path": "/nodes"
+      },
+      "columns": {
+        "id": "string",
+        "cluster_id": {
+          "type": "string",
+          "from": "clusterId"
+        },
+        "node_name": {
+          "type": "string",
+          "from": "nodeName"
+        },
+        "hostname": "string",
+        "ip_address": {
+          "type": "string",
+          "from": "ipAddress"
+        },
+        "state": "string",
+        "control_plane": {
+          "type": "boolean",
+          "from": "controlPlane"
+        },
+        "etcd": "boolean",
+        "worker": "boolean",
+        "os": {
+          "type": "string",
+          "from": "info.os.operatingSystem"
+        },
+        "kubelet_version": {
+          "type": "string",
+          "from": "info.kubernetes.kubeletVersion"
+        },
+        "capacity": "json",
+        "labels": "json",
+        "created": "timestamp"
+      }
+    },
+    {
+      "name": "projects",
+      "request": {
+        "path": "/projects"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "description": "string",
+        "cluster_id": {
+          "type": "string",
+          "from": "clusterId"
+        },
+        "state": "string",
+        "created": "timestamp"
+      }
+    },
+    {
+      "name": "users",
+      "request": {
+        "path": "/users"
+      },
+      "columns": {
+        "id": "string",
+        "username": "string",
+        "name": "string",
+        "description": "string",
+        "enabled": "boolean",
+        "state": "string",
+        "principal_ids": {
+          "type": "json",
+          "from": "principalIds"
+        },
+        "created": "timestamp"
+      }
+    },
+    {
+      "name": "global_role_bindings",
+      "request": {
+        "path": "/globalRoleBindings"
+      },
+      "columns": {
+        "id": "string",
+        "global_role_id": {
+          "type": "string",
+          "from": "globalRoleId"
+        },
+        "user_id": {
+          "type": "string",
+          "from": "userId"
+        },
+        "group_principal_id": {
+          "type": "string",
+          "from": "groupPrincipalId"
+        },
+        "created": "timestamp"
+      }
+    }
+  ]
+}
