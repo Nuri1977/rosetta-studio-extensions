@@ -1,0 +1,195 @@
+{
+  "inlet": 1,
+  "type": "source-bonusly",
+  "displayName": "Bonusly",
+  "description": "Reads the bonuses, users and reward redemptions of a Bonusly company.",
+  "icon": {
+    "badge": "BO",
+    "color": "#3ac8a4"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-bonusly",
+  "spec": {
+    "type": "object",
+    "title": "Bonusly",
+    "required": [
+      "token"
+    ],
+    "properties": {
+      "token": {
+        "type": "string",
+        "title": "Access token",
+        "description": "An API access token: Settings → Integrations → API in Bonusly. Redemptions need an administrator's token.",
+        "secret": true,
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read bonuses given since this day (YYYY-MM-DD). Empty for one year back.",
+        "format": "date",
+        "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a Bonusly access token."
+    }
+  ],
+  "requester": {
+    "base": "https://bonus.ly/api/v1",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/users/me"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Bonusly refused the access token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "fail": [
+      {
+        "when": "{{ response.success == false }}",
+        "message": "Bonusly refused the access token ({{ response.message ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Bonusly as {{ response.result.display_name }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "result",
+    "paginate": {
+      "type": "offset",
+      "size": 100
+    },
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "bonuses",
+      "request": {
+        "path": "/bonuses",
+        "query": {
+          "limit": 100,
+          "skip": "{{ page.offset }}",
+          "start_time": "{{ start | iso }}",
+          "include_children": true
+        }
+      },
+      "incremental": {
+        "cursor": "created_at",
+        "start": "{{ config.start_date or (now | minus_days(365) | date) }}",
+        "filter": true
+      },
+      "columns": {
+        "id": "string",
+        "created_at": "timestamp",
+        "reason": "string",
+        "amount": "integer",
+        "amount_with_currency": "string",
+        "value": "string",
+        "hashtag": "string",
+        "via": "string",
+        "parent_bonus_id": "string",
+        "child_count": "integer",
+        "family_amount": "integer",
+        "giver_id": {
+          "type": "string",
+          "from": "giver.id"
+        },
+        "giver_email": {
+          "type": "string",
+          "from": "giver.email"
+        },
+        "receiver_ids": {
+          "type": "json",
+          "value": "{{ record.receivers | map('id') }}"
+        }
+      }
+    },
+    {
+      "name": "users",
+      "request": {
+        "path": "/users",
+        "query": {
+          "limit": 100,
+          "skip": "{{ page.offset }}",
+          "include_archived": true
+        }
+      },
+      "columns": {
+        "id": "string",
+        "username": "string",
+        "display_name": "string",
+        "short_name": "string",
+        "first_name": "string",
+        "last_name": "string",
+        "email": "string",
+        "status": "string",
+        "user_mode": "string",
+        "department": "string",
+        "location": "string",
+        "country": "string",
+        "time_zone": "string",
+        "manager_email": "string",
+        "hired_on": "date",
+        "can_give": "boolean",
+        "can_receive": "boolean",
+        "earning_balance": "integer",
+        "giving_balance": "integer",
+        "last_active_at": "timestamp",
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "name": "redemptions",
+      "request": {
+        "path": "/redemptions",
+        "query": {
+          "limit": 100,
+          "skip": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "created_at": "timestamp",
+        "amount": "integer",
+        "status": "string",
+        "user_id": {
+          "type": "string",
+          "from": "user.id"
+        },
+        "user_email": {
+          "type": "string",
+          "from": "user.email"
+        },
+        "reward_name": {
+          "type": "string",
+          "from": "reward.name"
+        },
+        "reward_type": {
+          "type": "string",
+          "from": "reward.type"
+        }
+      }
+    }
+  ]
+}

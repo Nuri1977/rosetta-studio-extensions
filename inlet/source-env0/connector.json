@@ -1,0 +1,277 @@
+{
+  "inlet": 1,
+  "type": "source-env0",
+  "displayName": "env0",
+  "description": "Reads the organizations, projects, environments and templates of an env0 account.",
+  "icon": {
+    "badge": "E0",
+    "color": "#3636d8"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-env0",
+  "spec": {
+    "type": "object",
+    "title": "env0",
+    "required": [
+      "key_id",
+      "key_secret"
+    ],
+    "properties": {
+      "key_id": {
+        "type": "string",
+        "title": "API key ID",
+        "description": "An organization API key: Organization settings → API Keys in env0 (Viewer is enough).",
+        "order": 0
+      },
+      "key_secret": {
+        "type": "string",
+        "title": "API key secret",
+        "description": "The secret shown once when the key is made.",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "id": "{{ (config.key_id ?? '') | trim }}",
+    "secret": "{{ (config.key_secret ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.id or not vars.secret }}",
+      "message": "Paste the env0 API key ID and secret."
+    }
+  ],
+  "requester": {
+    "base": "https://api.env0.com",
+    "auth": {
+      "type": "basic",
+      "username": "{{ vars.id }}",
+      "password": "{{ vars.secret }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/organizations"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "env0 refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to env0: {{ response | length }} organizations."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "",
+    "paginate": {
+      "type": "none"
+    },
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "organizations",
+      "request": {
+        "path": "/organizations"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "description": "string",
+        "photo_url": {
+          "type": "string",
+          "from": "photoUrl"
+        },
+        "is_self_hosted_k8s": {
+          "type": "boolean",
+          "from": "isSelfHostedK8s"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "projects",
+      "slices": {
+        "type": "parent",
+        "stream": "organizations"
+      },
+      "request": {
+        "path": "/projects",
+        "query": {
+          "organizationId": "{{ slice.parent.id }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "organization_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "name": "string",
+        "description": "string",
+        "parent_project_id": {
+          "type": "string",
+          "from": "parentProjectId"
+        },
+        "is_archived": {
+          "type": "boolean",
+          "from": "isArchived"
+        },
+        "created_by": {
+          "type": "string",
+          "from": "createdBy"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "environments",
+      "slices": {
+        "type": "parent",
+        "stream": "organizations"
+      },
+      "request": {
+        "path": "/environments",
+        "query": {
+          "organizationId": "{{ slice.parent.id }}",
+          "isActive": false,
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "columns": {
+        "id": "string",
+        "organization_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "project_id": {
+          "type": "string",
+          "from": "projectId"
+        },
+        "name": "string",
+        "status": "string",
+        "workspace_name": {
+          "type": "string",
+          "from": "workspaceName"
+        },
+        "user_id": {
+          "type": "string",
+          "from": "userId"
+        },
+        "requires_approval": {
+          "type": "boolean",
+          "from": "requiresApproval"
+        },
+        "continuous_deployment": {
+          "type": "boolean",
+          "from": "continuousDeployment"
+        },
+        "pull_request_plan_deployments": {
+          "type": "boolean",
+          "from": "pullRequestPlanDeployments"
+        },
+        "is_archived": {
+          "type": "boolean",
+          "from": "isArchived"
+        },
+        "lifespan_end_at": {
+          "type": "timestamp",
+          "from": "lifespanEndAt"
+        },
+        "latest_deployment_status": {
+          "type": "string",
+          "from": "latestDeploymentLog.status"
+        },
+        "latest_deployment_type": {
+          "type": "string",
+          "from": "latestDeploymentLog.type"
+        },
+        "latest_deployment_finished_at": {
+          "type": "timestamp",
+          "from": "latestDeploymentLog.finishedAt"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "templates",
+      "slices": {
+        "type": "parent",
+        "stream": "organizations"
+      },
+      "request": {
+        "path": "/blueprints",
+        "query": {
+          "organizationId": "{{ slice.parent.id }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "organization_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "name": "string",
+        "description": "string",
+        "type": "string",
+        "repository": "string",
+        "path": "string",
+        "revision": "string",
+        "terraform_version": {
+          "type": "string",
+          "from": "terraformVersion"
+        },
+        "project_ids": {
+          "type": "json",
+          "from": "projectIds"
+        },
+        "is_deleted": {
+          "type": "boolean",
+          "from": "isDeleted"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    }
+  ]
+}

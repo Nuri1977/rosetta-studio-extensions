@@ -1,0 +1,201 @@
+{
+  "inlet": 1,
+  "type": "source-breeze-chms",
+  "displayName": "Breeze ChMS",
+  "description": "Reads the people, tags, events, funds and contributions of a Breeze church database.",
+  "icon": {
+    "badge": "BZ",
+    "color": "#5aa02c"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-breeze-chms",
+  "spec": {
+    "type": "object",
+    "title": "Breeze ChMS",
+    "required": [
+      "subdomain",
+      "api_key"
+    ],
+    "properties": {
+      "subdomain": {
+        "type": "string",
+        "title": "Subdomain",
+        "description": "The first part of your Breeze address: acme for acme.breezechms.com.",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "Your API key: Extensions → API in Breeze (an administrator can see it).",
+        "secret": true,
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read events and contributions from this day (YYYY-MM-DD). Empty for one year back.",
+        "format": "date",
+        "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "sub": "{{ (config.subdomain ?? '') | trim | lower | host | match('^([a-z0-9-]+)(\\.breezechms\\.com)?$', 1) }}",
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.sub }}",
+      "message": "Type your Breeze subdomain: acme for acme.breezechms.com."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste your Breeze API key."
+    }
+  ],
+  "requester": {
+    "base": "https://{{ vars.sub }}.breezechms.com/api",
+    "auth": {
+      "type": "header",
+      "name": "Api-Key",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.error }}",
+      "{{ response.errors }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/tags/list_tags"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Breeze ({{ vars.sub }}.breezechms.com) refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Breeze ({{ vars.sub }}.breezechms.com)."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "",
+    "paginate": {
+      "type": "none"
+    },
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "people",
+      "request": {
+        "path": "/people",
+        "query": {
+          "details": 1,
+          "limit": 500,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 500
+      },
+      "columns": {
+        "id": "string",
+        "first_name": "string",
+        "force_first_name": "string",
+        "last_name": "string",
+        "path": "string",
+        "details": "json"
+      }
+    },
+    {
+      "name": "tags",
+      "request": {
+        "path": "/tags/list_tags"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "folder_id": "string",
+        "created_on": "timestamp"
+      }
+    },
+    {
+      "name": "events",
+      "slices": {
+        "type": "time_windows",
+        "from": "{{ config.start_date or (now | minus_days(365) | date) }}",
+        "to": "{{ now | plus_days(1) }}",
+        "step": "90d"
+      },
+      "request": {
+        "path": "/events",
+        "query": {
+          "start": "{{ slice.start | date }}",
+          "end": "{{ slice.end | date }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "event_id": "string",
+        "name": "string",
+        "category_id": "string",
+        "settings_id": "string",
+        "start_datetime": "timestamp",
+        "end_datetime": "timestamp",
+        "created_on": "timestamp"
+      }
+    },
+    {
+      "name": "funds",
+      "request": {
+        "path": "/funds/list"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "tax_deductible": "string",
+        "is_default": "string",
+        "created_on": "timestamp"
+      }
+    },
+    {
+      "name": "contributions",
+      "primaryKey": "payment_id",
+      "slices": {
+        "type": "time_windows",
+        "from": "{{ config.start_date or (now | minus_days(365) | date) }}",
+        "to": "{{ now | plus_days(1) }}",
+        "step": "90d"
+      },
+      "request": {
+        "path": "/giving/list",
+        "query": {
+          "start": "{{ slice.start | date }}",
+          "end": "{{ slice.end | date }}",
+          "details": 1
+        }
+      },
+      "columns": {
+        "payment_id": "string",
+        "person_id": "string",
+        "first_name": "string",
+        "last_name": "string",
+        "date": "timestamp",
+        "amount": "number",
+        "method": "string",
+        "check_number": "string",
+        "batch_number": "string",
+        "batch_name": "string",
+        "note": "string",
+        "funds": "json",
+        "created_on": "timestamp"
+      }
+    }
+  ]
+}

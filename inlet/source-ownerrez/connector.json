@@ -1,0 +1,204 @@
+{
+  "inlet": 1,
+  "type": "source-ownerrez",
+  "displayName": "OwnerRez",
+  "description": "Reads the properties, bookings and guests of an OwnerRez account.",
+  "icon": {
+    "badge": "OR",
+    "color": "#2b6cb0"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-ownerrez",
+  "spec": {
+    "type": "object",
+    "title": "OwnerRez",
+    "required": [
+      "email",
+      "token"
+    ],
+    "properties": {
+      "email": {
+        "type": "string",
+        "title": "Account email",
+        "description": "The email address you sign in to OwnerRez with.",
+        "order": 0
+      },
+      "token": {
+        "type": "string",
+        "title": "Personal access token",
+        "description": "A personal access token (starts with pt_): Settings → API Integrations → Personal Access Tokens in OwnerRez.",
+        "secret": true,
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read bookings changed and guests added since this day (YYYY-MM-DD). Empty for one year back.",
+        "format": "date",
+        "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "email": "{{ (config.email ?? '') | trim }}",
+    "token": "{{ (config.token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.email or not vars.token }}",
+      "message": "Type your OwnerRez account email and paste a personal access token."
+    }
+  ],
+  "requester": {
+    "base": "https://api.ownerrez.com/v2",
+    "headers": {
+      "User-Agent": "Rosetta-Inlet/0.1"
+    },
+    "auth": {
+      "type": "basic",
+      "username": "{{ vars.email }}",
+      "password": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.messages[0] }}",
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/properties",
+      "query": {
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "OwnerRez refused the email or token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to OwnerRez: {{ response.count }} properties."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "items",
+    "paginate": {
+      "type": "next_url",
+      "url": "{{ response.next_page_url }}"
+    },
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "properties",
+      "request": {
+        "path": "/properties",
+        "query": {
+          "limit": 100
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "external_name": "string",
+        "internal_code": "string",
+        "key": "string",
+        "active": "boolean",
+        "bedrooms": "integer",
+        "bathrooms": "number",
+        "max_guests": "integer",
+        "max_adults": "integer",
+        "check_in": "string",
+        "check_out": "string",
+        "public_url": "string",
+        "city": {
+          "type": "string",
+          "from": "address.city"
+        },
+        "state": {
+          "type": "string",
+          "from": "address.state"
+        },
+        "country": {
+          "type": "string",
+          "from": "address.country"
+        },
+        "postal_code": {
+          "type": "string",
+          "from": "address.postal_code"
+        }
+      }
+    },
+    {
+      "name": "bookings",
+      "request": {
+        "path": "/bookings",
+        "query": {
+          "limit": 100,
+          "since_utc": "{{ start | iso }}"
+        }
+      },
+      "incremental": {
+        "cursor": "updated_utc",
+        "start": "{{ config.start_date or (now | minus_days(365) | date) }}",
+        "filter": true
+      },
+      "columns": {
+        "id": "integer",
+        "property_id": "integer",
+        "guest_id": "integer",
+        "status": "string",
+        "type": "string",
+        "is_block": "boolean",
+        "title": "string",
+        "arrival": "date",
+        "departure": "date",
+        "check_in": "string",
+        "check_out": "string",
+        "adults": "integer",
+        "children": "integer",
+        "infants": "integer",
+        "pets": "integer",
+        "total_amount": "number",
+        "total_paid": "number",
+        "total_owed": "number",
+        "currency_code": "string",
+        "listing_site": "string",
+        "platform_reservation_number": "string",
+        "booked_utc": "timestamp",
+        "canceled_utc": "timestamp",
+        "updated_utc": "timestamp"
+      }
+    },
+    {
+      "name": "guests",
+      "request": {
+        "path": "/guests",
+        "query": {
+          "limit": 100,
+          "created_since_utc": "{{ start | iso }}"
+        }
+      },
+      "incremental": {
+        "cursor": "created_utc",
+        "start": "{{ config.start_date or (now | minus_days(365) | date) }}",
+        "filter": true
+      },
+      "columns": {
+        "id": "integer",
+        "first_name": "string",
+        "last_name": "string",
+        "email_addresses": "json",
+        "phones": "json",
+        "addresses": "json",
+        "notes": "string",
+        "created_utc": "timestamp",
+        "updated_utc": "timestamp"
+      }
+    }
+  ]
+}

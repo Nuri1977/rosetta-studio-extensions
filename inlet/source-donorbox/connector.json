@@ -1,0 +1,286 @@
+{
+  "inlet": 1,
+  "type": "source-donorbox",
+  "displayName": "Donorbox",
+  "description": "Reads the campaigns, donations, donors, recurring plans, events and tickets of a Donorbox organization.",
+  "icon": {
+    "badge": "DB",
+    "color": "#e8523f"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-donorbox",
+  "spec": {
+    "type": "object",
+    "title": "Donorbox",
+    "required": [
+      "email",
+      "api_key"
+    ],
+    "properties": {
+      "email": {
+        "type": "string",
+        "title": "Login email",
+        "description": "The email address you sign in to Donorbox with.",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "Your Donorbox API key: Account → API & Zapier Integration (the API add-on must be on).",
+        "secret": true,
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read donations from this day (YYYY-MM-DD). Empty for all of them.",
+        "format": "date",
+        "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "email": "{{ (config.email ?? '') | trim }}",
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.email or not vars.key }}",
+      "message": "Type your Donorbox login email and paste its API key."
+    }
+  ],
+  "requester": {
+    "base": "https://donorbox.org/api/v1",
+    "auth": {
+      "type": "basic",
+      "username": "{{ vars.email }}",
+      "password": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.error }}",
+      "{{ response.errors[0] }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/campaigns",
+      "query": {
+        "per_page": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Donorbox refused the email or API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Donorbox as {{ vars.email }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "",
+    "paginate": {
+      "type": "page_number",
+      "size": 100,
+      "startAt": 1
+    },
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "campaigns",
+      "request": {
+        "path": "/campaigns",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": 100
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "slug": "string",
+        "currency": "string",
+        "goal_amt": "number",
+        "total_raised": "number",
+        "donations_count": "integer",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "donations",
+      "request": {
+        "path": "/donations",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": 100,
+          "order": "asc",
+          "date_from": "{{ start | date }}"
+        }
+      },
+      "incremental": {
+        "cursor": "donation_date",
+        "start": "{{ config.start_date or '2010-01-01' }}",
+        "filter": true
+      },
+      "columns": {
+        "id": "integer",
+        "campaign_id": {
+          "type": "integer",
+          "from": "campaign.id"
+        },
+        "campaign_name": {
+          "type": "string",
+          "from": "campaign.name"
+        },
+        "donor_id": {
+          "type": "integer",
+          "from": "donor.id"
+        },
+        "donor_email": {
+          "type": "string",
+          "from": "donor.email"
+        },
+        "amount": "number",
+        "converted_amount": "number",
+        "converted_net_amount": "number",
+        "amount_refunded": "number",
+        "processing_fee": "number",
+        "currency": "string",
+        "converted_currency": "string",
+        "recurring": "boolean",
+        "first_recurring_donation": "boolean",
+        "status": "string",
+        "donation_type": "string",
+        "donation_date": "timestamp",
+        "anonymous_donation": "boolean",
+        "gift_aid": "boolean",
+        "designation": "string",
+        "join_mailing_list": "boolean",
+        "comment": "string",
+        "donating_company": "string",
+        "plan_id": "integer",
+        "questions": "json"
+      }
+    },
+    {
+      "name": "donors",
+      "request": {
+        "path": "/donors",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": 100
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "first_name": "string",
+        "last_name": "string",
+        "email": "string",
+        "phone": "string",
+        "address": "string",
+        "city": "string",
+        "state": "string",
+        "zip_code": "string",
+        "country": "string",
+        "employer": "string",
+        "occupation": "string",
+        "comment": "string",
+        "donations_count": "integer",
+        "last_donation_at": "timestamp",
+        "total": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "plans",
+      "request": {
+        "path": "/plans",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": 100
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "campaign_id": {
+          "type": "integer",
+          "from": "campaign.id"
+        },
+        "campaign_name": {
+          "type": "string",
+          "from": "campaign.name"
+        },
+        "donor_id": {
+          "type": "integer",
+          "from": "donor.id"
+        },
+        "type": "string",
+        "amount": "number",
+        "payment_method": "string",
+        "status": "string",
+        "started_at": "date",
+        "last_donation_date": "timestamp",
+        "next_donation_date": "date"
+      }
+    },
+    {
+      "name": "events",
+      "request": {
+        "path": "/events",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": 100
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "slug": "string",
+        "description": "string",
+        "start_date_time": "timestamp",
+        "end_date_time": "timestamp",
+        "timezone": "string",
+        "currency": "string",
+        "tickets_sold": "integer",
+        "total_raised": "number",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "tickets",
+      "request": {
+        "path": "/tickets",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": 100
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "event_id": {
+          "type": "integer",
+          "from": "event.id"
+        },
+        "event_name": {
+          "type": "string",
+          "from": "event.name"
+        },
+        "ticket_type": "string",
+        "amount": "number",
+        "currency": "string",
+        "status": "string",
+        "name": "string",
+        "email": "string",
+        "created_at": "timestamp"
+      }
+    }
+  ]
+}

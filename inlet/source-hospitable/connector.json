@@ -1,0 +1,224 @@
+{
+  "inlet": 1,
+  "type": "source-hospitable",
+  "displayName": "Hospitable",
+  "description": "Reads the properties, reservations and guest reviews of a Hospitable account.",
+  "icon": {
+    "badge": "HO",
+    "color": "#e5484d"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-hospitable",
+  "spec": {
+    "type": "object",
+    "title": "Hospitable",
+    "required": [
+      "token"
+    ],
+    "properties": {
+      "token": {
+        "type": "string",
+        "title": "Personal access token",
+        "description": "A personal access token: Apps → API access → Access tokens in Hospitable, with read access.",
+        "secret": true,
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read reservations arriving from this day (YYYY-MM-DD). Empty for one year back.",
+        "format": "date",
+        "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.token ?? '') | trim }}",
+    "from": "{{ config.start_date or (now | minus_days(365) | date) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a Hospitable personal access token."
+    }
+  ],
+  "requester": {
+    "base": "https://public.api.hospitable.com/v2",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.reason_phrase }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/properties",
+      "query": {
+        "per_page": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Hospitable refused the access token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Hospitable: {{ response.meta.total }} properties."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "data",
+    "paginate": {
+      "type": "next_url",
+      "url": "{{ response.links.next }}"
+    },
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "properties",
+      "request": {
+        "path": "/properties",
+        "query": {
+          "per_page": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "public_name": "string",
+        "property_type": "string",
+        "room_type": "string",
+        "listed": "boolean",
+        "currency": "string",
+        "timezone": "string",
+        "city": {
+          "type": "string",
+          "from": "address.city"
+        },
+        "country": {
+          "type": "string",
+          "from": "address.country_code"
+        },
+        "max_guests": {
+          "type": "integer",
+          "from": "capacity.max"
+        },
+        "bedrooms": {
+          "type": "integer",
+          "from": "capacity.bedrooms"
+        },
+        "bathrooms": {
+          "type": "number",
+          "from": "capacity.bathrooms"
+        },
+        "calendar_restricted": "boolean",
+        "tags": "json",
+        "amenities": "json"
+      }
+    },
+    {
+      "name": "reservations",
+      "slices": {
+        "type": "parent",
+        "stream": "properties"
+      },
+      "request": {
+        "path": "/reservations",
+        "query": {
+          "per_page": 100,
+          "properties[]": "{{ slice.parent.id }}",
+          "start_date": "{{ vars.from }}",
+          "end_date": "{{ now | plus_days(730) | date }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "property_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "code": "string",
+        "platform": "string",
+        "platform_id": "string",
+        "status": "string",
+        "status_category": {
+          "type": "string",
+          "from": "reservation_status.current.category"
+        },
+        "booking_date": "timestamp",
+        "arrival_date": "timestamp",
+        "departure_date": "timestamp",
+        "nights": "integer",
+        "check_in": "timestamp",
+        "check_out": "timestamp",
+        "stay_type": "string",
+        "guest_count": {
+          "type": "integer",
+          "from": "guests.total"
+        },
+        "adult_count": {
+          "type": "integer",
+          "from": "guests.adult_count"
+        },
+        "child_count": {
+          "type": "integer",
+          "from": "guests.child_count"
+        },
+        "pet_count": {
+          "type": "integer",
+          "from": "guests.pet_count"
+        },
+        "conversation_id": "string",
+        "last_message_at": "timestamp"
+      }
+    },
+    {
+      "name": "reviews",
+      "slices": {
+        "type": "parent",
+        "stream": "properties"
+      },
+      "request": {
+        "path": "/properties/{{ slice.parent.id }}/reviews",
+        "query": {
+          "per_page": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "property_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "platform": "string",
+        "rating": {
+          "type": "number",
+          "from": "public.rating"
+        },
+        "review": {
+          "type": "string",
+          "from": "public.review"
+        },
+        "response": {
+          "type": "string",
+          "from": "public.response"
+        },
+        "private_feedback": {
+          "type": "string",
+          "from": "private.feedback"
+        },
+        "reviewed_at": "timestamp",
+        "responded_at": "timestamp",
+        "can_respond": "boolean"
+      }
+    }
+  ]
+}
