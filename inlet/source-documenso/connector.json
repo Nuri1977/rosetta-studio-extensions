@@ -1,0 +1,216 @@
+{
+  "inlet": 1,
+  "type": "source-documenso",
+  "displayName": "Documenso",
+  "description": "Reads the documents, their recipients and the templates of a Documenso account.",
+  "icon": {
+    "badge": "DS",
+    "color": "#4b8b3b"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-documenso",
+  "spec": {
+    "type": "object",
+    "title": "Documenso",
+    "required": [
+      "api_token"
+    ],
+    "properties": {
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "A Documenso API token: Settings → API Tokens → Create token (a team token reads that team's documents).",
+        "secret": true,
+        "order": 0
+      },
+      "base_url": {
+        "type": "string",
+        "title": "Address",
+        "description": "Leave empty for Documenso Cloud (https://app.documenso.com); for a self-hosted Documenso, its address, such as https://sign.example.com.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_token ?? '') | trim }}",
+    "base": "{{ ((config.base_url ?? '') | trim | match('^(https?://[^/?#]+)', 1)) or 'https://app.documenso.com' }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Documenso API token (Settings → API Tokens)."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}/api/v1",
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/documents",
+      "query": {
+        "page": 1,
+        "perPage": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Documenso refused the API token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Documenso: {{ response.totalPages ?? 0 }} pages of one document each."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "documents",
+      "records": "documents",
+      "paginate": {
+        "type": "page_number",
+        "startAt": 1,
+        "stop": "{{ not response.totalPages or page.number >= response.totalPages or not (response.documents | length) }}"
+      },
+      "request": {
+        "path": "/documents",
+        "query": {
+          "page": "{{ page.number }}",
+          "perPage": 50
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "external_id": {
+          "type": "string",
+          "from": "externalId"
+        },
+        "user_id": {
+          "type": "integer",
+          "from": "userId"
+        },
+        "team_id": {
+          "type": "integer",
+          "from": "teamId"
+        },
+        "title": "string",
+        "status": "string",
+        "document_data_id": {
+          "type": "string",
+          "from": "documentDataId"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        },
+        "completed_at": {
+          "type": "timestamp",
+          "from": "completedAt"
+        }
+      }
+    },
+    {
+      "name": "document_recipients",
+      "primaryKey": "id",
+      "records": "recipients",
+      "slices": {
+        "type": "parent",
+        "stream": "documents"
+      },
+      "request": {
+        "path": "/documents/{{ slice.parent.id }}"
+      },
+      "columns": {
+        "id": "integer",
+        "document_id": {
+          "type": "integer",
+          "value": "{{ record.documentId ?? slice.parent.id }}"
+        },
+        "email": "string",
+        "name": "string",
+        "role": "string",
+        "signing_order": {
+          "type": "integer",
+          "from": "signingOrder"
+        },
+        "signed_at": {
+          "type": "timestamp",
+          "from": "signedAt"
+        },
+        "read_status": {
+          "type": "string",
+          "from": "readStatus"
+        },
+        "signing_status": {
+          "type": "string",
+          "from": "signingStatus"
+        },
+        "send_status": {
+          "type": "string",
+          "from": "sendStatus"
+        }
+      }
+    },
+    {
+      "name": "templates",
+      "records": "templates",
+      "paginate": {
+        "type": "page_number",
+        "startAt": 1,
+        "stop": "{{ not response.totalPages or page.number >= response.totalPages or not (response.templates | length) }}"
+      },
+      "request": {
+        "path": "/templates",
+        "query": {
+          "page": "{{ page.number }}",
+          "perPage": 50
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "external_id": {
+          "type": "string",
+          "from": "externalId"
+        },
+        "type": "string",
+        "title": "string",
+        "user_id": {
+          "type": "integer",
+          "from": "userId"
+        },
+        "team_id": {
+          "type": "integer",
+          "from": "teamId"
+        },
+        "template_document_data_id": {
+          "type": "string",
+          "from": "templateDocumentDataId"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    }
+  ]
+}
