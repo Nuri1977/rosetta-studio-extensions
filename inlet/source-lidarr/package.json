@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-lidarr",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Lidarr",
+  "description": "A Lidarr source for Rosetta Inlet: reads the artists, albums, download history, queue, quality profiles and tags of a Lidarr server.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
