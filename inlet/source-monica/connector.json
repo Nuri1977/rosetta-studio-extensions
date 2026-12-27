@@ -1,0 +1,304 @@
+{
+  "inlet": 1,
+  "type": "source-monica",
+  "displayName": "Monica",
+  "description": "Reads the contacts, activities, notes, reminders, tasks, calls and tags of a Monica personal CRM.",
+  "icon": {
+    "badge": "MO",
+    "color": "#325776"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-monica",
+  "spec": {
+    "type": "object",
+    "title": "Monica",
+    "required": [
+      "token"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Address",
+        "description": "https://app.monicahq.com for the hosted service, or the address of your own Monica server.",
+        "default": "https://app.monicahq.com",
+        "order": 0
+      },
+      "token": {
+        "type": "string",
+        "title": "API token",
+        "description": "In Monica, Settings → API → Create a new token (a personal access token).",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.token ?? '') | trim }}",
+    "url": "{{ (config.url ?? 'https://app.monicahq.com') | trim | match('^(https?://.*?)/*$', 1) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the Monica address, starting with http:// or https://."
+    },
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a Monica API token."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/api",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.error.message }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/me"
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "Monica refused the token ({{ error ?? 'unauthenticated' }})."
+      },
+      {
+        "status": 404,
+        "message": "No Monica API at that address."
+      }
+    ],
+    "success": "Connected to Monica as {{ response.data.email }}."
+  },
+  "defaults": {
+    "primaryKey": "id"
+  },
+  "streams": [
+    {
+      "name": "contacts",
+      "request": {
+        "path": "/contacts",
+        "query": {
+          "page": "{{ page.number }}",
+          "limit": 100,
+          "sort": "-updated_at"
+        }
+      },
+      "records": "data",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "startAt": 1,
+        "stop": "{{ response.meta.current_page >= response.meta.last_page or (response.data | length) == 0 or (response.data[-1].updated_at | unix) < ((start ?? '1970-01-01T00:00:00Z') | unix) }}"
+      },
+      "incremental": {
+        "cursor": "updated_at",
+        "filter": true
+      },
+      "columns": {
+        "id": "integer",
+        "hash_id": "string",
+        "first_name": "string",
+        "last_name": "string",
+        "nickname": "string",
+        "complete_name": "string",
+        "initials": "string",
+        "gender": "string",
+        "gender_type": "string",
+        "is_starred": "boolean",
+        "is_partial": "boolean",
+        "is_active": "boolean",
+        "is_dead": "boolean",
+        "is_me": "boolean",
+        "last_called": "timestamp",
+        "last_activity_together": "timestamp",
+        "stay_in_touch_frequency": "integer",
+        "stay_in_touch_trigger_date": "timestamp",
+        "information": "json",
+        "addresses": "json",
+        "tags": "json",
+        "statistics": "json",
+        "url": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "activities",
+      "request": {
+        "path": "/activities",
+        "query": {
+          "page": "{{ page.number }}",
+          "limit": 100
+        }
+      },
+      "records": "data",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "startAt": 1,
+        "stop": "{{ response.meta.current_page >= response.meta.last_page or (response.data | length) == 0 }}"
+      },
+      "columns": {
+        "id": "integer",
+        "summary": "string",
+        "description": "string",
+        "happened_at": "date",
+        "activity_type": {
+          "type": "string",
+          "from": "activity_type.name"
+        },
+        "attendees": "json",
+        "emotions": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "notes",
+      "request": {
+        "path": "/notes",
+        "query": {
+          "page": "{{ page.number }}",
+          "limit": 100
+        }
+      },
+      "records": "data",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "startAt": 1,
+        "stop": "{{ response.meta.current_page >= response.meta.last_page or (response.data | length) == 0 }}"
+      },
+      "columns": {
+        "id": "integer",
+        "body": "string",
+        "is_favorited": "boolean",
+        "favorited_at": "timestamp",
+        "contact_id": {
+          "type": "integer",
+          "from": "contact.id"
+        },
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "reminders",
+      "request": {
+        "path": "/reminders",
+        "query": {
+          "page": "{{ page.number }}",
+          "limit": 100
+        }
+      },
+      "records": "data",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "startAt": 1,
+        "stop": "{{ response.meta.current_page >= response.meta.last_page or (response.data | length) == 0 }}"
+      },
+      "columns": {
+        "id": "integer",
+        "title": "string",
+        "description": "string",
+        "frequency_type": "string",
+        "frequency_number": "integer",
+        "initial_date": "date",
+        "delible": "boolean",
+        "contact_id": {
+          "type": "integer",
+          "from": "contact.id"
+        },
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "tasks",
+      "request": {
+        "path": "/tasks",
+        "query": {
+          "page": "{{ page.number }}",
+          "limit": 100
+        }
+      },
+      "records": "data",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "startAt": 1,
+        "stop": "{{ response.meta.current_page >= response.meta.last_page or (response.data | length) == 0 }}"
+      },
+      "columns": {
+        "id": "integer",
+        "title": "string",
+        "description": "string",
+        "completed": "boolean",
+        "completed_at": "timestamp",
+        "contact_id": {
+          "type": "integer",
+          "from": "contact.id"
+        },
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "calls",
+      "request": {
+        "path": "/calls",
+        "query": {
+          "page": "{{ page.number }}",
+          "limit": 100
+        }
+      },
+      "records": "data",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "startAt": 1,
+        "stop": "{{ response.meta.current_page >= response.meta.last_page or (response.data | length) == 0 }}"
+      },
+      "columns": {
+        "id": "integer",
+        "called_at": "timestamp",
+        "content": "string",
+        "contact_called": "boolean",
+        "contact_id": {
+          "type": "integer",
+          "from": "contact.id"
+        },
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "tags",
+      "request": {
+        "path": "/tags",
+        "query": {
+          "page": "{{ page.number }}",
+          "limit": 100
+        }
+      },
+      "records": "data",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "startAt": 1,
+        "stop": "{{ response.meta.current_page >= response.meta.last_page or (response.data | length) == 0 }}"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "name_slug": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    }
+  ]
+}
