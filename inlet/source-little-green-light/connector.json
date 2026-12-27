@@ -1,0 +1,243 @@
+{
+  "inlet": 1,
+  "type": "source-little-green-light",
+  "displayName": "Little Green Light",
+  "description": "Reads the constituents, gifts, funds, campaigns, appeals and events of a Little Green Light account.",
+  "icon": {
+    "badge": "LG",
+    "color": "#5a9e3a"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-little-green-light",
+  "spec": {
+    "type": "object",
+    "title": "Little Green Light",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "An API key: Settings → Integration settings → API keys in Little Green Light.",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Little Green Light API key."
+    }
+  ],
+  "requester": {
+    "base": "https://api.littlegreenlight.com/api/v1",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.error }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/funds",
+      "query": {
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Little Green Light refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Little Green Light: {{ response.total_items }} funds."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "items",
+    "paginate": {
+      "type": "next_url",
+      "url": "{{ response.next_link }}"
+    },
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "constituents",
+      "request": {
+        "path": "/constituents",
+        "query": {
+          "limit": 25
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "external_constituent_id": "string",
+        "is_org": "boolean",
+        "first_name": "string",
+        "middle_name": "string",
+        "last_name": "string",
+        "org_name": "string",
+        "full_name": "string",
+        "sort_name": "string",
+        "addressee": "string",
+        "salutation": "string",
+        "annual_report_name": "string",
+        "contact_type": {
+          "type": "string",
+          "from": "constituent_contact_type.name"
+        },
+        "birthday": "date",
+        "gender": "string",
+        "is_deceased": "boolean",
+        "deceased_date": "date",
+        "date_added": "date",
+        "email_addresses": "json",
+        "phone_numbers": "json",
+        "street_addresses": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "gifts",
+      "request": {
+        "path": "/gifts",
+        "query": {
+          "limit": 25
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "external_id": "string",
+        "constituent_id": "integer",
+        "gift_type_id": "integer",
+        "gift_type_name": "string",
+        "received_amount": "number",
+        "deductible_amount": "number",
+        "received_date": "date",
+        "deposit_date": "date",
+        "payment_type": {
+          "type": "string",
+          "from": "payment_type.name"
+        },
+        "check_number": "string",
+        "campaign_id": {
+          "type": "integer",
+          "from": "campaign.id"
+        },
+        "campaign_name": {
+          "type": "string",
+          "from": "campaign.name"
+        },
+        "fund_id": {
+          "type": "integer",
+          "from": "fund.id"
+        },
+        "fund_name": {
+          "type": "string",
+          "from": "fund.name"
+        },
+        "appeal_id": {
+          "type": "integer",
+          "from": "appeal.id"
+        },
+        "appeal_name": {
+          "type": "string",
+          "from": "appeal.name"
+        },
+        "event_id": {
+          "type": "integer",
+          "from": "event.id"
+        },
+        "event_name": {
+          "type": "string",
+          "from": "event.name"
+        },
+        "note": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "funds",
+      "request": {
+        "path": "/funds",
+        "query": {
+          "limit": 25
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "code": "string",
+        "description": "string",
+        "financial_goal": "number",
+        "start_date": "date",
+        "end_date": "date"
+      }
+    },
+    {
+      "name": "campaigns",
+      "request": {
+        "path": "/campaigns",
+        "query": {
+          "limit": 25
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "code": "string",
+        "description": "string",
+        "goal": "number"
+      }
+    },
+    {
+      "name": "appeals",
+      "request": {
+        "path": "/appeals",
+        "query": {
+          "limit": 25
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "code": "string",
+        "description": "string",
+        "campaign_id": "integer",
+        "date": "date",
+        "goal": "number"
+      }
+    },
+    {
+      "name": "events",
+      "request": {
+        "path": "/events",
+        "query": {
+          "limit": 25
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "code": "string",
+        "description": "string",
+        "start_date": "date",
+        "end_date": "date",
+        "goal": "number"
+      }
+    }
+  ]
+}
