@@ -1,0 +1,157 @@
+{
+  "inlet": 1,
+  "type": "source-homerun",
+  "displayName": "Homerun",
+  "description": "Reads the vacancies and job applications of a Homerun account.",
+  "icon": {
+    "badge": "HR",
+    "color": "#ff5a4f"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-homerun",
+  "spec": {
+    "type": "object",
+    "title": "Homerun",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "A Homerun API key with the vacancies:read and job-applications:read scopes: Settings → Integrations → API in Homerun.",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Homerun API key."
+    }
+  ],
+  "requester": {
+    "base": "https://api.homerun.co/v2",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/vacancies",
+      "query": {
+        "perPage": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Homerun refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Homerun: {{ response.meta.total }} vacancies."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "data",
+    "dedupe": true,
+    "paginate": {
+      "type": "page_number",
+      "size": 100,
+      "startAt": 1,
+      "stop": "{{ page.number >= (response.meta.last_page ?? 0) }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "vacancies",
+      "request": {
+        "path": "/vacancies",
+        "query": {
+          "page": "{{ page.number }}",
+          "perPage": 100,
+          "include[]": [
+            "location",
+            "department",
+            "total_candidate_count"
+          ]
+        }
+      },
+      "columns": {
+        "id": "string",
+        "title": "string",
+        "status": "string",
+        "type": "string",
+        "location_type": "string",
+        "job_url": "string",
+        "application_form_url": "string",
+        "total_candidate_count": "integer",
+        "location_name": {
+          "type": "string",
+          "from": "location.name"
+        },
+        "department_name": {
+          "type": "string",
+          "from": "department.name"
+        },
+        "expires_at": "timestamp",
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "name": "job_applications",
+      "request": {
+        "path": "/job-applications",
+        "query": {
+          "page": "{{ page.number }}",
+          "perPage": 100,
+          "include[]": [
+            "stage",
+            "sources"
+          ]
+        }
+      },
+      "columns": {
+        "id": "string",
+        "vacancy_id": "string",
+        "stage_name": {
+          "type": "string",
+          "from": "stage.name"
+        },
+        "rating": "number",
+        "total_votes": "integer",
+        "sourced": "boolean",
+        "disqualified": "boolean",
+        "first_name": {
+          "type": "string",
+          "from": "personal_info.first_name"
+        },
+        "last_name": {
+          "type": "string",
+          "from": "personal_info.last_name"
+        },
+        "email": {
+          "type": "string",
+          "from": "personal_info.email"
+        },
+        "sources": "json",
+        "homerun_url": "string",
+        "created_at": "timestamp",
+        "hired_at": "timestamp",
+        "first_reply_at": "timestamp",
+        "retention_period_ends_at": "timestamp"
+      }
+    }
+  ]
+}
