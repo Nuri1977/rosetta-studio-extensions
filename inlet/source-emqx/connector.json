@@ -1,0 +1,252 @@
+{
+  "inlet": 1,
+  "type": "source-emqx",
+  "displayName": "EMQX",
+  "description": "Reads the nodes, connected clients, subscriptions, topics, rules and alarms of an EMQX MQTT broker.",
+  "icon": {
+    "badge": "EQ",
+    "color": "#00b173"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-emqx",
+  "spec": {
+    "type": "object",
+    "title": "EMQX",
+    "required": [
+      "url",
+      "api_key",
+      "secret_key"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Dashboard address",
+        "description": "The address of the EMQX dashboard and REST API (port 18083 by default), such as https://emqx.example.com:18083. On EMQX Cloud, the deployment's REST API address.",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "An API key made under System, API Keys in the dashboard.",
+        "order": 1
+      },
+      "secret_key": {
+        "type": "string",
+        "title": "Secret key",
+        "description": "The secret key shown once when the API key is made.",
+        "secret": true,
+        "order": 2
+      },
+      "include_alarms": {
+        "type": "boolean",
+        "title": "Read alarms",
+        "description": "Reads the alarms that are active now.",
+        "default": true,
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)(/api(/v5)?)?/*$', 1) }}",
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the EMQX address, starting with http:// or https://."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Enter an EMQX API key and its secret key."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/api/v5",
+    "auth": {
+      "type": "basic",
+      "username": "{{ vars.key }}",
+      "password": "{{ (config.secret_key ?? '') | trim }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.code }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/nodes"
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "EMQX refused the API key ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 404,
+        "message": "No EMQX 5 REST API at that address."
+      }
+    ],
+    "success": "Connected to EMQX {{ response[0].version }} ({{ response | length }} nodes)."
+  },
+  "templates": {
+    "paged": {
+      "request": {
+        "query": {
+          "page": "{{ page.number }}",
+          "limit": 100
+        }
+      },
+      "records": "data",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "stop": "{{ response.meta.hasnext == false }}"
+      }
+    }
+  },
+  "streams": [
+    {
+      "name": "nodes",
+      "request": {
+        "path": "/nodes"
+      },
+      "records": "",
+      "paginate": {
+        "type": "none"
+      },
+      "primaryKey": "node",
+      "columns": {
+        "node": "string",
+        "node_status": "string",
+        "role": "string",
+        "version": "string",
+        "edition": "string",
+        "otp_release": "string",
+        "uptime": "integer",
+        "connections": "integer",
+        "live_connections": "integer",
+        "memory_total": "string",
+        "memory_used": "string",
+        "load1": "number",
+        "max_fds": "integer",
+        "sys_path": "string"
+      }
+    },
+    {
+      "name": "clients",
+      "use": "paged",
+      "request": {
+        "path": "/clients"
+      },
+      "primaryKey": "clientid",
+      "columns": {
+        "clientid": "string",
+        "username": "string",
+        "node": "string",
+        "connected": "boolean",
+        "connected_at": "timestamp",
+        "created_at": "timestamp",
+        "disconnected_at": "timestamp",
+        "ip_address": "string",
+        "port": "integer",
+        "proto_name": "string",
+        "proto_ver": "integer",
+        "keepalive": "integer",
+        "clean_start": "boolean",
+        "expiry_interval": "integer",
+        "subscriptions_cnt": "integer",
+        "inflight_cnt": "integer",
+        "mqueue_len": "integer",
+        "mqueue_dropped": "integer",
+        "recv_msg": "integer",
+        "send_msg": "integer",
+        "listener": "string"
+      }
+    },
+    {
+      "name": "subscriptions",
+      "use": "paged",
+      "request": {
+        "path": "/subscriptions"
+      },
+      "primaryKey": [
+        "clientid",
+        "topic"
+      ],
+      "columns": {
+        "clientid": "string",
+        "topic": "string",
+        "qos": "integer",
+        "node": "string",
+        "nl": "integer",
+        "rap": "integer",
+        "rh": "integer",
+        "durable": "boolean"
+      }
+    },
+    {
+      "name": "topics",
+      "use": "paged",
+      "request": {
+        "path": "/topics"
+      },
+      "primaryKey": [
+        "topic",
+        "node"
+      ],
+      "columns": {
+        "topic": "string",
+        "node": "string",
+        "session": "string"
+      }
+    },
+    {
+      "name": "rules",
+      "use": "paged",
+      "request": {
+        "path": "/rules"
+      },
+      "primaryKey": "id",
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "description": "string",
+        "enable": "boolean",
+        "sql": "string",
+        "from_topics": {
+          "type": "json",
+          "from": "from"
+        },
+        "actions": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp",
+        "metadata": "json"
+      }
+    },
+    {
+      "name": "alarms",
+      "use": "paged",
+      "enabled": "{{ config.include_alarms != false }}",
+      "request": {
+        "path": "/alarms",
+        "query": {
+          "activated": "true"
+        }
+      },
+      "primaryKey": [
+        "node",
+        "name",
+        "activate_at"
+      ],
+      "columns": {
+        "node": "string",
+        "name": "string",
+        "message": "string",
+        "activated": "boolean",
+        "activate_at": "timestamp",
+        "deactivate_at": "timestamp",
+        "duration": "integer",
+        "details": "json"
+      }
+    }
+  ]
+}

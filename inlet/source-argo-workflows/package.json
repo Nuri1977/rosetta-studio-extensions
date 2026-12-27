@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-argo-workflows",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Argo Workflows",
+  "description": "An Argo Workflows source for Rosetta Inlet: reads the workflows, workflow templates, cron workflows and archived workflows of one namespace of an Argo Workflows server.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

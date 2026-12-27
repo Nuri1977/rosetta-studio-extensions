@@ -1,0 +1,267 @@
+{
+  "inlet": 1,
+  "type": "source-kibana",
+  "displayName": "Kibana",
+  "description": "Reads the spaces, dashboards, visualizations, data views, alerting rules and connectors of a Kibana instance.",
+  "icon": {
+    "badge": "KB",
+    "color": "#f04e98"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-kibana",
+  "spec": {
+    "type": "object",
+    "title": "Kibana",
+    "required": [
+      "url"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Kibana address",
+        "description": "The address of Kibana, such as https://my-deployment.kb.eu-west-1.aws.elastic.cloud or http://localhost:5601.",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "An encoded API key. Leave empty to sign in with a user name and password instead.",
+        "secret": true,
+        "order": 1
+      },
+      "username": {
+        "type": "string",
+        "title": "User name",
+        "description": "Used only when API key is empty.",
+        "order": 2
+      },
+      "password": {
+        "type": "string",
+        "title": "Password",
+        "description": "Used only when API key is empty.",
+        "secret": true,
+        "order": 3
+      },
+      "space": {
+        "type": "string",
+        "title": "Space",
+        "description": "The ID of the space to read dashboards, visualizations, data views, rules and connectors from, such as marketing. Leave empty for the default space.",
+        "order": 4
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)/*$', 1) }}",
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "user": "{{ (config.username ?? '') | trim }}",
+    "prefix": "{{ if((config.space ?? '') | trim, concat('/s/', (config.space | trim) | urlencode), '') }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the Kibana address, starting with http:// or https://."
+    },
+    {
+      "when": "{{ not vars.key and not vars.user }}",
+      "message": "Enter an API key, or a user name and password."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}{{ vars.prefix }}",
+    "auth": {
+      "type": "header",
+      "name": "authorization",
+      "value": "{{ if(vars.key, concat('ApiKey ', vars.key), concat('Basic ', concat(vars.user, ':', config.password ?? '') | base64)) }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/api/status"
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "Kibana refused the sign-in ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 404,
+        "message": "No Kibana (or no such space) at that address."
+      }
+    ],
+    "success": "Connected to Kibana {{ response.version.number }} ({{ response.name }})."
+  },
+  "defaults": {
+    "records": "",
+    "primaryKey": "id",
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "templates": {
+    "saved": {
+      "request": {
+        "path": "/api/saved_objects/_find",
+        "query": {
+          "per_page": 100,
+          "page": "{{ page.number }}"
+        }
+      },
+      "records": "saved_objects",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "stop": "{{ response.page * response.per_page >= response.total }}"
+      }
+    }
+  },
+  "streams": [
+    {
+      "name": "spaces",
+      "request": {
+        "url": "{{ vars.url }}/api/spaces/space"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "description": "string",
+        "color": "string",
+        "initials": "string",
+        "solution": "string",
+        "disabled_features": {
+          "type": "json",
+          "from": "disabledFeatures"
+        }
+      }
+    },
+    {
+      "name": "dashboards",
+      "use": "saved",
+      "request": {
+        "query": {
+          "type": "dashboard"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "title": {
+          "type": "string",
+          "from": "attributes.title"
+        },
+        "description": {
+          "type": "string",
+          "from": "attributes.description"
+        },
+        "created_at": "timestamp",
+        "updated_at": "timestamp",
+        "version": "string",
+        "managed": "boolean",
+        "namespaces": "json",
+        "references": "json",
+        "time_restore": {
+          "type": "boolean",
+          "from": "attributes.timeRestore"
+        }
+      }
+    },
+    {
+      "name": "visualizations",
+      "use": "saved",
+      "request": {
+        "query": {
+          "type": "visualization"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "title": {
+          "type": "string",
+          "from": "attributes.title"
+        },
+        "description": {
+          "type": "string",
+          "from": "attributes.description"
+        },
+        "created_at": "timestamp",
+        "updated_at": "timestamp",
+        "version": "string",
+        "managed": "boolean",
+        "namespaces": "json",
+        "references": "json",
+        "vis_type": {
+          "type": "string",
+          "value": "{{ (record.attributes.visState ?? '') | match('\"type\":\"([^\"]+)\"', 1) }}"
+        }
+      }
+    },
+    {
+      "name": "data_views",
+      "request": {
+        "path": "/api/data_views"
+      },
+      "records": "data_view",
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "title": "string",
+        "namespaces": "json",
+        "type_meta": {
+          "type": "json",
+          "from": "typeMeta"
+        }
+      }
+    },
+    {
+      "name": "alerting_rules",
+      "request": {
+        "path": "/api/alerting/rules/_find",
+        "query": {
+          "per_page": 100,
+          "page": "{{ page.number }}"
+        }
+      },
+      "records": "data",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "stop": "{{ response.page * response.per_page >= response.total }}"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "rule_type_id": "string",
+        "consumer": "string",
+        "enabled": "boolean",
+        "tags": "json",
+        "schedule": "json",
+        "created_by": "string",
+        "updated_by": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp",
+        "mute_all": "boolean",
+        "next_run": "timestamp",
+        "execution_status": "json",
+        "last_run": "json",
+        "actions": "json"
+      }
+    },
+    {
+      "name": "connectors",
+      "request": {
+        "path": "/api/actions/connectors"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "connector_type_id": "string",
+        "is_preconfigured": "boolean",
+        "is_deprecated": "boolean",
+        "is_system_action": "boolean",
+        "is_missing_secrets": "boolean",
+        "referenced_by_count": "integer"
+      }
+    }
+  ]
+}

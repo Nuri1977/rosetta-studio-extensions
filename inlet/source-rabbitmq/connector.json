@@ -1,0 +1,267 @@
+{
+  "inlet": 1,
+  "type": "source-rabbitmq",
+  "displayName": "RabbitMQ",
+  "description": "Reads the overview, nodes, virtual hosts, queues, exchanges, connections and users of a RabbitMQ broker.",
+  "icon": {
+    "badge": "RQ",
+    "color": "#ff6600"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-rabbitmq",
+  "spec": {
+    "type": "object",
+    "title": "RabbitMQ",
+    "required": [
+      "url",
+      "username",
+      "password"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Management address",
+        "description": "The address of the management plugin, such as https://rabbit.example.com:15671 or http://localhost:15672.",
+        "order": 0
+      },
+      "username": {
+        "type": "string",
+        "title": "User name",
+        "description": "A RabbitMQ user with the monitoring tag (administrator also lists users).",
+        "order": 1
+      },
+      "password": {
+        "type": "string",
+        "title": "Password",
+        "description": "That user's password.",
+        "secret": true,
+        "order": 2
+      },
+      "vhost": {
+        "type": "string",
+        "title": "Virtual host",
+        "description": "Read queues, exchanges and connections of this virtual host only, such as /. Leave empty for all.",
+        "order": 3
+      },
+      "include_users": {
+        "type": "boolean",
+        "title": "Read users",
+        "description": "Reads the users too. It needs the administrator tag.",
+        "default": false,
+        "order": 4
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)(/api)?/*$', 1) }}",
+    "user": "{{ (config.username ?? '') | trim }}",
+    "scope": "{{ if((config.vhost ?? '') | trim, concat('/', (config.vhost | trim) | urlencode), '') }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the management address, starting with http:// or https://."
+    },
+    {
+      "when": "{{ not vars.user }}",
+      "message": "Enter a RabbitMQ user name and password."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/api",
+    "auth": {
+      "type": "basic",
+      "username": "{{ vars.user }}",
+      "password": "{{ config.password ?? '' }}"
+    },
+    "error": [
+      "{{ response.reason }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/whoami"
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "RabbitMQ refused the sign-in ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 404,
+        "message": "No RabbitMQ management API at that address."
+      }
+    ],
+    "success": "Signed in to RabbitMQ as {{ response.name }}."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "records": "",
+    "primaryKey": "name"
+  },
+  "templates": {
+    "paged": {
+      "request": {
+        "query": {
+          "page": "{{ page.number }}",
+          "page_size": 100
+        }
+      },
+      "records": "items",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "stop": "{{ response.page >= response.page_count }}"
+      },
+      "primaryKey": [
+        "vhost",
+        "name"
+      ]
+    }
+  },
+  "streams": [
+    {
+      "name": "overview",
+      "request": {
+        "path": "/overview"
+      },
+      "primaryKey": "cluster_name",
+      "columns": {
+        "cluster_name": "string",
+        "node": "string",
+        "rabbitmq_version": "string",
+        "erlang_version": "string",
+        "management_version": "string",
+        "object_totals": "json",
+        "queue_totals": "json",
+        "message_stats": "json",
+        "read_at": {
+          "type": "timestamp",
+          "value": "{{ now }}"
+        }
+      }
+    },
+    {
+      "name": "nodes",
+      "request": {
+        "path": "/nodes"
+      },
+      "columns": {
+        "name": "string",
+        "type": "string",
+        "running": "boolean",
+        "uptime": "integer",
+        "mem_used": "integer",
+        "mem_limit": "integer",
+        "mem_alarm": "boolean",
+        "disk_free": "integer",
+        "disk_free_limit": "integer",
+        "disk_free_alarm": "boolean",
+        "fd_used": "integer",
+        "fd_total": "integer",
+        "proc_used": "integer",
+        "proc_total": "integer",
+        "partitions": "json"
+      }
+    },
+    {
+      "name": "vhosts",
+      "request": {
+        "path": "/vhosts"
+      },
+      "columns": {
+        "name": "string",
+        "description": "string",
+        "tags": "json",
+        "default_queue_type": "string",
+        "tracing": "boolean",
+        "messages": "integer",
+        "messages_ready": "integer",
+        "messages_unacknowledged": "integer",
+        "cluster_state": "json"
+      }
+    },
+    {
+      "name": "queues",
+      "use": "paged",
+      "request": {
+        "path": "/queues{{ vars.scope }}"
+      },
+      "columns": {
+        "vhost": "string",
+        "name": "string",
+        "type": "string",
+        "durable": "boolean",
+        "auto_delete": "boolean",
+        "exclusive": "boolean",
+        "state": "string",
+        "node": "string",
+        "policy": "string",
+        "messages": "integer",
+        "messages_ready": "integer",
+        "messages_unacknowledged": "integer",
+        "consumers": "integer",
+        "memory": "integer",
+        "arguments": "json",
+        "message_stats": "json"
+      }
+    },
+    {
+      "name": "exchanges",
+      "use": "paged",
+      "request": {
+        "path": "/exchanges{{ vars.scope }}"
+      },
+      "columns": {
+        "vhost": "string",
+        "name": "string",
+        "type": "string",
+        "durable": "boolean",
+        "auto_delete": "boolean",
+        "internal": "boolean",
+        "policy": "string",
+        "arguments": "json",
+        "message_stats": "json"
+      }
+    },
+    {
+      "name": "connections",
+      "use": "paged",
+      "request": {
+        "path": "/{{ if(vars.scope, concat('vhosts', vars.scope, '/connections'), 'connections') }}"
+      },
+      "primaryKey": "name",
+      "columns": {
+        "name": "string",
+        "vhost": "string",
+        "user": "string",
+        "node": "string",
+        "state": "string",
+        "protocol": "string",
+        "type": "string",
+        "peer_host": "string",
+        "peer_port": "integer",
+        "channels": "integer",
+        "ssl": "boolean",
+        "recv_oct": "integer",
+        "send_oct": "integer",
+        "connected_at": "timestamp",
+        "client_properties": "json"
+      }
+    },
+    {
+      "name": "users",
+      "enabled": "{{ config.include_users == true }}",
+      "request": {
+        "path": "/users"
+      },
+      "columns": {
+        "name": "string",
+        "tags": "json",
+        "limits": "json"
+      }
+    }
+  ]
+}

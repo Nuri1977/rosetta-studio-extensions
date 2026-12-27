@@ -1,0 +1,316 @@
+{
+  "inlet": 1,
+  "type": "source-elasticsearch",
+  "displayName": "Elasticsearch",
+  "description": "Reads the indices, nodes, cluster health, aliases, data streams and index templates of an Elasticsearch cluster.",
+  "icon": {
+    "badge": "ES",
+    "color": "#00bfb3"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-elasticsearch",
+  "spec": {
+    "type": "object",
+    "title": "Elasticsearch",
+    "required": [
+      "url"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Cluster address",
+        "description": "The address of the cluster, such as https://my-cluster.es.eu-west-1.aws.elastic.cloud or http://localhost:9200.",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "An encoded API key (the one shown once when the key is made). Leave empty to sign in with a user name and password instead.",
+        "secret": true,
+        "order": 1
+      },
+      "username": {
+        "type": "string",
+        "title": "User name",
+        "description": "Used only when API key is empty.",
+        "order": 2
+      },
+      "password": {
+        "type": "string",
+        "title": "Password",
+        "description": "Used only when API key is empty.",
+        "secret": true,
+        "order": 3
+      },
+      "include_hidden": {
+        "type": "boolean",
+        "title": "Include hidden and system indices",
+        "description": "Also lists indices whose names start with a dot.",
+        "default": false,
+        "order": 4
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)/*$', 1) }}",
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "user": "{{ (config.username ?? '') | trim }}",
+    "expand": "{{ if(config.include_hidden == true, 'all', 'open,closed') }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the cluster address, starting with http:// or https://."
+    },
+    {
+      "when": "{{ not vars.key and not vars.user }}",
+      "message": "Enter an API key, or a user name and password."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}",
+    "auth": {
+      "type": "header",
+      "name": "authorization",
+      "value": "{{ if(vars.key, concat('ApiKey ', vars.key), concat('Basic ', concat(vars.user, ':', config.password ?? '') | base64)) }}"
+    },
+    "error": [
+      "{{ response.error.reason }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/"
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "Elasticsearch refused the sign-in ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 403,
+        "message": "The key or user may not read the cluster ({{ error ?? 'forbidden' }})."
+      }
+    ],
+    "success": "Connected to {{ response.cluster_name }} (Elasticsearch {{ response.version.number }})."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "records": ""
+  },
+  "streams": [
+    {
+      "name": "indices",
+      "request": {
+        "path": "/_cat/indices",
+        "query": {
+          "format": "json",
+          "bytes": "b",
+          "expand_wildcards": "{{ vars.expand }}",
+          "h": "health,status,index,uuid,pri,rep,docs.count,docs.deleted,store.size,pri.store.size,creation.date"
+        }
+      },
+      "primaryKey": "uuid",
+      "columns": {
+        "uuid": "string",
+        "index": "string",
+        "health": "string",
+        "status": "string",
+        "primary_shards": {
+          "type": "integer",
+          "value": "{{ record['pri'] | int }}"
+        },
+        "replicas": {
+          "type": "integer",
+          "value": "{{ record['rep'] | int }}"
+        },
+        "docs_count": {
+          "type": "integer",
+          "value": "{{ record['docs.count'] | int }}"
+        },
+        "docs_deleted": {
+          "type": "integer",
+          "value": "{{ record['docs.deleted'] | int }}"
+        },
+        "store_size_bytes": {
+          "type": "integer",
+          "value": "{{ record['store.size'] | int }}"
+        },
+        "primary_store_size_bytes": {
+          "type": "integer",
+          "value": "{{ record['pri.store.size'] | int }}"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "value": "{{ record['creation.date'] | number }}"
+        }
+      }
+    },
+    {
+      "name": "nodes",
+      "request": {
+        "path": "/_cat/nodes",
+        "query": {
+          "format": "json",
+          "full_id": "true",
+          "bytes": "b",
+          "h": "id,name,ip,version,node.role,master,heap.percent,ram.percent,cpu,load_1m,disk.used_percent,uptime"
+        }
+      },
+      "primaryKey": "id",
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "ip": "string",
+        "version": "string",
+        "roles": {
+          "type": "string",
+          "value": "{{ record['node.role'] }}"
+        },
+        "is_master": {
+          "type": "boolean",
+          "value": "{{ record.master == '*' }}"
+        },
+        "heap_percent": {
+          "type": "integer",
+          "value": "{{ record['heap.percent'] | int }}"
+        },
+        "ram_percent": {
+          "type": "integer",
+          "value": "{{ record['ram.percent'] | int }}"
+        },
+        "cpu_percent": {
+          "type": "integer",
+          "value": "{{ record['cpu'] | int }}"
+        },
+        "load_1m": {
+          "type": "number",
+          "value": "{{ record['load_1m'] | number }}"
+        },
+        "disk_used_percent": {
+          "type": "number",
+          "value": "{{ record['disk.used_percent'] | number }}"
+        },
+        "uptime": "string"
+      }
+    },
+    {
+      "name": "cluster_health",
+      "request": {
+        "path": "/_cluster/health"
+      },
+      "primaryKey": "cluster_name",
+      "columns": {
+        "cluster_name": "string",
+        "status": "string",
+        "timed_out": "boolean",
+        "number_of_nodes": "integer",
+        "number_of_data_nodes": "integer",
+        "active_primary_shards": "integer",
+        "active_shards": "integer",
+        "relocating_shards": "integer",
+        "initializing_shards": "integer",
+        "unassigned_shards": "integer",
+        "number_of_pending_tasks": "integer",
+        "active_shards_percent_as_number": "number",
+        "read_at": {
+          "type": "timestamp",
+          "value": "{{ now }}"
+        }
+      }
+    },
+    {
+      "name": "aliases",
+      "request": {
+        "path": "/_cat/aliases",
+        "query": {
+          "format": "json",
+          "h": "alias,index,filter,routing.index,routing.search,is_write_index"
+        }
+      },
+      "primaryKey": [
+        "alias",
+        "index"
+      ],
+      "columns": {
+        "alias": "string",
+        "index": "string",
+        "filter": "string",
+        "routing_index": {
+          "type": "string",
+          "value": "{{ record['routing.index'] }}"
+        },
+        "routing_search": {
+          "type": "string",
+          "value": "{{ record['routing.search'] }}"
+        },
+        "is_write_index": {
+          "type": "string",
+          "value": "{{ record['is_write_index'] }}"
+        }
+      }
+    },
+    {
+      "name": "data_streams",
+      "request": {
+        "path": "/_data_stream",
+        "query": {
+          "expand_wildcards": "{{ vars.expand }}"
+        }
+      },
+      "records": "data_streams",
+      "primaryKey": "name",
+      "columns": {
+        "name": "string",
+        "timestamp_field": {
+          "type": "string",
+          "from": "timestamp_field.name"
+        },
+        "status": "string",
+        "template": "string",
+        "ilm_policy": "string",
+        "generation": "integer",
+        "hidden": "boolean",
+        "system": "boolean",
+        "indices": "json"
+      }
+    },
+    {
+      "name": "index_templates",
+      "request": {
+        "path": "/_index_template"
+      },
+      "records": "index_templates",
+      "primaryKey": "name",
+      "columns": {
+        "name": "string",
+        "index_patterns": {
+          "type": "json",
+          "from": "index_template.index_patterns"
+        },
+        "priority": {
+          "type": "integer",
+          "from": "index_template.priority"
+        },
+        "version": {
+          "type": "integer",
+          "from": "index_template.version"
+        },
+        "composed_of": {
+          "type": "json",
+          "from": "index_template.composed_of"
+        },
+        "data_stream": {
+          "type": "json",
+          "from": "index_template.data_stream"
+        },
+        "meta": {
+          "type": "json",
+          "from": "index_template._meta"
+        }
+      }
+    }
+  ]
+}

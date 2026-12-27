@@ -1,0 +1,350 @@
+{
+  "inlet": 1,
+  "type": "source-argo-workflows",
+  "displayName": "Argo Workflows",
+  "description": "Reads the workflows, workflow templates, cron workflows and archived workflows of an Argo Workflows server.",
+  "icon": {
+    "badge": "AW",
+    "color": "#ef7b4d"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-argo-workflows",
+  "spec": {
+    "type": "object",
+    "title": "Argo Workflows",
+    "required": [
+      "url",
+      "namespace"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Argo Server address",
+        "description": "The address of the Argo Server (its UI and API), such as https://argo.example.com or https://localhost:2746.",
+        "order": 0
+      },
+      "token": {
+        "type": "string",
+        "title": "Access token",
+        "description": "A Kubernetes service account token, the output of argo auth token (with or without the word Bearer). Leave empty if the server runs with --auth-mode=server.",
+        "secret": true,
+        "order": 1
+      },
+      "namespace": {
+        "type": "string",
+        "title": "Namespace",
+        "description": "The Kubernetes namespace to read, such as argo.",
+        "order": 2
+      },
+      "include_archived": {
+        "type": "boolean",
+        "title": "Read archived workflows",
+        "description": "Reads the workflow archive too. It needs the archive switched on in the server's configuration.",
+        "default": false,
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)(/api/v1)?/*$', 1) }}",
+    "token": "{{ (config.token ?? '') | trim | match('^(?:[Bb]earer\\s+)?(.*)$', 1) }}",
+    "ns": "{{ (config.namespace ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the Argo Server address, starting with http:// or https://."
+    },
+    {
+      "when": "{{ not vars.ns }}",
+      "message": "Enter the namespace to read."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/api/v1",
+    "headers": {
+      "authorization": "{{ if(vars.token, concat('Bearer ', vars.token), null) }}"
+    },
+    "auth": {
+      "type": "none"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/workflows/{{ vars.ns | urlencode }}",
+      "query": {
+        "listOptions.limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "Argo Workflows refused the token ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 403,
+        "message": "The token may not list workflows in that namespace ({{ error ?? 'forbidden' }})."
+      },
+      {
+        "status": 404,
+        "message": "No Argo Server API at that address."
+      }
+    ],
+    "success": "Connected to Argo Workflows; namespace {{ vars.ns }} can be read."
+  },
+  "defaults": {
+    "records": "items",
+    "primaryKey": "uid",
+    "request": {
+      "query": {
+        "listOptions.limit": 100,
+        "listOptions.continue": "{{ page.token }}"
+      }
+    },
+    "paginate": {
+      "type": "token",
+      "token": "{{ response.metadata.continue }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "workflows",
+      "request": {
+        "path": "/workflows/{{ vars.ns | urlencode }}"
+      },
+      "columns": {
+        "uid": {
+          "type": "string",
+          "from": "metadata.uid"
+        },
+        "name": {
+          "type": "string",
+          "from": "metadata.name"
+        },
+        "namespace": {
+          "type": "string",
+          "from": "metadata.namespace"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "metadata.creationTimestamp"
+        },
+        "labels": {
+          "type": "json",
+          "from": "metadata.labels"
+        },
+        "phase": {
+          "type": "string",
+          "from": "status.phase"
+        },
+        "started_at": {
+          "type": "timestamp",
+          "from": "status.startedAt"
+        },
+        "finished_at": {
+          "type": "timestamp",
+          "from": "status.finishedAt"
+        },
+        "progress": {
+          "type": "string",
+          "from": "status.progress"
+        },
+        "message": {
+          "type": "string",
+          "from": "status.message"
+        },
+        "estimated_duration": {
+          "type": "integer",
+          "from": "status.estimatedDuration"
+        },
+        "resources_duration": {
+          "type": "json",
+          "from": "status.resourcesDuration"
+        },
+        "workflow_template": {
+          "type": "string",
+          "from": "spec.workflowTemplateRef.name"
+        },
+        "entrypoint": {
+          "type": "string",
+          "from": "spec.entrypoint"
+        }
+      }
+    },
+    {
+      "name": "workflow_templates",
+      "request": {
+        "path": "/workflow-templates/{{ vars.ns | urlencode }}"
+      },
+      "columns": {
+        "uid": {
+          "type": "string",
+          "from": "metadata.uid"
+        },
+        "name": {
+          "type": "string",
+          "from": "metadata.name"
+        },
+        "namespace": {
+          "type": "string",
+          "from": "metadata.namespace"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "metadata.creationTimestamp"
+        },
+        "labels": {
+          "type": "json",
+          "from": "metadata.labels"
+        },
+        "entrypoint": {
+          "type": "string",
+          "from": "spec.entrypoint"
+        },
+        "arguments": {
+          "type": "json",
+          "from": "spec.arguments"
+        },
+        "templates": {
+          "type": "json",
+          "from": "spec.templates"
+        }
+      }
+    },
+    {
+      "name": "cron_workflows",
+      "request": {
+        "path": "/cron-workflows/{{ vars.ns | urlencode }}"
+      },
+      "columns": {
+        "uid": {
+          "type": "string",
+          "from": "metadata.uid"
+        },
+        "name": {
+          "type": "string",
+          "from": "metadata.name"
+        },
+        "namespace": {
+          "type": "string",
+          "from": "metadata.namespace"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "metadata.creationTimestamp"
+        },
+        "labels": {
+          "type": "json",
+          "from": "metadata.labels"
+        },
+        "schedule": {
+          "type": "string",
+          "value": "{{ record.spec.schedule ?? (record.spec.schedules | join(', ')) }}"
+        },
+        "timezone": {
+          "type": "string",
+          "from": "spec.timezone"
+        },
+        "suspend": {
+          "type": "boolean",
+          "from": "spec.suspend"
+        },
+        "concurrency_policy": {
+          "type": "string",
+          "from": "spec.concurrencyPolicy"
+        },
+        "workflow_template": {
+          "type": "string",
+          "from": "spec.workflowSpec.workflowTemplateRef.name"
+        },
+        "last_scheduled_time": {
+          "type": "timestamp",
+          "from": "status.lastScheduledTime"
+        },
+        "active": {
+          "type": "json",
+          "from": "status.active"
+        },
+        "succeeded": {
+          "type": "integer",
+          "from": "status.succeeded"
+        },
+        "failed": {
+          "type": "integer",
+          "from": "status.failed"
+        }
+      }
+    },
+    {
+      "name": "archived_workflows",
+      "enabled": "{{ config.include_archived == true }}",
+      "request": {
+        "path": "/archived-workflows",
+        "query": {
+          "namespace": "{{ vars.ns }}"
+        }
+      },
+      "columns": {
+        "uid": {
+          "type": "string",
+          "from": "metadata.uid"
+        },
+        "name": {
+          "type": "string",
+          "from": "metadata.name"
+        },
+        "namespace": {
+          "type": "string",
+          "from": "metadata.namespace"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "metadata.creationTimestamp"
+        },
+        "labels": {
+          "type": "json",
+          "from": "metadata.labels"
+        },
+        "phase": {
+          "type": "string",
+          "from": "status.phase"
+        },
+        "started_at": {
+          "type": "timestamp",
+          "from": "status.startedAt"
+        },
+        "finished_at": {
+          "type": "timestamp",
+          "from": "status.finishedAt"
+        },
+        "progress": {
+          "type": "string",
+          "from": "status.progress"
+        },
+        "message": {
+          "type": "string",
+          "from": "status.message"
+        },
+        "estimated_duration": {
+          "type": "integer",
+          "from": "status.estimatedDuration"
+        },
+        "resources_duration": {
+          "type": "json",
+          "from": "status.resourcesDuration"
+        },
+        "workflow_template": {
+          "type": "string",
+          "from": "spec.workflowTemplateRef.name"
+        },
+        "entrypoint": {
+          "type": "string",
+          "from": "spec.entrypoint"
+        }
+      }
+    }
+  ]
+}

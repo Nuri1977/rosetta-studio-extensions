@@ -1,0 +1,290 @@
+{
+  "inlet": 1,
+  "type": "source-temporal",
+  "displayName": "Temporal",
+  "description": "Reads the namespaces, workflow executions and schedules of a Temporal service or Temporal Cloud namespace.",
+  "icon": {
+    "badge": "TP",
+    "color": "#141414"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-temporal",
+  "spec": {
+    "type": "object",
+    "title": "Temporal",
+    "required": [
+      "url",
+      "namespace"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "HTTP API address",
+        "description": "The address of the Temporal frontend's HTTP API (port 7243 by default), such as https://temporal.example.com:7243, or a Temporal Cloud namespace endpoint.",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "A Temporal Cloud API key, or a bearer token your server accepts. Leave empty for a server without sign-in.",
+        "secret": true,
+        "order": 1
+      },
+      "namespace": {
+        "type": "string",
+        "title": "Namespace",
+        "description": "The namespace whose workflows and schedules are read, such as default or payments.abc12.",
+        "order": 2
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Workflows from",
+        "format": "date",
+        "description": "The first sync reads workflows that started on or after this day. Leave empty for all.",
+        "order": 3
+      },
+      "lookback_days": {
+        "type": "integer",
+        "title": "Look back (days)",
+        "description": "Each sync reads workflows that started this many days before the last one saved again, so ones that were running are updated when they close.",
+        "default": 1,
+        "order": 4
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)(/api/v1)?/*$', 1) }}",
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "ns": "{{ (config.namespace ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the Temporal HTTP API address, starting with http:// or https://."
+    },
+    {
+      "when": "{{ not vars.ns }}",
+      "message": "Enter the namespace to read."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/api/v1",
+    "headers": {
+      "authorization": "{{ if(vars.key, concat('Bearer ', vars.key), null) }}",
+      "temporal-namespace": "{{ vars.ns }}"
+    },
+    "auth": {
+      "type": "none"
+    },
+    "error": [
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/namespaces/{{ vars.ns | urlencode }}"
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "Temporal refused the API key ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 403,
+        "message": "The key may not read that namespace ({{ error ?? 'forbidden' }})."
+      },
+      {
+        "status": 404,
+        "message": "No Temporal HTTP API, or no such namespace, at that address."
+      }
+    ],
+    "success": "Connected to Temporal; namespace {{ response.namespaceInfo.name }} is {{ response.namespaceInfo.state | replace('NAMESPACE_STATE_', '') | lower }}."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "token",
+      "token": "{{ response.nextPageToken }}",
+      "stop": "{{ not response.nextPageToken }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "namespaces",
+      "request": {
+        "path": "/namespaces",
+        "query": {
+          "pageSize": 100,
+          "nextPageToken": "{{ page.token }}"
+        }
+      },
+      "records": "namespaces",
+      "primaryKey": "id",
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "namespaceInfo.id"
+        },
+        "name": {
+          "type": "string",
+          "from": "namespaceInfo.name"
+        },
+        "state": {
+          "type": "string",
+          "value": "{{ record.namespaceInfo.state | replace('NAMESPACE_STATE_', '') }}"
+        },
+        "description": {
+          "type": "string",
+          "from": "namespaceInfo.description"
+        },
+        "owner_email": {
+          "type": "string",
+          "from": "namespaceInfo.ownerEmail"
+        },
+        "retention": {
+          "type": "string",
+          "from": "config.workflowExecutionRetentionTtl"
+        },
+        "is_global": {
+          "type": "boolean",
+          "from": "isGlobalNamespace"
+        },
+        "active_cluster": {
+          "type": "string",
+          "from": "replicationConfig.activeClusterName"
+        },
+        "capabilities": {
+          "type": "json",
+          "from": "namespaceInfo.capabilities"
+        }
+      }
+    },
+    {
+      "name": "workflows",
+      "request": {
+        "path": "/namespaces/{{ vars.ns | urlencode }}/workflows",
+        "query": {
+          "pageSize": 100,
+          "nextPageToken": "{{ page.token }}",
+          "query": "{{ start and concat('StartTime >= \"', start | iso, '\" ORDER BY StartTime ASC') or null }}"
+        }
+      },
+      "records": "executions",
+      "primaryKey": [
+        "workflow_id",
+        "run_id"
+      ],
+      "incremental": {
+        "cursor": "start_time",
+        "start": "{{ config.start_date or null }}",
+        "lookback": "{{ config.lookback_days ?? 1 }}d"
+      },
+      "columns": {
+        "workflow_id": {
+          "type": "string",
+          "from": "execution.workflowId"
+        },
+        "run_id": {
+          "type": "string",
+          "from": "execution.runId"
+        },
+        "workflow_type": {
+          "type": "string",
+          "from": "type.name"
+        },
+        "status": {
+          "type": "string",
+          "value": "{{ record.status | replace('WORKFLOW_EXECUTION_STATUS_', '') }}"
+        },
+        "start_time": {
+          "type": "timestamp",
+          "from": "startTime"
+        },
+        "close_time": {
+          "type": "timestamp",
+          "from": "closeTime"
+        },
+        "execution_time": {
+          "type": "timestamp",
+          "from": "executionTime"
+        },
+        "task_queue": {
+          "type": "string",
+          "from": "taskQueue"
+        },
+        "history_length": {
+          "type": "integer",
+          "value": "{{ record.historyLength | int }}"
+        },
+        "history_size_bytes": {
+          "type": "integer",
+          "value": "{{ record.historySizeBytes | int }}"
+        },
+        "state_transition_count": {
+          "type": "integer",
+          "value": "{{ record.stateTransitionCount | int }}"
+        },
+        "parent_workflow_id": {
+          "type": "string",
+          "from": "parentExecution.workflowId"
+        },
+        "root_workflow_id": {
+          "type": "string",
+          "from": "rootExecution.workflowId"
+        },
+        "memo": {
+          "type": "json",
+          "from": "memo.fields"
+        },
+        "search_attributes": {
+          "type": "json",
+          "from": "searchAttributes.indexedFields"
+        }
+      }
+    },
+    {
+      "name": "schedules",
+      "request": {
+        "path": "/namespaces/{{ vars.ns | urlencode }}/schedules",
+        "query": {
+          "maximumPageSize": 100,
+          "nextPageToken": "{{ page.token }}"
+        }
+      },
+      "records": "schedules",
+      "primaryKey": "schedule_id",
+      "columns": {
+        "schedule_id": {
+          "type": "string",
+          "from": "scheduleId"
+        },
+        "workflow_type": {
+          "type": "string",
+          "from": "info.workflowType.name"
+        },
+        "paused": {
+          "type": "boolean",
+          "from": "info.paused"
+        },
+        "notes": {
+          "type": "string",
+          "from": "info.notes"
+        },
+        "spec": {
+          "type": "json",
+          "from": "info.spec"
+        },
+        "recent_actions": {
+          "type": "json",
+          "from": "info.recentActions"
+        },
+        "future_action_times": {
+          "type": "json",
+          "from": "info.futureActionTimes"
+        },
+        "memo": {
+          "type": "json",
+          "from": "memo.fields"
+        }
+      }
+    }
+  ]
+}

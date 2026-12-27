@@ -1,0 +1,251 @@
+{
+  "inlet": 1,
+  "type": "source-apache-airflow",
+  "displayName": "Apache Airflow",
+  "description": "Reads the DAGs, DAG runs, task instances, pools and import errors of an Apache Airflow deployment.",
+  "icon": {
+    "badge": "AF",
+    "color": "#017cee"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-apache-airflow",
+  "spec": {
+    "type": "object",
+    "title": "Apache Airflow",
+    "required": [
+      "url",
+      "username",
+      "password"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Airflow address",
+        "description": "The address of the Airflow webserver, such as https://airflow.example.com.",
+        "order": 0
+      },
+      "username": {
+        "type": "string",
+        "title": "User name",
+        "description": "An Airflow user. The API must allow basic sign-in (auth_backends includes airflow.api.auth.backend.basic_auth).",
+        "order": 1
+      },
+      "password": {
+        "type": "string",
+        "title": "Password",
+        "description": "That user's password.",
+        "secret": true,
+        "order": 2
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Runs from",
+        "format": "date",
+        "description": "The first sync reads DAG runs and task instances that started on or after this day. Leave empty for all.",
+        "order": 3
+      },
+      "lookback_days": {
+        "type": "integer",
+        "title": "Look back (days)",
+        "description": "Each sync reads runs and task instances that started this many days before the last one saved again, to catch runs that finished since.",
+        "default": 2,
+        "order": 4
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)(/api(/v1)?)?/*$', 1) }}",
+    "user": "{{ (config.username ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the Airflow address, starting with http:// or https://."
+    },
+    {
+      "when": "{{ not vars.user }}",
+      "message": "Enter an Airflow user name and password."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/api/v1",
+    "auth": {
+      "type": "basic",
+      "username": "{{ vars.user }}",
+      "password": "{{ config.password ?? '' }}"
+    },
+    "error": [
+      "{{ response.detail }}",
+      "{{ response.title }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/dags",
+      "query": {
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "Airflow refused the sign-in ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 403,
+        "message": "The user may not read DAGs ({{ error ?? 'forbidden' }})."
+      },
+      {
+        "status": 404,
+        "message": "No Airflow stable REST API (/api/v1) at that address."
+      }
+    ],
+    "success": "Signed in to Airflow; {{ response.total_entries }} DAGs."
+  },
+  "defaults": {
+    "request": {
+      "query": {
+        "limit": 100,
+        "offset": "{{ page.offset }}"
+      }
+    },
+    "paginate": {
+      "type": "offset",
+      "size": 100
+    }
+  },
+  "templates": {
+    "runs": {
+      "incremental": {
+        "cursor": "start_date",
+        "start": "{{ config.start_date or null }}",
+        "lookback": "{{ config.lookback_days ?? 2 }}d"
+      }
+    }
+  },
+  "streams": [
+    {
+      "name": "dags",
+      "request": {
+        "path": "/dags"
+      },
+      "records": "dags",
+      "primaryKey": "dag_id",
+      "columns": {
+        "dag_id": "string",
+        "dag_display_name": "string",
+        "description": "string",
+        "is_paused": "boolean",
+        "is_active": "boolean",
+        "has_import_errors": "boolean",
+        "fileloc": "string",
+        "owners": "json",
+        "tags": "json",
+        "schedule_interval": "json",
+        "timetable_description": "string",
+        "max_active_runs": "integer",
+        "max_active_tasks": "integer",
+        "next_dagrun": "timestamp",
+        "last_parsed_time": "timestamp"
+      }
+    },
+    {
+      "name": "dag_runs",
+      "use": "runs",
+      "request": {
+        "path": "/dags/~/dagRuns",
+        "query": {
+          "order_by": "start_date",
+          "start_date_gte": "{{ start | iso }}"
+        }
+      },
+      "records": "dag_runs",
+      "primaryKey": [
+        "dag_id",
+        "dag_run_id"
+      ],
+      "columns": {
+        "dag_id": "string",
+        "dag_run_id": "string",
+        "run_type": "string",
+        "state": "string",
+        "logical_date": "timestamp",
+        "start_date": "timestamp",
+        "end_date": "timestamp",
+        "data_interval_start": "timestamp",
+        "data_interval_end": "timestamp",
+        "last_scheduling_decision": "timestamp",
+        "external_trigger": "boolean",
+        "conf": "json",
+        "note": "string"
+      }
+    },
+    {
+      "name": "task_instances",
+      "use": "runs",
+      "request": {
+        "path": "/dags/~/dagRuns/~/taskInstances",
+        "query": {
+          "start_date_gte": "{{ start | iso }}"
+        }
+      },
+      "records": "task_instances",
+      "primaryKey": [
+        "dag_id",
+        "dag_run_id",
+        "task_id",
+        "map_index"
+      ],
+      "columns": {
+        "dag_id": "string",
+        "dag_run_id": "string",
+        "task_id": "string",
+        "map_index": "integer",
+        "state": "string",
+        "try_number": "integer",
+        "max_tries": "integer",
+        "operator": "string",
+        "start_date": "timestamp",
+        "end_date": "timestamp",
+        "duration": "number",
+        "queued_when": "timestamp",
+        "hostname": "string",
+        "pool": "string",
+        "queue": "string",
+        "priority_weight": "integer"
+      }
+    },
+    {
+      "name": "pools",
+      "request": {
+        "path": "/pools"
+      },
+      "records": "pools",
+      "primaryKey": "name",
+      "columns": {
+        "name": "string",
+        "slots": "integer",
+        "occupied_slots": "integer",
+        "running_slots": "integer",
+        "queued_slots": "integer",
+        "deferred_slots": "integer",
+        "open_slots": "integer",
+        "include_deferred": "boolean",
+        "description": "string"
+      }
+    },
+    {
+      "name": "import_errors",
+      "request": {
+        "path": "/importErrors"
+      },
+      "records": "import_errors",
+      "primaryKey": "import_error_id",
+      "columns": {
+        "import_error_id": "integer",
+        "filename": "string",
+        "timestamp": "timestamp",
+        "stack_trace": "string"
+      }
+    }
+  ]
+}
