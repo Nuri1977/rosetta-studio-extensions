@@ -1,0 +1,295 @@
+{
+  "inlet": 1,
+  "type": "source-solidtime",
+  "displayName": "Solidtime",
+  "description": "Reads the organizations, members, clients, projects, tasks, tags and time entries of Solidtime, cloud or self-hosted.",
+  "icon": {
+    "badge": "SO",
+    "color": "#2563eb"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-solidtime",
+  "spec": {
+    "type": "object",
+    "title": "Solidtime",
+    "required": [
+      "token"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Solidtime address",
+        "description": "https://app.solidtime.io for Solidtime Cloud, or the address of your own Solidtime server.",
+        "default": "https://app.solidtime.io",
+        "order": 0
+      },
+      "token": {
+        "type": "string",
+        "title": "API token",
+        "description": "A personal API token from your Solidtime profile (Profile → API Tokens).",
+        "secret": true,
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "How far back to read time entries on the first sync, such as 2026-01-01. Leave empty for every entry.",
+        "order": 2
+      },
+      "lookback_days": {
+        "type": "integer",
+        "title": "Lookback days",
+        "description": "How many days before the last read time entry to read again, to catch entries edited later.",
+        "default": 7,
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ ((config.url ?? '') | trim | match('^(https?://.*?)(/api/v1)?/*$', 1)) or 'https://app.solidtime.io' }}",
+    "token": "{{ (config.token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Enter a Solidtime API token."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/api/v1",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/users/me"
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "Solidtime refused the token ({{ error ?? \"Unauthenticated.\" }}); make a new API token in your profile."
+      },
+      {
+        "status": 404,
+        "message": "No Solidtime API at that address."
+      }
+    ],
+    "success": "Signed in to Solidtime as {{ response.data.name ?? \"\" }}."
+  },
+  "defaults": {
+    "primaryKey": "id"
+  },
+  "streams": [
+    {
+      "name": "organizations",
+      "request": {
+        "path": "/users/me/memberships"
+      },
+      "records": "data",
+      "paginate": {
+        "type": "none"
+      },
+      "primaryKey": "organization_id",
+      "columns": {
+        "organization_id": {
+          "type": "string",
+          "from": "organization.id"
+        },
+        "name": {
+          "type": "string",
+          "from": "organization.name"
+        },
+        "currency": {
+          "type": "string",
+          "from": "organization.currency"
+        },
+        "membership_id": {
+          "type": "string",
+          "from": "id"
+        },
+        "role": "string"
+      }
+    },
+    {
+      "name": "members",
+      "slices": {
+        "type": "parent",
+        "stream": "organizations"
+      },
+      "request": {
+        "path": "/organizations/{{ slice.parent.organization_id }}/members"
+      },
+      "records": "data",
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response.links.next }}"
+      },
+      "columns": {
+        "id": "string",
+        "organization_id": {
+          "type": "string",
+          "value": "{{ slice.parent.organization_id }}"
+        },
+        "user_id": "string",
+        "name": "string",
+        "email": "string",
+        "role": "string",
+        "is_placeholder": "boolean",
+        "billable_rate": "integer"
+      }
+    },
+    {
+      "name": "clients",
+      "slices": {
+        "type": "parent",
+        "stream": "organizations"
+      },
+      "request": {
+        "path": "/organizations/{{ slice.parent.organization_id }}/clients"
+      },
+      "records": "data",
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response.links.next }}"
+      },
+      "columns": {
+        "id": "string",
+        "organization_id": {
+          "type": "string",
+          "value": "{{ slice.parent.organization_id }}"
+        },
+        "name": "string",
+        "is_archived": "boolean",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "projects",
+      "slices": {
+        "type": "parent",
+        "stream": "organizations"
+      },
+      "request": {
+        "path": "/organizations/{{ slice.parent.organization_id }}/projects"
+      },
+      "records": "data",
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response.links.next }}"
+      },
+      "columns": {
+        "id": "string",
+        "organization_id": {
+          "type": "string",
+          "value": "{{ slice.parent.organization_id }}"
+        },
+        "name": "string",
+        "color": "string",
+        "client_id": "string",
+        "is_archived": "boolean",
+        "is_billable": "boolean",
+        "is_public": "boolean",
+        "billable_rate": "integer",
+        "estimated_time": "integer",
+        "spent_time": "integer"
+      }
+    },
+    {
+      "name": "tasks",
+      "slices": {
+        "type": "parent",
+        "stream": "organizations"
+      },
+      "request": {
+        "path": "/organizations/{{ slice.parent.organization_id }}/tasks"
+      },
+      "records": "data",
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response.links.next }}"
+      },
+      "columns": {
+        "id": "string",
+        "organization_id": {
+          "type": "string",
+          "value": "{{ slice.parent.organization_id }}"
+        },
+        "name": "string",
+        "project_id": "string",
+        "is_done": "boolean",
+        "estimated_time": "integer",
+        "spent_time": "integer",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "tags",
+      "slices": {
+        "type": "parent",
+        "stream": "organizations"
+      },
+      "request": {
+        "path": "/organizations/{{ slice.parent.organization_id }}/tags"
+      },
+      "records": "data",
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response.links.next }}"
+      },
+      "columns": {
+        "id": "string",
+        "organization_id": {
+          "type": "string",
+          "value": "{{ slice.parent.organization_id }}"
+        },
+        "name": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "time_entries",
+      "slices": {
+        "type": "parent",
+        "stream": "organizations"
+      },
+      "request": {
+        "path": "/organizations/{{ slice.parent.organization_id }}/time-entries",
+        "query": {
+          "limit": 500,
+          "offset": "{{ page.offset }}",
+          "start": "{{ if(start, concat(start | iso | match('^(.{19})', 1), 'Z'), null) }}"
+        }
+      },
+      "records": "data",
+      "paginate": {
+        "type": "offset",
+        "size": 500
+      },
+      "incremental": {
+        "cursor": "start",
+        "start": "{{ config.start_date }}",
+        "lookback": "{{ config.lookback_days ?? 7 }}d"
+      },
+      "columns": {
+        "id": "string",
+        "organization_id": "string",
+        "user_id": "string",
+        "project_id": "string",
+        "task_id": "string",
+        "description": "string",
+        "start": "timestamp",
+        "end": "timestamp",
+        "duration": "integer",
+        "billable": "boolean",
+        "tags": "json"
+      }
+    }
+  ]
+}

@@ -1,0 +1,209 @@
+{
+  "inlet": 1,
+  "type": "source-powerdns",
+  "displayName": "PowerDNS",
+  "description": "Reads the servers, zones, record sets, DNSSEC keys and statistics of a PowerDNS Authoritative Server.",
+  "icon": {
+    "badge": "PD",
+    "color": "#333d4f"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-powerdns",
+  "spec": {
+    "type": "object",
+    "title": "PowerDNS",
+    "required": [
+      "url",
+      "api_key"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "API address",
+        "description": "The address of the PowerDNS web server, such as http://ns1.example.com:8081.",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "The api-key set in pdns.conf.",
+        "secret": true,
+        "order": 1
+      },
+      "server_id": {
+        "type": "string",
+        "title": "Server ID",
+        "description": "The server to read; PowerDNS calls its own server localhost.",
+        "default": "localhost",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)(/api(/v1)?)?/*$', 1) }}",
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "server": "{{ ((config.server_id ?? '') | trim) or 'localhost' }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the PowerDNS API address, starting with http:// or https://."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Enter the PowerDNS API key."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/api/v1",
+    "auth": {
+      "type": "header",
+      "name": "X-API-Key",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/servers/{{ vars.server | urlencode }}"
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "PowerDNS refused the API key; check the api-key in pdns.conf."
+      },
+      {
+        "status": 404,
+        "message": "PowerDNS has no server {{ vars.server }} at that address ({{ error ?? \"not found\" }})."
+      }
+    ],
+    "success": "Connected to PowerDNS {{ response.daemon_type ?? \"\" }} {{ response.version ?? \"\" }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "paginate": {
+      "type": "none"
+    },
+    "records": ""
+  },
+  "streams": [
+    {
+      "name": "servers",
+      "request": {
+        "path": "/servers"
+      },
+      "columns": {
+        "id": "string",
+        "daemon_type": "string",
+        "version": "string",
+        "url": "string"
+      }
+    },
+    {
+      "name": "zones",
+      "request": {
+        "path": "/servers/{{ vars.server | urlencode }}/zones"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "kind": "string",
+        "serial": "integer",
+        "notified_serial": "integer",
+        "edited_serial": "integer",
+        "masters": "json",
+        "dnssec": "boolean",
+        "nsec3param": "string",
+        "nsec3narrow": "boolean",
+        "presigned": "boolean",
+        "soa_edit": "string",
+        "soa_edit_api": "string",
+        "api_rectify": "boolean",
+        "account": "string",
+        "catalog": "string",
+        "last_check": "integer"
+      }
+    },
+    {
+      "name": "record_sets",
+      "slices": {
+        "type": "parent",
+        "stream": "zones"
+      },
+      "request": {
+        "path": "/servers/{{ vars.server | urlencode }}/zones/{{ slice.parent.id | urlencode }}",
+        "query": {
+          "rrsets": "true"
+        }
+      },
+      "records": "rrsets",
+      "primaryKey": [
+        "zone_id",
+        "name",
+        "type"
+      ],
+      "columns": {
+        "zone_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "name": "string",
+        "type": "string",
+        "ttl": "integer",
+        "records": "json",
+        "comments": "json"
+      }
+    },
+    {
+      "name": "cryptokeys",
+      "slices": {
+        "type": "parent",
+        "stream": "zones",
+        "where": "{{ record.dnssec }}"
+      },
+      "request": {
+        "path": "/servers/{{ vars.server | urlencode }}/zones/{{ slice.parent.id | urlencode }}/cryptokeys"
+      },
+      "primaryKey": [
+        "zone_id",
+        "id"
+      ],
+      "columns": {
+        "zone_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "id": "integer",
+        "keytype": "string",
+        "active": "boolean",
+        "published": "boolean",
+        "algorithm": "string",
+        "bits": "integer",
+        "flags": "integer",
+        "dnskey": "string",
+        "ds": "json",
+        "cds": "json"
+      }
+    },
+    {
+      "name": "statistics",
+      "request": {
+        "path": "/servers/{{ vars.server | urlencode }}/statistics"
+      },
+      "primaryKey": "name",
+      "columns": {
+        "name": "string",
+        "type": "string",
+        "value": {
+          "type": "string",
+          "value": "{{ if(record.type == 'StatisticItem', record.value, null) }}"
+        },
+        "values": {
+          "type": "json",
+          "value": "{{ if(record.type == 'StatisticItem', null, record.value) }}"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-zabbix",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Zabbix",
+  "description": "A Zabbix source for Rosetta Inlet: reads the host groups, hosts, triggers, current problems, events, maintenance periods and users of a Zabbix server, 6.4 or later.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

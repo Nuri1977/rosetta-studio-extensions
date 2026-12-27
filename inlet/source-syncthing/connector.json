@@ -1,0 +1,334 @@
+{
+  "inlet": 1,
+  "type": "source-syncthing",
+  "displayName": "Syncthing",
+  "description": "Reads the folders, devices, folder status, connections and statistics of a Syncthing instance.",
+  "icon": {
+    "badge": "ST",
+    "color": "#0891d1"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-syncthing",
+  "spec": {
+    "type": "object",
+    "title": "Syncthing",
+    "required": [
+      "url",
+      "api_key"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "GUI address",
+        "description": "The address of the Syncthing web GUI, such as http://127.0.0.1:8384.",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "The API key from Actions → Settings → General in the Syncthing GUI.",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)(/rest)?/*$', 1) }}",
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the Syncthing GUI address, starting with http:// or https://."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Enter the Syncthing API key."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/rest",
+    "auth": {
+      "type": "header",
+      "name": "X-API-Key",
+      "value": "{{ vars.key }}"
+    }
+  },
+  "check": {
+    "request": {
+      "path": "/system/version"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Syncthing refused the API key; copy it again from Actions → Settings → General."
+      },
+      {
+        "status": 404,
+        "message": "No Syncthing REST API at that address."
+      }
+    ],
+    "success": "Connected to Syncthing {{ response.version ?? \"\" }} on {{ response.os ?? \"\" }}."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "records": ""
+  },
+  "streams": [
+    {
+      "name": "folders",
+      "request": {
+        "path": "/config/folders"
+      },
+      "primaryKey": "id",
+      "columns": {
+        "id": "string",
+        "label": "string",
+        "path": "string",
+        "type": "string",
+        "filesystem_type": {
+          "type": "string",
+          "from": "filesystemType"
+        },
+        "paused": "boolean",
+        "rescan_interval_s": {
+          "type": "integer",
+          "from": "rescanIntervalS"
+        },
+        "fs_watcher_enabled": {
+          "type": "boolean",
+          "from": "fsWatcherEnabled"
+        },
+        "ignore_perms": {
+          "type": "boolean",
+          "from": "ignorePerms"
+        },
+        "auto_normalize": {
+          "type": "boolean",
+          "from": "autoNormalize"
+        },
+        "versioning": "json",
+        "devices": "json"
+      }
+    },
+    {
+      "name": "devices",
+      "request": {
+        "path": "/config/devices"
+      },
+      "primaryKey": "device_id",
+      "columns": {
+        "device_id": {
+          "type": "string",
+          "from": "deviceID"
+        },
+        "name": "string",
+        "addresses": "json",
+        "compression": "string",
+        "introducer": "boolean",
+        "introduced_by": {
+          "type": "string",
+          "from": "introducedBy"
+        },
+        "paused": "boolean",
+        "auto_accept_folders": {
+          "type": "boolean",
+          "from": "autoAcceptFolders"
+        },
+        "untrusted": "boolean",
+        "max_send_kbps": {
+          "type": "integer",
+          "from": "maxSendKbps"
+        },
+        "max_recv_kbps": {
+          "type": "integer",
+          "from": "maxRecvKbps"
+        },
+        "allowed_networks": {
+          "type": "json",
+          "from": "allowedNetworks"
+        }
+      }
+    },
+    {
+      "name": "folder_status",
+      "slices": {
+        "type": "parent",
+        "stream": "folders"
+      },
+      "request": {
+        "path": "/db/status",
+        "query": {
+          "folder": "{{ slice.parent.id }}"
+        }
+      },
+      "primaryKey": "folder_id",
+      "columns": {
+        "folder_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "state": "string",
+        "state_changed": {
+          "type": "timestamp",
+          "from": "stateChanged"
+        },
+        "error": "string",
+        "errors": "integer",
+        "pull_errors": {
+          "type": "integer",
+          "from": "pullErrors"
+        },
+        "global_bytes": {
+          "type": "integer",
+          "from": "globalBytes"
+        },
+        "global_files": {
+          "type": "integer",
+          "from": "globalFiles"
+        },
+        "global_directories": {
+          "type": "integer",
+          "from": "globalDirectories"
+        },
+        "global_deleted": {
+          "type": "integer",
+          "from": "globalDeleted"
+        },
+        "local_bytes": {
+          "type": "integer",
+          "from": "localBytes"
+        },
+        "local_files": {
+          "type": "integer",
+          "from": "localFiles"
+        },
+        "local_directories": {
+          "type": "integer",
+          "from": "localDirectories"
+        },
+        "in_sync_bytes": {
+          "type": "integer",
+          "from": "inSyncBytes"
+        },
+        "in_sync_files": {
+          "type": "integer",
+          "from": "inSyncFiles"
+        },
+        "need_bytes": {
+          "type": "integer",
+          "from": "needBytes"
+        },
+        "need_files": {
+          "type": "integer",
+          "from": "needFiles"
+        },
+        "need_deletes": {
+          "type": "integer",
+          "from": "needDeletes"
+        },
+        "receive_only_changed_files": {
+          "type": "integer",
+          "from": "receiveOnlyChangedFiles"
+        },
+        "sequence": "integer",
+        "version": "integer"
+      }
+    },
+    {
+      "name": "connections",
+      "request": {
+        "path": "/system/connections"
+      },
+      "records": "{{ toRows(response.connections, 'deviceID') }}",
+      "primaryKey": "device_id",
+      "columns": {
+        "device_id": {
+          "type": "string",
+          "from": "deviceID"
+        },
+        "connected": "boolean",
+        "paused": "boolean",
+        "address": "string",
+        "type": "string",
+        "is_local": {
+          "type": "boolean",
+          "from": "isLocal"
+        },
+        "crypto": "string",
+        "client_version": {
+          "type": "string",
+          "from": "clientVersion"
+        },
+        "started_at": {
+          "type": "timestamp",
+          "from": "startedAt"
+        },
+        "in_bytes_total": {
+          "type": "integer",
+          "from": "inBytesTotal"
+        },
+        "out_bytes_total": {
+          "type": "integer",
+          "from": "outBytesTotal"
+        }
+      }
+    },
+    {
+      "name": "device_stats",
+      "request": {
+        "path": "/stats/device"
+      },
+      "records": "{{ toRows(response, 'deviceID') }}",
+      "primaryKey": "device_id",
+      "columns": {
+        "device_id": {
+          "type": "string",
+          "from": "deviceID"
+        },
+        "last_seen": {
+          "type": "timestamp",
+          "from": "lastSeen"
+        },
+        "last_connection_duration_s": {
+          "type": "number",
+          "from": "lastConnectionDurationS"
+        }
+      }
+    },
+    {
+      "name": "folder_stats",
+      "request": {
+        "path": "/stats/folder"
+      },
+      "records": "{{ toRows(response, 'id') }}",
+      "primaryKey": "folder_id",
+      "columns": {
+        "folder_id": {
+          "type": "string",
+          "from": "id"
+        },
+        "last_scan": {
+          "type": "timestamp",
+          "from": "lastScan"
+        },
+        "last_file_at": {
+          "type": "timestamp",
+          "from": "lastFile.at"
+        },
+        "last_file_name": {
+          "type": "string",
+          "from": "lastFile.filename"
+        },
+        "last_file_deleted": {
+          "type": "boolean",
+          "from": "lastFile.deleted"
+        }
+      }
+    }
+  ]
+}
