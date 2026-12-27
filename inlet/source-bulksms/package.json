@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-bulksms",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: BulkSMS",
+  "description": "A BulkSMS source for Rosetta Inlet: reads the profile, blocked numbers and sent and received messages of a BulkSMS account.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
