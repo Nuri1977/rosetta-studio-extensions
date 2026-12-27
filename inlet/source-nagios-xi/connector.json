@@ -1,0 +1,290 @@
+{
+  "inlet": 1,
+  "type": "source-nagios-xi",
+  "displayName": "Nagios XI",
+  "description": "Reads the host and service status, state history, comments and downtimes of a Nagios XI server.",
+  "icon": {
+    "badge": "NX",
+    "color": "#4b4b4b"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-nagios-xi",
+  "spec": {
+    "type": "object",
+    "title": "Nagios XI",
+    "required": [
+      "url",
+      "api_key"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Nagios XI address",
+        "description": "The address of your Nagios XI server, such as https://nagios.example.com/nagiosxi.",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "The API key of a Nagios XI user with API access: the user menu → My Account → API Key.",
+        "secret": true,
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read state history from this date on in the first sync, such as 2026-01-01. Leave empty for the last 30 days.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "base": "{{ (config.url ?? '') | trim | replace('/api/v1', '') | match('^(https?://[^/?#]+(/[^?#]*[^/?#])?)/*$', 1) }}",
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.base }}",
+      "message": "Fill in the address of your Nagios XI server, such as https://nagios.example.com/nagiosxi."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste the API key from My Account → API Key."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base + if(vars.base | matches('/nagiosxi$'), '', '/nagiosxi') }}/api/v1",
+    "auth": {
+      "type": "query",
+      "name": "apikey",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.error }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/objects/hoststatus"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Nagios XI refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "fail": [
+      {
+        "when": "{{ response.error }}",
+        "message": "Nagios XI refused the API key ({{ response.error }})."
+      }
+    ],
+    "success": "Connected to Nagios XI at {{ vars.base }} ({{ response.recordcount }} hosts)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "host_status",
+      "primaryKey": "host_object_id",
+      "records": "hoststatus",
+      "request": {
+        "path": "/objects/hoststatus"
+      },
+      "columns": {
+        "host_object_id": "integer",
+        "host_name": "string",
+        "display_name": "string",
+        "address": "string",
+        "current_state": "integer",
+        "state_type": "integer",
+        "output": "string",
+        "current_check_attempt": "integer",
+        "max_check_attempts": "integer",
+        "problem_has_been_acknowledged": {
+          "type": "boolean",
+          "value": "{{ record.problem_has_been_acknowledged == '1' or record.problem_has_been_acknowledged == 1 }}"
+        },
+        "scheduled_downtime_depth": "integer",
+        "is_flapping": {
+          "type": "boolean",
+          "value": "{{ record.is_flapping == '1' or record.is_flapping == 1 }}"
+        },
+        "last_check": {
+          "type": "string",
+          "from": "last_check"
+        },
+        "next_check": {
+          "type": "string",
+          "from": "next_check"
+        },
+        "last_state_change": {
+          "type": "string",
+          "from": "last_state_change"
+        },
+        "status_update_time": {
+          "type": "string",
+          "from": "status_update_time"
+        }
+      }
+    },
+    {
+      "name": "service_status",
+      "primaryKey": "service_object_id",
+      "records": "servicestatus",
+      "request": {
+        "path": "/objects/servicestatus"
+      },
+      "columns": {
+        "service_object_id": "integer",
+        "host_object_id": "integer",
+        "host_name": "string",
+        "service_description": "string",
+        "display_name": "string",
+        "current_state": "integer",
+        "state_type": "integer",
+        "output": "string",
+        "current_check_attempt": "integer",
+        "max_check_attempts": "integer",
+        "problem_has_been_acknowledged": {
+          "type": "boolean",
+          "value": "{{ record.problem_has_been_acknowledged == '1' or record.problem_has_been_acknowledged == 1 }}"
+        },
+        "scheduled_downtime_depth": "integer",
+        "is_flapping": {
+          "type": "boolean",
+          "value": "{{ record.is_flapping == '1' or record.is_flapping == 1 }}"
+        },
+        "last_check": {
+          "type": "string",
+          "from": "last_check"
+        },
+        "next_check": {
+          "type": "string",
+          "from": "next_check"
+        },
+        "last_state_change": {
+          "type": "string",
+          "from": "last_state_change"
+        },
+        "status_update_time": {
+          "type": "string",
+          "from": "status_update_time"
+        }
+      }
+    },
+    {
+      "name": "state_history",
+      "primaryKey": "statehistory_id",
+      "records": "stateentry",
+      "request": {
+        "path": "/objects/statehistory",
+        "query": {
+          "starttime": "{{ start | unix }}",
+          "endtime": "{{ now | unix }}"
+        }
+      },
+      "incremental": {
+        "cursor": "state_time",
+        "start": "{{ config.start_date or (now | minus('30d')) }}"
+      },
+      "columns": {
+        "statehistory_id": "integer",
+        "object_id": "integer",
+        "objecttype_id": "integer",
+        "host_name": "string",
+        "service_description": "string",
+        "state_time": "string",
+        "state_change": {
+          "type": "boolean",
+          "value": "{{ record.state_change == '1' or record.state_change == 1 }}"
+        },
+        "state": "integer",
+        "state_type": "integer",
+        "last_state": "integer",
+        "last_hard_state": "integer",
+        "current_check_attempt": "integer",
+        "max_check_attempts": "integer",
+        "output": "string"
+      }
+    },
+    {
+      "name": "comments",
+      "primaryKey": "comment_id",
+      "records": "comment",
+      "request": {
+        "path": "/objects/comment"
+      },
+      "columns": {
+        "comment_id": "integer",
+        "object_id": "integer",
+        "host_name": "string",
+        "service_description": "string",
+        "comment_type": "integer",
+        "entry_type": "integer",
+        "author_name": "string",
+        "comment_data": "string",
+        "is_persistent": {
+          "type": "boolean",
+          "value": "{{ record.is_persistent == '1' or record.is_persistent == 1 }}"
+        },
+        "expires": {
+          "type": "boolean",
+          "value": "{{ record.expires == '1' or record.expires == 1 }}"
+        },
+        "entry_time": {
+          "type": "string",
+          "from": "entry_time"
+        },
+        "expiration_time": {
+          "type": "string",
+          "from": "expiration_time"
+        }
+      }
+    },
+    {
+      "name": "downtimes",
+      "primaryKey": "scheduleddowntime_id",
+      "records": "scheduleddowntime",
+      "request": {
+        "path": "/objects/downtime"
+      },
+      "columns": {
+        "scheduleddowntime_id": "integer",
+        "object_id": "integer",
+        "host_name": "string",
+        "service_description": "string",
+        "downtime_type": "integer",
+        "author_name": "string",
+        "comment_data": "string",
+        "is_fixed": {
+          "type": "boolean",
+          "value": "{{ record.is_fixed == '1' or record.is_fixed == 1 }}"
+        },
+        "duration": "integer",
+        "was_started": {
+          "type": "boolean",
+          "value": "{{ record.was_started == '1' or record.was_started == 1 }}"
+        },
+        "entry_time": {
+          "type": "string",
+          "from": "entry_time"
+        },
+        "scheduled_start_time": {
+          "type": "string",
+          "from": "scheduled_start_time"
+        },
+        "scheduled_end_time": {
+          "type": "string",
+          "from": "scheduled_end_time"
+        }
+      }
+    }
+  ]
+}
