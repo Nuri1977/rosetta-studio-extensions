@@ -1,0 +1,170 @@
+{
+  "inlet": 1,
+  "type": "source-memos",
+  "displayName": "Memos",
+  "description": "Reads the memos (with archived ones) and users of a Memos server.",
+  "icon": {
+    "badge": "ME",
+    "color": "#14b8a6"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-memos",
+  "spec": {
+    "type": "object",
+    "title": "Memos",
+    "required": [
+      "url",
+      "access_token"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Memos address",
+        "description": "The address of your Memos server, such as https://memos.example.com.",
+        "order": 0
+      },
+      "access_token": {
+        "type": "string",
+        "title": "Access token",
+        "description": "A personal access token: Settings → My account → Access tokens → Create. It reads the memos that user may see; users are listed for a host or admin only.",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "base": "{{ (config.url ?? '') | trim | replace('/api/v1', '') | match('^(https?://[^/?#]+(/[^?#]*[^/?#])?)/*$', 1) }}",
+    "key": "{{ (config.access_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.base }}",
+      "message": "Fill in the address of your Memos server, starting with https://."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Memos access token (Settings → My account → Access tokens)."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}/api/v1",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/memos",
+      "query": {
+        "pageSize": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Memos refused the access token ({{ error ?? 'unauthenticated' }})."
+      },
+      {
+        "status": 404,
+        "message": "No Memos API (v1) at that address; Memos 0.22 or later is needed."
+      }
+    ],
+    "success": "Connected to Memos at {{ vars.base }}."
+  },
+  "defaults": {
+    "primaryKey": "name",
+    "paginate": {
+      "type": "token",
+      "token": "{{ response.nextPageToken or null }}"
+    },
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "memos",
+      "records": "memos",
+      "slices": {
+        "type": "list",
+        "values": [
+          "NORMAL",
+          "ARCHIVED"
+        ]
+      },
+      "request": {
+        "path": "/memos",
+        "query": {
+          "pageSize": 200,
+          "pageToken": "{{ page.token }}",
+          "state": "{{ slice.value }}"
+        }
+      },
+      "columns": {
+        "name": "string",
+        "uid": "string",
+        "state": "string",
+        "creator": "string",
+        "content": "string",
+        "snippet": "string",
+        "visibility": "string",
+        "pinned": "boolean",
+        "tags": "json",
+        "parent": "string",
+        "property": "json",
+        "location": "json",
+        "relations": "json",
+        "reactions": "json",
+        "attachments": "json",
+        "create_time": {
+          "type": "timestamp",
+          "from": "createTime"
+        },
+        "update_time": {
+          "type": "timestamp",
+          "from": "updateTime"
+        },
+        "display_time": {
+          "type": "timestamp",
+          "from": "displayTime"
+        }
+      }
+    },
+    {
+      "name": "users",
+      "records": "users",
+      "request": {
+        "path": "/users",
+        "query": {
+          "pageSize": 200,
+          "pageToken": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "name": "string",
+        "role": "string",
+        "username": "string",
+        "email": "string",
+        "display_name": {
+          "type": "string",
+          "from": "displayName"
+        },
+        "description": "string",
+        "state": "string",
+        "create_time": {
+          "type": "timestamp",
+          "from": "createTime"
+        },
+        "update_time": {
+          "type": "timestamp",
+          "from": "updateTime"
+        }
+      }
+    }
+  ]
+}
