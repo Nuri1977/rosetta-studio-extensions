@@ -1,0 +1,232 @@
+{
+  "inlet": 1,
+  "type": "source-openobserve",
+  "displayName": "OpenObserve",
+  "description": "Reads the organizations, streams, users, alerts and functions of an OpenObserve instance.",
+  "icon": {
+    "badge": "OO",
+    "color": "#5960b2"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-openobserve",
+  "spec": {
+    "type": "object",
+    "title": "OpenObserve",
+    "required": [
+      "url",
+      "email",
+      "password"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "OpenObserve address",
+        "description": "The address of OpenObserve, such as https://openobserve.example.com or https://api.openobserve.ai for the cloud service.",
+        "order": 0
+      },
+      "email": {
+        "type": "string",
+        "title": "Email",
+        "description": "The email of the OpenObserve user.",
+        "order": 1
+      },
+      "password": {
+        "type": "string",
+        "title": "Password or token",
+        "description": "The user's password, or the passcode shown under Ingestion for that user.",
+        "secret": true,
+        "order": 2
+      },
+      "organization": {
+        "type": "string",
+        "title": "Organization",
+        "description": "The organization identifier to read streams, users, alerts and functions from.",
+        "default": "default",
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)(/api)?/*$', 1) }}",
+    "user": "{{ (config.email ?? '') | trim }}",
+    "org": "{{ ((config.organization ?? '') | trim or 'default') | urlencode }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the OpenObserve address, starting with http:// or https://."
+    },
+    {
+      "when": "{{ not vars.user }}",
+      "message": "Enter the email and password of an OpenObserve user."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/api",
+    "auth": {
+      "type": "basic",
+      "username": "{{ vars.user }}",
+      "password": "{{ config.password ?? '' }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/{{ vars.org }}/streams",
+      "query": {
+        "fetchSchema": "false"
+      }
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "OpenObserve refused the sign-in ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 403,
+        "message": "The user may not read that organization ({{ error ?? 'forbidden' }})."
+      },
+      {
+        "status": 404,
+        "message": "No OpenObserve API at that address."
+      }
+    ],
+    "success": "Connected to OpenObserve; {{ response.list | length }} streams in the organization."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "organizations",
+      "request": {
+        "path": "/organizations"
+      },
+      "records": "data",
+      "primaryKey": "identifier",
+      "columns": {
+        "identifier": "string",
+        "name": "string",
+        "id": "integer",
+        "type": "string",
+        "user_email": "string"
+      }
+    },
+    {
+      "name": "streams",
+      "request": {
+        "path": "/{{ vars.org }}/streams",
+        "query": {
+          "fetchSchema": "false"
+        }
+      },
+      "records": "list",
+      "primaryKey": [
+        "stream_type",
+        "name"
+      ],
+      "columns": {
+        "name": "string",
+        "stream_type": "string",
+        "storage_type": "string",
+        "doc_num": {
+          "type": "integer",
+          "from": "stats.doc_num"
+        },
+        "file_num": {
+          "type": "integer",
+          "from": "stats.file_num"
+        },
+        "storage_size_mb": {
+          "type": "number",
+          "from": "stats.storage_size"
+        },
+        "compressed_size_mb": {
+          "type": "number",
+          "from": "stats.compressed_size"
+        },
+        "doc_time_min": {
+          "type": "timestamp",
+          "value": "{{ (record.stats.doc_time_min / 1000) | round(0) }}"
+        },
+        "doc_time_max": {
+          "type": "timestamp",
+          "value": "{{ (record.stats.doc_time_max / 1000) | round(0) }}"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "value": "{{ (record.stats.created_at / 1000) | round(0) }}"
+        },
+        "settings": "json"
+      }
+    },
+    {
+      "name": "users",
+      "request": {
+        "path": "/{{ vars.org }}/users"
+      },
+      "records": "data",
+      "primaryKey": "email",
+      "columns": {
+        "email": "string",
+        "first_name": "string",
+        "last_name": "string",
+        "role": "string",
+        "is_external": "boolean"
+      }
+    },
+    {
+      "name": "alerts",
+      "request": {
+        "path": "/{{ vars.org }}/alerts"
+      },
+      "records": "list",
+      "primaryKey": [
+        "stream_type",
+        "stream_name",
+        "name"
+      ],
+      "columns": {
+        "name": "string",
+        "stream_type": "string",
+        "stream_name": "string",
+        "is_real_time": "boolean",
+        "enabled": "boolean",
+        "owner": "string",
+        "description": "string",
+        "destinations": "json",
+        "trigger_condition": "json",
+        "query_condition": "json",
+        "last_triggered_at": {
+          "type": "timestamp",
+          "value": "{{ record.last_triggered_at and ((record.last_triggered_at / 1000) | round(0)) or null }}"
+        }
+      }
+    },
+    {
+      "name": "functions",
+      "request": {
+        "path": "/{{ vars.org }}/functions"
+      },
+      "records": "list",
+      "primaryKey": "name",
+      "columns": {
+        "name": "string",
+        "function": "string",
+        "params": "string",
+        "num_args": {
+          "type": "integer",
+          "from": "numArgs"
+        },
+        "trans_type": {
+          "type": "integer",
+          "from": "transType"
+        }
+      }
+    }
+  ]
+}
