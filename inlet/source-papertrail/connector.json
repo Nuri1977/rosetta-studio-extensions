@@ -1,0 +1,159 @@
+{
+  "inlet": 1,
+  "type": "source-papertrail",
+  "displayName": "Papertrail",
+  "description": "Reads the log senders (systems), groups, saved searches, log destinations and archive list of a Papertrail account.",
+  "icon": {
+    "badge": "PT",
+    "color": "#14a85c"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-papertrail",
+  "spec": {
+    "type": "object",
+    "title": "Papertrail",
+    "required": [
+      "api_token"
+    ],
+    "properties": {
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "In Papertrail, Settings → Profile: the API Token at the bottom of the page.",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Papertrail API token (Settings → Profile)."
+    }
+  ],
+  "requester": {
+    "base": "https://papertrailapp.com/api/v1",
+    "auth": {
+      "type": "header",
+      "name": "X-Papertrail-Token",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/systems.json"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Papertrail refused the API token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Papertrail ({{ response | length }} systems)."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "",
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "systems",
+      "request": {
+        "path": "/systems.json"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "hostname": "string",
+        "ip_address": "string",
+        "auto_delete": "boolean",
+        "syslog_hostname": {
+          "type": "string",
+          "from": "syslog.hostname"
+        },
+        "syslog_port": {
+          "type": "integer",
+          "from": "syslog.port"
+        },
+        "last_event_at": "timestamp"
+      }
+    },
+    {
+      "name": "groups",
+      "request": {
+        "path": "/groups.json"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "system_wildcard": "string",
+        "systems": "json"
+      }
+    },
+    {
+      "name": "saved_searches",
+      "request": {
+        "path": "/searches.json"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "query": "string",
+        "group_id": {
+          "type": "integer",
+          "from": "group.id"
+        },
+        "group_name": {
+          "type": "string",
+          "from": "group.name"
+        }
+      }
+    },
+    {
+      "name": "log_destinations",
+      "request": {
+        "path": "/destinations.json"
+      },
+      "columns": {
+        "id": "integer",
+        "filter": "string",
+        "hostname": {
+          "type": "string",
+          "from": "syslog.hostname"
+        },
+        "port": {
+          "type": "integer",
+          "from": "syslog.port"
+        },
+        "description": {
+          "type": "string",
+          "from": "syslog.description"
+        }
+      }
+    },
+    {
+      "name": "archives",
+      "request": {
+        "path": "/archives.json"
+      },
+      "primaryKey": "filename",
+      "columns": {
+        "filename": "string",
+        "start": "timestamp",
+        "end": "timestamp",
+        "filesize": "integer"
+      }
+    }
+  ]
+}
