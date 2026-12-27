@@ -1,0 +1,434 @@
+{
+  "inlet": 1,
+  "type": "source-pterodactyl",
+  "displayName": "Pterodactyl",
+  "description": "Reads the users, servers, nodes, allocations, locations and nests of a Pterodactyl panel.",
+  "icon": {
+    "badge": "PT",
+    "color": "#0e4688"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-pterodactyl",
+  "spec": {
+    "type": "object",
+    "title": "Pterodactyl",
+    "required": [
+      "url",
+      "api_key"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Panel address",
+        "description": "The address of your Pterodactyl panel, such as https://panel.example.com.",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "Application API key",
+        "description": "An Application API key (starts ptla_), made under Admin, Application API, with Read on users, servers, nodes, allocations, locations and nests.",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)(/api(/application)?)?/*$', 1) }}",
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the panel address, starting with http:// or https://."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Enter an Application API key."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/api/application",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.errors[0].detail }}",
+      "{{ response.errors[0].code }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/locations",
+      "query": {
+        "per_page": 1
+      }
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "The panel refused the API key ({{ error ?? 'unauthenticated' }})."
+      },
+      {
+        "status": 403,
+        "message": "The API key may not read locations; give it Read on every resource."
+      },
+      {
+        "status": 404,
+        "message": "No Pterodactyl Application API at that address."
+      }
+    ],
+    "success": "Connected to the Pterodactyl panel: {{ response.meta.pagination.total }} locations."
+  },
+  "defaults": {
+    "request": {
+      "query": {
+        "page": "{{ page.number }}",
+        "per_page": 100
+      }
+    },
+    "records": "data",
+    "paginate": {
+      "type": "page_number",
+      "size": 100
+    },
+    "primaryKey": "id"
+  },
+  "streams": [
+    {
+      "name": "users",
+      "request": {
+        "path": "/users"
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "attributes.id"
+        },
+        "external_id": {
+          "type": "string",
+          "from": "attributes.external_id"
+        },
+        "uuid": {
+          "type": "string",
+          "from": "attributes.uuid"
+        },
+        "username": {
+          "type": "string",
+          "from": "attributes.username"
+        },
+        "email": {
+          "type": "string",
+          "from": "attributes.email"
+        },
+        "first_name": {
+          "type": "string",
+          "from": "attributes.first_name"
+        },
+        "last_name": {
+          "type": "string",
+          "from": "attributes.last_name"
+        },
+        "language": {
+          "type": "string",
+          "from": "attributes.language"
+        },
+        "root_admin": {
+          "type": "boolean",
+          "from": "attributes.root_admin"
+        },
+        "two_factor": {
+          "type": "boolean",
+          "from": "attributes.2fa"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "attributes.created_at"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "attributes.updated_at"
+        }
+      }
+    },
+    {
+      "name": "servers",
+      "request": {
+        "path": "/servers"
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "attributes.id"
+        },
+        "external_id": {
+          "type": "string",
+          "from": "attributes.external_id"
+        },
+        "uuid": {
+          "type": "string",
+          "from": "attributes.uuid"
+        },
+        "identifier": {
+          "type": "string",
+          "from": "attributes.identifier"
+        },
+        "name": {
+          "type": "string",
+          "from": "attributes.name"
+        },
+        "description": {
+          "type": "string",
+          "from": "attributes.description"
+        },
+        "status": {
+          "type": "string",
+          "from": "attributes.status"
+        },
+        "suspended": {
+          "type": "boolean",
+          "from": "attributes.suspended"
+        },
+        "user": {
+          "type": "integer",
+          "from": "attributes.user"
+        },
+        "node": {
+          "type": "integer",
+          "from": "attributes.node"
+        },
+        "allocation": {
+          "type": "integer",
+          "from": "attributes.allocation"
+        },
+        "nest": {
+          "type": "integer",
+          "from": "attributes.nest"
+        },
+        "egg": {
+          "type": "integer",
+          "from": "attributes.egg"
+        },
+        "memory": {
+          "type": "integer",
+          "from": "attributes.limits.memory"
+        },
+        "disk": {
+          "type": "integer",
+          "from": "attributes.limits.disk"
+        },
+        "cpu": {
+          "type": "integer",
+          "from": "attributes.limits.cpu"
+        },
+        "limits": {
+          "type": "json",
+          "from": "attributes.limits"
+        },
+        "feature_limits": {
+          "type": "json",
+          "from": "attributes.feature_limits"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "attributes.created_at"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "attributes.updated_at"
+        }
+      }
+    },
+    {
+      "name": "nodes",
+      "request": {
+        "path": "/nodes"
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "attributes.id"
+        },
+        "uuid": {
+          "type": "string",
+          "from": "attributes.uuid"
+        },
+        "name": {
+          "type": "string",
+          "from": "attributes.name"
+        },
+        "description": {
+          "type": "string",
+          "from": "attributes.description"
+        },
+        "location_id": {
+          "type": "integer",
+          "from": "attributes.location_id"
+        },
+        "public": {
+          "type": "boolean",
+          "from": "attributes.public"
+        },
+        "fqdn": {
+          "type": "string",
+          "from": "attributes.fqdn"
+        },
+        "scheme": {
+          "type": "string",
+          "from": "attributes.scheme"
+        },
+        "behind_proxy": {
+          "type": "boolean",
+          "from": "attributes.behind_proxy"
+        },
+        "maintenance_mode": {
+          "type": "boolean",
+          "from": "attributes.maintenance_mode"
+        },
+        "memory": {
+          "type": "integer",
+          "from": "attributes.memory"
+        },
+        "memory_overallocate": {
+          "type": "integer",
+          "from": "attributes.memory_overallocate"
+        },
+        "disk": {
+          "type": "integer",
+          "from": "attributes.disk"
+        },
+        "disk_overallocate": {
+          "type": "integer",
+          "from": "attributes.disk_overallocate"
+        },
+        "upload_size": {
+          "type": "integer",
+          "from": "attributes.upload_size"
+        },
+        "daemon_listen": {
+          "type": "integer",
+          "from": "attributes.daemon_listen"
+        },
+        "daemon_sftp": {
+          "type": "integer",
+          "from": "attributes.daemon_sftp"
+        },
+        "allocated_resources": {
+          "type": "json",
+          "from": "attributes.allocated_resources"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "attributes.created_at"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "attributes.updated_at"
+        }
+      }
+    },
+    {
+      "name": "allocations",
+      "request": {
+        "path": "/nodes/{{ slice.parent.id }}/allocations"
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "nodes"
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "attributes.id"
+        },
+        "ip": {
+          "type": "string",
+          "from": "attributes.ip"
+        },
+        "alias": {
+          "type": "string",
+          "from": "attributes.alias"
+        },
+        "port": {
+          "type": "integer",
+          "from": "attributes.port"
+        },
+        "notes": {
+          "type": "string",
+          "from": "attributes.notes"
+        },
+        "assigned": {
+          "type": "boolean",
+          "from": "attributes.assigned"
+        },
+        "node_id": {
+          "type": "integer",
+          "value": "{{ slice.parent.id }}"
+        }
+      }
+    },
+    {
+      "name": "locations",
+      "request": {
+        "path": "/locations"
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "attributes.id"
+        },
+        "short": {
+          "type": "string",
+          "from": "attributes.short"
+        },
+        "long": {
+          "type": "string",
+          "from": "attributes.long"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "attributes.created_at"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "attributes.updated_at"
+        }
+      }
+    },
+    {
+      "name": "nests",
+      "request": {
+        "path": "/nests"
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "attributes.id"
+        },
+        "uuid": {
+          "type": "string",
+          "from": "attributes.uuid"
+        },
+        "author": {
+          "type": "string",
+          "from": "attributes.author"
+        },
+        "name": {
+          "type": "string",
+          "from": "attributes.name"
+        },
+        "description": {
+          "type": "string",
+          "from": "attributes.description"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "attributes.created_at"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "attributes.updated_at"
+        }
+      }
+    }
+  ]
+}
