@@ -1,0 +1,277 @@
+{
+  "inlet": 1,
+  "type": "source-teamcity",
+  "displayName": "TeamCity",
+  "description": "Reads the projects, build configurations, finished builds, agents and users of a TeamCity server.",
+  "icon": {
+    "badge": "TC",
+    "color": "#0cb0f2"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-teamcity",
+  "spec": {
+    "type": "object",
+    "title": "TeamCity",
+    "required": [
+      "url",
+      "token"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Server address",
+        "description": "The address you open TeamCity at, such as https://teamcity.example.com or https://yourname.teamcity.com for TeamCity Cloud.",
+        "order": 0
+      },
+      "token": {
+        "type": "string",
+        "title": "Access token",
+        "description": "In TeamCity, your profile → Access Tokens → Create access token.",
+        "secret": true,
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read builds started on or after this day (YYYY-MM-DD). Leave empty for all the builds TeamCity keeps.",
+        "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.token ?? '') | trim }}",
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)/*$', 1) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the TeamCity server address, starting with http:// or https://."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a TeamCity access token."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.key }}"
+    }
+  },
+  "check": {
+    "request": {
+      "path": "/app/rest/server"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "TeamCity refused the access token."
+      },
+      {
+        "status": 404,
+        "message": "No TeamCity REST API at that address."
+      }
+    ],
+    "success": "Connected to TeamCity {{ response.version }}."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "primaryKey": "id"
+  },
+  "streams": [
+    {
+      "name": "projects",
+      "request": {
+        "path": "/app/rest/projects",
+        "query": {
+          "fields": "count,project(id,name,parentProjectId,description,archived,webUrl)"
+        }
+      },
+      "records": "project",
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "parent_project_id": {
+          "type": "string",
+          "from": "parentProjectId"
+        },
+        "description": "string",
+        "archived": "boolean",
+        "web_url": {
+          "type": "string",
+          "from": "webUrl"
+        }
+      }
+    },
+    {
+      "name": "build_types",
+      "request": {
+        "path": "/app/rest/buildTypes",
+        "query": {
+          "fields": "count,buildType(id,name,projectId,projectName,description,paused,webUrl)"
+        }
+      },
+      "records": "buildType",
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "project_id": {
+          "type": "string",
+          "from": "projectId"
+        },
+        "project_name": {
+          "type": "string",
+          "from": "projectName"
+        },
+        "description": "string",
+        "paused": "boolean",
+        "web_url": {
+          "type": "string",
+          "from": "webUrl"
+        }
+      }
+    },
+    {
+      "name": "builds",
+      "request": {
+        "path": "/app/rest/builds",
+        "query": {
+          "locator": "{{ 'defaultFilter:false,state:finished,count:100' + if(start, ',sinceDate:' + tcDate(start), '') }}",
+          "fields": "count,nextHref,build(id,buildTypeId,number,status,state,branchName,defaultBranch,personal,composite,failedToStart,statusText,queuedDate,startDate,finishDate,webUrl,agent(id,name),triggered(type,date,user(username)))"
+        }
+      },
+      "records": "build",
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response.nextHref }}"
+      },
+      "incremental": {
+        "cursor": "start_date",
+        "start": "{{ if(config.start_date, config.start_date + 'T00:00:00Z', null) }}",
+        "lookback": "1d"
+      },
+      "columns": {
+        "id": "integer",
+        "build_type_id": {
+          "type": "string",
+          "from": "buildTypeId"
+        },
+        "number": "string",
+        "status": "string",
+        "state": "string",
+        "branch_name": {
+          "type": "string",
+          "from": "branchName"
+        },
+        "default_branch": {
+          "type": "boolean",
+          "from": "defaultBranch"
+        },
+        "personal": "boolean",
+        "composite": "boolean",
+        "failed_to_start": {
+          "type": "boolean",
+          "from": "failedToStart"
+        },
+        "status_text": {
+          "type": "string",
+          "from": "statusText"
+        },
+        "queued_date": {
+          "type": "timestamp",
+          "value": "{{ tcTime(record.queuedDate) }}"
+        },
+        "start_date": {
+          "type": "timestamp",
+          "value": "{{ tcTime(record.startDate) }}"
+        },
+        "finish_date": {
+          "type": "timestamp",
+          "value": "{{ tcTime(record.finishDate) }}"
+        },
+        "agent_id": {
+          "type": "integer",
+          "from": "agent.id"
+        },
+        "agent_name": {
+          "type": "string",
+          "from": "agent.name"
+        },
+        "trigger_type": {
+          "type": "string",
+          "from": "triggered.type"
+        },
+        "triggered_by": {
+          "type": "string",
+          "from": "triggered.user.username"
+        },
+        "web_url": {
+          "type": "string",
+          "from": "webUrl"
+        }
+      }
+    },
+    {
+      "name": "agents",
+      "request": {
+        "path": "/app/rest/agents",
+        "query": {
+          "locator": "defaultFilter:false",
+          "fields": "count,agent(id,name,typeId,connected,enabled,authorized,uptodate,ip,webUrl,pool(id,name))"
+        }
+      },
+      "records": "agent",
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "type_id": {
+          "type": "integer",
+          "from": "typeId"
+        },
+        "connected": "boolean",
+        "enabled": "boolean",
+        "authorized": "boolean",
+        "uptodate": "boolean",
+        "ip": "string",
+        "pool_id": {
+          "type": "integer",
+          "from": "pool.id"
+        },
+        "pool_name": {
+          "type": "string",
+          "from": "pool.name"
+        },
+        "web_url": {
+          "type": "string",
+          "from": "webUrl"
+        }
+      }
+    },
+    {
+      "name": "users",
+      "request": {
+        "path": "/app/rest/users",
+        "query": {
+          "fields": "count,user(id,username,name,email,lastLogin)"
+        }
+      },
+      "records": "user",
+      "columns": {
+        "id": "integer",
+        "username": "string",
+        "name": "string",
+        "email": "string",
+        "last_login": {
+          "type": "timestamp",
+          "value": "{{ tcTime(record.lastLogin) }}"
+        }
+      }
+    }
+  ]
+}
