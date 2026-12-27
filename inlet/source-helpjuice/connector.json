@@ -1,0 +1,184 @@
+{
+  "inlet": 1,
+  "type": "source-helpjuice",
+  "displayName": "Helpjuice",
+  "description": "Reads the articles, categories and users of a Helpjuice knowledge base.",
+  "icon": {
+    "badge": "HJ",
+    "color": "#f47b20"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-helpjuice",
+  "spec": {
+    "type": "object",
+    "title": "Helpjuice",
+    "required": [
+      "account",
+      "api_key"
+    ],
+    "properties": {
+      "account": {
+        "type": "string",
+        "title": "Account",
+        "description": "The first part of your Helpjuice address: acme for acme.helpjuice.com.",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "A Helpjuice API key: Settings → API Credentials (turn on \"Require token for API?\").",
+        "secret": true,
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "Read articles updated on or after this day (YYYY-MM-DD). Empty for all of them.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "account": "{{ (config.account ?? '') | trim | lower | host | match('^([a-z0-9-]+)(\\.helpjuice\\.com)?$', 1) }}",
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.account }}",
+      "message": "The account is the first part of your Helpjuice address, such as acme for acme.helpjuice.com."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Helpjuice API key."
+    }
+  ],
+  "requester": {
+    "base": "https://{{ vars.account }}.helpjuice.com/api/v3",
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.error }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/categories",
+      "query": {
+        "limit": "1"
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Helpjuice refused the API key for {{ vars.account }} ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 404,
+        "message": "There is no Helpjuice knowledge base at {{ vars.account }}.helpjuice.com."
+      }
+    ],
+    "success": "Connected to Helpjuice account {{ vars.account }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "dedupe": true,
+    "paginate": {
+      "type": "page_number",
+      "size": 100,
+      "stop": "{{ page.number >= response.meta.total_pages }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "articles",
+      "records": "articles",
+      "incremental": {
+        "cursor": "updated_at",
+        "start": "{{ config.start_date }}",
+        "floor": "{{ config.start_date }}"
+      },
+      "request": {
+        "path": "/articles",
+        "query": {
+          "limit": "100",
+          "page": "{{ page.number }}",
+          "updated_since": "{{ start | iso }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "codename": "string",
+        "description": "string",
+        "accessibility": "integer",
+        "published": "boolean",
+        "views": "integer",
+        "url": "string",
+        "keywords": "json",
+        "categories": "json",
+        "body": {
+          "type": "string",
+          "from": "answer.body"
+        },
+        "body_text": {
+          "type": "string",
+          "from": "answer.body_txt"
+        },
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "categories",
+      "records": "categories",
+      "request": {
+        "path": "/categories",
+        "query": {
+          "limit": "100",
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "codename": "string",
+        "description": "string",
+        "accessibility": "integer",
+        "parent_id": "integer",
+        "published_questions": "integer",
+        "draft_questions": "integer",
+        "url": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "users",
+      "records": "users",
+      "request": {
+        "path": "/users",
+        "query": {
+          "limit": "100",
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "email": "string",
+        "name": "string",
+        "first_name": "string",
+        "last_name": "string",
+        "role_id": "integer",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    }
+  ]
+}
