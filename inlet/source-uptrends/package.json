@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-uptrends",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Uptrends",
+  "description": "An Uptrends source for Rosetta Inlet: reads the monitors, monitor groups, operators, checkpoints and monitor check results of an Uptrends account.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
