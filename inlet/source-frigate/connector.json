@@ -1,0 +1,193 @@
+{
+  "inlet": 1,
+  "type": "source-frigate",
+  "displayName": "Frigate",
+  "description": "Reads the cameras, tracked object events, review items and exports of a Frigate NVR.",
+  "icon": {
+    "badge": "FR",
+    "color": "#1d4ed8"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-frigate",
+  "spec": {
+    "type": "object",
+    "title": "Frigate",
+    "required": [
+      "url"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Frigate address",
+        "description": "The address of Frigate, such as http://192.168.1.20:5000 (the port without sign-in) or https://frigate.example.com:8971.",
+        "order": 0
+      },
+      "token": {
+        "type": "string",
+        "title": "Bearer token",
+        "description": "Only for the port with sign-in (8971): a token Frigate gave after signing in. Leave empty on port 5000.",
+        "secret": true,
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "How far back to read events and review items on the first sync, such as 2026-12-01. Leave empty for the last 30 days.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)(/api)?/*$', 1) }}",
+    "token": "{{ (config.token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the Frigate address, starting with http:// or https://."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/api",
+    "headers": {
+      "authorization": "{{ if(vars.token, 'Bearer ' + vars.token, null) }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.detail }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/stats"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Frigate asked for a sign-in; use port 5000 or give a bearer token."
+      },
+      {
+        "status": 404,
+        "message": "No Frigate API at that address."
+      }
+    ],
+    "success": "Connected to Frigate {{ response.service.version ?? \"\" }}."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "records": "",
+    "primaryKey": "id"
+  },
+  "streams": [
+    {
+      "name": "cameras",
+      "request": {
+        "path": "/config"
+      },
+      "records": "{{ toRows(response.cameras, 'name') }}",
+      "primaryKey": "name",
+      "columns": {
+        "name": "string",
+        "enabled": "boolean",
+        "detect": "json",
+        "record": "json",
+        "snapshots": "json",
+        "objects": "json",
+        "zones": "json",
+        "review": "json"
+      }
+    },
+    {
+      "name": "events",
+      "slices": {
+        "type": "time_windows",
+        "from": "{{ start }}",
+        "to": "{{ now }}",
+        "step": "1d"
+      },
+      "request": {
+        "path": "/events",
+        "query": {
+          "after": "{{ slice.start | unix }}",
+          "before": "{{ slice.end | unix }}",
+          "limit": 10000
+        }
+      },
+      "incremental": {
+        "cursor": "start_time",
+        "start": "{{ config.start_date or (now | minus('30d') | iso) }}",
+        "lookback": "1d"
+      },
+      "columns": {
+        "id": "string",
+        "camera": "string",
+        "label": "string",
+        "sub_label": "json",
+        "start_time": "timestamp",
+        "end_time": "timestamp",
+        "false_positive": "boolean",
+        "zones": "json",
+        "has_clip": "boolean",
+        "has_snapshot": "boolean",
+        "retain_indefinitely": "boolean",
+        "plus_id": "string",
+        "top_score": {
+          "type": "number",
+          "value": "{{ record.data.top_score ?? record.top_score }}"
+        },
+        "data": "json"
+      }
+    },
+    {
+      "name": "review_items",
+      "slices": {
+        "type": "time_windows",
+        "from": "{{ start }}",
+        "to": "{{ now }}",
+        "step": "1d"
+      },
+      "request": {
+        "path": "/review",
+        "query": {
+          "after": "{{ slice.start | unix }}",
+          "before": "{{ slice.end | unix }}",
+          "limit": 10000
+        }
+      },
+      "incremental": {
+        "cursor": "start_time",
+        "start": "{{ config.start_date or (now | minus('30d') | iso) }}",
+        "lookback": "1d"
+      },
+      "columns": {
+        "id": "string",
+        "camera": "string",
+        "start_time": "timestamp",
+        "end_time": "timestamp",
+        "severity": "string",
+        "has_been_reviewed": "boolean",
+        "thumb_path": "string",
+        "data": "json"
+      }
+    },
+    {
+      "name": "exports",
+      "request": {
+        "path": "/exports"
+      },
+      "columns": {
+        "id": "string",
+        "camera": "string",
+        "name": "string",
+        "date": "timestamp",
+        "video_path": "string",
+        "thumb_path": "string",
+        "in_progress": "boolean"
+      }
+    }
+  ]
+}

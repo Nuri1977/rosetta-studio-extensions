@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-frigate",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Frigate",
+  "description": "A Frigate source for Rosetta Inlet: reads the cameras, tracked object events, review items and exports of a Frigate NVR.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
