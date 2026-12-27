@@ -1,0 +1,191 @@
+{
+  "inlet": 1,
+  "type": "source-unisender",
+  "displayName": "Unisender",
+  "description": "Reads the lists, campaigns, messages, fields and tags of a Unisender account.",
+  "icon": {
+    "badge": "US",
+    "color": "#1f2b3a"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-unisender",
+  "spec": {
+    "type": "object",
+    "title": "Unisender",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "A Unisender API key: Settings → Integrations and API.",
+        "secret": true,
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date-time",
+        "description": "Campaigns started and messages made before this time are not read. Empty reads them all.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "from": "{{ if(config.start_date, config.start_date | iso | before('.') | replace('T', ' ')) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Unisender API key."
+    }
+  ],
+  "requester": {
+    "base": "https://api.unisender.com/en/api",
+    "auth": {
+      "type": "query",
+      "name": "api_key",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.error }}",
+      "{{ response.code }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/getLists",
+      "query": {
+        "format": "json"
+      }
+    },
+    "fail": [
+      {
+        "when": "{{ response.error }}",
+        "message": "Unisender refused the request ({{ response.error }})."
+      }
+    ],
+    "success": "Connected to Unisender."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "result",
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "lists",
+      "request": {
+        "path": "/getLists",
+        "query": {
+          "format": "json"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "title": "string"
+      }
+    },
+    {
+      "name": "campaigns",
+      "request": {
+        "path": "/getCampaigns",
+        "query": {
+          "format": "json",
+          "limit": 1000,
+          "offset": "{{ page.offset }}",
+          "from": "{{ vars.from }}"
+        }
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 1000
+      },
+      "columns": {
+        "id": "integer",
+        "start_time": {
+          "type": "timestamp",
+          "value": "{{ if(record.start_time, concat(record.start_time | replace(' ', 'T'), 'Z')) }}",
+          "description": "Unisender gives it without a time zone (UTC by its docs); kept as UTC"
+        },
+        "status": "string",
+        "message_id": "integer",
+        "list_id": "integer",
+        "subject": "string",
+        "sender_name": "string",
+        "sender_email": "string",
+        "stats_url": "string"
+      }
+    },
+    {
+      "name": "messages",
+      "request": {
+        "path": "/getMessages",
+        "query": {
+          "format": "json",
+          "limit": 1000,
+          "offset": "{{ page.offset }}",
+          "date_from": "{{ vars.from }}"
+        }
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 1000
+      },
+      "columns": {
+        "id": "integer",
+        "list_id": "integer",
+        "segment_id": "integer",
+        "subject": "string",
+        "sender_name": "string",
+        "sender_email": "string",
+        "service_type": "string",
+        "lang_code": "string",
+        "message_format": "string",
+        "active_version_id": "integer",
+        "created": {
+          "type": "timestamp",
+          "value": "{{ if(record.created, concat(record.created | replace(' ', 'T'), 'Z')) }}",
+          "description": "Unisender gives it without a time zone (UTC by its docs); kept as UTC"
+        },
+        "updated": {
+          "type": "timestamp",
+          "value": "{{ if(record.updated, concat(record.updated | replace(' ', 'T'), 'Z')) }}",
+          "description": "Unisender gives it without a time zone (UTC by its docs); kept as UTC"
+        }
+      }
+    },
+    {
+      "name": "fields",
+      "request": {
+        "path": "/getFields",
+        "query": {
+          "format": "json"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "type": "string",
+        "is_visible": "integer",
+        "view_pos": "integer"
+      }
+    },
+    {
+      "name": "tags",
+      "request": {
+        "path": "/getTags",
+        "query": {
+          "format": "json"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string"
+      }
+    }
+  ]
+}
