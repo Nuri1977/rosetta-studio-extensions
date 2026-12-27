@@ -1,0 +1,52 @@
+{
+  "display_information": {
+    "name": "Rosetta Studio",
+    "description": "Lets the AI assistant in Rosetta Studio use Slack as you"
+  },
+  "oauth_config": {
+    "scopes": {
+      "user": [
+        "search:read.public",
+        "search:read.private",
+        "search:read.mpim",
+        "search:read.im",
+        "search:read.files",
+        "search:read.users",
+        "channels:read",
+        "groups:read",
+        "im:read",
+        "mpim:read",
+        "channels:history",
+        "groups:history",
+        "im:history",
+        "mpim:history",
+        "users:read",
+        "users:read.email",
+        "files:read",
+        "emoji:read",
+        "reactions:read",
+        "pins:read",
+        "canvases:read",
+        "lists:read",
+        "todos:read",
+        "chat:write",
+        "channels:write",
+        "groups:write",
+        "im:write",
+        "mpim:write",
+        "files:write",
+        "reactions:write",
+        "pins:write",
+        "canvases:write",
+        "lists:write",
+        "todos:write"
+      ]
+    }
+  },
+  "settings": {
+    "org_deploy_enabled": false,
+    "socket_mode_enabled": false,
+    "token_rotation_enabled": false,
+    "is_mcp_enabled": true
+  }
+}
