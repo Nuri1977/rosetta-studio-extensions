@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-tldv",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: tl;dv",
+  "description": "A tl;dv source for Rosetta Inlet: reads the recorded meetings of a tl;dv workspace and the transcript of each.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

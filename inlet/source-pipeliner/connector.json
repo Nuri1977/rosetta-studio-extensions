@@ -1,0 +1,333 @@
+{
+  "inlet": 1,
+  "type": "source-pipeliner",
+  "displayName": "Pipeliner CRM",
+  "description": "Reads the accounts, contacts, opportunities, leads, tasks, pipelines, steps and users of a Pipeliner CRM space.",
+  "icon": {
+    "badge": "PL",
+    "color": "#e4002b"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-pipeliner",
+  "spec": {
+    "type": "object",
+    "title": "Pipeliner CRM",
+    "required": [
+      "service_url",
+      "space_id",
+      "username",
+      "password"
+    ],
+    "properties": {
+      "service_url": {
+        "type": "string",
+        "title": "Service address",
+        "description": "The service address shown with the API keys, such as eu-central.api.pipelinersales.com (Administration, Unit, Integrations, API access).",
+        "order": 0
+      },
+      "space_id": {
+        "type": "string",
+        "title": "Space ID",
+        "description": "The space ID shown with the API keys.",
+        "order": 1
+      },
+      "username": {
+        "type": "string",
+        "title": "API username",
+        "description": "The username of the API key (sent with basic sign-in).",
+        "order": 2
+      },
+      "password": {
+        "type": "string",
+        "title": "API password",
+        "description": "The password of the API key.",
+        "secret": true,
+        "order": 3
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read records changed since this day (YYYY-MM-DD). Empty for everything.",
+        "format": "date",
+        "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$",
+        "order": 4
+      }
+    }
+  },
+  "vars": {
+    "host": "{{ (config.service_url ?? '') | trim | lower | host | match('^([a-z0-9.-]+\\.pipelinersales\\.com)$', 1) }}",
+    "space": "{{ (config.space_id ?? '') | trim | match('^([A-Za-z0-9_-]+)$', 1) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.host }}",
+      "message": "The service address looks like eu-central.api.pipelinersales.com."
+    },
+    {
+      "when": "{{ not vars.space }}",
+      "message": "Type the space ID shown with the API keys."
+    }
+  ],
+  "requester": {
+    "base": "https://{{ vars.host }}/api/v100/rest/spaces/{{ vars.space }}",
+    "auth": {
+      "type": "basic",
+      "username": "{{ (config.username ?? '') | trim }}",
+      "password": "{{ (config.password ?? '') | trim }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/entities/Clients",
+      "query": {
+        "first": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Pipeliner refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Pipeliner CRM."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "data",
+    "paginate": {
+      "type": "token",
+      "token": "{{ response.page_info.end_cursor }}",
+      "stop": "{{ not response.page_info.has_next_page }}"
+    },
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "accounts",
+      "request": {
+        "path": "/entities/Accounts",
+        "query": {
+          "first": 100,
+          "after": "{{ page.token }}",
+          "filter[modified]": "{{ start | iso }}",
+          "filter-op[modified]": "gte",
+          "order-by": "modified"
+        }
+      },
+      "incremental": {
+        "cursor": "modified",
+        "start": "{{ config.start_date or '2010-01-01' }}",
+        "filter": true,
+        "sorted": true
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "email1": "string",
+        "phone1": "string",
+        "address": "string",
+        "city": "string",
+        "country": "string",
+        "account_type_id": "string",
+        "owner_id": "string",
+        "is_delete": "boolean",
+        "created": "timestamp",
+        "modified": "timestamp"
+      }
+    },
+    {
+      "name": "contacts",
+      "request": {
+        "path": "/entities/Contacts",
+        "query": {
+          "first": 100,
+          "after": "{{ page.token }}",
+          "filter[modified]": "{{ start | iso }}",
+          "filter-op[modified]": "gte",
+          "order-by": "modified"
+        }
+      },
+      "incremental": {
+        "cursor": "modified",
+        "start": "{{ config.start_date or '2010-01-01' }}",
+        "filter": true,
+        "sorted": true
+      },
+      "columns": {
+        "id": "string",
+        "first_name": "string",
+        "last_name": "string",
+        "email1": "string",
+        "phone1": "string",
+        "position": "string",
+        "primary_account_id": "string",
+        "owner_id": "string",
+        "is_delete": "boolean",
+        "created": "timestamp",
+        "modified": "timestamp"
+      }
+    },
+    {
+      "name": "opportunities",
+      "request": {
+        "path": "/entities/Opportunities",
+        "query": {
+          "first": 100,
+          "after": "{{ page.token }}",
+          "filter[modified]": "{{ start | iso }}",
+          "filter-op[modified]": "gte",
+          "order-by": "modified"
+        }
+      },
+      "incremental": {
+        "cursor": "modified",
+        "start": "{{ config.start_date or '2010-01-01' }}",
+        "filter": true,
+        "sorted": true
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "value": {
+          "type": "number",
+          "from": "value.base_value"
+        },
+        "currency_id": {
+          "type": "string",
+          "from": "value.currency_id"
+        },
+        "step_id": "string",
+        "primary_account_id": "string",
+        "owner_id": "string",
+        "closing_date": "date",
+        "is_archived": "boolean",
+        "is_delete": "boolean",
+        "created": "timestamp",
+        "modified": "timestamp"
+      }
+    },
+    {
+      "name": "leads",
+      "request": {
+        "path": "/entities/Leads",
+        "query": {
+          "first": 100,
+          "after": "{{ page.token }}",
+          "filter[modified]": "{{ start | iso }}",
+          "filter-op[modified]": "gte",
+          "order-by": "modified"
+        }
+      },
+      "incremental": {
+        "cursor": "modified",
+        "start": "{{ config.start_date or '2010-01-01' }}",
+        "filter": true,
+        "sorted": true
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "primary_account_id": "string",
+        "primary_contact_id": "string",
+        "owner_id": "string",
+        "is_archived": "boolean",
+        "is_delete": "boolean",
+        "created": "timestamp",
+        "modified": "timestamp"
+      }
+    },
+    {
+      "name": "tasks",
+      "request": {
+        "path": "/entities/Tasks",
+        "query": {
+          "first": 100,
+          "after": "{{ page.token }}",
+          "filter[modified]": "{{ start | iso }}",
+          "filter-op[modified]": "gte",
+          "order-by": "modified"
+        }
+      },
+      "incremental": {
+        "cursor": "modified",
+        "start": "{{ config.start_date or '2010-01-01' }}",
+        "filter": true,
+        "sorted": true
+      },
+      "columns": {
+        "id": "string",
+        "subject": "string",
+        "status": "integer",
+        "priority": "integer",
+        "due_date": "date",
+        "activity_type_id": "string",
+        "owner_id": "string",
+        "is_delete": "boolean",
+        "created": "timestamp",
+        "modified": "timestamp"
+      }
+    },
+    {
+      "name": "pipelines",
+      "request": {
+        "path": "/entities/Pipelines",
+        "query": {
+          "first": 100,
+          "after": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "is_delete": "boolean",
+        "created": "timestamp",
+        "modified": "timestamp"
+      }
+    },
+    {
+      "name": "steps",
+      "request": {
+        "path": "/entities/Steps",
+        "query": {
+          "first": 100,
+          "after": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "pipeline_id": "string",
+        "percent": "integer",
+        "sort_order": "integer",
+        "is_delete": "boolean",
+        "created": "timestamp",
+        "modified": "timestamp"
+      }
+    },
+    {
+      "name": "users",
+      "request": {
+        "path": "/entities/Clients",
+        "query": {
+          "first": 100,
+          "after": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "email": "string",
+        "first_name": "string",
+        "last_name": "string",
+        "is_delete": "boolean",
+        "created": "timestamp",
+        "modified": "timestamp"
+      }
+    }
+  ]
+}

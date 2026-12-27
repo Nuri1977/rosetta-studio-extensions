@@ -1,0 +1,243 @@
+{
+  "inlet": 1,
+  "type": "source-homebase",
+  "displayName": "Homebase",
+  "description": "Reads the locations, employees, scheduled shifts and timecards of a Homebase account.",
+  "icon": {
+    "badge": "HB",
+    "color": "#7a3ad1"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-homebase",
+  "spec": {
+    "type": "object",
+    "title": "Homebase",
+    "required": [
+      "token"
+    ],
+    "properties": {
+      "token": {
+        "type": "string",
+        "title": "API key",
+        "description": "An API key from Homebase (Settings, Integrations, API keys, on a plan with API access). Sent as a bearer token.",
+        "secret": true,
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read shifts and timecards from this day (YYYY-MM-DD). Empty for 90 days back; shifts up to 30 days ahead are read too.",
+        "format": "date",
+        "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a Homebase API key."
+    }
+  ],
+  "requester": {
+    "base": "https://app.joinhomebase.com/api/public",
+    "headers": {
+      "accept": "application/vnd.homebase-v1+json"
+    },
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.error }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/locations"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Homebase refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Homebase ({{ response | length }} locations)."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "",
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "locations",
+      "request": {
+        "path": "/locations"
+      },
+      "primaryKey": "uuid",
+      "columns": {
+        "uuid": "string",
+        "name": "string",
+        "address_1": "string",
+        "address_2": "string",
+        "city": "string",
+        "state": "string",
+        "zip": "string",
+        "time_zone": "string",
+        "phone": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "employees",
+      "request": {
+        "path": "/locations/{{ slice.parent.uuid }}/employees",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": 100
+        }
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "locations"
+      },
+      "paginate": {
+        "type": "page_number",
+        "size": 100
+      },
+      "primaryKey": [
+        "location_uuid",
+        "id"
+      ],
+      "columns": {
+        "location_uuid": {
+          "type": "string",
+          "value": "{{ slice.parent.uuid }}"
+        },
+        "id": "integer",
+        "first_name": "string",
+        "last_name": "string",
+        "email": "string",
+        "phone": "string",
+        "level": {
+          "type": "string",
+          "from": "job.level"
+        },
+        "default_role": {
+          "type": "string",
+          "from": "job.default_role"
+        },
+        "payroll_id": {
+          "type": "string",
+          "from": "job.payroll_id"
+        },
+        "wage_rate": {
+          "type": "number",
+          "from": "job.wage_rate"
+        },
+        "wage_type": {
+          "type": "string",
+          "from": "job.wage_type"
+        },
+        "roles": {
+          "type": "json",
+          "from": "job.roles"
+        },
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "shifts",
+      "request": {
+        "path": "/locations/{{ slice.parent.uuid }}/shifts",
+        "query": {
+          "start_date": "{{ config.start_date or (now | minus_days(90) | date) }}",
+          "end_date": "{{ now | plus_days(30) | date }}",
+          "page": "{{ page.number }}",
+          "per_page": 100
+        }
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "locations"
+      },
+      "paginate": {
+        "type": "page_number",
+        "size": 100
+      },
+      "columns": {
+        "location_uuid": {
+          "type": "string",
+          "value": "{{ slice.parent.uuid }}"
+        },
+        "id": "integer",
+        "timecard_id": "integer",
+        "user_id": "integer",
+        "job_id": "integer",
+        "first_name": "string",
+        "last_name": "string",
+        "role": "string",
+        "department": "string",
+        "open": "boolean",
+        "published": "boolean",
+        "scheduled": "boolean",
+        "wage_rate": "number",
+        "start_at": "timestamp",
+        "end_at": "timestamp",
+        "labor": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "timecards",
+      "request": {
+        "path": "/locations/{{ slice.parent.uuid }}/timecards",
+        "query": {
+          "start_date": "{{ config.start_date or (now | minus_days(90) | date) }}",
+          "end_date": "{{ now | plus_days(1) | date }}",
+          "page": "{{ page.number }}",
+          "per_page": 100
+        }
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "locations"
+      },
+      "paginate": {
+        "type": "page_number",
+        "size": 100
+      },
+      "columns": {
+        "location_uuid": {
+          "type": "string",
+          "value": "{{ slice.parent.uuid }}"
+        },
+        "id": "integer",
+        "user_id": "integer",
+        "job_id": "integer",
+        "payroll_id": "string",
+        "first_name": "string",
+        "last_name": "string",
+        "role": "string",
+        "department": "string",
+        "clock_in": "timestamp",
+        "clock_out": "timestamp",
+        "approved": "boolean",
+        "timebreaks": "json",
+        "labor": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    }
+  ]
+}

@@ -1,0 +1,189 @@
+{
+  "inlet": 1,
+  "type": "source-bunny-stream",
+  "displayName": "Bunny Stream",
+  "description": "Reads the videos and collections of a Bunny Stream video library.",
+  "icon": {
+    "badge": "BS",
+    "color": "#ff7854"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-bunny-stream",
+  "spec": {
+    "type": "object",
+    "title": "Bunny Stream",
+    "required": [
+      "library_id",
+      "api_key"
+    ],
+    "properties": {
+      "library_id": {
+        "type": "string",
+        "title": "Library ID",
+        "description": "The ID of the video library (Stream, the library, API).",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "Library API key",
+        "description": "The API key of that library (on the same page; not the account API key). Sent in the AccessKey header.",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "library": "{{ (config.library_id ?? '') | trim | match('^(\\d+)$', 1) }}",
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.library }}",
+      "message": "The library ID is a number, shown on the library's API page."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste the library's API key."
+    }
+  ],
+  "requester": {
+    "base": "https://video.bunnycdn.com/library/{{ vars.library }}",
+    "auth": {
+      "type": "header",
+      "name": "AccessKey",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.Message }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/videos",
+      "query": {
+        "page": 1,
+        "itemsPerPage": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Bunny Stream refused the library API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Bunny Stream library {{ vars.library }} ({{ response.totalItems }} videos)."
+  },
+  "defaults": {
+    "primaryKey": "guid",
+    "records": "items",
+    "paginate": {
+      "type": "page_number",
+      "size": 100,
+      "stop": "{{ response.currentPage * response.itemsPerPage >= response.totalItems }}"
+    },
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "videos",
+      "request": {
+        "path": "/videos",
+        "query": {
+          "page": "{{ page.number }}",
+          "itemsPerPage": 100,
+          "orderBy": "date"
+        }
+      },
+      "columns": {
+        "guid": "string",
+        "video_library_id": {
+          "type": "integer",
+          "from": "videoLibraryId"
+        },
+        "title": "string",
+        "date_uploaded": {
+          "type": "timestamp",
+          "from": "dateUploaded"
+        },
+        "views": "integer",
+        "is_public": {
+          "type": "boolean",
+          "from": "isPublic"
+        },
+        "length": "integer",
+        "status": "integer",
+        "encode_progress": {
+          "type": "integer",
+          "from": "encodeProgress"
+        },
+        "width": "integer",
+        "height": "integer",
+        "framerate": "number",
+        "available_resolutions": {
+          "type": "string",
+          "from": "availableResolutions"
+        },
+        "storage_size": {
+          "type": "integer",
+          "from": "storageSize"
+        },
+        "collection_id": {
+          "type": "string",
+          "from": "collectionId"
+        },
+        "category": "string",
+        "average_watch_time": {
+          "type": "integer",
+          "from": "averageWatchTime"
+        },
+        "total_watch_time": {
+          "type": "integer",
+          "from": "totalWatchTime"
+        },
+        "has_mp4_fallback": {
+          "type": "boolean",
+          "from": "hasMP4Fallback"
+        },
+        "captions": "json",
+        "chapters": "json",
+        "meta_tags": {
+          "type": "json",
+          "from": "metaTags"
+        }
+      }
+    },
+    {
+      "name": "collections",
+      "request": {
+        "path": "/collections",
+        "query": {
+          "page": "{{ page.number }}",
+          "itemsPerPage": 100
+        }
+      },
+      "columns": {
+        "guid": "string",
+        "video_library_id": {
+          "type": "integer",
+          "from": "videoLibraryId"
+        },
+        "name": "string",
+        "video_count": {
+          "type": "integer",
+          "from": "videoCount"
+        },
+        "total_size": {
+          "type": "integer",
+          "from": "totalSize"
+        },
+        "preview_video_ids": {
+          "type": "string",
+          "from": "previewVideoIds"
+        }
+      }
+    }
+  ]
+}

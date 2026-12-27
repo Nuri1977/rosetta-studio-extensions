@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-pipeliner",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Pipeliner CRM",
+  "description": "A Pipeliner CRM source for Rosetta Inlet: reads the accounts, contacts, opportunities, leads, tasks, pipelines, steps and users of a Pipeliner space.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
