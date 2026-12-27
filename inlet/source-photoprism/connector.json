@@ -1,0 +1,466 @@
+{
+  "inlet": 1,
+  "type": "source-photoprism",
+  "displayName": "PhotoPrism",
+  "description": "Reads the photos, albums, folders, labels and people of a PhotoPrism library.",
+  "icon": {
+    "badge": "PP",
+    "color": "#5e35b1"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-photoprism",
+  "spec": {
+    "type": "object",
+    "title": "PhotoPrism",
+    "required": [
+      "url",
+      "token"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "PhotoPrism address",
+        "description": "The address of your PhotoPrism, such as https://photos.example.com.",
+        "order": 0
+      },
+      "token": {
+        "type": "string",
+        "title": "App password",
+        "description": "An app password or access token, made under Settings, Account, Apps and Devices, with access to everything or to photos, albums, labels and people.",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)(/api(/v1)?)?/*$', 1) }}",
+    "token": "{{ (config.token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the PhotoPrism address, starting with http:// or https://."
+    },
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Enter a PhotoPrism app password."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/api/v1",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/photos",
+      "query": {
+        "count": 1,
+        "offset": 0
+      }
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "PhotoPrism refused the app password ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 403,
+        "message": "The app password may not read photos ({{ error ?? 'permission denied' }})."
+      },
+      {
+        "status": 404,
+        "message": "No PhotoPrism API at that address."
+      }
+    ],
+    "success": "Connected to PhotoPrism."
+  },
+  "defaults": {
+    "request": {
+      "query": {
+        "count": 500,
+        "offset": "{{ page.offset }}"
+      }
+    },
+    "records": "",
+    "paginate": {
+      "type": "offset",
+      "size": 500
+    },
+    "primaryKey": "uid"
+  },
+  "templates": {
+    "album": {
+      "columns": {
+        "uid": {
+          "type": "string",
+          "from": "UID"
+        },
+        "slug": {
+          "type": "string",
+          "from": "Slug"
+        },
+        "type": {
+          "type": "string",
+          "from": "Type"
+        },
+        "title": {
+          "type": "string",
+          "from": "Title"
+        },
+        "location": {
+          "type": "string",
+          "from": "Location"
+        },
+        "category": {
+          "type": "string",
+          "from": "Category"
+        },
+        "caption": {
+          "type": "string",
+          "from": "Caption"
+        },
+        "description": {
+          "type": "string",
+          "from": "Description"
+        },
+        "path": {
+          "type": "string",
+          "from": "Path"
+        },
+        "country": {
+          "type": "string",
+          "from": "Country"
+        },
+        "year": {
+          "type": "integer",
+          "from": "Year"
+        },
+        "month": {
+          "type": "integer",
+          "from": "Month"
+        },
+        "day": {
+          "type": "integer",
+          "from": "Day"
+        },
+        "favorite": {
+          "type": "boolean",
+          "from": "Favorite"
+        },
+        "private": {
+          "type": "boolean",
+          "from": "Private"
+        },
+        "photo_count": {
+          "type": "integer",
+          "from": "PhotoCount"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "CreatedAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "UpdatedAt"
+        }
+      }
+    }
+  },
+  "streams": [
+    {
+      "name": "photos",
+      "request": {
+        "path": "/photos",
+        "query": {
+          "merged": true,
+          "order": "added"
+        }
+      },
+      "columns": {
+        "uid": {
+          "type": "string",
+          "from": "UID"
+        },
+        "type": {
+          "type": "string",
+          "from": "Type"
+        },
+        "title": {
+          "type": "string",
+          "from": "Title"
+        },
+        "description": {
+          "type": "string",
+          "from": "Description"
+        },
+        "taken_at": {
+          "type": "timestamp",
+          "from": "TakenAt"
+        },
+        "taken_at_local": {
+          "type": "string",
+          "from": "TakenAtLocal"
+        },
+        "taken_src": {
+          "type": "string",
+          "from": "TakenSrc"
+        },
+        "time_zone": {
+          "type": "string",
+          "from": "TimeZone"
+        },
+        "year": {
+          "type": "integer",
+          "from": "Year"
+        },
+        "month": {
+          "type": "integer",
+          "from": "Month"
+        },
+        "day": {
+          "type": "integer",
+          "from": "Day"
+        },
+        "country": {
+          "type": "string",
+          "from": "Country"
+        },
+        "place_label": {
+          "type": "string",
+          "from": "PlaceLabel"
+        },
+        "place_city": {
+          "type": "string",
+          "from": "PlaceCity"
+        },
+        "place_country": {
+          "type": "string",
+          "from": "PlaceCountry"
+        },
+        "lat": {
+          "type": "number",
+          "from": "Lat"
+        },
+        "lng": {
+          "type": "number",
+          "from": "Lng"
+        },
+        "altitude": {
+          "type": "integer",
+          "from": "Altitude"
+        },
+        "favorite": {
+          "type": "boolean",
+          "from": "Favorite"
+        },
+        "private": {
+          "type": "boolean",
+          "from": "Private"
+        },
+        "camera_make": {
+          "type": "string",
+          "from": "CameraMake"
+        },
+        "camera_model": {
+          "type": "string",
+          "from": "CameraModel"
+        },
+        "lens_model": {
+          "type": "string",
+          "from": "LensModel"
+        },
+        "iso": {
+          "type": "integer",
+          "from": "Iso"
+        },
+        "focal_length": {
+          "type": "integer",
+          "from": "FocalLength"
+        },
+        "fnumber": {
+          "type": "number",
+          "from": "FNumber"
+        },
+        "exposure": {
+          "type": "string",
+          "from": "Exposure"
+        },
+        "quality": {
+          "type": "integer",
+          "from": "Quality"
+        },
+        "resolution": {
+          "type": "integer",
+          "from": "Resolution"
+        },
+        "width": {
+          "type": "integer",
+          "from": "Width"
+        },
+        "height": {
+          "type": "integer",
+          "from": "Height"
+        },
+        "file_name": {
+          "type": "string",
+          "from": "FileName"
+        },
+        "original_name": {
+          "type": "string",
+          "from": "OriginalName"
+        },
+        "hash": {
+          "type": "string",
+          "from": "Hash"
+        },
+        "edited_at": {
+          "type": "timestamp",
+          "from": "EditedAt"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "CreatedAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "UpdatedAt"
+        }
+      }
+    },
+    {
+      "name": "albums",
+      "use": "album",
+      "request": {
+        "path": "/albums",
+        "query": {
+          "type": "album"
+        }
+      }
+    },
+    {
+      "name": "folders",
+      "use": "album",
+      "request": {
+        "path": "/albums",
+        "query": {
+          "type": "folder"
+        }
+      }
+    },
+    {
+      "name": "labels",
+      "request": {
+        "path": "/labels",
+        "query": {
+          "all": true
+        }
+      },
+      "columns": {
+        "uid": {
+          "type": "string",
+          "from": "UID"
+        },
+        "slug": {
+          "type": "string",
+          "from": "Slug"
+        },
+        "name": {
+          "type": "string",
+          "from": "Name"
+        },
+        "priority": {
+          "type": "integer",
+          "from": "Priority"
+        },
+        "favorite": {
+          "type": "boolean",
+          "from": "Favorite"
+        },
+        "description": {
+          "type": "string",
+          "from": "Description"
+        },
+        "photo_count": {
+          "type": "integer",
+          "from": "PhotoCount"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "CreatedAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "UpdatedAt"
+        }
+      }
+    },
+    {
+      "name": "people",
+      "request": {
+        "path": "/subjects",
+        "query": {
+          "type": "person"
+        }
+      },
+      "columns": {
+        "uid": {
+          "type": "string",
+          "from": "UID"
+        },
+        "type": {
+          "type": "string",
+          "from": "Type"
+        },
+        "name": {
+          "type": "string",
+          "from": "Name"
+        },
+        "slug": {
+          "type": "string",
+          "from": "Slug"
+        },
+        "alias": {
+          "type": "string",
+          "from": "Alias"
+        },
+        "favorite": {
+          "type": "boolean",
+          "from": "Favorite"
+        },
+        "hidden": {
+          "type": "boolean",
+          "from": "Hidden"
+        },
+        "private": {
+          "type": "boolean",
+          "from": "Private"
+        },
+        "excluded": {
+          "type": "boolean",
+          "from": "Excluded"
+        },
+        "file_count": {
+          "type": "integer",
+          "from": "FileCount"
+        },
+        "photo_count": {
+          "type": "integer",
+          "from": "PhotoCount"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "CreatedAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "UpdatedAt"
+        }
+      }
+    }
+  ]
+}

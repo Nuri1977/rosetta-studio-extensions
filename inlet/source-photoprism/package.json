@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-photoprism",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: PhotoPrism",
+  "description": "A PhotoPrism source for Rosetta Inlet: reads the photos, albums, folders, labels and people of a PhotoPrism library.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
