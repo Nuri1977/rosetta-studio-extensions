@@ -1,0 +1,170 @@
+{
+  "inlet": 1,
+  "type": "source-flowlu",
+  "displayName": "Flowlu",
+  "description": "Reads the CRM accounts (contacts and organizations), opportunities, pipelines and pipeline stages of a Flowlu workspace.",
+  "icon": {
+    "badge": "FL",
+    "color": "#2f80ed"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-flowlu",
+  "spec": {
+    "type": "object",
+    "title": "Flowlu",
+    "required": [
+      "company",
+      "api_key"
+    ],
+    "properties": {
+      "company": {
+        "type": "string",
+        "title": "Company subdomain",
+        "description": "The first part of your Flowlu address: acme for acme.flowlu.com.",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "A Flowlu API key: Portal settings → API → Create key, with read access to CRM.",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "company": "{{ (config.company ?? '') | trim | lower | match('^(?:https?://)?([a-z0-9-]+)', 1) }}",
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.company }}",
+      "message": "Fill in the Flowlu company subdomain (acme for acme.flowlu.com)."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Flowlu API key."
+    }
+  ],
+  "requester": {
+    "base": "https://{{ vars.company }}.flowlu.com/api/v1/module",
+    "auth": {
+      "type": "query",
+      "name": "api_key",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.error.error_msg }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/crm/account/list",
+      "query": {
+        "limit": "1"
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Flowlu refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Flowlu ({{ vars.company }})."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "response.items",
+    "paginate": {
+      "type": "page_number",
+      "size": 100,
+      "stop": "{{ response.response.page * 100 >= response.response.total_result }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "accounts",
+      "request": {
+        "path": "/crm/account/list",
+        "query": {
+          "page": "{{ page.number }}",
+          "limit": "100"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "type": "integer",
+        "name": "string",
+        "first_name": "string",
+        "last_name": "string",
+        "middle_name": "string",
+        "email": "string",
+        "phone": "string",
+        "owner_id": "integer",
+        "industry_id": "integer",
+        "active": "integer",
+        "created_by": "integer",
+        "created_date": "string",
+        "updated_by": "integer",
+        "updated_date": "string"
+      }
+    },
+    {
+      "name": "opportunities",
+      "request": {
+        "path": "/crm/lead/list",
+        "query": {
+          "page": "{{ page.number }}",
+          "limit": "100"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "budget": "number",
+        "pipeline_id": "integer",
+        "pipeline_stage_id": "integer",
+        "assignee_id": "integer",
+        "source_id": "integer",
+        "active": "integer",
+        "start_date": "string",
+        "deadline": "string",
+        "closing_date": "string",
+        "created_date": "string",
+        "updated_date": "string"
+      }
+    },
+    {
+      "name": "pipelines",
+      "request": {
+        "path": "/crm/pipeline/list",
+        "query": {
+          "page": "{{ page.number }}",
+          "limit": "100"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string"
+      }
+    },
+    {
+      "name": "pipeline_stages",
+      "request": {
+        "path": "/crm/pipeline_stage/list",
+        "query": {
+          "page": "{{ page.number }}",
+          "limit": "100"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "pipeline_id": "integer"
+      }
+    }
+  ]
+}
