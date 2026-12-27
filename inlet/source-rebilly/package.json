@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-rebilly",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Rebilly",
+  "description": "A Rebilly source for Rosetta Inlet: reads the customers, transactions, invoices, products and plans of a Rebilly organization.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
