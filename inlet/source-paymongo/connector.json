@@ -1,0 +1,289 @@
+{
+  "inlet": 1,
+  "type": "source-paymongo",
+  "displayName": "PayMongo",
+  "description": "Reads the payments, refunds and webhooks of a PayMongo account.",
+  "icon": {
+    "badge": "PM",
+    "color": "#24b47e"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-paymongo",
+  "spec": {
+    "type": "object",
+    "title": "PayMongo",
+    "required": [
+      "secret_key"
+    ],
+    "properties": {
+      "secret_key": {
+        "type": "string",
+        "title": "Secret key",
+        "description": "A secret API key from the PayMongo dashboard (Developers, API keys), sk_live_ or sk_test_. Sent with basic sign-in; only read calls are made.",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.secret_key ?? '') | trim | match('^(sk_(live|test)_[A-Za-z0-9]+)$', 1) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a PayMongo secret key; it starts with sk_live_ or sk_test_."
+    }
+  ],
+  "requester": {
+    "base": "https://api.paymongo.com/v1",
+    "auth": {
+      "type": "basic",
+      "username": "{{ vars.key }}",
+      "password": ""
+    },
+    "error": [
+      "{{ response.errors | map('detail') | first }}",
+      "{{ response.errors | map('code') | first }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/payments",
+      "query": {
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "PayMongo refused the secret key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to PayMongo."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "data",
+    "paginate": {
+      "type": "token",
+      "token": "{{ page.lastRecord.id }}",
+      "stop": "{{ not response.has_more }}"
+    },
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "payments",
+      "request": {
+        "path": "/payments",
+        "query": {
+          "limit": 100,
+          "after": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "livemode": {
+          "type": "boolean",
+          "from": "attributes.livemode"
+        },
+        "amount": {
+          "type": "integer",
+          "from": "attributes.amount"
+        },
+        "currency": {
+          "type": "string",
+          "from": "attributes.currency"
+        },
+        "description": {
+          "type": "string",
+          "from": "attributes.description"
+        },
+        "status": {
+          "type": "string",
+          "from": "attributes.status"
+        },
+        "fee": {
+          "type": "integer",
+          "from": "attributes.fee"
+        },
+        "foreign_fee": {
+          "type": "integer",
+          "from": "attributes.foreign_fee"
+        },
+        "net_amount": {
+          "type": "integer",
+          "from": "attributes.net_amount"
+        },
+        "tax_amount": {
+          "type": "integer",
+          "from": "attributes.tax_amount"
+        },
+        "disputed": {
+          "type": "boolean",
+          "from": "attributes.disputed"
+        },
+        "origin": {
+          "type": "string",
+          "from": "attributes.origin"
+        },
+        "payment_intent_id": {
+          "type": "string",
+          "from": "attributes.payment_intent_id"
+        },
+        "balance_transaction_id": {
+          "type": "string",
+          "from": "attributes.balance_transaction_id"
+        },
+        "external_reference_number": {
+          "type": "string",
+          "from": "attributes.external_reference_number"
+        },
+        "statement_descriptor": {
+          "type": "string",
+          "from": "attributes.statement_descriptor"
+        },
+        "billing": {
+          "type": "json",
+          "from": "attributes.billing"
+        },
+        "source": {
+          "type": "json",
+          "from": "attributes.source"
+        },
+        "metadata": {
+          "type": "json",
+          "from": "attributes.metadata"
+        },
+        "paid_at": {
+          "type": "timestamp",
+          "from": "attributes.paid_at"
+        },
+        "available_at": {
+          "type": "timestamp",
+          "from": "attributes.available_at"
+        },
+        "credited_at": {
+          "type": "timestamp",
+          "from": "attributes.credited_at"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "attributes.created_at"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "attributes.updated_at"
+        }
+      }
+    },
+    {
+      "name": "refunds",
+      "request": {
+        "path": "/refunds",
+        "query": {
+          "limit": 100,
+          "after": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "livemode": {
+          "type": "boolean",
+          "from": "attributes.livemode"
+        },
+        "amount": {
+          "type": "integer",
+          "from": "attributes.amount"
+        },
+        "currency": {
+          "type": "string",
+          "from": "attributes.currency"
+        },
+        "payment_id": {
+          "type": "string",
+          "from": "attributes.payment_id"
+        },
+        "payout_id": {
+          "type": "string",
+          "from": "attributes.payout_id"
+        },
+        "reason": {
+          "type": "string",
+          "from": "attributes.reason"
+        },
+        "notes": {
+          "type": "string",
+          "from": "attributes.notes"
+        },
+        "status": {
+          "type": "string",
+          "from": "attributes.status"
+        },
+        "balance_transaction_id": {
+          "type": "string",
+          "from": "attributes.balance_transaction_id"
+        },
+        "metadata": {
+          "type": "json",
+          "from": "attributes.metadata"
+        },
+        "refunded_at": {
+          "type": "timestamp",
+          "from": "attributes.refunded_at"
+        },
+        "available_at": {
+          "type": "timestamp",
+          "from": "attributes.available_at"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "attributes.created_at"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "attributes.updated_at"
+        }
+      }
+    },
+    {
+      "name": "webhooks",
+      "request": {
+        "path": "/webhooks",
+        "query": {
+          "limit": 100,
+          "after": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "livemode": {
+          "type": "boolean",
+          "from": "attributes.livemode"
+        },
+        "url": {
+          "type": "string",
+          "from": "attributes.url"
+        },
+        "status": {
+          "type": "string",
+          "from": "attributes.status"
+        },
+        "events": {
+          "type": "json",
+          "from": "attributes.events"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "attributes.created_at"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "attributes.updated_at"
+        }
+      }
+    }
+  ]
+}
