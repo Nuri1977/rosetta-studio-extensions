@@ -1,0 +1,182 @@
+{
+  "inlet": 1,
+  "type": "source-qovery",
+  "displayName": "Qovery",
+  "description": "Reads the organizations, projects, environments and applications of a Qovery account.",
+  "icon": {
+    "badge": "QV",
+    "color": "#642dff"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-qovery",
+  "spec": {
+    "type": "object",
+    "title": "Qovery",
+    "required": [
+      "api_token"
+    ],
+    "properties": {
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "A Qovery organization API token: Organization settings → API token → Add new (the Viewer role is enough), or qovery token in the CLI.",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.api_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a Qovery API token."
+    }
+  ],
+  "requester": {
+    "base": "https://api.qovery.com",
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "Token {{ vars.token }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/organization"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Qovery refused the API token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Qovery."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "results",
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "organizations",
+      "request": {
+        "path": "/organization"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "description": "string",
+        "plan": "string",
+        "website_url": "string",
+        "owner": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "projects",
+      "slices": {
+        "type": "parent",
+        "stream": "organizations"
+      },
+      "request": {
+        "path": "/organization/{{ slice.parent.id }}/project"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "description": "string",
+        "associated_environments_count": "integer",
+        "organization_id": {
+          "type": "string",
+          "from": "organization.id"
+        },
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "environments",
+      "slices": {
+        "type": "parent",
+        "stream": "organizations"
+      },
+      "request": {
+        "path": "/organization/{{ slice.parent.id }}/environments"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "mode": "string",
+        "project_id": {
+          "type": "string",
+          "from": "project.id"
+        },
+        "organization_id": {
+          "type": "string",
+          "from": "organization.id"
+        },
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "applications",
+      "slices": {
+        "type": "parent",
+        "stream": "environments"
+      },
+      "request": {
+        "path": "/environment/{{ slice.parent.id }}/application"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "description": "string",
+        "environment_id": {
+          "type": "string",
+          "from": "environment.id"
+        },
+        "service_type": "string",
+        "build_mode": "string",
+        "cpu": "integer",
+        "memory": "integer",
+        "min_running_instances": "integer",
+        "max_running_instances": "integer",
+        "auto_deploy": "boolean",
+        "auto_preview": "boolean",
+        "git_provider": {
+          "type": "string",
+          "from": "git_repository.provider"
+        },
+        "git_repository_url": {
+          "type": "string",
+          "from": "git_repository.url"
+        },
+        "git_branch": {
+          "type": "string",
+          "from": "git_repository.branch"
+        },
+        "deployed_commit_id": {
+          "type": "string",
+          "from": "git_repository.deployed_commit_id"
+        },
+        "ports": "json",
+        "storage": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    }
+  ]
+}
