@@ -1,0 +1,392 @@
+{
+  "inlet": 1,
+  "type": "source-dependency-track",
+  "displayName": "Dependency-Track",
+  "description": "Reads the projects, components, findings, policy violations and policies of an OWASP Dependency-Track server.",
+  "icon": {
+    "badge": "DT",
+    "color": "#2f5597"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-dependency-track",
+  "spec": {
+    "type": "object",
+    "title": "Dependency-Track",
+    "required": [
+      "url",
+      "api_key"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "API server address",
+        "description": "The address of the Dependency-Track API server, such as https://dtrack-api.example.com (the server that answers under /api).",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "An API key of a team (Administration → Access Management → Teams) with the VIEW_PORTFOLIO and VIEW_VULNERABILITY permissions.",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)(/api)?/*$', 1) }}",
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the Dependency-Track API server address, starting with http:// or https://."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Enter a Dependency-Track API key."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/api",
+    "headers": {
+      "X-Api-Key": "{{ vars.key }}"
+    }
+  },
+  "check": {
+    "request": {
+      "path": "/v1/project",
+      "query": {
+        "pageNumber": 1,
+        "pageSize": 1
+      }
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "Dependency-Track refused the API key; copy it again from the team in Access Management."
+      },
+      {
+        "status": 403,
+        "message": "This Dependency-Track API key may not read projects; give its team VIEW_PORTFOLIO."
+      },
+      {
+        "status": 404,
+        "message": "No Dependency-Track API at that address (give the API server, not the front end)."
+      }
+    ],
+    "success": "Connected to Dependency-Track."
+  },
+  "defaults": {
+    "primaryKey": "uuid"
+  },
+  "streams": [
+    {
+      "name": "projects",
+      "request": {
+        "path": "/v1/project",
+        "query": {
+          "pageNumber": "{{ page.number }}",
+          "pageSize": 100
+        }
+      },
+      "records": "",
+      "paginate": {
+        "type": "page_number",
+        "size": 100
+      },
+      "columns": {
+        "uuid": "string",
+        "name": "string",
+        "version": "string",
+        "group": "string",
+        "classifier": "string",
+        "description": "string",
+        "purl": "string",
+        "active": "boolean",
+        "is_latest": {
+          "type": "boolean",
+          "from": "isLatest"
+        },
+        "parent_uuid": {
+          "type": "string",
+          "from": "parent.uuid"
+        },
+        "tags": "json",
+        "last_bom_import": {
+          "type": "timestamp",
+          "from": "lastBomImport"
+        },
+        "last_bom_import_format": {
+          "type": "string",
+          "from": "lastBomImportFormat"
+        },
+        "last_inherited_risk_score": {
+          "type": "number",
+          "from": "lastInheritedRiskScore"
+        },
+        "critical": {
+          "type": "integer",
+          "from": "metrics.critical"
+        },
+        "high": {
+          "type": "integer",
+          "from": "metrics.high"
+        },
+        "medium": {
+          "type": "integer",
+          "from": "metrics.medium"
+        },
+        "low": {
+          "type": "integer",
+          "from": "metrics.low"
+        },
+        "unassigned": {
+          "type": "integer",
+          "from": "metrics.unassigned"
+        },
+        "vulnerabilities": {
+          "type": "integer",
+          "from": "metrics.vulnerabilities"
+        },
+        "components": {
+          "type": "integer",
+          "from": "metrics.components"
+        },
+        "policy_violations": {
+          "type": "integer",
+          "from": "metrics.policyViolationsTotal"
+        }
+      }
+    },
+    {
+      "name": "components",
+      "request": {
+        "path": "/v1/component/project/{{ slice.parent.uuid }}",
+        "query": {
+          "pageNumber": "{{ page.number }}",
+          "pageSize": 100
+        }
+      },
+      "records": "",
+      "paginate": {
+        "type": "page_number",
+        "size": 100
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "projects",
+        "where": "{{ record.active != false }}"
+      },
+      "columns": {
+        "project_uuid": {
+          "type": "string",
+          "value": "{{ slice.parent.uuid }}"
+        },
+        "uuid": "string",
+        "name": "string",
+        "version": "string",
+        "group": "string",
+        "purl": "string",
+        "cpe": "string",
+        "classifier": "string",
+        "is_internal": {
+          "type": "boolean",
+          "from": "isInternal"
+        },
+        "license_id": {
+          "type": "string",
+          "from": "resolvedLicense.licenseId"
+        },
+        "license": "string",
+        "sha256": "string",
+        "risk_score": {
+          "type": "number",
+          "from": "lastInheritedRiskScore"
+        }
+      }
+    },
+    {
+      "name": "findings",
+      "request": {
+        "path": "/v1/finding/project/{{ slice.parent.uuid }}",
+        "query": {
+          "suppressed": true
+        }
+      },
+      "records": "",
+      "slices": {
+        "type": "parent",
+        "stream": "projects",
+        "where": "{{ record.active != false }}"
+      },
+      "primaryKey": "matrix",
+      "columns": {
+        "project_uuid": {
+          "type": "string",
+          "value": "{{ slice.parent.uuid }}"
+        },
+        "matrix": "string",
+        "component_uuid": {
+          "type": "string",
+          "from": "component.uuid"
+        },
+        "component_name": {
+          "type": "string",
+          "from": "component.name"
+        },
+        "component_version": {
+          "type": "string",
+          "from": "component.version"
+        },
+        "component_purl": {
+          "type": "string",
+          "from": "component.purl"
+        },
+        "vulnerability_uuid": {
+          "type": "string",
+          "from": "vulnerability.uuid"
+        },
+        "vuln_id": {
+          "type": "string",
+          "from": "vulnerability.vulnId"
+        },
+        "source": {
+          "type": "string",
+          "from": "vulnerability.source"
+        },
+        "severity": {
+          "type": "string",
+          "from": "vulnerability.severity"
+        },
+        "cvss_v3_score": {
+          "type": "number",
+          "from": "vulnerability.cvssV3BaseScore"
+        },
+        "epss_score": {
+          "type": "number",
+          "from": "vulnerability.epssScore"
+        },
+        "cwes": {
+          "type": "json",
+          "from": "vulnerability.cwes"
+        },
+        "analysis_state": {
+          "type": "string",
+          "from": "analysis.state"
+        },
+        "suppressed": {
+          "type": "boolean",
+          "from": "analysis.isSuppressed"
+        },
+        "analyzer": {
+          "type": "string",
+          "from": "attribution.analyzerIdentity"
+        },
+        "attributed_on": {
+          "type": "timestamp",
+          "from": "attribution.attributedOn"
+        }
+      }
+    },
+    {
+      "name": "policy_violations",
+      "request": {
+        "path": "/v1/violation",
+        "query": {
+          "pageNumber": "{{ page.number }}",
+          "pageSize": 100
+        }
+      },
+      "records": "",
+      "paginate": {
+        "type": "page_number",
+        "size": 100
+      },
+      "columns": {
+        "uuid": "string",
+        "type": "string",
+        "timestamp": "timestamp",
+        "project_uuid": {
+          "type": "string",
+          "from": "project.uuid"
+        },
+        "component_uuid": {
+          "type": "string",
+          "from": "component.uuid"
+        },
+        "component_name": {
+          "type": "string",
+          "from": "component.name"
+        },
+        "condition_subject": {
+          "type": "string",
+          "from": "policyCondition.subject"
+        },
+        "condition_operator": {
+          "type": "string",
+          "from": "policyCondition.operator"
+        },
+        "condition_value": {
+          "type": "string",
+          "from": "policyCondition.value"
+        },
+        "policy_uuid": {
+          "type": "string",
+          "from": "policyCondition.policy.uuid"
+        },
+        "policy_name": {
+          "type": "string",
+          "from": "policyCondition.policy.name"
+        },
+        "violation_state": {
+          "type": "string",
+          "from": "policyCondition.policy.violationState"
+        },
+        "analysis_state": {
+          "type": "string",
+          "from": "analysis.analysisState"
+        },
+        "suppressed": {
+          "type": "boolean",
+          "from": "analysis.isSuppressed"
+        }
+      }
+    },
+    {
+      "name": "policies",
+      "request": {
+        "path": "/v1/policy",
+        "query": {
+          "pageNumber": "{{ page.number }}",
+          "pageSize": 100
+        }
+      },
+      "records": "",
+      "paginate": {
+        "type": "page_number",
+        "size": 100
+      },
+      "columns": {
+        "uuid": "string",
+        "name": "string",
+        "operator": "string",
+        "violation_state": {
+          "type": "string",
+          "from": "violationState"
+        },
+        "include_children": {
+          "type": "boolean",
+          "from": "includeChildren"
+        },
+        "only_latest_project_version": {
+          "type": "boolean",
+          "from": "onlyLatestProjectVersion"
+        },
+        "policy_conditions": {
+          "type": "json",
+          "from": "policyConditions"
+        },
+        "tags": "json"
+      }
+    }
+  ]
+}
