@@ -1,0 +1,294 @@
+{
+  "inlet": 1,
+  "type": "source-glitchtip",
+  "displayName": "GlitchTip",
+  "description": "Reads the projects, issues, teams, members, releases and uptime monitors of a GlitchTip organization.",
+  "icon": {
+    "badge": "GT",
+    "color": "#8b2ce6"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-glitchtip",
+  "spec": {
+    "type": "object",
+    "title": "GlitchTip",
+    "required": [
+      "auth_token",
+      "organization"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "GlitchTip address",
+        "description": "https://app.glitchtip.com for the hosted service, or the address of your own GlitchTip.",
+        "default": "https://app.glitchtip.com",
+        "order": 0
+      },
+      "auth_token": {
+        "type": "string",
+        "title": "Auth token",
+        "description": "In GlitchTip, Profile → Auth Tokens → Create New Token, with the org:read, project:read, team:read, member:read and event:read scopes.",
+        "secret": true,
+        "order": 1
+      },
+      "organization": {
+        "type": "string",
+        "title": "Organization slug",
+        "description": "The part after the address in your organization's links, such as acme in https://app.glitchtip.com/acme/issues.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ ((config.url ?? '') | trim | match('^(https?://.*?)(/api/0)?/*$', 1)) or 'https://app.glitchtip.com' }}",
+    "token": "{{ (config.auth_token ?? '') | trim }}",
+    "org": "{{ (config.organization ?? '') | trim | match('([^/]+)/*$', 1) | lower }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a GlitchTip auth token (Profile → Auth Tokens)."
+    },
+    {
+      "when": "{{ not vars.org }}",
+      "message": "Enter the organization slug, such as acme."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/api/0",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.detail }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/organizations/{{ vars.org }}/"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "GlitchTip refused the auth token ({{ error ?? 'forbidden' }})."
+      },
+      {
+        "status": 404,
+        "message": "GlitchTip has no organization {{ vars.org }} that this token can see."
+      }
+    ],
+    "success": "Connected to the GlitchTip organization {{ response.name }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "",
+    "paginate": {
+      "type": "link_header",
+      "stop": "{{ (headers.link ?? '') | matches('rel=\"next\"; results=\"false\"') }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "projects",
+      "request": {
+        "path": "/organizations/{{ vars.org }}/projects/"
+      },
+      "columns": {
+        "id": "string",
+        "slug": "string",
+        "name": "string",
+        "platform": "string",
+        "is_member": {
+          "type": "boolean",
+          "from": "isMember"
+        },
+        "team_slugs": {
+          "type": "json",
+          "value": "{{ record.teams | map('slug') }}"
+        },
+        "first_event": {
+          "type": "timestamp",
+          "from": "firstEvent"
+        },
+        "date_created": {
+          "type": "timestamp",
+          "from": "dateCreated"
+        }
+      }
+    },
+    {
+      "name": "issues",
+      "request": {
+        "path": "/organizations/{{ vars.org }}/issues/",
+        "query": {
+          "query": "",
+          "limit": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "short_id": {
+          "type": "string",
+          "from": "shortId"
+        },
+        "title": "string",
+        "culprit": "string",
+        "type": "string",
+        "level": "string",
+        "status": "string",
+        "platform": "string",
+        "project_id": {
+          "type": "string",
+          "from": "project.id"
+        },
+        "project_slug": {
+          "type": "string",
+          "from": "project.slug"
+        },
+        "count": "integer",
+        "user_count": {
+          "type": "integer",
+          "from": "userCount"
+        },
+        "first_seen": {
+          "type": "timestamp",
+          "from": "firstSeen"
+        },
+        "last_seen": {
+          "type": "timestamp",
+          "from": "lastSeen"
+        },
+        "permalink": "string",
+        "metadata": "json"
+      }
+    },
+    {
+      "name": "teams",
+      "request": {
+        "path": "/organizations/{{ vars.org }}/teams/"
+      },
+      "columns": {
+        "id": "string",
+        "slug": "string",
+        "member_count": {
+          "type": "integer",
+          "from": "memberCount"
+        },
+        "is_member": {
+          "type": "boolean",
+          "from": "isMember"
+        },
+        "project_slugs": {
+          "type": "json",
+          "value": "{{ (record.projects ?? []) | map('slug') }}"
+        },
+        "date_created": {
+          "type": "timestamp",
+          "from": "dateCreated"
+        }
+      }
+    },
+    {
+      "name": "members",
+      "request": {
+        "path": "/organizations/{{ vars.org }}/members/"
+      },
+      "columns": {
+        "id": "string",
+        "email": "string",
+        "role": "string",
+        "role_name": {
+          "type": "string",
+          "from": "roleName"
+        },
+        "pending": "boolean",
+        "is_owner": {
+          "type": "boolean",
+          "from": "isOwner"
+        },
+        "user_id": {
+          "type": "string",
+          "from": "user.id"
+        },
+        "user_name": {
+          "type": "string",
+          "from": "user.name"
+        },
+        "date_created": {
+          "type": "timestamp",
+          "from": "dateCreated"
+        }
+      }
+    },
+    {
+      "name": "releases",
+      "request": {
+        "path": "/organizations/{{ vars.org }}/releases/"
+      },
+      "primaryKey": "version",
+      "columns": {
+        "version": "string",
+        "short_version": {
+          "type": "string",
+          "from": "shortVersion"
+        },
+        "url": "string",
+        "ref": "string",
+        "project_slugs": {
+          "type": "json",
+          "value": "{{ (record.projects ?? []) | map('slug') }}"
+        },
+        "date_created": {
+          "type": "timestamp",
+          "from": "dateCreated"
+        },
+        "date_released": {
+          "type": "timestamp",
+          "from": "dateReleased"
+        }
+      }
+    },
+    {
+      "name": "monitors",
+      "request": {
+        "path": "/organizations/{{ vars.org }}/monitors/"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "monitor_type": {
+          "type": "string",
+          "from": "monitorType"
+        },
+        "url": "string",
+        "expected_status": {
+          "type": "integer",
+          "from": "expectedStatus"
+        },
+        "expected_body": {
+          "type": "string",
+          "from": "expectedBody"
+        },
+        "interval": "integer",
+        "timeout": "integer",
+        "is_up": {
+          "type": "boolean",
+          "from": "isUp"
+        },
+        "last_change": {
+          "type": "timestamp",
+          "from": "lastChange"
+        },
+        "project_id": {
+          "type": "string",
+          "from": "project"
+        },
+        "environment": "string",
+        "created": "timestamp"
+      }
+    }
+  ]
+}
