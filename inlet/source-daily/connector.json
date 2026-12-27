@@ -1,0 +1,192 @@
+{
+  "inlet": 1,
+  "type": "source-daily",
+  "displayName": "Daily",
+  "description": "Reads the rooms, recordings, meetings and meeting participants of a Daily (daily.co) video domain.",
+  "icon": {
+    "badge": "DY",
+    "color": "#1bebb9"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-daily",
+  "spec": {
+    "type": "object",
+    "title": "Daily",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "Your domain's API key, from the Developers page of the Daily dashboard.",
+        "secret": true,
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read meetings that started on or after this date on the first sync, such as 2026-12-01. Leave empty for every meeting Daily keeps.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Enter a Daily API key."
+    }
+  ],
+  "requester": {
+    "base": "https://api.daily.co/v1",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.info }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/"
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "Daily refused the API key ({{ error ?? \"unauthorized\" }})."
+      }
+    ],
+    "success": "Connected to the Daily domain {{ response.domain_name ?? \"\" }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "data",
+    "paginate": {
+      "type": "token",
+      "token": "{{ page.lastRecord.id }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "rooms",
+      "request": {
+        "path": "/rooms",
+        "query": {
+          "limit": 100,
+          "starting_after": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "api_created": "boolean",
+        "privacy": "string",
+        "url": "string",
+        "created_at": "timestamp",
+        "config": "json"
+      }
+    },
+    {
+      "name": "recordings",
+      "request": {
+        "path": "/recordings",
+        "query": {
+          "limit": 100,
+          "starting_after": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "room_name": "string",
+        "start_ts": "timestamp",
+        "status": "string",
+        "max_participants": "integer",
+        "duration": "integer",
+        "share_token": "string",
+        "s3key": "string",
+        "meeting_session_id": {
+          "type": "string",
+          "from": "mtgSessionId"
+        },
+        "storage_provider": "string"
+      }
+    },
+    {
+      "name": "meetings",
+      "request": {
+        "path": "/meetings",
+        "query": {
+          "limit": 100,
+          "timeframe_start": "{{ start | unix }}",
+          "starting_after": "{{ page.token }}"
+        }
+      },
+      "incremental": {
+        "cursor": "start_time",
+        "start": "{{ config.start_date }}",
+        "filter": true
+      },
+      "columns": {
+        "id": "string",
+        "room": "string",
+        "start_time": "timestamp",
+        "duration": "integer",
+        "ongoing": "boolean",
+        "max_participants": "integer"
+      }
+    },
+    {
+      "name": "meeting_participants",
+      "primaryKey": [
+        "meeting_id",
+        "participant_id"
+      ],
+      "request": {
+        "path": "/meetings",
+        "query": {
+          "limit": 100,
+          "timeframe_start": "{{ start | unix }}",
+          "starting_after": "{{ page.token }}"
+        }
+      },
+      "records": {
+        "path": "data",
+        "each": "participants"
+      },
+      "paginate": {
+        "type": "token",
+        "token": "{{ (response.data | last).id }}",
+        "stopOnEmpty": false,
+        "stop": "{{ (response.data | length) == 0 }}"
+      },
+      "incremental": {
+        "cursor": "meeting_start_time",
+        "start": "{{ config.start_date }}",
+        "filter": true
+      },
+      "columns": {
+        "meeting_id": {
+          "type": "string",
+          "value": "{{ parent.id }}"
+        },
+        "meeting_start_time": {
+          "type": "timestamp",
+          "value": "{{ parent.start_time }}"
+        },
+        "room": {
+          "type": "string",
+          "value": "{{ parent.room }}"
+        },
+        "participant_id": "string",
+        "user_id": "string",
+        "user_name": "string",
+        "join_time": "timestamp",
+        "duration": "integer"
+      }
+    }
+  ]
+}

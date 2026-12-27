@@ -1,0 +1,251 @@
+{
+  "inlet": 1,
+  "type": "source-partnerstack",
+  "displayName": "PartnerStack",
+  "description": "Reads the partnerships, customers, transactions, rewards, deals and groups of a PartnerStack partner program.",
+  "icon": {
+    "badge": "PS",
+    "color": "#2f54eb"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-partnerstack",
+  "spec": {
+    "type": "object",
+    "title": "PartnerStack",
+    "required": [
+      "secret_key"
+    ],
+    "properties": {
+      "public_key": {
+        "type": "string",
+        "title": "Public key",
+        "description": "Your vendor public key, from Settings → Integrations → PartnerStack API Keys. Leave empty when the secret is a single API key, which is then sent as a bearer token.",
+        "order": 0
+      },
+      "secret_key": {
+        "type": "string",
+        "title": "Secret key",
+        "description": "The secret key that goes with the public key, or a single API key.",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "pk": "{{ (config.public_key ?? '') | trim }}",
+    "sk": "{{ (config.secret_key ?? '') | trim }}",
+    "auth": "{{ if((config.public_key ?? '') | trim, 'basic', 'bearer') }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.sk }}",
+      "message": "Enter the PartnerStack secret key."
+    }
+  ],
+  "requester": {
+    "base": "https://api.partnerstack.com/api/v2",
+    "auth": {
+      "type": "switch",
+      "on": "{{ vars.auth }}",
+      "cases": {
+        "basic": {
+          "type": "basic",
+          "username": "{{ vars.pk }}",
+          "password": "{{ vars.sk }}"
+        },
+        "bearer": {
+          "type": "bearer",
+          "token": "{{ vars.sk }}"
+        }
+      }
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/groups",
+      "query": {
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "PartnerStack refused the keys ({{ error ?? \"unauthorized\" }})."
+      },
+      {
+        "status": 403,
+        "message": "These PartnerStack keys may not read the program ({{ error ?? \"forbidden\" }})."
+      }
+    ],
+    "success": "Connected to PartnerStack."
+  },
+  "defaults": {
+    "primaryKey": "key",
+    "records": "data.items",
+    "paginate": {
+      "type": "token",
+      "token": "{{ page.lastRecord.key }}",
+      "stop": "{{ not response.data.has_more }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "partnerships",
+      "request": {
+        "path": "/partnerships",
+        "query": {
+          "limit": 250,
+          "starting_after": "{{ page.token }}",
+          "include_archived": true
+        }
+      },
+      "columns": {
+        "key": "string",
+        "partner_key": "string",
+        "email": "string",
+        "first_name": "string",
+        "last_name": "string",
+        "group_key": {
+          "type": "string",
+          "from": "group.key"
+        },
+        "group_name": {
+          "type": "string",
+          "from": "group.name"
+        },
+        "tags": "json",
+        "fields": "json",
+        "joined_at": "timestamp",
+        "archived": "boolean",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "customers",
+      "request": {
+        "path": "/customers",
+        "query": {
+          "limit": 250,
+          "starting_after": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "key": "string",
+        "customer_key": "string",
+        "name": "string",
+        "email": "string",
+        "partnership_key": "string",
+        "partner_key": "string",
+        "provider_key": "string",
+        "test": "boolean",
+        "meta": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "transactions",
+      "request": {
+        "path": "/transactions",
+        "query": {
+          "limit": 250,
+          "starting_after": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "key": "string",
+        "amount": "integer",
+        "amount_usd": "integer",
+        "currency": "string",
+        "customer_key": {
+          "type": "string",
+          "from": "customer.customer_key"
+        },
+        "partnership_key": {
+          "type": "string",
+          "from": "customer.partnership_key"
+        },
+        "category_key": "string",
+        "product_key": "string",
+        "extension": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "rewards",
+      "request": {
+        "path": "/rewards",
+        "query": {
+          "limit": 250,
+          "starting_after": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "key": "string",
+        "amount": "integer",
+        "currency": "string",
+        "description": "string",
+        "reward_status": "string",
+        "partnership_key": "string",
+        "customer_key": "string",
+        "transaction_key": "string",
+        "invoice_key": "string",
+        "trigger": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "deals",
+      "request": {
+        "path": "/deals",
+        "query": {
+          "limit": 250,
+          "starting_after": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "key": "string",
+        "name": "string",
+        "amount": "number",
+        "currency": "string",
+        "account_name": "string",
+        "contact_first_name": "string",
+        "contact_last_name": "string",
+        "external_key": "string",
+        "partner_key": "string",
+        "stage": {
+          "type": "string",
+          "from": "stage.name"
+        },
+        "team": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "groups",
+      "request": {
+        "path": "/groups",
+        "query": {
+          "limit": 250,
+          "starting_after": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "key": "string",
+        "name": "string",
+        "slug": "string",
+        "default": "boolean",
+        "archived": "boolean",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    }
+  ]
+}

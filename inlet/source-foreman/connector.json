@@ -1,0 +1,258 @@
+{
+  "inlet": 1,
+  "type": "source-foreman",
+  "displayName": "Foreman",
+  "description": "Reads the hosts, host groups, subnets, domains, operating systems and users of a Foreman (or Red Hat Satellite) server.",
+  "icon": {
+    "badge": "FM",
+    "color": "#e9a33b"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-foreman",
+  "spec": {
+    "type": "object",
+    "title": "Foreman",
+    "required": [
+      "url",
+      "username",
+      "password"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Foreman address",
+        "description": "The address of your Foreman or Satellite server, such as https://foreman.example.com.",
+        "order": 0
+      },
+      "username": {
+        "type": "string",
+        "title": "User name",
+        "description": "A Foreman user that may view hosts and settings.",
+        "order": 1
+      },
+      "password": {
+        "type": "string",
+        "title": "Password or token",
+        "description": "The user's password, or a personal access token from My account → Personal access tokens (recommended).",
+        "secret": true,
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)(/api.*)?/*$', 1) }}",
+    "user": "{{ (config.username ?? '') | trim }}",
+    "pass": "{{ config.password ?? '' }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the Foreman address, starting with http:// or https://."
+    },
+    {
+      "when": "{{ not vars.user or not vars.pass }}",
+      "message": "Enter a Foreman user name and password or token."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/api",
+    "auth": {
+      "type": "basic",
+      "username": "{{ vars.user }}",
+      "password": "{{ vars.pass }}"
+    },
+    "headers": {
+      "accept": "application/json,version=2"
+    },
+    "error": [
+      "{{ response.error.message }}",
+      "{{ response.error.full_messages | join(\", \") }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/current_user"
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "Foreman refused the user name or password ({{ error ?? \"unauthorized\" }})."
+      },
+      {
+        "status": 404,
+        "message": "No Foreman API at that address."
+      }
+    ],
+    "success": "Connected to Foreman as {{ response.login ?? \"\" }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "results",
+    "paginate": {
+      "type": "page_number",
+      "size": 100,
+      "startAt": 1,
+      "stop": "{{ page.number * (response.per_page ?? 100) >= (response.subtotal ?? 0) }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "hosts",
+      "request": {
+        "path": "/hosts",
+        "query": {
+          "per_page": 100,
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "ip": "string",
+        "ip6": "string",
+        "mac": "string",
+        "enabled": "boolean",
+        "managed": "boolean",
+        "build": "boolean",
+        "comment": "string",
+        "operatingsystem_id": "integer",
+        "operatingsystem_name": "string",
+        "architecture_name": "string",
+        "domain_name": "string",
+        "subnet_name": "string",
+        "hostgroup_id": "integer",
+        "hostgroup_title": "string",
+        "location_name": "string",
+        "organization_name": "string",
+        "owner_name": "string",
+        "model_name": "string",
+        "compute_resource_name": "string",
+        "global_status": "integer",
+        "global_status_label": "string",
+        "configuration_status_label": "string",
+        "uptime_seconds": "integer",
+        "last_report": "timestamp",
+        "installed_at": "timestamp",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "hostgroups",
+      "request": {
+        "path": "/hostgroups",
+        "query": {
+          "per_page": 100,
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "title": "string",
+        "description": "string",
+        "parent_id": "integer",
+        "operatingsystem_name": "string",
+        "architecture_name": "string",
+        "domain_name": "string",
+        "subnet_name": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "subnets",
+      "request": {
+        "path": "/subnets",
+        "query": {
+          "per_page": 100,
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "description": "string",
+        "network_type": "string",
+        "network": "string",
+        "cidr": "integer",
+        "mask": "string",
+        "gateway": "string",
+        "dns_primary": "string",
+        "dns_secondary": "string",
+        "from": "string",
+        "to": "string",
+        "vlanid": "integer",
+        "mtu": "integer",
+        "ipam": "string",
+        "boot_mode": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "domains",
+      "request": {
+        "path": "/domains",
+        "query": {
+          "per_page": 100,
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "fullname": "string",
+        "dns_id": "integer",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "operatingsystems",
+      "request": {
+        "path": "/operatingsystems",
+        "query": {
+          "per_page": 100,
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "title": "string",
+        "description": "string",
+        "family": "string",
+        "major": "string",
+        "minor": "string",
+        "release_name": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "users",
+      "request": {
+        "path": "/users",
+        "query": {
+          "per_page": 100,
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "login": "string",
+        "firstname": "string",
+        "lastname": "string",
+        "mail": "string",
+        "admin": "boolean",
+        "disabled": "boolean",
+        "auth_source_name": "string",
+        "timezone": "string",
+        "locale": "string",
+        "last_login_on": "timestamp",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    }
+  ]
+}

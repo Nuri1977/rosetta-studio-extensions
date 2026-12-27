@@ -1,0 +1,185 @@
+{
+  "inlet": 1,
+  "type": "source-docuseal",
+  "displayName": "DocuSeal",
+  "description": "Reads the templates, submissions and submitters of a DocuSeal account, in the cloud or on your own server.",
+  "icon": {
+    "badge": "DS",
+    "color": "#1d4ed8"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-docuseal",
+  "spec": {
+    "type": "object",
+    "title": "DocuSeal",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "API address",
+        "description": "https://api.docuseal.com (cloud), https://api.docuseal.eu (EU cloud), or your own server's address followed by /api, such as https://docuseal.example.com/api.",
+        "default": "https://api.docuseal.com",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "The API key from Settings → API in DocuSeal.",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.url ?? '') | trim | default('https://api.docuseal.com') | match('^(https?://.*?)/*$', 1) }}",
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the DocuSeal API address, starting with http:// or https://."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Enter a DocuSeal API key."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}",
+    "headers": {
+      "X-Auth-Token": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/templates",
+      "query": {
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "DocuSeal refused the API key ({{ error ?? \"unauthorized\" }})."
+      },
+      {
+        "status": 404,
+        "message": "No DocuSeal API at that address; a server you run yourself needs /api at the end."
+      }
+    ],
+    "success": "Connected to DocuSeal."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "data",
+    "paginate": {
+      "type": "token",
+      "token": "{{ response.pagination.next }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "templates",
+      "request": {
+        "path": "/templates",
+        "query": {
+          "limit": 100,
+          "after": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "slug": "string",
+        "name": "string",
+        "source": "string",
+        "external_id": "string",
+        "folder_id": "integer",
+        "folder_name": "string",
+        "author_id": "integer",
+        "author_email": {
+          "type": "string",
+          "from": "author.email"
+        },
+        "shared_link": "boolean",
+        "fields": "json",
+        "submitters": "json",
+        "documents": "json",
+        "archived_at": "timestamp",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "submissions",
+      "request": {
+        "path": "/submissions",
+        "query": {
+          "limit": 100,
+          "after": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "slug": "string",
+        "source": "string",
+        "status": "string",
+        "submitters_order": "string",
+        "template_id": {
+          "type": "integer",
+          "from": "template.id"
+        },
+        "template_name": {
+          "type": "string",
+          "from": "template.name"
+        },
+        "created_by_email": {
+          "type": "string",
+          "from": "created_by_user.email"
+        },
+        "audit_log_url": "string",
+        "combined_document_url": "string",
+        "submitters": "json",
+        "variables": "json",
+        "expire_at": "timestamp",
+        "completed_at": "timestamp",
+        "archived_at": "timestamp",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "submitters",
+      "request": {
+        "path": "/submitters",
+        "query": {
+          "limit": 100,
+          "after": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "submission_id": "integer",
+        "uuid": "string",
+        "slug": "string",
+        "email": "string",
+        "name": "string",
+        "phone": "string",
+        "external_id": "string",
+        "role": "string",
+        "status": "string",
+        "metadata": "json",
+        "sent_at": "timestamp",
+        "opened_at": "timestamp",
+        "completed_at": "timestamp",
+        "declined_at": "timestamp",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    }
+  ]
+}
