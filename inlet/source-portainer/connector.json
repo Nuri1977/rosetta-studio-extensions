@@ -1,0 +1,327 @@
+{
+  "inlet": 1,
+  "type": "source-portainer",
+  "displayName": "Portainer",
+  "description": "Reads the environments, Docker containers, stacks, environment groups, users and teams of a Portainer server.",
+  "icon": {
+    "badge": "PO",
+    "color": "#13bef9"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-portainer",
+  "spec": {
+    "type": "object",
+    "title": "Portainer",
+    "required": [
+      "base_url",
+      "api_key"
+    ],
+    "properties": {
+      "base_url": {
+        "type": "string",
+        "title": "Portainer address",
+        "description": "The address you open Portainer at, such as https://portainer.example.com:9443.",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "Access token",
+        "description": "In Portainer, your user name (top right) → My account → Access tokens → Add access token. An administrator token lists every environment, user and team.",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "base": "{{ ((config.base_url ?? '') | trim) | match('^(.*?)(/api)?/*$', 1) }}",
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.base | matches('^https?://')) }}",
+      "message": "Give the address of your Portainer, starting with https://."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Portainer access token (My account → Access tokens)."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}/api",
+    "auth": {
+      "type": "header",
+      "name": "X-API-Key",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.details }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/endpoints",
+      "query": {
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Portainer refused the access token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Portainer."
+  },
+  "defaults": {
+    "records": "",
+    "primaryKey": "id",
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "environments",
+      "request": {
+        "path": "/endpoints",
+        "query": {
+          "start": "{{ page.offset }}",
+          "limit": 100
+        }
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "Id"
+        },
+        "name": {
+          "type": "string",
+          "from": "Name"
+        },
+        "type": {
+          "type": "integer",
+          "from": "Type"
+        },
+        "url": {
+          "type": "string",
+          "from": "URL"
+        },
+        "public_url": {
+          "type": "string",
+          "from": "PublicURL"
+        },
+        "status": {
+          "type": "integer",
+          "from": "Status"
+        },
+        "group_id": {
+          "type": "integer",
+          "from": "GroupId"
+        },
+        "tag_ids": {
+          "type": "json",
+          "from": "TagIds"
+        },
+        "docker_version": {
+          "type": "string",
+          "from": "Snapshots.0.DockerVersion"
+        },
+        "running_containers": {
+          "type": "integer",
+          "from": "Snapshots.0.RunningContainerCount"
+        },
+        "stopped_containers": {
+          "type": "integer",
+          "from": "Snapshots.0.StoppedContainerCount"
+        },
+        "snapshot_time": {
+          "type": "timestamp",
+          "from": "Snapshots.0.Time"
+        }
+      }
+    },
+    {
+      "name": "containers",
+      "request": {
+        "path": "/endpoints/{{ slice.parent.id }}/docker/containers/json",
+        "query": {
+          "all": 1
+        }
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "environments",
+        "where": "{{ (record.type == 1 or record.type == 2) and record.status == 1 }}"
+      },
+      "primaryKey": [
+        "environment_id",
+        "id"
+      ],
+      "columns": {
+        "environment_id": {
+          "type": "integer",
+          "value": "{{ slice.parent.id }}"
+        },
+        "id": {
+          "type": "string",
+          "from": "Id"
+        },
+        "names": {
+          "type": "json",
+          "from": "Names"
+        },
+        "image": {
+          "type": "string",
+          "from": "Image"
+        },
+        "image_id": {
+          "type": "string",
+          "from": "ImageID"
+        },
+        "state": {
+          "type": "string",
+          "from": "State"
+        },
+        "status": {
+          "type": "string",
+          "from": "Status"
+        },
+        "created": {
+          "type": "timestamp",
+          "from": "Created"
+        },
+        "labels": {
+          "type": "json",
+          "from": "Labels"
+        },
+        "ports": {
+          "type": "json",
+          "from": "Ports"
+        }
+      }
+    },
+    {
+      "name": "stacks",
+      "request": {
+        "path": "/stacks"
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "Id"
+        },
+        "name": {
+          "type": "string",
+          "from": "Name"
+        },
+        "type": {
+          "type": "integer",
+          "from": "Type"
+        },
+        "environment_id": {
+          "type": "integer",
+          "from": "EndpointId"
+        },
+        "status": {
+          "type": "integer",
+          "from": "Status"
+        },
+        "entry_point": {
+          "type": "string",
+          "from": "EntryPoint"
+        },
+        "git_url": {
+          "type": "string",
+          "from": "GitConfig.URL"
+        },
+        "git_reference": {
+          "type": "string",
+          "from": "GitConfig.ReferenceName"
+        },
+        "created_by": {
+          "type": "string",
+          "from": "CreatedBy"
+        },
+        "updated_by": {
+          "type": "string",
+          "from": "UpdatedBy"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "CreationDate"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "UpdateDate"
+        }
+      }
+    },
+    {
+      "name": "environment_groups",
+      "request": {
+        "path": "/endpoint_groups"
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "Id"
+        },
+        "name": {
+          "type": "string",
+          "from": "Name"
+        },
+        "description": {
+          "type": "string",
+          "from": "Description"
+        },
+        "tag_ids": {
+          "type": "json",
+          "from": "TagIds"
+        }
+      }
+    },
+    {
+      "name": "users",
+      "request": {
+        "path": "/users"
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "Id"
+        },
+        "username": {
+          "type": "string",
+          "from": "Username"
+        },
+        "role": {
+          "type": "integer",
+          "from": "Role"
+        }
+      }
+    },
+    {
+      "name": "teams",
+      "request": {
+        "path": "/teams"
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "Id"
+        },
+        "name": {
+          "type": "string",
+          "from": "Name"
+        }
+      }
+    }
+  ]
+}
