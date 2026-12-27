@@ -22,7 +22,7 @@ runRecordedApiSuite({
   badMessage: /Meilisearch refused the API key \(The provided API key is invalid\.\)/,
   streams: ['indexes', 'index_stats', 'tasks', 'keys'],
   first: { indexes: 2, index_stats: 2, tasks: 101, keys: 2 },
-  // Tasks read again from a day before the last one saved (23 of them, as
+  // Tasks read again from a day before the last one saved (24 of them, as
   // they may have changed status) plus the new one; the rest is read whole.
   second: { indexes: 3, index_stats: 3, tasks: 25, keys: 2 },
   after: async ({ warehouse, requests }) => {
