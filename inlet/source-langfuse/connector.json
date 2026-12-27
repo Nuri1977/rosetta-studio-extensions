@@ -1,0 +1,378 @@
+{
+  "inlet": 1,
+  "type": "source-langfuse",
+  "displayName": "Langfuse",
+  "description": "Reads the traces, observations, sessions, scores, prompts and datasets of a Langfuse project.",
+  "icon": {
+    "badge": "LF",
+    "color": "#0a60b6"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-langfuse",
+  "spec": {
+    "type": "object",
+    "title": "Langfuse",
+    "required": [
+      "public_key",
+      "secret_key"
+    ],
+    "properties": {
+      "host": {
+        "type": "string",
+        "title": "Langfuse address",
+        "description": "https://cloud.langfuse.com (EU cloud), https://us.cloud.langfuse.com (US cloud), or the address of your own Langfuse server.",
+        "default": "https://cloud.langfuse.com",
+        "order": 0
+      },
+      "public_key": {
+        "type": "string",
+        "title": "Public key",
+        "description": "The project's public key (pk-lf-…), from Project settings → API keys.",
+        "order": 1
+      },
+      "secret_key": {
+        "type": "string",
+        "title": "Secret key",
+        "description": "The secret key (sk-lf-…) made with it.",
+        "secret": true,
+        "order": 2
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read traces, observations, sessions and scores from this date on the first sync, such as 2026-12-01. Leave empty for everything the project keeps.",
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "host": "{{ (config.host ?? '') | trim | default('https://cloud.langfuse.com') | match('^(https?://.*?)(/api.*)?/*$', 1) }}",
+    "pk": "{{ (config.public_key ?? '') | trim }}",
+    "sk": "{{ (config.secret_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.host }}",
+      "message": "Enter the Langfuse address, starting with http:// or https://."
+    },
+    {
+      "when": "{{ not vars.pk or not vars.sk }}",
+      "message": "Enter the project's public and secret keys."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.host }}/api/public",
+    "auth": {
+      "type": "basic",
+      "username": "{{ vars.pk }}",
+      "password": "{{ vars.sk }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/projects"
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "Langfuse refused the keys ({{ error ?? \"unauthorized\" }})."
+      },
+      {
+        "status": 404,
+        "message": "No Langfuse API at that address."
+      }
+    ],
+    "success": "Connected to the Langfuse project {{ (response.data | first).name ?? \"\" }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "data",
+    "paginate": {
+      "type": "page_number",
+      "size": 100,
+      "startAt": 1,
+      "stop": "{{ page.number >= (response.meta.totalPages ?? 0) }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "traces",
+      "request": {
+        "path": "/traces",
+        "query": {
+          "page": "{{ page.number }}",
+          "limit": 100,
+          "orderBy": "timestamp.asc",
+          "fromTimestamp": "{{ start | iso }}"
+        }
+      },
+      "incremental": {
+        "cursor": "timestamp",
+        "start": "{{ config.start_date }}"
+      },
+      "columns": {
+        "id": "string",
+        "timestamp": "timestamp",
+        "name": "string",
+        "user_id": {
+          "type": "string",
+          "from": "userId"
+        },
+        "session_id": {
+          "type": "string",
+          "from": "sessionId"
+        },
+        "release": "string",
+        "version": "string",
+        "environment": "string",
+        "tags": "json",
+        "public": "boolean",
+        "metadata": "json",
+        "input": "json",
+        "output": "json",
+        "latency": "number",
+        "total_cost": {
+          "type": "number",
+          "from": "totalCost"
+        },
+        "observations": "json",
+        "scores": "json",
+        "html_path": {
+          "type": "string",
+          "from": "htmlPath"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "observations",
+      "request": {
+        "path": "/observations",
+        "query": {
+          "page": "{{ page.number }}",
+          "limit": 100,
+          "fromStartTime": "{{ start | iso }}"
+        }
+      },
+      "incremental": {
+        "cursor": "start_time",
+        "start": "{{ config.start_date }}",
+        "filter": true
+      },
+      "columns": {
+        "id": "string",
+        "trace_id": {
+          "type": "string",
+          "from": "traceId"
+        },
+        "type": "string",
+        "name": "string",
+        "start_time": {
+          "type": "timestamp",
+          "from": "startTime"
+        },
+        "end_time": {
+          "type": "timestamp",
+          "from": "endTime"
+        },
+        "completion_start_time": {
+          "type": "timestamp",
+          "from": "completionStartTime"
+        },
+        "model": "string",
+        "model_parameters": {
+          "type": "json",
+          "from": "modelParameters"
+        },
+        "input": "json",
+        "output": "json",
+        "usage_details": {
+          "type": "json",
+          "from": "usageDetails"
+        },
+        "cost_details": {
+          "type": "json",
+          "from": "costDetails"
+        },
+        "calculated_total_cost": {
+          "type": "number",
+          "from": "calculatedTotalCost"
+        },
+        "level": "string",
+        "status_message": {
+          "type": "string",
+          "from": "statusMessage"
+        },
+        "parent_observation_id": {
+          "type": "string",
+          "from": "parentObservationId"
+        },
+        "prompt_id": {
+          "type": "string",
+          "from": "promptId"
+        },
+        "metadata": "json",
+        "version": "string",
+        "environment": "string",
+        "latency": "number",
+        "time_to_first_token": {
+          "type": "number",
+          "from": "timeToFirstToken"
+        }
+      }
+    },
+    {
+      "name": "sessions",
+      "request": {
+        "path": "/sessions",
+        "query": {
+          "page": "{{ page.number }}",
+          "limit": 100,
+          "fromTimestamp": "{{ start | iso }}"
+        }
+      },
+      "incremental": {
+        "cursor": "created_at",
+        "start": "{{ config.start_date }}",
+        "filter": true
+      },
+      "columns": {
+        "id": "string",
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "project_id": {
+          "type": "string",
+          "from": "projectId"
+        },
+        "environment": "string"
+      }
+    },
+    {
+      "name": "scores",
+      "request": {
+        "path": "/v2/scores",
+        "query": {
+          "page": "{{ page.number }}",
+          "limit": 100,
+          "fromTimestamp": "{{ start | iso }}"
+        }
+      },
+      "incremental": {
+        "cursor": "timestamp",
+        "start": "{{ config.start_date }}",
+        "filter": true
+      },
+      "columns": {
+        "id": "string",
+        "trace_id": {
+          "type": "string",
+          "from": "traceId"
+        },
+        "observation_id": {
+          "type": "string",
+          "from": "observationId"
+        },
+        "session_id": {
+          "type": "string",
+          "from": "sessionId"
+        },
+        "name": "string",
+        "value": "number",
+        "string_value": {
+          "type": "string",
+          "from": "stringValue"
+        },
+        "data_type": {
+          "type": "string",
+          "from": "dataType"
+        },
+        "source": "string",
+        "comment": "string",
+        "author_user_id": {
+          "type": "string",
+          "from": "authorUserId"
+        },
+        "config_id": {
+          "type": "string",
+          "from": "configId"
+        },
+        "environment": "string",
+        "timestamp": "timestamp",
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "prompts",
+      "primaryKey": "name",
+      "request": {
+        "path": "/v2/prompts",
+        "query": {
+          "page": "{{ page.number }}",
+          "limit": 100
+        }
+      },
+      "columns": {
+        "name": "string",
+        "type": "string",
+        "versions": "json",
+        "labels": "json",
+        "tags": "json",
+        "last_updated_at": {
+          "type": "timestamp",
+          "from": "lastUpdatedAt"
+        },
+        "last_config": {
+          "type": "json",
+          "from": "lastConfig"
+        }
+      }
+    },
+    {
+      "name": "datasets",
+      "request": {
+        "path": "/v2/datasets",
+        "query": {
+          "page": "{{ page.number }}",
+          "limit": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "description": "string",
+        "metadata": "json",
+        "project_id": {
+          "type": "string",
+          "from": "projectId"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    }
+  ]
+}
