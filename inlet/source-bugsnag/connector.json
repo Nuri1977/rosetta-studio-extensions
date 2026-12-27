@@ -301,11 +301,11 @@
         "context": "string",
         "error_class": {
           "type": "string",
-          "from": "exceptions[0].errorClass"
+          "from": "exceptions.0.errorClass"
         },
         "message": {
           "type": "string",
-          "from": "exceptions[0].message"
+          "from": "exceptions.0.message"
         },
         "release_stage": {
           "type": "string",

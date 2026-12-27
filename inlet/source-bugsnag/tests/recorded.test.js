@@ -38,5 +38,6 @@ runRecordedApiSuite({
     assert.equal(await n("SELECT count(*) AS n FROM raw.projects WHERE to_json(raw.projects)::VARCHAR LIKE '%never-read%'"), 0, 'no project API keys kept');
     const errors = requests.filter((r) => /\/errors$/.test(r.path));
     assert.ok(errors.length < 40, `errors stopped paging at the start date (${errors.length} requests)`);
+    assert.equal(await n("SELECT count(*) AS n FROM raw.events WHERE error_class IS NULL OR message IS NULL"), 0, 'error class and message read from the first exception');
   },
 });

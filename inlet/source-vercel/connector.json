@@ -125,7 +125,7 @@
         "production_branch": { "type": "string", "from": "link.productionBranch" },
         "live": "boolean",
         "paused": "boolean",
-        "latest_deployment_id": { "type": "string", "from": "latestDeployments[0].id" },
+        "latest_deployment_id": { "type": "string", "from": "latestDeployments.0.id" },
         "production_deployment_id": { "type": "string", "from": "targets.production.id" },
         "created_at": { "type": "timestamp", "from": "createdAt" },
         "updated_at": { "type": "timestamp", "from": "updatedAt" }
