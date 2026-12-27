@@ -3235,6 +3235,20 @@
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
     },
     {
+      "id": "rosetta-studio.inlet-source-easyappointments",
+      "name": "inlet-source-easyappointments",
+      "displayName": "Inlet source: Easy!Appointments",
+      "description": "An Easy!Appointments source for Rosetta Inlet: reads the appointments, unavailabilities, customers, services, service categories and providers of a self-hosted Easy!Appointments installation.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-easyappointments",
+      "download": "dist/rosetta-studio.inlet-source-easyappointments-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
       "id": "rosetta-studio.inlet-source-easypost",
       "name": "inlet-source-easypost",
       "displayName": "Inlet source: EasyPost",
@@ -3795,6 +3809,20 @@
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
     },
     {
+      "id": "rosetta-studio.inlet-source-fusionauth",
+      "name": "inlet-source-fusionauth",
+      "displayName": "Inlet source: FusionAuth",
+      "description": "A FusionAuth source for Rosetta Inlet: reads the tenants, applications, groups, users, audit log, login records and event log of a FusionAuth instance, hosted or self-hosted.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-fusionauth",
+      "download": "dist/rosetta-studio.inlet-source-fusionauth-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
       "id": "rosetta-studio.inlet-source-getresponse",
       "name": "inlet-source-getresponse",
       "displayName": "Inlet source: GetResponse",
@@ -4173,6 +4201,20 @@
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
     },
     {
+      "id": "rosetta-studio.inlet-source-headscale",
+      "name": "inlet-source-headscale",
+      "displayName": "Inlet source: Headscale",
+      "description": "A Headscale source for Rosetta Inlet: reads the nodes, users, API keys and pre-auth keys of a self-hosted Headscale server.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-headscale",
+      "download": "dist/rosetta-studio.inlet-source-headscale-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
       "id": "rosetta-studio.inlet-source-healthchecks",
       "name": "inlet-source-healthchecks",
       "displayName": "Inlet source: Healthchecks.io",
@@ -4392,6 +4434,20 @@
       "category": "ingestion",
       "path": "inlet/source-incident-io",
       "download": "dist/rosetta-studio.inlet-source-incident-io-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
+      "id": "rosetta-studio.inlet-source-influxdb",
+      "name": "inlet-source-influxdb",
+      "displayName": "Inlet source: InfluxDB",
+      "description": "An InfluxDB source for Rosetta Inlet: reads the organizations, buckets, tasks, task runs, dashboards and labels of an InfluxDB 2 instance or InfluxDB Cloud.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-influxdb",
+      "download": "dist/rosetta-studio.inlet-source-influxdb-0.1.0.zip",
       "studio": ">=2.0.0",
       "author": "Rosetta Studio core team",
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
@@ -5447,6 +5503,20 @@
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
     },
     {
+      "id": "rosetta-studio.inlet-source-netbird",
+      "name": "inlet-source-netbird",
+      "displayName": "Inlet source: NetBird",
+      "description": "A NetBird source for Rosetta Inlet: reads the peers, groups, users, setup keys, routes, policies and audit events of a NetBird account, on NetBird Cloud or your own management server.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-netbird",
+      "download": "dist/rosetta-studio.inlet-source-netbird-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
       "id": "rosetta-studio.inlet-source-netdata",
       "name": "inlet-source-netdata",
       "displayName": "Inlet source: Netdata",
@@ -6170,6 +6240,20 @@
       "category": "ingestion",
       "path": "inlet/source-postmark",
       "download": "dist/rosetta-studio.inlet-source-postmark-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
+      "id": "rosetta-studio.inlet-source-powerdns",
+      "name": "inlet-source-powerdns",
+      "displayName": "Inlet source: PowerDNS",
+      "description": "A PowerDNS source for Rosetta Inlet: reads the servers, zones, record sets, DNSSEC keys and statistics of a PowerDNS Authoritative Server.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-powerdns",
+      "download": "dist/rosetta-studio.inlet-source-powerdns-0.1.0.zip",
       "studio": ">=2.0.0",
       "author": "Rosetta Studio core team",
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
@@ -7141,6 +7225,20 @@
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
     },
     {
+      "id": "rosetta-studio.inlet-source-solidtime",
+      "name": "inlet-source-solidtime",
+      "displayName": "Inlet source: Solidtime",
+      "description": "A Solidtime source for Rosetta Inlet: reads the organizations, members, clients, projects, tasks, tags and time entries of Solidtime, the open source time tracker, on Solidtime Cloud or your own server.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-solidtime",
+      "download": "dist/rosetta-studio.inlet-source-solidtime-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
       "id": "rosetta-studio.inlet-source-sonarcloud",
       "name": "inlet-source-sonarcloud",
       "displayName": "Inlet source: SonarCloud",
@@ -7407,6 +7505,20 @@
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
     },
     {
+      "id": "rosetta-studio.inlet-source-syncthing",
+      "name": "inlet-source-syncthing",
+      "displayName": "Inlet source: Syncthing",
+      "description": "A Syncthing source for Rosetta Inlet: reads the folders, devices, folder sync status, connections and statistics of a Syncthing instance.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-syncthing",
+      "download": "dist/rosetta-studio.inlet-source-syncthing-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
       "id": "rosetta-studio.inlet-source-talentlms",
       "name": "inlet-source-talentlms",
       "displayName": "Inlet source: TalentLMS",
@@ -7472,6 +7584,20 @@
       "category": "ingestion",
       "path": "inlet/source-teamwork",
       "download": "dist/rosetta-studio.inlet-source-teamwork-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
+      "id": "rosetta-studio.inlet-source-technitium",
+      "name": "inlet-source-technitium",
+      "displayName": "Inlet source: Technitium DNS",
+      "description": "A Technitium DNS source for Rosetta Inlet: reads the zones, zone records, DHCP leases, installed apps and dashboard totals of a Technitium DNS Server.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-technitium",
+      "download": "dist/rosetta-studio.inlet-source-technitium-0.1.0.zip",
       "studio": ">=2.0.0",
       "author": "Rosetta Studio core team",
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
@@ -8214,6 +8340,20 @@
       "category": "ingestion",
       "path": "inlet/source-youtube-analytics",
       "download": "dist/rosetta-studio.inlet-source-youtube-analytics-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
+      "id": "rosetta-studio.inlet-source-zabbix",
+      "name": "inlet-source-zabbix",
+      "displayName": "Inlet source: Zabbix",
+      "description": "A Zabbix source for Rosetta Inlet: reads the host groups, hosts, triggers, current problems, events, maintenance periods and users of a Zabbix server, 6.4 or later.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-zabbix",
+      "download": "dist/rosetta-studio.inlet-source-zabbix-0.1.0.zip",
       "studio": ">=2.0.0",
       "author": "Rosetta Studio core team",
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
