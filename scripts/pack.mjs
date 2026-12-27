@@ -1,7 +1,7 @@
 // Builds dist/<publisher.name>-<version>.zip from extensions/<name> (or
 // inlet/<name>), the file
 // Studio installs with Settings > Extensions > Install from file. Tests, the
-// evidence screenshots, an Inlet folder's listing.json (text for the repo's lists) and dot files stay out. No dependencies: the zip is written with node:zlib.
+// evidence screenshots, build tools (tools/), an Inlet folder's listing.json (text for the repo's lists) and dot files stay out. No dependencies: the zip is written with node:zlib.
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
@@ -14,7 +14,8 @@ if (!name) {
   process.exit(1);
 }
 // A database extension is named by its folder in extensions/; an Inlet
-// extension by its path (inlet/core, inlet/source-duckdb).
+// extension or an AI connector by its path (inlet/core,
+// ai-connectors/core).
 const source = name.includes('/') ? path.join(root, name) : path.join(root, 'extensions', name);
 if (!fs.existsSync(path.join(source, 'package.json'))) {
   console.error(`No extension at ${path.relative(root, source)}`);
@@ -26,7 +27,7 @@ const id = `${manifest.publisher}.${manifest.name}`;
 const outDir = process.env.PACK_OUT_DIR ? path.resolve(process.env.PACK_OUT_DIR) : path.join(root, 'dist');
 const target = path.join(outDir, `${id}-${manifest.version}.zip`);
 
-const SKIP = new Set(['tests', 'evidence', 'node_modules', '__pycache__']);
+const SKIP = new Set(['tests', 'evidence', 'tools', 'node_modules', '__pycache__']);
 const files = [];
 const walk = (folder) => {
   for (const entry of fs.readdirSync(folder, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
