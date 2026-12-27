@@ -1,0 +1,310 @@
+{
+  "inlet": 1,
+  "type": "source-zitadel",
+  "displayName": "ZITADEL",
+  "description": "Reads the users, organizations, projects and applications of a ZITADEL instance.",
+  "icon": {
+    "badge": "ZI",
+    "color": "#ff8700"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-zitadel",
+  "spec": {
+    "type": "object",
+    "title": "ZITADEL",
+    "required": [
+      "url",
+      "token"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Instance address",
+        "description": "The address of your ZITADEL instance, such as https://acme-abc123.zitadel.cloud or your own domain.",
+        "order": 0
+      },
+      "token": {
+        "type": "string",
+        "title": "Personal access token",
+        "description": "A personal access token of a service user that has the Org Owner (or Org Owner Viewer) or IAM Owner role.",
+        "secret": true,
+        "order": 1
+      },
+      "org_id": {
+        "type": "string",
+        "title": "Organization ID",
+        "description": "The organization whose projects to read. Leave empty for the service user's own organization.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)/*$', 1) }}",
+    "token": "{{ (config.token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the instance address, starting with https://."
+    },
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Enter a personal access token."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}",
+    "headers": {
+      "x-zitadel-orgid": "{{ ((config.org_id ?? '') | trim) or null }}"
+    },
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/auth/v1/users/me"
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "ZITADEL refused the token ({{ error ?? 'unauthenticated' }})."
+      },
+      {
+        "status": [
+          403,
+          404
+        ],
+        "message": "No ZITADEL API at that address, or the token may not use it."
+      }
+    ],
+    "success": "Signed in to ZITADEL as {{ response.user.preferredLoginName ?? response.user.userName }}."
+  },
+  "defaults": {
+    "request": {
+      "method": "POST",
+      "json": {
+        "query": {
+          "offset": "{{ page.offset }}",
+          "limit": 100,
+          "asc": true
+        }
+      }
+    },
+    "records": "result",
+    "paginate": {
+      "type": "offset",
+      "size": 100
+    },
+    "primaryKey": "id"
+  },
+  "streams": [
+    {
+      "name": "users",
+      "request": {
+        "path": "/v2/users"
+      },
+      "primaryKey": "user_id",
+      "columns": {
+        "user_id": {
+          "type": "string",
+          "from": "userId"
+        },
+        "state": "string",
+        "username": "string",
+        "preferred_login_name": {
+          "type": "string",
+          "from": "preferredLoginName"
+        },
+        "login_names": {
+          "type": "json",
+          "from": "loginNames"
+        },
+        "kind": {
+          "type": "string",
+          "value": "{{ record.machine and 'machine' or 'human' }}"
+        },
+        "given_name": {
+          "type": "string",
+          "from": "human.profile.givenName"
+        },
+        "family_name": {
+          "type": "string",
+          "from": "human.profile.familyName"
+        },
+        "display_name": {
+          "type": "string",
+          "from": "human.profile.displayName"
+        },
+        "preferred_language": {
+          "type": "string",
+          "from": "human.profile.preferredLanguage"
+        },
+        "email": {
+          "type": "string",
+          "from": "human.email.email"
+        },
+        "email_verified": {
+          "type": "boolean",
+          "from": "human.email.isVerified"
+        },
+        "password_changed": {
+          "type": "timestamp",
+          "from": "human.passwordChanged"
+        },
+        "machine_name": {
+          "type": "string",
+          "from": "machine.name"
+        },
+        "machine_description": {
+          "type": "string",
+          "from": "machine.description"
+        },
+        "organization_id": {
+          "type": "string",
+          "from": "details.resourceOwner"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "details.creationDate"
+        },
+        "changed_at": {
+          "type": "timestamp",
+          "from": "details.changeDate"
+        }
+      }
+    },
+    {
+      "name": "organizations",
+      "request": {
+        "path": "/v2/organizations/_search"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "state": "string",
+        "primary_domain": {
+          "type": "string",
+          "from": "primaryDomain"
+        },
+        "organization_id": {
+          "type": "string",
+          "from": "details.resourceOwner"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "details.creationDate"
+        },
+        "changed_at": {
+          "type": "timestamp",
+          "from": "details.changeDate"
+        }
+      }
+    },
+    {
+      "name": "projects",
+      "request": {
+        "path": "/management/v1/projects/_search"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "state": "string",
+        "project_role_assertion": {
+          "type": "boolean",
+          "from": "projectRoleAssertion"
+        },
+        "project_role_check": {
+          "type": "boolean",
+          "from": "projectRoleCheck"
+        },
+        "has_project_check": {
+          "type": "boolean",
+          "from": "hasProjectCheck"
+        },
+        "private_labeling_setting": {
+          "type": "string",
+          "from": "privateLabelingSetting"
+        },
+        "organization_id": {
+          "type": "string",
+          "from": "details.resourceOwner"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "details.creationDate"
+        },
+        "changed_at": {
+          "type": "timestamp",
+          "from": "details.changeDate"
+        }
+      }
+    },
+    {
+      "name": "applications",
+      "request": {
+        "path": "/management/v1/projects/{{ slice.parent.id | urlencode }}/apps/_search"
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "projects"
+      },
+      "columns": {
+        "id": "string",
+        "project_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "name": "string",
+        "state": "string",
+        "kind": {
+          "type": "string",
+          "value": "{{ record.oidcConfig and 'oidc' or (record.apiConfig and 'api' or (record.samlConfig and 'saml' or null)) }}"
+        },
+        "client_id": {
+          "type": "string",
+          "from": "oidcConfig.clientId"
+        },
+        "app_type": {
+          "type": "string",
+          "from": "oidcConfig.appType"
+        },
+        "auth_method": {
+          "type": "string",
+          "from": "oidcConfig.authMethodType"
+        },
+        "redirect_uris": {
+          "type": "json",
+          "from": "oidcConfig.redirectUris"
+        },
+        "oidc_config": {
+          "type": "json",
+          "from": "oidcConfig"
+        },
+        "api_config": {
+          "type": "json",
+          "from": "apiConfig"
+        },
+        "saml_config": {
+          "type": "json",
+          "from": "samlConfig"
+        },
+        "organization_id": {
+          "type": "string",
+          "from": "details.resourceOwner"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "details.creationDate"
+        },
+        "changed_at": {
+          "type": "timestamp",
+          "from": "details.changeDate"
+        }
+      }
+    }
+  ]
+}
