@@ -1,0 +1,193 @@
+{
+  "inlet": 1,
+  "type": "source-learnupon",
+  "displayName": "LearnUpon",
+  "description": "Reads the users, courses, enrollments and groups of a LearnUpon portal.",
+  "icon": {
+    "badge": "LU",
+    "color": "#1db4e8"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-learnupon",
+  "spec": {
+    "type": "object",
+    "title": "LearnUpon",
+    "required": [
+      "portal",
+      "username",
+      "password"
+    ],
+    "properties": {
+      "portal": {
+        "type": "string",
+        "title": "Portal",
+        "description": "Your portal's address, such as acme.learnupon.com (or just acme).",
+        "order": 0
+      },
+      "username": {
+        "type": "string",
+        "title": "API username",
+        "description": "The API username: Settings → Integrations → API in LearnUpon (an administrator makes the keys).",
+        "order": 1
+      },
+      "password": {
+        "type": "string",
+        "title": "API password",
+        "description": "The API password shown with the username.",
+        "secret": true,
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "sub": "{{ (config.portal ?? '') | trim | lower | host | match('^([a-z0-9-]+)(\\.learnupon\\.com)?$', 1) }}",
+    "user": "{{ (config.username ?? '') | trim }}",
+    "pass": "{{ (config.password ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.sub }}",
+      "message": "Type your LearnUpon portal, such as acme.learnupon.com."
+    },
+    {
+      "when": "{{ not vars.user or not vars.pass }}",
+      "message": "Paste the LearnUpon API username and password."
+    }
+  ],
+  "requester": {
+    "base": "https://{{ vars.sub }}.learnupon.com/api/v1",
+    "auth": {
+      "type": "basic",
+      "username": "{{ vars.user }}",
+      "password": "{{ vars.pass }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/groups"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "LearnUpon ({{ vars.sub }}.learnupon.com) refused the API keys ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to LearnUpon ({{ vars.sub }}.learnupon.com)."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "paginate": {
+      "type": "page_number",
+      "size": 1,
+      "startAt": 1
+    },
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "users",
+      "records": "user",
+      "request": {
+        "path": "/users",
+        "query": {
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "email": "string",
+        "username": "string",
+        "first_name": "string",
+        "last_name": "string",
+        "language": "string",
+        "user_type": "string",
+        "membership_type": "string",
+        "enabled": "boolean",
+        "account_expires": "date",
+        "sign_in_count": "integer",
+        "last_sign_in_at": "timestamp",
+        "created_at": "timestamp",
+        "custom_data": {
+          "type": "json",
+          "from": "CustomData"
+        }
+      }
+    },
+    {
+      "name": "courses",
+      "records": "courses",
+      "request": {
+        "path": "/courses",
+        "query": {
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "reference_code": "string",
+        "version": "integer",
+        "published_status": "string",
+        "course_status": "string",
+        "number_of_modules": "integer",
+        "credits": "number",
+        "duration": "string",
+        "difficulty_level": "string",
+        "sellable": "boolean",
+        "price": "number",
+        "keywords": "string",
+        "description_text": "string",
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "name": "enrollments",
+      "records": "enrollments",
+      "request": {
+        "path": "/enrollments",
+        "query": {
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "user_id": "integer",
+        "course_id": "integer",
+        "course_name": "string",
+        "email": "string",
+        "enrollment_status": "string",
+        "percentage": "number",
+        "score": "number",
+        "is_mandatory": "boolean",
+        "date_enrolled": "timestamp",
+        "date_started": "timestamp",
+        "date_completed": "timestamp",
+        "due_date": "timestamp"
+      }
+    },
+    {
+      "name": "groups",
+      "records": "groups",
+      "request": {
+        "path": "/groups",
+        "query": {
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "title": "string",
+        "description": "string",
+        "number_of_members": "integer",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    }
+  ]
+}
