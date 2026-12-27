@@ -1,0 +1,230 @@
+{
+  "inlet": 1,
+  "type": "source-grist",
+  "displayName": "Grist",
+  "description": "Reads the organizations, workspaces, documents, tables and table records of a Grist account, on getgrist.com or your own Grist server.",
+  "icon": {
+    "badge": "GR",
+    "color": "#16b378"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-grist",
+  "spec": {
+    "type": "object",
+    "title": "Grist",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Grist address",
+        "description": "https://docs.getgrist.com, your team site such as https://acme.getgrist.com, or your own Grist server.",
+        "default": "https://docs.getgrist.com",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "The API key from Profile settings, API.",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ ((config.url ?? '') | trim | match('^(https?://.*?)(/api)?/*$', 1)) or 'https://docs.getgrist.com' }}",
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Enter a Grist API key."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/api",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/orgs"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Grist refused the API key ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 404,
+        "message": "No Grist API at that address."
+      }
+    ],
+    "success": "Connected to Grist: {{ response | length }} sites."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "records": "",
+    "primaryKey": "id"
+  },
+  "streams": [
+    {
+      "name": "orgs",
+      "request": {
+        "path": "/orgs"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "domain": "string",
+        "access": "string",
+        "owner_name": {
+          "type": "string",
+          "from": "owner.name"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "workspaces",
+      "request": {
+        "path": "/orgs/{{ slice.parent.id }}/workspaces"
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "orgs"
+      },
+      "columns": {
+        "org_id": {
+          "type": "integer",
+          "value": "{{ slice.parent.id }}"
+        },
+        "id": "integer",
+        "name": "string",
+        "access": "string",
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "docs",
+      "request": {
+        "path": "/orgs/{{ slice.parent.id }}/workspaces"
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "orgs"
+      },
+      "records": {
+        "path": "",
+        "each": "docs"
+      },
+      "columns": {
+        "workspace_id": {
+          "type": "integer",
+          "value": "{{ parent.id }}"
+        },
+        "id": "string",
+        "name": "string",
+        "url_id": {
+          "type": "string",
+          "from": "urlId"
+        },
+        "access": "string",
+        "is_pinned": {
+          "type": "boolean",
+          "from": "isPinned"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "tables",
+      "request": {
+        "path": "/docs/{{ slice.parent.id | urlencode }}/tables"
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "docs"
+      },
+      "records": "tables",
+      "primaryKey": [
+        "doc_id",
+        "id"
+      ],
+      "columns": {
+        "doc_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "id": "string",
+        "table_ref": {
+          "type": "integer",
+          "from": "fields.tableRef"
+        },
+        "on_demand": {
+          "type": "boolean",
+          "from": "fields.onDemand"
+        }
+      }
+    },
+    {
+      "name": "records",
+      "request": {
+        "path": "/docs/{{ slice.parent.doc_id | urlencode }}/tables/{{ slice.parent.id | urlencode }}/records"
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "tables"
+      },
+      "records": "records",
+      "primaryKey": [
+        "doc_id",
+        "table_id",
+        "id"
+      ],
+      "columns": {
+        "doc_id": {
+          "type": "string",
+          "value": "{{ slice.parent.doc_id }}"
+        },
+        "table_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "id": "integer",
+        "fields": "json"
+      }
+    }
+  ]
+}
