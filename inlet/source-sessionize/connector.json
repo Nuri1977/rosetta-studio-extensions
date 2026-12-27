@@ -1,0 +1,212 @@
+{
+  "inlet": 1,
+  "type": "source-sessionize",
+  "displayName": "Sessionize",
+  "description": "Reads the sessions, speakers, rooms, categories and questions of a Sessionize event.",
+  "icon": {
+    "badge": "SZ",
+    "color": "#1ab394"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-sessionize",
+  "spec": {
+    "type": "object",
+    "title": "Sessionize",
+    "required": [
+      "endpoint_id"
+    ],
+    "properties": {
+      "endpoint_id": {
+        "type": "string",
+        "title": "API endpoint ID",
+        "description": "The ID of a JSON endpoint: the event's API / Embed page → Create endpoint (JSON), the part of its address after /api/v2/.",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "id": "{{ (config.endpoint_id ?? '') | trim | match('([a-z0-9]{6,12})$', 1) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.id }}",
+      "message": "Paste the ID of a Sessionize JSON endpoint (the event's API / Embed page)."
+    }
+  ],
+  "requester": {
+    "base": "https://sessionize.com/api/v2/{{ vars.id }}/view",
+    "auth": {
+      "type": "none"
+    },
+    "error": [
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/All"
+    },
+    "errors": [
+      {
+        "status": [
+          400,
+          403,
+          404
+        ],
+        "message": "Sessionize has no JSON endpoint with that ID, or it is not published."
+      }
+    ],
+    "success": "Connected to Sessionize: {{ response.sessions | length }} sessions and {{ response.speakers | length }} speakers."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "sessions",
+      "records": "sessions",
+      "request": {
+        "path": "/All"
+      },
+      "columns": {
+        "id": "string",
+        "title": "string",
+        "description": "string",
+        "starts_at": {
+          "type": "timestamp",
+          "from": "startsAt"
+        },
+        "ends_at": {
+          "type": "timestamp",
+          "from": "endsAt"
+        },
+        "is_service_session": {
+          "type": "boolean",
+          "from": "isServiceSession"
+        },
+        "is_plenum_session": {
+          "type": "boolean",
+          "from": "isPlenumSession"
+        },
+        "speakers": "json",
+        "category_items": {
+          "type": "json",
+          "from": "categoryItems"
+        },
+        "question_answers": {
+          "type": "json",
+          "from": "questionAnswers"
+        },
+        "room_id": {
+          "type": "integer",
+          "from": "roomId"
+        },
+        "live_url": {
+          "type": "string",
+          "from": "liveUrl"
+        },
+        "recording_url": {
+          "type": "string",
+          "from": "recordingUrl"
+        },
+        "status": "string",
+        "is_informed": {
+          "type": "boolean",
+          "from": "isInformed"
+        },
+        "is_confirmed": {
+          "type": "boolean",
+          "from": "isConfirmed"
+        }
+      }
+    },
+    {
+      "name": "speakers",
+      "records": "speakers",
+      "request": {
+        "path": "/All"
+      },
+      "columns": {
+        "id": "string",
+        "first_name": {
+          "type": "string",
+          "from": "firstName"
+        },
+        "last_name": {
+          "type": "string",
+          "from": "lastName"
+        },
+        "full_name": {
+          "type": "string",
+          "from": "fullName"
+        },
+        "bio": "string",
+        "tag_line": {
+          "type": "string",
+          "from": "tagLine"
+        },
+        "profile_picture": {
+          "type": "string",
+          "from": "profilePicture"
+        },
+        "is_top_speaker": {
+          "type": "boolean",
+          "from": "isTopSpeaker"
+        },
+        "links": "json",
+        "sessions": "json",
+        "category_items": {
+          "type": "json",
+          "from": "categoryItems"
+        },
+        "question_answers": {
+          "type": "json",
+          "from": "questionAnswers"
+        }
+      }
+    },
+    {
+      "name": "rooms",
+      "records": "rooms",
+      "request": {
+        "path": "/All"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "sort": "integer"
+      }
+    },
+    {
+      "name": "categories",
+      "records": "categories",
+      "request": {
+        "path": "/All"
+      },
+      "columns": {
+        "id": "integer",
+        "title": "string",
+        "type": "string",
+        "sort": "integer",
+        "items": "json"
+      }
+    },
+    {
+      "name": "questions",
+      "records": "questions",
+      "request": {
+        "path": "/All"
+      },
+      "columns": {
+        "id": "integer",
+        "question": "string",
+        "question_type": {
+          "type": "string",
+          "from": "questionType"
+        },
+        "sort": "integer"
+      }
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-sessionize",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Sessionize",
+  "description": "A Sessionize source for Rosetta Inlet: reads the sessions, speakers, rooms, categories and questions of a Sessionize event.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
