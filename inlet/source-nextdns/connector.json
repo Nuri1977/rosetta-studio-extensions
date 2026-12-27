@@ -1,0 +1,317 @@
+{
+  "inlet": 1,
+  "type": "source-nextdns",
+  "displayName": "NextDNS",
+  "description": "Reads the profiles, query logs and query analytics (domains, status, devices, protocols) of a NextDNS account.",
+  "icon": {
+    "badge": "ND",
+    "color": "#007bff"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-nextdns",
+  "spec": {
+    "type": "object",
+    "title": "NextDNS",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "The API key at the bottom of your NextDNS account page (my.nextdns.io/account).",
+        "secret": true,
+        "order": 0
+      },
+      "profile_ids": {
+        "type": "string",
+        "title": "Profile IDs",
+        "description": "Read only these profiles, as IDs with commas, such as abc123,def456. Leave empty for every profile the key can see.",
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read query logs from this date on the first sync, such as 2026-12-01. Leave empty for all the logs NextDNS keeps.",
+        "order": 2
+      },
+      "analytics_days": {
+        "type": "integer",
+        "title": "Analytics days",
+        "description": "How many days back the analytics streams count queries.",
+        "default": 30,
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "ids": "{{ (config.profile_ids ?? '') | replace(' ', '') | split(',') | compact }}",
+    "days": "{{ config.analytics_days ?? 30 }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Enter the API key from your NextDNS account page."
+    }
+  ],
+  "requester": {
+    "base": "https://api.nextdns.io",
+    "headers": {
+      "X-Api-Key": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.errors[0].code }}",
+      "{{ response.errors[0].detail }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/profiles"
+    },
+    "errors": [
+      {
+        "status": 403,
+        "message": "NextDNS refused the API key ({{ error ?? \"forbidden\" }}); copy it again from your account page."
+      },
+      {
+        "status": 401,
+        "message": "NextDNS refused the API key ({{ error ?? \"unauthorized\" }}); copy it again from your account page."
+      }
+    ],
+    "success": "Connected to NextDNS."
+  },
+  "defaults": {
+    "primaryKey": "id"
+  },
+  "streams": [
+    {
+      "name": "profiles",
+      "request": {
+        "path": "/profiles",
+        "query": {
+          "cursor": "{{ page.token }}"
+        }
+      },
+      "records": "data",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.meta.pagination.cursor }}"
+      },
+      "columns": {
+        "id": "string",
+        "fingerprint": "string",
+        "role": "string",
+        "name": "string"
+      }
+    },
+    {
+      "name": "logs",
+      "request": {
+        "path": "/profiles/{{ slice.parent.id }}/logs",
+        "query": {
+          "limit": 1000,
+          "cursor": "{{ page.token }}",
+          "from": "{{ start }}",
+          "sort": "asc"
+        }
+      },
+      "records": "data",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.meta.pagination.cursor }}"
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "profiles",
+        "where": "{{ not vars.ids or record.id in vars.ids }}"
+      },
+      "primaryKey": [
+        "profile_id",
+        "timestamp",
+        "domain",
+        "client_ip",
+        "device_id",
+        "status"
+      ],
+      "incremental": {
+        "cursor": "timestamp",
+        "start": "{{ config.start_date }}",
+        "lookback": "1h"
+      },
+      "columns": {
+        "profile_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "timestamp": "timestamp",
+        "domain": "string",
+        "root": "string",
+        "tracker": "string",
+        "encrypted": "boolean",
+        "protocol": "string",
+        "client_ip": {
+          "type": "string",
+          "value": "{{ record.clientIp ?? '' }}"
+        },
+        "client": "string",
+        "device_id": {
+          "type": "string",
+          "value": "{{ record.device.id ?? '' }}"
+        },
+        "device_name": {
+          "type": "string",
+          "from": "device.name"
+        },
+        "device_model": {
+          "type": "string",
+          "from": "device.model"
+        },
+        "status": "string",
+        "reasons": "json"
+      }
+    },
+    {
+      "name": "analytics_domains",
+      "request": {
+        "path": "/profiles/{{ slice.parent.id }}/analytics/domains",
+        "query": {
+          "limit": 500,
+          "cursor": "{{ page.token }}",
+          "from": "-{{ vars.days }}d"
+        }
+      },
+      "records": "data",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.meta.pagination.cursor }}"
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "profiles",
+        "where": "{{ not vars.ids or record.id in vars.ids }}"
+      },
+      "primaryKey": [
+        "profile_id",
+        "domain"
+      ],
+      "columns": {
+        "profile_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "domain": "string",
+        "root": "string",
+        "tracker": "string",
+        "queries": "integer"
+      }
+    },
+    {
+      "name": "analytics_status",
+      "request": {
+        "path": "/profiles/{{ slice.parent.id }}/analytics/status",
+        "query": {
+          "limit": 500,
+          "cursor": "{{ page.token }}",
+          "from": "-{{ vars.days }}d"
+        }
+      },
+      "records": "data",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.meta.pagination.cursor }}"
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "profiles",
+        "where": "{{ not vars.ids or record.id in vars.ids }}"
+      },
+      "primaryKey": [
+        "profile_id",
+        "status"
+      ],
+      "columns": {
+        "profile_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "status": "string",
+        "queries": "integer"
+      }
+    },
+    {
+      "name": "analytics_devices",
+      "request": {
+        "path": "/profiles/{{ slice.parent.id }}/analytics/devices",
+        "query": {
+          "limit": 500,
+          "cursor": "{{ page.token }}",
+          "from": "-{{ vars.days }}d"
+        }
+      },
+      "records": "data",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.meta.pagination.cursor }}"
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "profiles",
+        "where": "{{ not vars.ids or record.id in vars.ids }}"
+      },
+      "primaryKey": [
+        "profile_id",
+        "device_id"
+      ],
+      "columns": {
+        "profile_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "device_id": {
+          "type": "string",
+          "from": "id"
+        },
+        "name": "string",
+        "model": "string",
+        "local_ip": {
+          "type": "string",
+          "from": "localIp"
+        },
+        "queries": "integer"
+      }
+    },
+    {
+      "name": "analytics_protocols",
+      "request": {
+        "path": "/profiles/{{ slice.parent.id }}/analytics/protocols",
+        "query": {
+          "limit": 500,
+          "cursor": "{{ page.token }}",
+          "from": "-{{ vars.days }}d"
+        }
+      },
+      "records": "data",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.meta.pagination.cursor }}"
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "profiles",
+        "where": "{{ not vars.ids or record.id in vars.ids }}"
+      },
+      "primaryKey": [
+        "profile_id",
+        "protocol"
+      ],
+      "columns": {
+        "profile_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "protocol": "string",
+        "queries": "integer"
+      }
+    }
+  ]
+}
