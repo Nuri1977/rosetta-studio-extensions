@@ -1,0 +1,210 @@
+{
+  "inlet": 1,
+  "type": "source-artifactory",
+  "displayName": "JFrog Artifactory",
+  "description": "Reads the repositories, storage use per repository, builds, build runs, users and groups of a JFrog Artifactory instance.",
+  "icon": {
+    "badge": "JF",
+    "color": "#40be46"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-artifactory",
+  "spec": {
+    "type": "object",
+    "title": "JFrog Artifactory",
+    "required": [
+      "base_url",
+      "access_token"
+    ],
+    "properties": {
+      "base_url": {
+        "type": "string",
+        "title": "JFrog address",
+        "description": "The address of your JFrog Platform, such as https://acme.jfrog.io, or of a self-hosted Artifactory.",
+        "order": 0
+      },
+      "access_token": {
+        "type": "string",
+        "title": "Access token",
+        "description": "In the JFrog Platform, Administration → User Management → Access Tokens → Generate Token, or your name → Edit Profile → Generate an Identity Token. Storage use, users and groups need an admin token.",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "base": "{{ ((config.base_url ?? '') | trim) | match('^(.*?)(/artifactory.*|/ui.*)?/*$', 1) }}",
+    "token": "{{ (config.access_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.base | matches('^https?://')) }}",
+      "message": "Give the address of your JFrog Platform, starting with https:// (https://<name>.jfrog.io for the cloud)."
+    },
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a JFrog access token or identity token."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}/artifactory/api",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ (response.errors | first).message }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/system/version"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Artifactory refused the access token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Artifactory {{ response.version }}."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "records": ""
+  },
+  "streams": [
+    {
+      "name": "repositories",
+      "request": {
+        "path": "/repositories"
+      },
+      "primaryKey": "key",
+      "columns": {
+        "key": "string",
+        "type": "string",
+        "package_type": {
+          "type": "string",
+          "from": "packageType"
+        },
+        "description": "string",
+        "url": "string"
+      }
+    },
+    {
+      "name": "storage",
+      "request": {
+        "path": "/storageinfo"
+      },
+      "records": "repositoriesSummaryList",
+      "primaryKey": "repo_key",
+      "columns": {
+        "repo_key": {
+          "type": "string",
+          "from": "repoKey"
+        },
+        "repo_type": {
+          "type": "string",
+          "from": "repoType"
+        },
+        "package_type": {
+          "type": "string",
+          "from": "packageType"
+        },
+        "folders_count": {
+          "type": "integer",
+          "from": "foldersCount"
+        },
+        "files_count": {
+          "type": "integer",
+          "from": "filesCount"
+        },
+        "items_count": {
+          "type": "integer",
+          "from": "itemsCount"
+        },
+        "used_space_in_bytes": {
+          "type": "integer",
+          "from": "usedSpaceInBytes"
+        },
+        "used_space": {
+          "type": "string",
+          "from": "usedSpace"
+        },
+        "percentage": "string"
+      }
+    },
+    {
+      "name": "builds",
+      "request": {
+        "path": "/build"
+      },
+      "records": "builds",
+      "primaryKey": "name",
+      "columns": {
+        "name": {
+          "type": "string",
+          "value": "{{ record.uri | after('/') }}"
+        },
+        "uri": "string",
+        "last_started": {
+          "type": "timestamp",
+          "from": "lastStarted"
+        }
+      }
+    },
+    {
+      "name": "build_runs",
+      "request": {
+        "path": "/build/{{ slice.parent.name | urlencode }}"
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "builds"
+      },
+      "records": "buildsNumbers",
+      "primaryKey": [
+        "build_name",
+        "number"
+      ],
+      "columns": {
+        "build_name": {
+          "type": "string",
+          "value": "{{ slice.parent.name }}"
+        },
+        "number": {
+          "type": "string",
+          "value": "{{ record.uri | after('/') }}"
+        },
+        "started": "timestamp"
+      }
+    },
+    {
+      "name": "users",
+      "request": {
+        "path": "/security/users"
+      },
+      "primaryKey": "name",
+      "columns": {
+        "name": "string",
+        "realm": "string",
+        "uri": "string"
+      }
+    },
+    {
+      "name": "groups",
+      "request": {
+        "path": "/security/groups"
+      },
+      "primaryKey": "name",
+      "columns": {
+        "name": "string",
+        "uri": "string"
+      }
+    }
+  ]
+}

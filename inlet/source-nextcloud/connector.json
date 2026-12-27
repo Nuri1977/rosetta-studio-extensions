@@ -1,0 +1,232 @@
+{
+  "inlet": 1,
+  "type": "source-nextcloud",
+  "displayName": "Nextcloud",
+  "description": "Reads the users, groups, shares and user statuses of a Nextcloud server.",
+  "icon": {
+    "badge": "NC",
+    "color": "#0082c9"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-nextcloud",
+  "spec": {
+    "type": "object",
+    "title": "Nextcloud",
+    "required": [
+      "base_url",
+      "username",
+      "app_password"
+    ],
+    "properties": {
+      "base_url": {
+        "type": "string",
+        "title": "Nextcloud address",
+        "description": "The address you open Nextcloud at, such as https://cloud.example.com.",
+        "order": 0
+      },
+      "username": {
+        "type": "string",
+        "title": "User name",
+        "description": "The login name of a Nextcloud admin (or a group admin, who sees only their groups).",
+        "order": 1
+      },
+      "app_password": {
+        "type": "string",
+        "title": "App password",
+        "description": "In Nextcloud, Personal settings → Security → Devices & sessions → Create new app password.",
+        "secret": true,
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "base": "{{ ((config.base_url ?? '') | trim) | match('^(.*?)(/index\\.php.*|/ocs.*)?/*$', 1) }}",
+    "user": "{{ (config.username ?? '') | trim }}",
+    "pass": "{{ (config.app_password ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.base | matches('^https?://')) }}",
+      "message": "Give the address of your Nextcloud, starting with https://."
+    },
+    {
+      "when": "{{ not vars.user }}",
+      "message": "Give the Nextcloud user name the app password belongs to."
+    },
+    {
+      "when": "{{ not vars.pass }}",
+      "message": "Paste a Nextcloud app password (Personal settings → Security)."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}/ocs/v2.php",
+    "headers": {
+      "OCS-APIRequest": "true"
+    },
+    "auth": {
+      "type": "basic",
+      "username": "{{ vars.user }}",
+      "password": "{{ vars.pass }}"
+    },
+    "error": [
+      "{{ response.ocs.meta.message }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/cloud/user",
+      "query": {
+        "format": "json"
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Nextcloud refused the user name or app password ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Nextcloud as {{ response.ocs.data.displayname ?? response.ocs.data.id }}."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "users",
+      "request": {
+        "path": "/cloud/users/details",
+        "query": {
+          "format": "json",
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "records": "{{ response.ocs.data.users | values }}",
+      "primaryKey": "id",
+      "columns": {
+        "id": "string",
+        "displayname": "string",
+        "email": "string",
+        "enabled": "boolean",
+        "backend": "string",
+        "language": "string",
+        "locale": "string",
+        "last_login": {
+          "type": "timestamp",
+          "from": "lastLogin"
+        },
+        "groups": "json",
+        "subadmin": "json",
+        "quota_used": {
+          "type": "integer",
+          "from": "quota.used"
+        },
+        "quota_total": {
+          "type": "integer",
+          "from": "quota.total"
+        },
+        "quota_relative": {
+          "type": "number",
+          "from": "quota.relative"
+        },
+        "quota_setting": {
+          "type": "string",
+          "from": "quota.quota"
+        }
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      }
+    },
+    {
+      "name": "groups",
+      "request": {
+        "path": "/cloud/groups/details",
+        "query": {
+          "format": "json",
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "records": "ocs.data.groups",
+      "primaryKey": "id",
+      "columns": {
+        "id": "string",
+        "displayname": "string",
+        "usercount": "integer",
+        "disabled": "integer",
+        "can_add": {
+          "type": "boolean",
+          "from": "canAdd"
+        },
+        "can_remove": {
+          "type": "boolean",
+          "from": "canRemove"
+        }
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      }
+    },
+    {
+      "name": "shares",
+      "request": {
+        "path": "/apps/files_sharing/api/v1/shares",
+        "query": {
+          "format": "json"
+        }
+      },
+      "records": "ocs.data",
+      "primaryKey": "id",
+      "columns": {
+        "id": "string",
+        "share_type": "integer",
+        "uid_owner": "string",
+        "displayname_owner": "string",
+        "uid_file_owner": "string",
+        "permissions": "integer",
+        "stime": "timestamp",
+        "expiration": "string",
+        "share_with": "string",
+        "share_with_displayname": "string",
+        "path": "string",
+        "item_type": "string",
+        "mimetype": "string",
+        "file_target": "string",
+        "label": "string",
+        "hide_download": "integer"
+      }
+    },
+    {
+      "name": "user_statuses",
+      "request": {
+        "path": "/apps/user_status/api/v1/statuses",
+        "query": {
+          "format": "json"
+        }
+      },
+      "records": "ocs.data",
+      "primaryKey": "user_id",
+      "columns": {
+        "user_id": {
+          "type": "string",
+          "from": "userId"
+        },
+        "status": "string",
+        "message": "string",
+        "icon": "string",
+        "clear_at": {
+          "type": "timestamp",
+          "from": "clearAt"
+        }
+      }
+    }
+  ]
+}

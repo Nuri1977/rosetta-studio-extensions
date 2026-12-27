@@ -1,0 +1,627 @@
+{
+  "inlet": 1,
+  "type": "source-odoo",
+  "displayName": "Odoo",
+  "description": "Reads the contacts, products, sales orders, customer invoices and CRM leads of an Odoo database (Odoo 19 or later).",
+  "icon": {
+    "badge": "OD",
+    "color": "#714b67"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-odoo",
+  "spec": {
+    "type": "object",
+    "title": "Odoo",
+    "required": [
+      "base_url",
+      "api_key"
+    ],
+    "properties": {
+      "base_url": {
+        "type": "string",
+        "title": "Odoo address",
+        "description": "The address you open Odoo at, such as https://acme.odoo.com.",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "In Odoo, your avatar → My Preferences (or Profile) → Account Security → New API Key. It reads what your user can see.",
+        "secret": true,
+        "order": 1
+      },
+      "database": {
+        "type": "string",
+        "title": "Database",
+        "description": "Only needed when the server hosts more than one database: its name.",
+        "order": 2
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Changed since",
+        "description": "The first sync reads records changed from this date (YYYY-MM-DD); later syncs read only records changed since. Empty means all records.",
+        "format": "date",
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "base": "{{ ((config.base_url ?? '') | trim) | match('^(https?://[^/]+)', 1) }}",
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "db": "{{ ((config.database ?? '') | trim) or null }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.base | matches('^https?://')) }}",
+      "message": "Give the address of your Odoo, starting with https://."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste an Odoo API key (My Preferences → Account Security → New API Key)."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}/json/2",
+    "headers": {
+      "X-Odoo-Database": "{{ vars.db }}"
+    },
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.name }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "method": "POST",
+      "path": "/res.partner/search_count",
+      "json": {
+        "domain": []
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Odoo refused the API key ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 404,
+        "message": "Odoo did not answer at {{ vars.base }}/json/2: this source needs Odoo 19 or later (Odoo Online runs it)."
+      }
+    ],
+    "success": "Connected to Odoo ({{ response }} contacts)."
+  },
+  "streams": [
+    {
+      "name": "partners",
+      "request": {
+        "method": "POST",
+        "path": "/res.partner/search_read",
+        "json": {
+          "domain": [
+            [
+              "write_date",
+              ">=",
+              "{{ start | iso | match('^([0-9-]+)T([0-9:]+)', 1) }} {{ start | iso | match('^([0-9-]+)T([0-9:]+)', 2) }}"
+            ]
+          ],
+          "fields": [
+            "name",
+            "display_name",
+            "is_company",
+            "company_type",
+            "email",
+            "phone",
+            "street",
+            "city",
+            "zip",
+            "country_id",
+            "parent_id",
+            "user_id",
+            "customer_rank",
+            "supplier_rank",
+            "vat",
+            "active",
+            "create_date",
+            "write_date"
+          ],
+          "order": "write_date asc, id asc",
+          "limit": 200,
+          "offset": "{{ page.offset }}",
+          "context": {
+            "active_test": false
+          }
+        }
+      },
+      "records": "",
+      "primaryKey": "id",
+      "paginate": {
+        "type": "offset",
+        "size": 200
+      },
+      "incremental": {
+        "cursor": "write_date",
+        "start": "{{ config.start_date or '2000-01-01' }}",
+        "sorted": true
+      },
+      "columns": {
+        "id": "integer",
+        "name": {
+          "type": "string",
+          "value": "{{ record.name or null }}"
+        },
+        "display_name": {
+          "type": "string",
+          "value": "{{ record.display_name or null }}"
+        },
+        "is_company": "boolean",
+        "company_type": {
+          "type": "string",
+          "value": "{{ record.company_type or null }}"
+        },
+        "email": {
+          "type": "string",
+          "value": "{{ record.email or null }}"
+        },
+        "phone": {
+          "type": "string",
+          "value": "{{ record.phone or null }}"
+        },
+        "street": {
+          "type": "string",
+          "value": "{{ record.street or null }}"
+        },
+        "city": {
+          "type": "string",
+          "value": "{{ record.city or null }}"
+        },
+        "zip": {
+          "type": "string",
+          "value": "{{ record.zip or null }}"
+        },
+        "country_id": {
+          "type": "integer",
+          "from": "country_id.0"
+        },
+        "country_name": {
+          "type": "string",
+          "from": "country_id.1"
+        },
+        "parent_id": {
+          "type": "integer",
+          "from": "parent_id.0"
+        },
+        "parent_name": {
+          "type": "string",
+          "from": "parent_id.1"
+        },
+        "salesperson_id": {
+          "type": "integer",
+          "from": "user_id.0"
+        },
+        "salesperson_name": {
+          "type": "string",
+          "from": "user_id.1"
+        },
+        "customer_rank": "integer",
+        "supplier_rank": "integer",
+        "vat": {
+          "type": "string",
+          "value": "{{ record.vat or null }}"
+        },
+        "active": "boolean",
+        "create_date": {
+          "type": "timestamp",
+          "value": "{{ record.create_date or null }}"
+        },
+        "write_date": {
+          "type": "timestamp",
+          "value": "{{ record.write_date or null }}"
+        }
+      }
+    },
+    {
+      "name": "products",
+      "request": {
+        "method": "POST",
+        "path": "/product.template/search_read",
+        "json": {
+          "domain": [
+            [
+              "write_date",
+              ">=",
+              "{{ start | iso | match('^([0-9-]+)T([0-9:]+)', 1) }} {{ start | iso | match('^([0-9-]+)T([0-9:]+)', 2) }}"
+            ]
+          ],
+          "fields": [
+            "name",
+            "default_code",
+            "type",
+            "list_price",
+            "standard_price",
+            "categ_id",
+            "sale_ok",
+            "purchase_ok",
+            "active",
+            "create_date",
+            "write_date"
+          ],
+          "order": "write_date asc, id asc",
+          "limit": 200,
+          "offset": "{{ page.offset }}",
+          "context": {
+            "active_test": false
+          }
+        }
+      },
+      "records": "",
+      "primaryKey": "id",
+      "paginate": {
+        "type": "offset",
+        "size": 200
+      },
+      "incremental": {
+        "cursor": "write_date",
+        "start": "{{ config.start_date or '2000-01-01' }}",
+        "sorted": true
+      },
+      "columns": {
+        "id": "integer",
+        "name": {
+          "type": "string",
+          "value": "{{ record.name or null }}"
+        },
+        "default_code": {
+          "type": "string",
+          "value": "{{ record.default_code or null }}"
+        },
+        "type": {
+          "type": "string",
+          "value": "{{ record.type or null }}"
+        },
+        "list_price": "number",
+        "standard_price": "number",
+        "category_id": {
+          "type": "integer",
+          "from": "categ_id.0"
+        },
+        "category_name": {
+          "type": "string",
+          "from": "categ_id.1"
+        },
+        "sale_ok": "boolean",
+        "purchase_ok": "boolean",
+        "active": "boolean",
+        "create_date": {
+          "type": "timestamp",
+          "value": "{{ record.create_date or null }}"
+        },
+        "write_date": {
+          "type": "timestamp",
+          "value": "{{ record.write_date or null }}"
+        }
+      }
+    },
+    {
+      "name": "sale_orders",
+      "request": {
+        "method": "POST",
+        "path": "/sale.order/search_read",
+        "json": {
+          "domain": [
+            [
+              "write_date",
+              ">=",
+              "{{ start | iso | match('^([0-9-]+)T([0-9:]+)', 1) }} {{ start | iso | match('^([0-9-]+)T([0-9:]+)', 2) }}"
+            ]
+          ],
+          "fields": [
+            "name",
+            "state",
+            "date_order",
+            "partner_id",
+            "user_id",
+            "currency_id",
+            "amount_untaxed",
+            "amount_tax",
+            "amount_total",
+            "invoice_status",
+            "create_date",
+            "write_date"
+          ],
+          "order": "write_date asc, id asc",
+          "limit": 200,
+          "offset": "{{ page.offset }}",
+          "context": {
+            "active_test": false
+          }
+        }
+      },
+      "records": "",
+      "primaryKey": "id",
+      "paginate": {
+        "type": "offset",
+        "size": 200
+      },
+      "incremental": {
+        "cursor": "write_date",
+        "start": "{{ config.start_date or '2000-01-01' }}",
+        "sorted": true
+      },
+      "columns": {
+        "id": "integer",
+        "name": {
+          "type": "string",
+          "value": "{{ record.name or null }}"
+        },
+        "state": {
+          "type": "string",
+          "value": "{{ record.state or null }}"
+        },
+        "date_order": {
+          "type": "timestamp",
+          "value": "{{ record.date_order or null }}"
+        },
+        "partner_id": {
+          "type": "integer",
+          "from": "partner_id.0"
+        },
+        "partner_name": {
+          "type": "string",
+          "from": "partner_id.1"
+        },
+        "salesperson_id": {
+          "type": "integer",
+          "from": "user_id.0"
+        },
+        "salesperson_name": {
+          "type": "string",
+          "from": "user_id.1"
+        },
+        "currency": {
+          "type": "string",
+          "from": "currency_id.1"
+        },
+        "amount_untaxed": "number",
+        "amount_tax": "number",
+        "amount_total": "number",
+        "invoice_status": {
+          "type": "string",
+          "value": "{{ record.invoice_status or null }}"
+        },
+        "create_date": {
+          "type": "timestamp",
+          "value": "{{ record.create_date or null }}"
+        },
+        "write_date": {
+          "type": "timestamp",
+          "value": "{{ record.write_date or null }}"
+        }
+      }
+    },
+    {
+      "name": "invoices",
+      "request": {
+        "method": "POST",
+        "path": "/account.move/search_read",
+        "json": {
+          "domain": [
+            [
+              "move_type",
+              "in",
+              [
+                "out_invoice",
+                "out_refund"
+              ]
+            ],
+            [
+              "write_date",
+              ">=",
+              "{{ start | iso | match('^([0-9-]+)T([0-9:]+)', 1) }} {{ start | iso | match('^([0-9-]+)T([0-9:]+)', 2) }}"
+            ]
+          ],
+          "fields": [
+            "name",
+            "move_type",
+            "state",
+            "payment_state",
+            "invoice_date",
+            "invoice_date_due",
+            "partner_id",
+            "currency_id",
+            "amount_untaxed",
+            "amount_tax",
+            "amount_total",
+            "amount_residual",
+            "invoice_origin",
+            "create_date",
+            "write_date"
+          ],
+          "order": "write_date asc, id asc",
+          "limit": 200,
+          "offset": "{{ page.offset }}",
+          "context": {
+            "active_test": false
+          }
+        }
+      },
+      "records": "",
+      "primaryKey": "id",
+      "paginate": {
+        "type": "offset",
+        "size": 200
+      },
+      "incremental": {
+        "cursor": "write_date",
+        "start": "{{ config.start_date or '2000-01-01' }}",
+        "sorted": true
+      },
+      "columns": {
+        "id": "integer",
+        "name": {
+          "type": "string",
+          "value": "{{ record.name or null }}"
+        },
+        "move_type": {
+          "type": "string",
+          "value": "{{ record.move_type or null }}"
+        },
+        "state": {
+          "type": "string",
+          "value": "{{ record.state or null }}"
+        },
+        "payment_state": {
+          "type": "string",
+          "value": "{{ record.payment_state or null }}"
+        },
+        "invoice_date": {
+          "type": "date",
+          "value": "{{ record.invoice_date or null }}"
+        },
+        "invoice_date_due": {
+          "type": "date",
+          "value": "{{ record.invoice_date_due or null }}"
+        },
+        "partner_id": {
+          "type": "integer",
+          "from": "partner_id.0"
+        },
+        "partner_name": {
+          "type": "string",
+          "from": "partner_id.1"
+        },
+        "currency": {
+          "type": "string",
+          "from": "currency_id.1"
+        },
+        "amount_untaxed": "number",
+        "amount_tax": "number",
+        "amount_total": "number",
+        "amount_residual": "number",
+        "invoice_origin": {
+          "type": "string",
+          "value": "{{ record.invoice_origin or null }}"
+        },
+        "create_date": {
+          "type": "timestamp",
+          "value": "{{ record.create_date or null }}"
+        },
+        "write_date": {
+          "type": "timestamp",
+          "value": "{{ record.write_date or null }}"
+        }
+      }
+    },
+    {
+      "name": "leads",
+      "request": {
+        "method": "POST",
+        "path": "/crm.lead/search_read",
+        "json": {
+          "domain": [
+            [
+              "write_date",
+              ">=",
+              "{{ start | iso | match('^([0-9-]+)T([0-9:]+)', 1) }} {{ start | iso | match('^([0-9-]+)T([0-9:]+)', 2) }}"
+            ]
+          ],
+          "fields": [
+            "name",
+            "type",
+            "stage_id",
+            "partner_id",
+            "user_id",
+            "email_from",
+            "expected_revenue",
+            "probability",
+            "date_deadline",
+            "date_closed",
+            "active",
+            "create_date",
+            "write_date"
+          ],
+          "order": "write_date asc, id asc",
+          "limit": 200,
+          "offset": "{{ page.offset }}",
+          "context": {
+            "active_test": false
+          }
+        }
+      },
+      "records": "",
+      "primaryKey": "id",
+      "paginate": {
+        "type": "offset",
+        "size": 200
+      },
+      "incremental": {
+        "cursor": "write_date",
+        "start": "{{ config.start_date or '2000-01-01' }}",
+        "sorted": true
+      },
+      "columns": {
+        "id": "integer",
+        "name": {
+          "type": "string",
+          "value": "{{ record.name or null }}"
+        },
+        "type": {
+          "type": "string",
+          "value": "{{ record.type or null }}"
+        },
+        "stage_id": {
+          "type": "integer",
+          "from": "stage_id.0"
+        },
+        "stage_name": {
+          "type": "string",
+          "from": "stage_id.1"
+        },
+        "partner_id": {
+          "type": "integer",
+          "from": "partner_id.0"
+        },
+        "partner_name": {
+          "type": "string",
+          "from": "partner_id.1"
+        },
+        "salesperson_id": {
+          "type": "integer",
+          "from": "user_id.0"
+        },
+        "salesperson_name": {
+          "type": "string",
+          "from": "user_id.1"
+        },
+        "email_from": {
+          "type": "string",
+          "value": "{{ record.email_from or null }}"
+        },
+        "expected_revenue": "number",
+        "probability": "number",
+        "date_deadline": {
+          "type": "date",
+          "value": "{{ record.date_deadline or null }}"
+        },
+        "date_closed": {
+          "type": "timestamp",
+          "value": "{{ record.date_closed or null }}"
+        },
+        "active": "boolean",
+        "create_date": {
+          "type": "timestamp",
+          "value": "{{ record.create_date or null }}"
+        },
+        "write_date": {
+          "type": "timestamp",
+          "value": "{{ record.write_date or null }}"
+        }
+      }
+    }
+  ]
+}
