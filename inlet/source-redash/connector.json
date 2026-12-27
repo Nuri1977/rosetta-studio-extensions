@@ -1,0 +1,240 @@
+{
+  "inlet": 1,
+  "type": "source-redash",
+  "displayName": "Redash",
+  "description": "Reads the queries, dashboards, alerts, data sources, users and groups of a Redash.",
+  "icon": {
+    "badge": "RD",
+    "color": "#ff7964"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-redash",
+  "spec": {
+    "type": "object",
+    "title": "Redash",
+    "required": [
+      "api_key",
+      "server_url"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "In Redash, your profile (Settings → Account) → API Key. An admin key also reads data sources and users.",
+        "secret": true,
+        "order": 0
+      },
+      "server_url": {
+        "type": "string",
+        "title": "Server",
+        "description": "The address of your Redash, such as https://redash.example.com.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "server": "{{ ((config.server_url ?? '') | trim) | replace('/api', '') | match('^(.*?)/*$', 1) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Redash user API key (your profile → API Key)."
+    },
+    {
+      "when": "{{ not vars.server }}",
+      "message": "Fill in the address of your Redash."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.server }}/api",
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "Key {{ vars.key }}"
+    },
+    "error": [
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/session"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403,
+          404
+        ],
+        "message": "Redash refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to Redash as {{ response.user.name }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "",
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "queries",
+      "records": "results",
+      "paginate": {
+        "type": "page_number",
+        "size": 250,
+        "startAt": 1,
+        "stop": "{{ response.page * response.page_size >= response.count }}"
+      },
+      "request": {
+        "path": "/queries",
+        "query": {
+          "page": "{{ page.number }}",
+          "page_size": 250
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "description": "string",
+        "query": "string",
+        "data_source_id": "integer",
+        "user_id": {
+          "type": "integer",
+          "from": "user.id"
+        },
+        "last_modified_by_id": "integer",
+        "is_archived": "boolean",
+        "is_draft": "boolean",
+        "is_favorite": "boolean",
+        "tags": "json",
+        "schedule": "json",
+        "version": "integer",
+        "runtime": "number",
+        "latest_query_data_id": "integer",
+        "retrieved_at": "timestamp",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "dashboards",
+      "records": "results",
+      "paginate": {
+        "type": "page_number",
+        "size": 250,
+        "startAt": 1,
+        "stop": "{{ response.page * response.page_size >= response.count }}"
+      },
+      "request": {
+        "path": "/dashboards",
+        "query": {
+          "page": "{{ page.number }}",
+          "page_size": 250
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "slug": "string",
+        "name": "string",
+        "user_id": "integer",
+        "is_archived": "boolean",
+        "is_draft": "boolean",
+        "is_favorite": "boolean",
+        "dashboard_filters_enabled": "boolean",
+        "tags": "json",
+        "version": "integer",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "alerts",
+      "request": {
+        "path": "/alerts"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "query_id": {
+          "type": "integer",
+          "from": "query.id"
+        },
+        "user_id": {
+          "type": "integer",
+          "from": "user.id"
+        },
+        "state": "string",
+        "rearm": "integer",
+        "options": "json",
+        "last_triggered_at": "timestamp",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "data_sources",
+      "request": {
+        "path": "/data_sources"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "type": "string",
+        "syntax": "string",
+        "paused": "integer",
+        "pause_reason": "string",
+        "view_only": "boolean",
+        "queue_name": "string",
+        "scheduled_queue_name": "string",
+        "groups": "json"
+      }
+    },
+    {
+      "name": "users",
+      "records": "results",
+      "paginate": {
+        "type": "page_number",
+        "size": 250,
+        "startAt": 1,
+        "stop": "{{ response.page * response.page_size >= response.count }}"
+      },
+      "request": {
+        "path": "/users",
+        "query": {
+          "page": "{{ page.number }}",
+          "page_size": 250
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "email": "string",
+        "groups": "json",
+        "auth_type": "string",
+        "is_disabled": "boolean",
+        "is_invitation_pending": "boolean",
+        "is_email_verified": "boolean",
+        "active_at": "timestamp",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "groups",
+      "request": {
+        "path": "/groups"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "type": "string",
+        "permissions": "json",
+        "created_at": "timestamp"
+      }
+    }
+  ]
+}

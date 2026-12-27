@@ -1,0 +1,311 @@
+{
+  "inlet": 1,
+  "type": "source-mealie",
+  "displayName": "Mealie",
+  "description": "Reads the recipes, recipe timeline, categories, tags, tools, foods and units of a Mealie server.",
+  "icon": {
+    "badge": "ME",
+    "color": "#e58325"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-mealie",
+  "spec": {
+    "type": "object",
+    "title": "Mealie",
+    "required": [
+      "api_token",
+      "server_url"
+    ],
+    "properties": {
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "In Mealie, your profile → Manage Your API Tokens → Generate.",
+        "secret": true,
+        "order": 0
+      },
+      "server_url": {
+        "type": "string",
+        "title": "Server",
+        "description": "The address of your Mealie, such as https://mealie.example.com.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.api_token ?? '') | trim }}",
+    "server": "{{ ((config.server_url ?? '') | trim) | replace('/api', '') | match('^(.*?)/*$', 1) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a Mealie API token (your profile → API Tokens)."
+    },
+    {
+      "when": "{{ not vars.server }}",
+      "message": "Fill in the address of your Mealie."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.server }}/api",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.detail.message }}",
+      "{{ response.detail }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/users/self"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Mealie refused the API token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to Mealie as {{ response.username }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "items",
+    "paginate": {
+      "type": "page_number",
+      "size": 100,
+      "startAt": 1,
+      "stop": "{{ response.page >= response.total_pages }}"
+    },
+    "request": {
+      "query": {
+        "page": "{{ page.number }}",
+        "perPage": 100
+      }
+    }
+  },
+  "streams": [
+    {
+      "name": "recipes",
+      "request": {
+        "path": "/recipes"
+      },
+      "columns": {
+        "id": "string",
+        "user_id": {
+          "type": "string",
+          "from": "userId"
+        },
+        "group_id": {
+          "type": "string",
+          "from": "groupId"
+        },
+        "household_id": {
+          "type": "string",
+          "from": "householdId"
+        },
+        "name": "string",
+        "slug": "string",
+        "description": "string",
+        "recipe_yield": {
+          "type": "string",
+          "from": "recipeYield"
+        },
+        "total_time": {
+          "type": "string",
+          "from": "totalTime"
+        },
+        "prep_time": {
+          "type": "string",
+          "from": "prepTime"
+        },
+        "cook_time": {
+          "type": "string",
+          "from": "cookTime"
+        },
+        "rating": "number",
+        "org_url": {
+          "type": "string",
+          "from": "orgURL"
+        },
+        "categories": {
+          "type": "json",
+          "from": "recipeCategory"
+        },
+        "tags": "json",
+        "tools": "json",
+        "date_added": {
+          "type": "date",
+          "from": "dateAdded"
+        },
+        "date_updated": {
+          "type": "timestamp",
+          "from": "dateUpdated"
+        },
+        "last_made": {
+          "type": "timestamp",
+          "from": "lastMade"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "timeline_events",
+      "request": {
+        "path": "/recipes/timeline/events"
+      },
+      "columns": {
+        "id": "string",
+        "recipe_id": {
+          "type": "string",
+          "from": "recipeId"
+        },
+        "user_id": {
+          "type": "string",
+          "from": "userId"
+        },
+        "subject": "string",
+        "event_type": {
+          "type": "string",
+          "from": "eventType"
+        },
+        "event_message": {
+          "type": "string",
+          "from": "eventMessage"
+        },
+        "timestamp": "timestamp",
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "categories",
+      "request": {
+        "path": "/organizers/categories"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "slug": "string",
+        "group_id": {
+          "type": "string",
+          "from": "groupId"
+        }
+      }
+    },
+    {
+      "name": "tags",
+      "request": {
+        "path": "/organizers/tags"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "slug": "string",
+        "group_id": {
+          "type": "string",
+          "from": "groupId"
+        }
+      }
+    },
+    {
+      "name": "tools",
+      "request": {
+        "path": "/organizers/tools"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "slug": "string",
+        "group_id": {
+          "type": "string",
+          "from": "groupId"
+        },
+        "on_hand": {
+          "type": "boolean",
+          "from": "onHand"
+        }
+      }
+    },
+    {
+      "name": "foods",
+      "request": {
+        "path": "/foods"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "plural_name": {
+          "type": "string",
+          "from": "pluralName"
+        },
+        "description": "string",
+        "label_id": {
+          "type": "string",
+          "from": "labelId"
+        },
+        "label_name": {
+          "type": "string",
+          "from": "label.name"
+        },
+        "on_hand": {
+          "type": "boolean",
+          "from": "onHand"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "units",
+      "request": {
+        "path": "/units"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "plural_name": {
+          "type": "string",
+          "from": "pluralName"
+        },
+        "abbreviation": "string",
+        "description": "string",
+        "fraction": "boolean",
+        "use_abbreviation": {
+          "type": "boolean",
+          "from": "useAbbreviation"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    }
+  ]
+}

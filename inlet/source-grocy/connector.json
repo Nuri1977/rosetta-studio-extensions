@@ -1,0 +1,269 @@
+{
+  "inlet": 1,
+  "type": "source-grocy",
+  "displayName": "Grocy",
+  "description": "Reads the products, stock, stock journal, shopping list and chores of a Grocy server.",
+  "icon": {
+    "badge": "GR",
+    "color": "#0b024c"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-grocy",
+  "spec": {
+    "type": "object",
+    "title": "Grocy",
+    "required": [
+      "api_key",
+      "server_url"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "In Grocy, the settings menu (wrench) → Manage API keys → Add.",
+        "secret": true,
+        "order": 0
+      },
+      "server_url": {
+        "type": "string",
+        "title": "Server",
+        "description": "The address of your Grocy, such as https://grocy.example.com.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "server": "{{ ((config.server_url ?? '') | trim) | replace('/api', '') | match('^(.*?)/*$', 1) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Grocy API key (Manage API keys)."
+    },
+    {
+      "when": "{{ not vars.server }}",
+      "message": "Fill in the address of your Grocy."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.server }}/api",
+    "auth": {
+      "type": "header",
+      "name": "GROCY-API-KEY",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.error_message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/system/info"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Grocy refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Grocy {{ response.grocy_version.Version }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "",
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "products",
+      "request": {
+        "path": "/objects/products"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "description": "string",
+        "product_group_id": "integer",
+        "location_id": "integer",
+        "shopping_location_id": "integer",
+        "qu_id_purchase": "integer",
+        "qu_id_stock": "integer",
+        "min_stock_amount": "number",
+        "default_best_before_days": "integer",
+        "calories": "number",
+        "parent_product_id": "integer",
+        "active": {
+          "type": "boolean",
+          "value": "{{ if(record.active == null, null, record.active | int == 1) }}"
+        },
+        "row_created_timestamp": "timestamp"
+      }
+    },
+    {
+      "name": "product_groups",
+      "request": {
+        "path": "/objects/product_groups"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "description": "string",
+        "active": {
+          "type": "boolean",
+          "value": "{{ if(record.active == null, null, record.active | int == 1) }}"
+        },
+        "row_created_timestamp": "timestamp"
+      }
+    },
+    {
+      "name": "locations",
+      "request": {
+        "path": "/objects/locations"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "description": "string",
+        "is_freezer": {
+          "type": "boolean",
+          "value": "{{ if(record.is_freezer == null, null, record.is_freezer | int == 1) }}"
+        },
+        "active": {
+          "type": "boolean",
+          "value": "{{ if(record.active == null, null, record.active | int == 1) }}"
+        },
+        "row_created_timestamp": "timestamp"
+      }
+    },
+    {
+      "name": "quantity_units",
+      "request": {
+        "path": "/objects/quantity_units"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "name_plural": "string",
+        "description": "string",
+        "active": {
+          "type": "boolean",
+          "value": "{{ if(record.active == null, null, record.active | int == 1) }}"
+        },
+        "row_created_timestamp": "timestamp"
+      }
+    },
+    {
+      "name": "stock",
+      "primaryKey": "product_id",
+      "request": {
+        "path": "/stock"
+      },
+      "columns": {
+        "product_id": "integer",
+        "product_name": {
+          "type": "string",
+          "from": "product.name"
+        },
+        "amount": "number",
+        "amount_aggregated": "number",
+        "amount_opened": "number",
+        "amount_opened_aggregated": "number",
+        "value": "number",
+        "best_before_date": "date",
+        "is_aggregated_amount": {
+          "type": "boolean",
+          "value": "{{ if(record.is_aggregated_amount == null, null, record.is_aggregated_amount | int == 1) }}"
+        },
+        "due_type": "integer"
+      }
+    },
+    {
+      "name": "stock_log",
+      "request": {
+        "path": "/objects/stock_log"
+      },
+      "columns": {
+        "id": "integer",
+        "product_id": "integer",
+        "stock_id": "string",
+        "transaction_id": "string",
+        "correlation_id": "string",
+        "transaction_type": "string",
+        "amount": "number",
+        "price": "number",
+        "best_before_date": "date",
+        "purchased_date": "date",
+        "used_date": "date",
+        "opened_date": "date",
+        "spoiled": {
+          "type": "boolean",
+          "value": "{{ if(record.spoiled == null, null, record.spoiled | int == 1) }}"
+        },
+        "undone": {
+          "type": "boolean",
+          "value": "{{ if(record.undone == null, null, record.undone | int == 1) }}"
+        },
+        "undone_timestamp": "timestamp",
+        "location_id": "integer",
+        "recipe_id": "integer",
+        "shopping_location_id": "integer",
+        "user_id": "integer",
+        "note": "string",
+        "row_created_timestamp": "timestamp"
+      }
+    },
+    {
+      "name": "shopping_list",
+      "request": {
+        "path": "/objects/shopping_list"
+      },
+      "columns": {
+        "id": "integer",
+        "shopping_list_id": "integer",
+        "product_id": "integer",
+        "qu_id": "integer",
+        "amount": "number",
+        "note": "string",
+        "done": {
+          "type": "boolean",
+          "value": "{{ if(record.done == null, null, record.done | int == 1) }}"
+        },
+        "row_created_timestamp": "timestamp"
+      }
+    },
+    {
+      "name": "chores",
+      "request": {
+        "path": "/objects/chores"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "description": "string",
+        "period_type": "string",
+        "period_days": "integer",
+        "period_interval": "integer",
+        "track_date_only": {
+          "type": "boolean",
+          "value": "{{ if(record.track_date_only == null, null, record.track_date_only | int == 1) }}"
+        },
+        "rollover": {
+          "type": "boolean",
+          "value": "{{ if(record.rollover == null, null, record.rollover | int == 1) }}"
+        },
+        "assignment_type": "string",
+        "next_execution_assigned_to_user_id": "integer",
+        "active": {
+          "type": "boolean",
+          "value": "{{ if(record.active == null, null, record.active | int == 1) }}"
+        },
+        "row_created_timestamp": "timestamp"
+      }
+    }
+  ]
+}
