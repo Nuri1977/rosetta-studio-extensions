@@ -1,0 +1,356 @@
+{
+  "inlet": 1,
+  "type": "source-sumo-logic",
+  "displayName": "Sumo Logic",
+  "description": "Reads the users, roles, collectors, partitions and dashboards of a Sumo Logic organization.",
+  "icon": {
+    "badge": "SL",
+    "color": "#000099"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-sumo-logic",
+  "spec": {
+    "type": "object",
+    "title": "Sumo Logic",
+    "required": [
+      "access_id",
+      "access_key"
+    ],
+    "properties": {
+      "deployment": {
+        "type": "string",
+        "title": "Deployment",
+        "description": "Where your organization is hosted, as in your Sumo Logic address (service.us2.sumologic.com is us2; service.sumologic.com is us1).",
+        "enum": [
+          "us1",
+          "us2",
+          "eu",
+          "de",
+          "au",
+          "ca",
+          "in",
+          "jp",
+          "kr",
+          "fed"
+        ],
+        "default": "us1",
+        "order": 0
+      },
+      "access_id": {
+        "type": "string",
+        "title": "Access ID",
+        "description": "In Sumo Logic, Administration → Security → Access Keys (or your Preferences → Personal Access Keys) → Add Access Key.",
+        "order": 1
+      },
+      "access_key": {
+        "type": "string",
+        "title": "Access key",
+        "description": "Shown once with the access ID.",
+        "secret": true,
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "dep": "{{ (config.deployment or 'us1') | trim | lower }}",
+    "id": "{{ (config.access_id ?? '') | trim }}",
+    "key": "{{ (config.access_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.id or not vars.key }}",
+      "message": "Paste a Sumo Logic access ID and access key (Administration → Security → Access Keys)."
+    }
+  ],
+  "requester": {
+    "base": "{{ if(vars.dep == 'us1', 'https://api.sumologic.com', concat('https://api.', vars.dep, '.sumologic.com')) }}/api",
+    "auth": {
+      "type": "basic",
+      "username": "{{ vars.id }}",
+      "password": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.errors[0].message }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/v1/users",
+      "query": {
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Sumo Logic refused the access ID or key ({{ error ?? 'unauthorized' }}). Check the deployment too."
+      }
+    ],
+    "success": "Connected to Sumo Logic."
+  },
+  "defaults": {
+    "primaryKey": "id"
+  },
+  "streams": [
+    {
+      "name": "users",
+      "request": {
+        "path": "/v1/users",
+        "query": {
+          "limit": 100,
+          "token": "{{ page.token }}"
+        }
+      },
+      "records": "data",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.next }}",
+        "stop": "{{ not response.next }}"
+      },
+      "columns": {
+        "id": "string",
+        "first_name": {
+          "type": "string",
+          "from": "firstName"
+        },
+        "last_name": {
+          "type": "string",
+          "from": "lastName"
+        },
+        "email": "string",
+        "role_ids": {
+          "type": "json",
+          "from": "roleIds"
+        },
+        "is_active": {
+          "type": "boolean",
+          "from": "isActive"
+        },
+        "is_locked": {
+          "type": "boolean",
+          "from": "isLocked"
+        },
+        "is_mfa_enabled": {
+          "type": "boolean",
+          "from": "isMfaEnabled"
+        },
+        "last_login_timestamp": {
+          "type": "timestamp",
+          "from": "lastLoginTimestamp"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "created_by": {
+          "type": "string",
+          "from": "createdBy"
+        },
+        "modified_at": {
+          "type": "timestamp",
+          "from": "modifiedAt"
+        },
+        "modified_by": {
+          "type": "string",
+          "from": "modifiedBy"
+        }
+      }
+    },
+    {
+      "name": "roles",
+      "request": {
+        "path": "/v1/roles",
+        "query": {
+          "limit": 100,
+          "token": "{{ page.token }}"
+        }
+      },
+      "records": "data",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.next }}",
+        "stop": "{{ not response.next }}"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "description": "string",
+        "filter_predicate": {
+          "type": "string",
+          "from": "filterPredicate"
+        },
+        "users": "json",
+        "capabilities": "json",
+        "system_defined": {
+          "type": "boolean",
+          "from": "systemDefined"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "created_by": {
+          "type": "string",
+          "from": "createdBy"
+        },
+        "modified_at": {
+          "type": "timestamp",
+          "from": "modifiedAt"
+        },
+        "modified_by": {
+          "type": "string",
+          "from": "modifiedBy"
+        }
+      }
+    },
+    {
+      "name": "collectors",
+      "request": {
+        "path": "/v1/collectors",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "records": "collectors",
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "description": "string",
+        "category": "string",
+        "collector_type": {
+          "type": "string",
+          "from": "collectorType"
+        },
+        "collector_version": {
+          "type": "string",
+          "from": "collectorVersion"
+        },
+        "alive": "boolean",
+        "ephemeral": "boolean",
+        "host_name": {
+          "type": "string",
+          "from": "hostName"
+        },
+        "time_zone": {
+          "type": "string",
+          "from": "timeZone"
+        },
+        "os_name": {
+          "type": "string",
+          "from": "osName"
+        },
+        "last_seen_alive": {
+          "type": "timestamp",
+          "from": "lastSeenAlive"
+        }
+      }
+    },
+    {
+      "name": "partitions",
+      "request": {
+        "path": "/v1/partitions",
+        "query": {
+          "limit": 100,
+          "token": "{{ page.token }}"
+        }
+      },
+      "records": "data",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.next }}",
+        "stop": "{{ not response.next }}"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "routing_expression": {
+          "type": "string",
+          "from": "routingExpression"
+        },
+        "analytics_tier": {
+          "type": "string",
+          "from": "analyticsTier"
+        },
+        "retention_period": {
+          "type": "integer",
+          "from": "retentionPeriod"
+        },
+        "is_compliant": {
+          "type": "boolean",
+          "from": "isCompliant"
+        },
+        "is_active": {
+          "type": "boolean",
+          "from": "isActive"
+        },
+        "total_bytes": {
+          "type": "integer",
+          "from": "totalBytes"
+        },
+        "data_forwarding_id": {
+          "type": "string",
+          "from": "dataForwardingId"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "created_by": {
+          "type": "string",
+          "from": "createdBy"
+        },
+        "modified_at": {
+          "type": "timestamp",
+          "from": "modifiedAt"
+        },
+        "modified_by": {
+          "type": "string",
+          "from": "modifiedBy"
+        }
+      }
+    },
+    {
+      "name": "dashboards",
+      "request": {
+        "path": "/v2/dashboards",
+        "query": {
+          "limit": 100,
+          "token": "{{ page.token }}"
+        }
+      },
+      "records": "dashboards",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.next }}",
+        "stop": "{{ not response.next }}"
+      },
+      "columns": {
+        "id": "string",
+        "title": "string",
+        "description": "string",
+        "folder_id": {
+          "type": "string",
+          "from": "folderId"
+        },
+        "theme": "string",
+        "domain": "string",
+        "refresh_interval": {
+          "type": "integer",
+          "from": "refreshInterval"
+        },
+        "content_id": {
+          "type": "string",
+          "from": "contentId"
+        }
+      }
+    }
+  ]
+}
