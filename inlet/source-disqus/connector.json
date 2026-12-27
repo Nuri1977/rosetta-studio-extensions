@@ -1,0 +1,278 @@
+{
+  "inlet": 1,
+  "type": "source-disqus",
+  "displayName": "Disqus",
+  "description": "Reads the posts, threads, users and categories of a Disqus forum.",
+  "icon": {
+    "badge": "DQ",
+    "color": "#2e9fff"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-disqus",
+  "spec": {
+    "type": "object",
+    "title": "Disqus",
+    "required": [
+      "api_key",
+      "forum"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "The public API key of a Disqus API application: disqus.com/api/applications. Sent as api_key.",
+        "secret": true,
+        "order": 0
+      },
+      "forum": {
+        "type": "string",
+        "title": "Forum",
+        "description": "The forum's short name, as in your-forum.disqus.com.",
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read posts made since this day (YYYY-MM-DD). Empty for one year back.",
+        "format": "date",
+        "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "forum": "{{ (config.forum ?? '') | trim | lower | match('^(?:https?://)?([a-z0-9_-]+?)(?:\\.disqus\\.com)?/*$', 1) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Disqus API key."
+    },
+    {
+      "when": "{{ not vars.forum }}",
+      "message": "Type the forum's short name, such as your-forum."
+    }
+  ],
+  "requester": {
+    "base": "https://disqus.com/api/3.0",
+    "auth": {
+      "type": "query",
+      "name": "api_key",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.response }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/forums/details.json",
+      "query": {
+        "forum": "{{ vars.forum }}"
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          400,
+          401,
+          403
+        ],
+        "message": "Disqus refused the request ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to the Disqus forum {{ response.response.name }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "response",
+    "paginate": {
+      "type": "token",
+      "token": "{{ response.cursor.next }}",
+      "stop": "{{ not response.cursor.hasNext }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "posts",
+      "request": {
+        "path": "/forums/listPosts.json",
+        "query": {
+          "forum": "{{ vars.forum }}",
+          "limit": 100,
+          "cursor": "{{ page.token }}",
+          "order": "asc",
+          "since": "{{ start | unix }}"
+        }
+      },
+      "incremental": {
+        "cursor": "created_at",
+        "start": "{{ config.start_date or (now | minus_days(365) | date) }}",
+        "filter": true,
+        "sorted": true
+      },
+      "columns": {
+        "id": "string",
+        "thread": "string",
+        "parent": "integer",
+        "raw_message": "string",
+        "likes": "integer",
+        "dislikes": "integer",
+        "points": "integer",
+        "num_reports": {
+          "type": "integer",
+          "from": "numReports"
+        },
+        "is_approved": {
+          "type": "boolean",
+          "from": "isApproved"
+        },
+        "is_spam": {
+          "type": "boolean",
+          "from": "isSpam"
+        },
+        "is_deleted": {
+          "type": "boolean",
+          "from": "isDeleted"
+        },
+        "is_flagged": {
+          "type": "boolean",
+          "from": "isFlagged"
+        },
+        "is_highlighted": {
+          "type": "boolean",
+          "from": "isHighlighted"
+        },
+        "is_edited": {
+          "type": "boolean",
+          "from": "isEdited"
+        },
+        "author_id": {
+          "type": "string",
+          "from": "author.id"
+        },
+        "author_username": {
+          "type": "string",
+          "from": "author.username"
+        },
+        "author_name": {
+          "type": "string",
+          "from": "author.name"
+        },
+        "author_is_anonymous": {
+          "type": "boolean",
+          "from": "author.isAnonymous"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "value": "{{ if(record.createdAt, record.createdAt + 'Z', null) }}"
+        }
+      }
+    },
+    {
+      "name": "threads",
+      "request": {
+        "path": "/forums/listThreads.json",
+        "query": {
+          "forum": "{{ vars.forum }}",
+          "limit": 100,
+          "cursor": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "title": "string",
+        "link": "string",
+        "slug": "string",
+        "category": "string",
+        "author": "string",
+        "posts": "integer",
+        "likes": "integer",
+        "dislikes": "integer",
+        "user_score": {
+          "type": "integer",
+          "from": "userScore"
+        },
+        "is_closed": {
+          "type": "boolean",
+          "from": "isClosed"
+        },
+        "is_deleted": {
+          "type": "boolean",
+          "from": "isDeleted"
+        },
+        "identifiers": "json",
+        "created_at": {
+          "type": "timestamp",
+          "value": "{{ if(record.createdAt, record.createdAt + 'Z', null) }}"
+        }
+      }
+    },
+    {
+      "name": "users",
+      "request": {
+        "path": "/forums/listUsers.json",
+        "query": {
+          "forum": "{{ vars.forum }}",
+          "limit": 100,
+          "cursor": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "username": "string",
+        "name": "string",
+        "profile_url": {
+          "type": "string",
+          "from": "profileUrl"
+        },
+        "is_anonymous": {
+          "type": "boolean",
+          "from": "isAnonymous"
+        },
+        "is_private": {
+          "type": "boolean",
+          "from": "isPrivate"
+        },
+        "is_power_contributor": {
+          "type": "boolean",
+          "from": "isPowerContributor"
+        },
+        "reputation": "number",
+        "num_posts": {
+          "type": "integer",
+          "from": "numPosts"
+        },
+        "num_likes_received": {
+          "type": "integer",
+          "from": "numLikesReceived"
+        },
+        "location": "string",
+        "joined_at": {
+          "type": "timestamp",
+          "value": "{{ if(record.joinedAt, record.joinedAt + 'Z', null) }}"
+        }
+      }
+    },
+    {
+      "name": "categories",
+      "request": {
+        "path": "/forums/listCategories.json",
+        "query": {
+          "forum": "{{ vars.forum }}",
+          "limit": 100,
+          "cursor": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "title": "string",
+        "order": "integer",
+        "is_default": {
+          "type": "boolean",
+          "from": "isDefault"
+        }
+      }
+    }
+  ]
+}
