@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-unifi-site-manager",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: UniFi Site Manager",
+  "description": "A UniFi Site Manager source for Rosetta Inlet: reads the hosts, sites, devices and ISP metrics of a UniFi account.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

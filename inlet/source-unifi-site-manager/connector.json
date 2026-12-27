@@ -1,0 +1,338 @@
+{
+  "inlet": 1,
+  "type": "source-unifi-site-manager",
+  "displayName": "UniFi Site Manager",
+  "description": "Reads the hosts, sites, devices and ISP metrics of a UniFi account through the UniFi Site Manager API.",
+  "icon": {
+    "badge": "UI",
+    "color": "#006fff"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-unifi-site-manager",
+  "spec": {
+    "type": "object",
+    "title": "UniFi Site Manager",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "An API key from unifi.ui.com → Settings → API (Site Manager).",
+        "secret": true,
+        "order": 0
+      },
+      "metric_period": {
+        "type": "string",
+        "title": "ISP metric period",
+        "description": "Read ISP metrics by the hour (1h, the last 30 days) or by five minutes (5m, the last 24 hours).",
+        "enum": [
+          "1h",
+          "5m"
+        ],
+        "default": "1h",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "period": "{{ if(config.metric_period == '5m', '5m', '1h') }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Enter a UniFi Site Manager API key."
+    }
+  ],
+  "requester": {
+    "base": "https://api.ui.com",
+    "auth": {
+      "type": "header",
+      "name": "X-API-Key",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/v1/hosts",
+      "query": {
+        "pageSize": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "UniFi refused the API key ({{ error ?? \"unauthorized\" }}); make a new one in unifi.ui.com → Settings → API."
+      }
+    ],
+    "success": "Connected to UniFi Site Manager."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "data"
+  },
+  "streams": [
+    {
+      "name": "hosts",
+      "request": {
+        "path": "/v1/hosts",
+        "query": {
+          "pageSize": 100,
+          "nextToken": "{{ page.token }}"
+        }
+      },
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.nextToken }}"
+      },
+      "columns": {
+        "id": "string",
+        "hardware_id": {
+          "type": "string",
+          "from": "hardwareId"
+        },
+        "type": "string",
+        "ip_address": {
+          "type": "string",
+          "from": "ipAddress"
+        },
+        "owner": "boolean",
+        "is_blocked": {
+          "type": "boolean",
+          "from": "isBlocked"
+        },
+        "registration_time": {
+          "type": "timestamp",
+          "from": "registrationTime"
+        },
+        "last_connection_state_change": {
+          "type": "timestamp",
+          "from": "lastConnectionStateChange"
+        },
+        "latest_backup_time": {
+          "type": "timestamp",
+          "from": "latestBackupTime"
+        },
+        "name": {
+          "type": "string",
+          "from": "reportedState.name"
+        },
+        "hostname": {
+          "type": "string",
+          "from": "reportedState.hostname"
+        },
+        "version": {
+          "type": "string",
+          "from": "reportedState.version"
+        },
+        "state": {
+          "type": "string",
+          "from": "reportedState.state"
+        },
+        "user_data": {
+          "type": "json",
+          "from": "userData"
+        },
+        "reported_state": {
+          "type": "json",
+          "from": "reportedState"
+        }
+      }
+    },
+    {
+      "name": "sites",
+      "request": {
+        "path": "/v1/sites",
+        "query": {
+          "pageSize": 100,
+          "nextToken": "{{ page.token }}"
+        }
+      },
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.nextToken }}"
+      },
+      "primaryKey": "site_id",
+      "columns": {
+        "site_id": {
+          "type": "string",
+          "from": "siteId"
+        },
+        "host_id": {
+          "type": "string",
+          "from": "hostId"
+        },
+        "name": {
+          "type": "string",
+          "from": "meta.name"
+        },
+        "description": {
+          "type": "string",
+          "from": "meta.desc"
+        },
+        "timezone": {
+          "type": "string",
+          "from": "meta.timezone"
+        },
+        "gateway_mac": {
+          "type": "string",
+          "from": "meta.gatewayMac"
+        },
+        "permission": "string",
+        "is_owner": {
+          "type": "boolean",
+          "from": "isOwner"
+        },
+        "statistics": "json"
+      }
+    },
+    {
+      "name": "devices",
+      "request": {
+        "path": "/v1/devices",
+        "query": {
+          "pageSize": 100,
+          "nextToken": "{{ page.token }}"
+        }
+      },
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.nextToken }}"
+      },
+      "records": {
+        "path": "data",
+        "each": "devices"
+      },
+      "columns": {
+        "id": "string",
+        "host_id": {
+          "type": "string",
+          "value": "{{ parent.hostId }}"
+        },
+        "host_name": {
+          "type": "string",
+          "value": "{{ parent.hostName }}"
+        },
+        "mac": "string",
+        "name": "string",
+        "model": "string",
+        "shortname": "string",
+        "ip": "string",
+        "product_line": {
+          "type": "string",
+          "from": "productLine"
+        },
+        "status": "string",
+        "version": "string",
+        "firmware_status": {
+          "type": "string",
+          "from": "firmwareStatus"
+        },
+        "update_available": {
+          "type": "string",
+          "from": "updateAvailable"
+        },
+        "is_console": {
+          "type": "boolean",
+          "from": "isConsole"
+        },
+        "is_managed": {
+          "type": "boolean",
+          "from": "isManaged"
+        },
+        "startup_time": {
+          "type": "timestamp",
+          "from": "startupTime"
+        },
+        "adoption_time": {
+          "type": "timestamp",
+          "from": "adoptionTime"
+        },
+        "note": "string",
+        "uidb": "json"
+      }
+    },
+    {
+      "name": "isp_metrics",
+      "request": {
+        "path": "/ea/isp-metrics/{{ vars.period }}",
+        "query": {
+          "duration": "{{ if(vars.period == '5m', '24h', '30d') }}"
+        }
+      },
+      "paginate": {
+        "type": "none"
+      },
+      "records": {
+        "path": "data",
+        "each": "periods"
+      },
+      "primaryKey": [
+        "host_id",
+        "site_id",
+        "metric_time"
+      ],
+      "columns": {
+        "host_id": {
+          "type": "string",
+          "value": "{{ parent.hostId }}"
+        },
+        "site_id": {
+          "type": "string",
+          "value": "{{ parent.siteId }}"
+        },
+        "metric_type": {
+          "type": "string",
+          "value": "{{ parent.metricType }}"
+        },
+        "metric_time": {
+          "type": "timestamp",
+          "from": "metricTime"
+        },
+        "avg_latency": {
+          "type": "number",
+          "from": "data.wan.avgLatency"
+        },
+        "max_latency": {
+          "type": "number",
+          "from": "data.wan.maxLatency"
+        },
+        "packet_loss": {
+          "type": "number",
+          "from": "data.wan.packetLoss"
+        },
+        "download_kbps": {
+          "type": "number",
+          "from": "data.wan.download_kbps"
+        },
+        "upload_kbps": {
+          "type": "number",
+          "from": "data.wan.upload_kbps"
+        },
+        "uptime": {
+          "type": "number",
+          "from": "data.wan.uptime"
+        },
+        "downtime": {
+          "type": "number",
+          "from": "data.wan.downtime"
+        },
+        "isp_name": {
+          "type": "string",
+          "from": "data.wan.ispName"
+        },
+        "isp_asn": {
+          "type": "string",
+          "from": "data.wan.ispAsn"
+        }
+      }
+    }
+  ]
+}
