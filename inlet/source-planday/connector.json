@@ -1,0 +1,323 @@
+{
+  "inlet": 1,
+  "type": "source-planday",
+  "displayName": "Planday",
+  "description": "Reads the employees, departments, employee groups, positions, shifts and punch clock records of a Planday portal.",
+  "icon": {
+    "badge": "PD",
+    "color": "#0a7bd6"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-planday",
+  "spec": {
+    "type": "object",
+    "title": "Planday",
+    "required": [
+      "client_id",
+      "refresh_token"
+    ],
+    "properties": {
+      "client_id": {
+        "type": "string",
+        "title": "App ID (client ID)",
+        "description": "The App ID of the API app made in Planday (Settings, API access).",
+        "order": 0
+      },
+      "refresh_token": {
+        "type": "string",
+        "title": "Token",
+        "description": "The token Planday shows when an admin authorizes the app (a refresh token). Planday turns it into short access tokens.",
+        "secret": true,
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read shifts and punch clock records from this day (YYYY-MM-DD). Empty for 90 days back; shifts up to 90 days ahead are read too.",
+        "format": "date",
+        "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "client_id": "{{ (config.client_id ?? '') | trim }}",
+    "refresh": "{{ (config.refresh_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.client_id }}",
+      "message": "Type the App ID of your Planday API app."
+    },
+    {
+      "when": "{{ not vars.refresh }}",
+      "message": "Paste the token Planday showed when the app was authorized."
+    }
+  ],
+  "requester": {
+    "base": "https://openapi.planday.com",
+    "headers": {
+      "X-ClientId": "{{ vars.client_id }}"
+    },
+    "auth": {
+      "type": "oauth_refresh",
+      "tokenUrl": "https://id.planday.com/connect/token",
+      "clientId": "{{ vars.client_id }}",
+      "clientSecret": "{{ null }}",
+      "refreshToken": "{{ vars.refresh }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/hr/v1.0/employees",
+      "query": {
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Planday refused the app ({{ error ?? 'unauthorized' }}). Check that the app has the HR and scheduling scopes."
+      }
+    ],
+    "success": "Connected to Planday."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "data",
+    "paginate": {
+      "type": "offset",
+      "size": 50
+    },
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "employees",
+      "request": {
+        "path": "/hr/v1.0/employees",
+        "query": {
+          "limit": 50,
+          "offset": "{{ page.offset | int }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "first_name": {
+          "type": "string",
+          "from": "firstName"
+        },
+        "last_name": {
+          "type": "string",
+          "from": "lastName"
+        },
+        "user_name": {
+          "type": "string",
+          "from": "userName"
+        },
+        "email": "string",
+        "cell_phone": {
+          "type": "string",
+          "from": "cellPhone"
+        },
+        "salary_identifier": {
+          "type": "string",
+          "from": "salaryIdentifier"
+        },
+        "employee_type_id": {
+          "type": "integer",
+          "from": "employeeTypeId"
+        },
+        "primary_department_id": {
+          "type": "integer",
+          "from": "primaryDepartmentId"
+        },
+        "departments": "json",
+        "employee_groups": {
+          "type": "json",
+          "from": "employeeGroups"
+        },
+        "hired_from": {
+          "type": "date",
+          "from": "hiredFrom"
+        },
+        "date_time_created": {
+          "type": "timestamp",
+          "from": "dateTimeCreated"
+        },
+        "date_time_modified": {
+          "type": "timestamp",
+          "from": "dateTimeModified"
+        }
+      }
+    },
+    {
+      "name": "departments",
+      "request": {
+        "path": "/hr/v1.0/departments",
+        "query": {
+          "limit": 50,
+          "offset": "{{ page.offset | int }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "number": "string"
+      }
+    },
+    {
+      "name": "employee_groups",
+      "request": {
+        "path": "/hr/v1.0/employeegroups",
+        "query": {
+          "limit": 50,
+          "offset": "{{ page.offset | int }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string"
+      }
+    },
+    {
+      "name": "positions",
+      "request": {
+        "path": "/scheduling/v1.0/positions",
+        "query": {
+          "limit": 50,
+          "offset": "{{ page.offset | int }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "department_id": {
+          "type": "integer",
+          "from": "departmentId"
+        },
+        "employee_group_id": {
+          "type": "integer",
+          "from": "employeeGroupId"
+        },
+        "color": "string",
+        "is_active": {
+          "type": "boolean",
+          "from": "isActive"
+        }
+      }
+    },
+    {
+      "name": "shifts",
+      "request": {
+        "path": "/scheduling/v1.0/shifts",
+        "query": {
+          "from": "{{ slice.start | date }}",
+          "to": "{{ slice.end | minus_days(1) | date }}",
+          "limit": 50,
+          "offset": "{{ page.offset | int }}"
+        }
+      },
+      "slices": {
+        "type": "time_windows",
+        "from": "{{ config.start_date or (now | minus_days(90) | date) }}",
+        "to": "{{ now | plus_days(90) | date }}",
+        "step": "31d"
+      },
+      "columns": {
+        "id": "integer",
+        "status": "string",
+        "date": "date",
+        "start_date_time": {
+          "type": "timestamp",
+          "from": "startDateTime"
+        },
+        "end_date_time": {
+          "type": "timestamp",
+          "from": "endDateTime"
+        },
+        "employee_id": {
+          "type": "integer",
+          "from": "employeeId"
+        },
+        "department_id": {
+          "type": "integer",
+          "from": "departmentId"
+        },
+        "employee_group_id": {
+          "type": "integer",
+          "from": "employeeGroupId"
+        },
+        "position_id": {
+          "type": "integer",
+          "from": "positionId"
+        },
+        "shift_type_id": {
+          "type": "integer",
+          "from": "shiftTypeId"
+        },
+        "comment": "string",
+        "date_time_created": {
+          "type": "timestamp",
+          "from": "dateTimeCreated"
+        },
+        "date_time_modified": {
+          "type": "timestamp",
+          "from": "dateTimeModified"
+        }
+      }
+    },
+    {
+      "name": "punch_clock",
+      "request": {
+        "path": "/punchclock/v1.0/punchclockshifts",
+        "query": {
+          "from": "{{ slice.start | date }}",
+          "to": "{{ slice.end | minus_days(1) | date }}",
+          "limit": 50,
+          "offset": "{{ page.offset | int }}"
+        }
+      },
+      "slices": {
+        "type": "time_windows",
+        "from": "{{ config.start_date or (now | minus_days(90) | date) }}",
+        "to": "{{ now | plus_days(90) | date }}",
+        "step": "31d"
+      },
+      "columns": {
+        "id": "integer",
+        "employee_id": {
+          "type": "integer",
+          "from": "employeeId"
+        },
+        "shift_id": {
+          "type": "integer",
+          "from": "shiftId"
+        },
+        "department_id": {
+          "type": "integer",
+          "from": "departmentId"
+        },
+        "start_date_time": {
+          "type": "timestamp",
+          "from": "startDateTime"
+        },
+        "end_date_time": {
+          "type": "timestamp",
+          "from": "endDateTime"
+        },
+        "is_approved": {
+          "type": "boolean",
+          "from": "isApproved"
+        },
+        "comment": "string"
+      }
+    }
+  ]
+}
