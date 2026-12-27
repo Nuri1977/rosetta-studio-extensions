@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-katana",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Katana MRP",
+  "description": "A Katana MRP source for Rosetta Inlet: reads the products, materials, variants, customers, suppliers, locations, sales orders, manufacturing orders and purchase orders of a Katana account.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
