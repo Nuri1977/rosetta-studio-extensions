@@ -1,0 +1,233 @@
+{
+  "inlet": 1,
+  "type": "source-bitwarden",
+  "displayName": "Bitwarden",
+  "description": "Reads the members, groups, collections, policies and event logs of a Bitwarden organization through its Public API.",
+  "icon": {
+    "badge": "BW",
+    "color": "#175ddc"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-bitwarden",
+  "spec": {
+    "type": "object",
+    "title": "Bitwarden",
+    "required": [
+      "client_id",
+      "client_secret"
+    ],
+    "properties": {
+      "region": {
+        "type": "string",
+        "title": "Server",
+        "description": "us for bitwarden.com, eu for bitwarden.eu, or self-hosted for your own server.",
+        "enum": [
+          "us",
+          "eu",
+          "self-hosted"
+        ],
+        "default": "us",
+        "order": 0
+      },
+      "url": {
+        "type": "string",
+        "title": "Self-hosted address",
+        "description": "Only for a self-hosted server: its address, such as https://vault.example.com.",
+        "order": 1
+      },
+      "client_id": {
+        "type": "string",
+        "title": "Client ID",
+        "description": "The organization API key's client_id (organization.…), from Admin Console → Settings → Organization info → View API key. Needs an organization owner.",
+        "order": 2
+      },
+      "client_secret": {
+        "type": "string",
+        "title": "Client secret",
+        "description": "The organization API key's client_secret.",
+        "secret": true,
+        "order": 3
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read events from this date on in the first sync, such as 2026-12-01. Leave empty for the last 30 days.",
+        "order": 4
+      }
+    }
+  },
+  "vars": {
+    "self": "{{ (config.url ?? '') | trim | match('^(https?://.*?)/*$', 1) }}",
+    "api": "{{ if(config.region == 'self-hosted', vars.self + '/api', if(config.region == 'eu', 'https://api.bitwarden.eu', 'https://api.bitwarden.com')) }}",
+    "identity": "{{ if(config.region == 'self-hosted', vars.self + '/identity', if(config.region == 'eu', 'https://identity.bitwarden.eu', 'https://identity.bitwarden.com')) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ config.region == 'self-hosted' and not vars.self }}",
+      "message": "Enter the address of your self-hosted Bitwarden server, starting with https://."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.api }}",
+    "auth": {
+      "type": "client_credentials",
+      "tokenUrl": "{{ vars.identity }}/connect/token",
+      "clientId": "{{ (config.client_id ?? '') | trim }}",
+      "clientSecret": "{{ (config.client_secret ?? '') | trim }}",
+      "scope": "api.organization",
+      "sendAs": "body"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error_description ?? response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/public/collections"
+    },
+    "errors": [
+      {
+        "status": 400,
+        "message": "Bitwarden refused the API key ({{ error ?? 'invalid client' }})."
+      },
+      {
+        "status": 401,
+        "message": "Bitwarden refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to the Bitwarden organization ({{ (response.data ?? []) | length }} collections)."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "data"
+  },
+  "streams": [
+    {
+      "name": "members",
+      "request": {
+        "path": "/public/members"
+      },
+      "columns": {
+        "id": "string",
+        "user_id": {
+          "type": "string",
+          "from": "userId"
+        },
+        "name": "string",
+        "email": "string",
+        "type": "integer",
+        "status": "integer",
+        "two_factor_enabled": {
+          "type": "boolean",
+          "from": "twoFactorEnabled"
+        },
+        "reset_password_enrolled": {
+          "type": "boolean",
+          "from": "resetPasswordEnrolled"
+        },
+        "external_id": {
+          "type": "string",
+          "from": "externalId"
+        },
+        "collections": "json"
+      }
+    },
+    {
+      "name": "groups",
+      "request": {
+        "path": "/public/groups"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "external_id": {
+          "type": "string",
+          "from": "externalId"
+        },
+        "collections": "json"
+      }
+    },
+    {
+      "name": "collections",
+      "request": {
+        "path": "/public/collections"
+      },
+      "columns": {
+        "id": "string",
+        "external_id": {
+          "type": "string",
+          "from": "externalId"
+        },
+        "groups": "json"
+      }
+    },
+    {
+      "name": "policies",
+      "request": {
+        "path": "/public/policies"
+      },
+      "columns": {
+        "id": "string",
+        "type": "integer",
+        "enabled": "boolean",
+        "data": "json"
+      }
+    },
+    {
+      "name": "events",
+      "request": {
+        "path": "/public/events",
+        "query": {
+          "start": "{{ start | iso }}",
+          "continuationToken": "{{ page.token }}"
+        }
+      },
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.continuationToken }}"
+      },
+      "incremental": {
+        "cursor": "date",
+        "start": "{{ config.start_date }}",
+        "filter": true
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "value": "{{ [record.date, record.type, record.actingUserId, record.memberId, record.itemId, record.collectionId, record.groupId, record.policyId] | join('|') }}"
+        },
+        "date": "timestamp",
+        "type": "integer",
+        "acting_user_id": {
+          "type": "string",
+          "from": "actingUserId"
+        },
+        "member_id": {
+          "type": "string",
+          "from": "memberId"
+        },
+        "item_id": {
+          "type": "string",
+          "from": "itemId"
+        },
+        "collection_id": {
+          "type": "string",
+          "from": "collectionId"
+        },
+        "group_id": {
+          "type": "string",
+          "from": "groupId"
+        },
+        "policy_id": {
+          "type": "string",
+          "from": "policyId"
+        },
+        "device": "integer",
+        "ip_address": {
+          "type": "string",
+          "from": "ipAddress"
+        }
+      }
+    }
+  ]
+}
