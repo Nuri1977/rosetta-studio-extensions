@@ -1,0 +1,253 @@
+{
+  "inlet": 1,
+  "type": "source-raisely",
+  "displayName": "Raisely",
+  "description": "Reads the campaigns, donations, fundraising profiles and users of a Raisely organisation.",
+  "icon": {
+    "badge": "RA",
+    "color": "#6b46c1"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-raisely",
+  "spec": {
+    "type": "object",
+    "title": "Raisely",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API secret key",
+        "description": "An organisation API secret key: Settings → API & Webhooks in Raisely.",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Raisely API secret key."
+    }
+  ],
+  "requester": {
+    "base": "https://api.raisely.com/v3",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.errors[0].message }}",
+      "{{ response.message }}",
+      "{{ response.detail }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/campaigns",
+      "query": {
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Raisely refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Raisely: {{ response.pagination.total }} campaigns."
+  },
+  "defaults": {
+    "primaryKey": "uuid",
+    "records": "data",
+    "paginate": {
+      "type": "next_url",
+      "url": "{{ response.pagination.nextUrl }}"
+    },
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "campaigns",
+      "request": {
+        "path": "/campaigns",
+        "query": {
+          "limit": 100,
+          "sort": "createdAt",
+          "order": "asc"
+        }
+      },
+      "columns": {
+        "uuid": "string",
+        "name": "string",
+        "path": "string",
+        "currency": "string",
+        "goal": "integer",
+        "total": "integer",
+        "mode": "string",
+        "status": "string",
+        "timezone": "string",
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "donations",
+      "request": {
+        "path": "/donations",
+        "query": {
+          "limit": 100,
+          "sort": "createdAt",
+          "order": "asc"
+        }
+      },
+      "columns": {
+        "uuid": "string",
+        "campaign_uuid": {
+          "type": "string",
+          "from": "campaignUuid"
+        },
+        "profile_uuid": {
+          "type": "string",
+          "from": "profileUuid"
+        },
+        "user_uuid": {
+          "type": "string",
+          "from": "userUuid"
+        },
+        "amount": "integer",
+        "fee": "integer",
+        "total": "integer",
+        "currency": "string",
+        "type": "string",
+        "method": "string",
+        "status": "string",
+        "mode": "string",
+        "anonymous": "boolean",
+        "private": "json",
+        "first_name": {
+          "type": "string",
+          "from": "firstName"
+        },
+        "last_name": {
+          "type": "string",
+          "from": "lastName"
+        },
+        "email": "string",
+        "message": "string",
+        "date": "timestamp",
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "profiles",
+      "request": {
+        "path": "/profiles",
+        "query": {
+          "limit": 100,
+          "sort": "createdAt",
+          "order": "asc"
+        }
+      },
+      "columns": {
+        "uuid": "string",
+        "campaign_uuid": {
+          "type": "string",
+          "from": "campaignUuid"
+        },
+        "user_uuid": {
+          "type": "string",
+          "from": "userUuid"
+        },
+        "parent_uuid": {
+          "type": "string",
+          "from": "parentUuid"
+        },
+        "name": "string",
+        "path": "string",
+        "type": "string",
+        "goal": "integer",
+        "total": "integer",
+        "donation_count": {
+          "type": "integer",
+          "from": "donationCount"
+        },
+        "is_campaign_profile": {
+          "type": "boolean",
+          "from": "isCampaignProfile"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "users",
+      "request": {
+        "path": "/users",
+        "query": {
+          "limit": 100,
+          "sort": "createdAt",
+          "order": "asc"
+        }
+      },
+      "columns": {
+        "uuid": "string",
+        "first_name": {
+          "type": "string",
+          "from": "firstName"
+        },
+        "last_name": {
+          "type": "string",
+          "from": "lastName"
+        },
+        "preferred_name": {
+          "type": "string",
+          "from": "preferredName"
+        },
+        "full_name": {
+          "type": "string",
+          "from": "fullName"
+        },
+        "email": "string",
+        "phone_number": {
+          "type": "string",
+          "from": "phoneNumber"
+        },
+        "country": "string",
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    }
+  ]
+}
