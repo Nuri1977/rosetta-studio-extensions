@@ -28,11 +28,11 @@ const createJenkinsApi = () => {
     { _class: 'hudson.slaves.SlaveComputer', displayName: 'agent-1', description: 'Linux agent', idle: false, offline: false, temporarilyOffline: false, offlineCauseReason: '', numExecutors: 4, jnlpAgent: true, assignedLabels: [{ name: 'agent-1' }, { name: 'linux' }] },
   ];
   let items = [{ _class: 'hudson.model.Queue$BuildableItem', id: 501, inQueueSince: T0 + 90 * MIN, why: 'Waiting for next available executor', blocked: false, buildable: true, stuck: false, task: { _class: 'x', name: 'api', url: `${ORIGIN}/jenkins/job/api/` } }];
-  const page = (status, text) => ({ status, headers: { 'content-type': 'text/html' }, body: `<html><body><h1>${text}</h1></body></html>` });
+  const page = (status, text) => ({ status, headers: { 'content-type': 'text/html' }, text: `<html><body><h1>${text}</h1></body></html>` });
   const handler = (req) => {
     if (req.headers.authorization !== ok) return page(401, 'Unauthorized');
     calls += 1;
-    if (calls === 3) return { status: 429, headers: { 'retry-after': '1' }, body: 'Too Many Requests' };
+    if (calls === 3) return { status: 429, headers: { 'retry-after': '1' }, text: 'Too Many Requests' };
     const tree = req.query.get('tree') || '';
     const p = req.path.replace(/^\/jenkins/, '');
     if (p === '/api/json' && tree.startsWith('views[')) return { json: { _class: 'hudson.model.Hudson', views } };
