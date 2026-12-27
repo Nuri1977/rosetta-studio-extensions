@@ -2381,6 +2381,20 @@
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
     },
     {
+      "id": "rosetta-studio.inlet-source-buddy",
+      "name": "inlet-source-buddy",
+      "displayName": "Inlet source: Buddy.Works",
+      "description": "A Buddy.Works source for Rosetta Inlet: reads the projects, pipelines, executions, members and groups of a Buddy.Works workspace.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-buddy",
+      "download": "dist/rosetta-studio.inlet-source-buddy-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
       "id": "rosetta-studio.inlet-source-bugherd",
       "name": "inlet-source-bugherd",
       "displayName": "Inlet source: BugHerd",
@@ -2740,6 +2754,20 @@
       "category": "ingestion",
       "path": "inlet/source-circleci",
       "download": "dist/rosetta-studio.inlet-source-circleci-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
+      "id": "rosetta-studio.inlet-source-meraki",
+      "name": "inlet-source-meraki",
+      "displayName": "Inlet source: Cisco Meraki",
+      "description": "A Cisco Meraki source for Rosetta Inlet: reads the organizations, networks, devices, device statuses, inventory, admins and configuration changes of a Meraki organization.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-meraki",
+      "download": "dist/rosetta-studio.inlet-source-meraki-0.1.0.zip",
       "studio": ">=2.0.0",
       "author": "Rosetta Studio core team",
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
@@ -3473,6 +3501,20 @@
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
     },
     {
+      "id": "rosetta-studio.inlet-source-dropbox-sign",
+      "name": "inlet-source-dropbox-sign",
+      "displayName": "Inlet source: Dropbox Sign",
+      "description": "A Dropbox Sign source for Rosetta Inlet: reads the signature requests, signatures, templates and bulk send jobs of a Dropbox Sign (HelloSign) account.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-dropbox-sign",
+      "download": "dist/rosetta-studio.inlet-source-dropbox-sign-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
       "id": "rosetta-studio.inlet-source-dub",
       "name": "inlet-source-dub",
       "displayName": "Inlet source: Dub",
@@ -3496,6 +3538,20 @@
       "category": "ingestion",
       "path": "inlet/source-duckdb",
       "download": "dist/rosetta-studio.inlet-source-duckdb-0.2.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
+      "id": "rosetta-studio.inlet-source-dynatrace",
+      "name": "inlet-source-dynatrace",
+      "displayName": "Inlet source: Dynatrace",
+      "description": "A Dynatrace source for Rosetta Inlet: reads the problems, events, audit logs, hosts, services and SLOs of a Dynatrace environment.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-dynatrace",
+      "download": "dist/rosetta-studio.inlet-source-dynatrace-0.1.0.zip",
       "studio": ">=2.0.0",
       "author": "Rosetta Studio core team",
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
@@ -5937,6 +5993,20 @@
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
     },
     {
+      "id": "rosetta-studio.inlet-source-loyverse",
+      "name": "inlet-source-loyverse",
+      "displayName": "Inlet source: Loyverse",
+      "description": "A Loyverse source for Rosetta Inlet: reads the receipts, items, customers, categories, stores, employees and inventory levels of a Loyverse POS account.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-loyverse",
+      "download": "dist/rosetta-studio.inlet-source-loyverse-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
       "id": "rosetta-studio.inlet-source-luma",
       "name": "inlet-source-luma",
       "displayName": "Inlet source: Luma",
@@ -7085,6 +7155,20 @@
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
     },
     {
+      "id": "rosetta-studio.inlet-source-pandadoc",
+      "name": "inlet-source-pandadoc",
+      "displayName": "Inlet source: PandaDoc",
+      "description": "A PandaDoc source for Rosetta Inlet: reads the documents, templates, forms, folders and members of a PandaDoc workspace.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-pandadoc",
+      "download": "dist/rosetta-studio.inlet-source-pandadoc-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
       "id": "rosetta-studio.inlet-source-paperform",
       "name": "inlet-source-paperform",
       "displayName": "Inlet source: Paperform",
@@ -7122,6 +7206,20 @@
       "category": "ingestion",
       "path": "inlet/source-papertrail",
       "download": "dist/rosetta-studio.inlet-source-papertrail-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
+      "id": "rosetta-studio.inlet-source-patreon",
+      "name": "inlet-source-patreon",
+      "displayName": "Inlet source: Patreon",
+      "description": "A Patreon source for Rosetta Inlet: reads the campaigns, members, tiers and posts of a Patreon creator.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-patreon",
+      "download": "dist/rosetta-studio.inlet-source-patreon-0.1.0.zip",
       "studio": ">=2.0.0",
       "author": "Rosetta Studio core team",
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
@@ -7379,6 +7477,20 @@
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
     },
     {
+      "id": "rosetta-studio.inlet-source-planning-center",
+      "name": "inlet-source-planning-center",
+      "displayName": "Inlet source: Planning Center",
+      "description": "A Planning Center source for Rosetta Inlet: reads people, households, lists, service types, plans and calendar events.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-planning-center",
+      "download": "dist/rosetta-studio.inlet-source-planning-center-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
       "id": "rosetta-studio.inlet-source-plausible",
       "name": "inlet-source-plausible",
       "displayName": "Inlet source: Plausible",
@@ -7542,6 +7654,20 @@
       "category": "ingestion",
       "path": "inlet/source-prestashop",
       "download": "dist/rosetta-studio.inlet-source-prestashop-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
+      "id": "rosetta-studio.inlet-source-pretalx",
+      "name": "inlet-source-pretalx",
+      "displayName": "Inlet source: pretalx",
+      "description": "A pretalx source for Rosetta Inlet: reads the submissions, speakers, reviews, rooms and tags of a pretalx conference event.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-pretalx",
+      "download": "dist/rosetta-studio.inlet-source-pretalx-0.1.0.zip",
       "studio": ">=2.0.0",
       "author": "Rosetta Studio core team",
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
@@ -9418,6 +9544,20 @@
       "category": "ingestion",
       "path": "inlet/source-toggl",
       "download": "dist/rosetta-studio.inlet-source-toggl-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
+      "id": "rosetta-studio.inlet-source-tolgee",
+      "name": "inlet-source-tolgee",
+      "displayName": "Inlet source: Tolgee",
+      "description": "A Tolgee source for Rosetta Inlet: reads the projects, languages, keys, translations and tags of Tolgee Cloud or a self-hosted Tolgee server.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-tolgee",
+      "download": "dist/rosetta-studio.inlet-source-tolgee-0.1.0.zip",
       "studio": ">=2.0.0",
       "author": "Rosetta Studio core team",
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
