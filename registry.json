@@ -1597,6 +1597,20 @@
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
     },
     {
+      "id": "rosetta-studio.inlet-source-adguard-home",
+      "name": "inlet-source-adguard-home",
+      "displayName": "Inlet source: AdGuard Home",
+      "description": "An AdGuard Home source for Rosetta Inlet: reads the DNS query log, clients, filter lists, DNS rewrites and statistics of an AdGuard Home server.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-adguard-home",
+      "download": "dist/rosetta-studio.inlet-source-adguard-home-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
       "id": "rosetta-studio.inlet-source-adyen",
       "name": "inlet-source-adyen",
       "displayName": "Inlet source: Adyen",
@@ -2871,6 +2885,20 @@
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
     },
     {
+      "id": "rosetta-studio.inlet-source-consul",
+      "name": "inlet-source-consul",
+      "displayName": "Inlet source: Consul",
+      "description": "A Consul source for Rosetta Inlet: reads the nodes, service instances, health checks and agent members of a HashiCorp Consul datacenter.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-consul",
+      "download": "dist/rosetta-studio.inlet-source-consul-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
       "id": "rosetta-studio.inlet-source-contentful",
       "name": "inlet-source-contentful",
       "displayName": "Inlet source: Contentful",
@@ -3921,6 +3949,20 @@
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
     },
     {
+      "id": "rosetta-studio.inlet-source-glitchtip",
+      "name": "inlet-source-glitchtip",
+      "displayName": "Inlet source: GlitchTip",
+      "description": "A GlitchTip source for Rosetta Inlet: reads the projects, issues, teams, members, releases and uptime monitors of a GlitchTip organization.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-glitchtip",
+      "download": "dist/rosetta-studio.inlet-source-glitchtip-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
       "id": "rosetta-studio.inlet-source-goatcounter",
       "name": "inlet-source-goatcounter",
       "displayName": "Inlet source: GoatCounter",
@@ -4070,6 +4112,20 @@
       "category": "ingestion",
       "path": "inlet/source-grafana",
       "download": "dist/rosetta-studio.inlet-source-grafana-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
+      "id": "rosetta-studio.inlet-source-graylog",
+      "name": "inlet-source-graylog",
+      "displayName": "Inlet source: Graylog",
+      "description": "A Graylog source for Rosetta Inlet: reads the streams, index sets, inputs, users, dashboards and other views, event definitions and events of a Graylog server.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-graylog",
+      "download": "dist/rosetta-studio.inlet-source-graylog-0.1.0.zip",
       "studio": ">=2.0.0",
       "author": "Rosetta Studio core team",
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
@@ -4873,6 +4929,20 @@
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
     },
     {
+      "id": "rosetta-studio.inlet-source-lemmy",
+      "name": "inlet-source-lemmy",
+      "displayName": "Inlet source: Lemmy",
+      "description": "A Lemmy source for Rosetta Inlet: reads the communities, posts and comments of a Lemmy instance.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-lemmy",
+      "download": "dist/rosetta-studio.inlet-source-lemmy-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
       "id": "rosetta-studio.inlet-source-lemon-squeezy",
       "name": "inlet-source-lemon-squeezy",
       "displayName": "Inlet source: Lemon Squeezy",
@@ -4910,6 +4980,20 @@
       "category": "ingestion",
       "path": "inlet/source-lexoffice",
       "download": "dist/rosetta-studio.inlet-source-lexoffice-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
+      "id": "rosetta-studio.inlet-source-librenms",
+      "name": "inlet-source-librenms",
+      "displayName": "Inlet source: LibreNMS",
+      "description": "A LibreNMS source for Rosetta Inlet: reads the devices, ports, alerts, alert rules, event log, device groups and locations of a LibreNMS server.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-librenms",
+      "download": "dist/rosetta-studio.inlet-source-librenms-0.1.0.zip",
       "studio": ">=2.0.0",
       "author": "Rosetta Studio core team",
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
@@ -5489,6 +5573,20 @@
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
     },
     {
+      "id": "rosetta-studio.inlet-source-nautobot",
+      "name": "inlet-source-nautobot",
+      "displayName": "Inlet source: Nautobot",
+      "description": "A Nautobot source for Rosetta Inlet: reads the locations, racks, devices, interfaces, prefixes, IP addresses, VLANs, tenants and virtual machines of a Nautobot instance.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-nautobot",
+      "download": "dist/rosetta-studio.inlet-source-nautobot-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
       "id": "rosetta-studio.inlet-source-navidrome",
       "name": "inlet-source-navidrome",
       "displayName": "Inlet source: Navidrome",
@@ -5629,6 +5727,20 @@
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
     },
     {
+      "id": "rosetta-studio.inlet-source-nomad",
+      "name": "inlet-source-nomad",
+      "displayName": "Inlet source: Nomad",
+      "description": "A Nomad source for Rosetta Inlet: reads the jobs, nodes, allocations, deployments and evaluations of a HashiCorp Nomad cluster.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-nomad",
+      "download": "dist/rosetta-studio.inlet-source-nomad-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
       "id": "rosetta-studio.inlet-source-notion",
       "name": "inlet-source-notion",
       "displayName": "Inlet source: Notion",
@@ -5638,6 +5750,20 @@
       "category": "ingestion",
       "path": "inlet/source-notion",
       "download": "dist/rosetta-studio.inlet-source-notion-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
+      "id": "rosetta-studio.inlet-source-ntfy",
+      "name": "inlet-source-ntfy",
+      "displayName": "Inlet source: ntfy",
+      "description": "An ntfy source for Rosetta Inlet: reads the cached messages of the ntfy topics you name, from ntfy.sh or your own ntfy server.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-ntfy",
+      "download": "dist/rosetta-studio.inlet-source-ntfy-0.1.0.zip",
       "studio": ">=2.0.0",
       "author": "Rosetta Studio core team",
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
@@ -6366,6 +6492,20 @@
       "category": "ingestion",
       "path": "inlet/source-productive",
       "download": "dist/rosetta-studio.inlet-source-productive-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
+      "id": "rosetta-studio.inlet-source-prometheus",
+      "name": "inlet-source-prometheus",
+      "displayName": "Inlet source: Prometheus",
+      "description": "A Prometheus source for Rosetta Inlet: reads the scrape targets, alerts and rules of a Prometheus server, and the result of a PromQL query you give.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-prometheus",
+      "download": "dist/rosetta-studio.inlet-source-prometheus-0.1.0.zip",
       "studio": ">=2.0.0",
       "author": "Rosetta Studio core team",
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
