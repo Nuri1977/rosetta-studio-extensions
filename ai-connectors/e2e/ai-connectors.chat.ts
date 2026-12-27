@@ -87,7 +87,7 @@ export const addProviderAndChat = async ({ window, provider, apiKey, demoFolder,
 
   // 5b. The AI workspace: ask the assistant to use the connector. Studio
   // first offers its agent memory; answer "keep it off" ahead of time.
-  await window.evaluate(() => window.localStorage.setItem('dbt-studio-second-brain-consent', 'false'));
+  await window.evaluate(() => globalThis.localStorage.setItem('dbt-studio-second-brain-consent', 'false'));
   await window.locator('[data-testid="nav-item-ai-workspace"]').click();
   // First visit: Studio offers its agent memory; keep it off for the test.
   const keepOff = window.getByRole('button', { name: 'Keep memory off' });

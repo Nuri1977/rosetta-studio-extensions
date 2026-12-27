@@ -85,6 +85,10 @@ jobs:
           sudo apt-get install -y xvfb dbus-x11 gnome-keyring libnss3 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1
           sudo apt-get install -y libasound2t64 || sudo apt-get install -y libasound2
 
+      - name: Install the system libraries Electron needs (as Studio's own e2e workflow does)
+        working-directory: studio
+        run: npx playwright install --with-deps chromium
+
       - name: Add the AI connectors test to Studio's e2e tests
         run: |
           mkdir -p studio/e2e/tests/ai-connectors

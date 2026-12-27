@@ -51,7 +51,6 @@ const shot = async (window: Page, name: string) => {
 };
 
 const test = base.extend<{ demoFolder: string }>({
-  extraProjects: [[PROJECT], { option: true }],
   userData: async ({}, use, testInfo) => {
     const dir = path.join(os.tmpdir(), `dbt-studio-ai-connectors-${testInfo.title.replace(/[^a-zA-Z0-9]/g, '_')}-${Date.now()}`);
     fs.mkdirSync(dir, { recursive: true });
@@ -63,13 +62,27 @@ const test = base.extend<{ demoFolder: string }>({
   demoFolder: async ({}, use) => use(makeDemoProject()),
 });
 
+let mainLog = '';
+
 const openSettings = async (electronApp: Parameters<typeof findStableWindow>[0]) => {
   // Studio can take a while to start on a CI machine, so wait for its
   // sidebar rather than a fixed few seconds.
   const window = await findStableWindow(electronApp);
   await window.waitForLoadState('domcontentloaded');
   await new AppHelper(electronApp, window).skipSetupIfPresent();
-  await window.getByTestId('nav-item-settings').waitFor({ state: 'visible', timeout: 120000 });
+  try {
+    await window.getByTestId('nav-item-settings').waitFor({ state: 'visible', timeout: 120000 });
+  } catch (error) {
+    // Say what Studio shows instead, for the CI log.
+    const pages = electronApp.windows();
+    for (const page of pages) {
+      // eslint-disable-next-line no-console
+      console.log(`[ai-connectors] window ${page.url()}: ${(await page.locator('body').innerText().catch(() => '')).slice(0, 1500)}`);
+    }
+    // eslint-disable-next-line no-console
+    console.log(`[ai-connectors] Studio log:\n${mainLog.slice(-6000)}`);
+    throw error;
+  }
   // A desktop-sized window, so the screenshots show the whole page with
   // the Settings list docked beside it.
   await electronApp.evaluate(({ BrowserWindow }) => {
@@ -96,9 +109,14 @@ const AI_KEYS: { env: string; provider: string }[] = [
   { env: 'NVIDIA_NIM_API_KEY', provider: 'nvidia' },
 ];
 
+test.use({ extraProjects: [PROJECT] });
+
 test.describe('Rosetta AI connectors', () => {
   test('installs, connects Local files and lists it as an MCP server', async ({ electronApp, demoFolder }) => {
-    test.setTimeout(240000);
+    test.setTimeout(300000);
+    mainLog = '';
+    electronApp.process().stdout?.on('data', (d) => (mainLog += d));
+    electronApp.process().stderr?.on('data', (d) => (mainLog += d));
     // The folder picker is the operating system's; answer it with the demo
     // project, as if the user had picked it.
     await electronApp.evaluate(({ dialog }, folder) => {
