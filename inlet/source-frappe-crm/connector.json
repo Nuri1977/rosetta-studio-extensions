@@ -1,0 +1,263 @@
+{
+  "inlet": 1,
+  "type": "source-frappe-crm",
+  "displayName": "Frappe CRM",
+  "description": "Reads the leads, deals, organizations, contacts, tasks and notes of a Frappe CRM site.",
+  "icon": {
+    "badge": "FC",
+    "color": "#171717"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-frappe-crm",
+  "spec": {
+    "type": "object",
+    "title": "Frappe CRM",
+    "required": [
+      "url",
+      "api_key",
+      "api_secret"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Site address",
+        "description": "The address of your Frappe site that runs Frappe CRM, such as https://crm.example.com or https://acme.frappe.cloud.",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "The API key of a Frappe user that may read CRM records: the user → Settings → API Access → Generate Keys.",
+        "order": 1
+      },
+      "api_secret": {
+        "type": "string",
+        "title": "API secret",
+        "description": "The API secret shown once when the keys are generated.",
+        "secret": true,
+        "order": 2
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read records changed from this date on in the first sync, such as 2026-01-01. Leave empty for all.",
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "base": "{{ (config.url ?? '') | trim | match('^(https?://[^/?#]+)', 1) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.base }}",
+      "message": "Fill in the address of your Frappe site, starting with https://."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}",
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "token {{ (config.api_key ?? '') | trim }}:{{ (config.api_secret ?? '') | trim }}"
+    },
+    "error": [
+      "{{ response.exception }}",
+      "{{ response.exc_type }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/api/method/frappe.auth.get_logged_user"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Frappe refused the API key or secret ({{ error ?? 'not permitted' }})."
+      }
+    ],
+    "success": "Signed in to {{ vars.base }} as {{ response.message }}."
+  },
+  "defaults": {
+    "primaryKey": "name",
+    "records": "data",
+    "paginate": {
+      "type": "offset",
+      "size": 100
+    },
+    "incremental": {
+      "cursor": "modified",
+      "start": "{{ config.start_date }}",
+      "filter": true
+    },
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "leads",
+      "request": {
+        "path": "/api/resource/CRM%20Lead",
+        "query": {
+          "fields": "[\"*\"]",
+          "limit_page_length": 100,
+          "limit_start": "{{ page.offset }}",
+          "order_by": "modified asc",
+          "filters": "{{ if(start, [['modified', '>=', start | iso | match('^(\\\\d{4}-\\\\d\\\\d-\\\\d\\\\dT\\\\d\\\\d:\\\\d\\\\d:\\\\d\\\\d)', 1) | replace('T', ' ')]] | json, null) }}"
+        }
+      },
+      "columns": {
+        "name": "string",
+        "lead_name": "string",
+        "first_name": "string",
+        "last_name": "string",
+        "email": "string",
+        "mobile_no": "string",
+        "organization": "string",
+        "status": "string",
+        "source": "string",
+        "lead_owner": "string",
+        "industry": "string",
+        "territory": "string",
+        "annual_revenue": "number",
+        "converted": "boolean",
+        "owner": "string",
+        "creation": "timestamp",
+        "modified": "timestamp"
+      }
+    },
+    {
+      "name": "deals",
+      "request": {
+        "path": "/api/resource/CRM%20Deal",
+        "query": {
+          "fields": "[\"*\"]",
+          "limit_page_length": 100,
+          "limit_start": "{{ page.offset }}",
+          "order_by": "modified asc",
+          "filters": "{{ if(start, [['modified', '>=', start | iso | match('^(\\\\d{4}-\\\\d\\\\d-\\\\d\\\\dT\\\\d\\\\d:\\\\d\\\\d:\\\\d\\\\d)', 1) | replace('T', ' ')]] | json, null) }}"
+        }
+      },
+      "columns": {
+        "name": "string",
+        "organization": "string",
+        "lead": "string",
+        "status": "string",
+        "deal_owner": "string",
+        "deal_value": "number",
+        "annual_revenue": "number",
+        "currency": "string",
+        "probability": "number",
+        "expected_closure_date": "date",
+        "closed_date": "date",
+        "lost_reason": "string",
+        "owner": "string",
+        "creation": "timestamp",
+        "modified": "timestamp"
+      }
+    },
+    {
+      "name": "organizations",
+      "request": {
+        "path": "/api/resource/CRM%20Organization",
+        "query": {
+          "fields": "[\"*\"]",
+          "limit_page_length": 100,
+          "limit_start": "{{ page.offset }}",
+          "order_by": "modified asc",
+          "filters": "{{ if(start, [['modified', '>=', start | iso | match('^(\\\\d{4}-\\\\d\\\\d-\\\\d\\\\dT\\\\d\\\\d:\\\\d\\\\d:\\\\d\\\\d)', 1) | replace('T', ' ')]] | json, null) }}"
+        }
+      },
+      "columns": {
+        "name": "string",
+        "organization_name": "string",
+        "website": "string",
+        "industry": "string",
+        "territory": "string",
+        "no_of_employees": "string",
+        "annual_revenue": "number",
+        "currency": "string",
+        "owner": "string",
+        "creation": "timestamp",
+        "modified": "timestamp"
+      }
+    },
+    {
+      "name": "contacts",
+      "request": {
+        "path": "/api/resource/Contact",
+        "query": {
+          "fields": "[\"*\"]",
+          "limit_page_length": 100,
+          "limit_start": "{{ page.offset }}",
+          "order_by": "modified asc",
+          "filters": "{{ if(start, [['modified', '>=', start | iso | match('^(\\\\d{4}-\\\\d\\\\d-\\\\d\\\\dT\\\\d\\\\d:\\\\d\\\\d:\\\\d\\\\d)', 1) | replace('T', ' ')]] | json, null) }}"
+        }
+      },
+      "columns": {
+        "name": "string",
+        "full_name": "string",
+        "first_name": "string",
+        "last_name": "string",
+        "email_id": "string",
+        "mobile_no": "string",
+        "company_name": "string",
+        "designation": "string",
+        "owner": "string",
+        "creation": "timestamp",
+        "modified": "timestamp"
+      }
+    },
+    {
+      "name": "tasks",
+      "request": {
+        "path": "/api/resource/CRM%20Task",
+        "query": {
+          "fields": "[\"*\"]",
+          "limit_page_length": 100,
+          "limit_start": "{{ page.offset }}",
+          "order_by": "modified asc",
+          "filters": "{{ if(start, [['modified', '>=', start | iso | match('^(\\\\d{4}-\\\\d\\\\d-\\\\d\\\\dT\\\\d\\\\d:\\\\d\\\\d:\\\\d\\\\d)', 1) | replace('T', ' ')]] | json, null) }}"
+        }
+      },
+      "columns": {
+        "name": "string",
+        "title": "string",
+        "status": "string",
+        "priority": "string",
+        "assigned_to": "string",
+        "due_date": "timestamp",
+        "reference_doctype": "string",
+        "reference_docname": "string",
+        "owner": "string",
+        "creation": "timestamp",
+        "modified": "timestamp"
+      }
+    },
+    {
+      "name": "notes",
+      "request": {
+        "path": "/api/resource/FCRM%20Note",
+        "query": {
+          "fields": "[\"*\"]",
+          "limit_page_length": 100,
+          "limit_start": "{{ page.offset }}",
+          "order_by": "modified asc",
+          "filters": "{{ if(start, [['modified', '>=', start | iso | match('^(\\\\d{4}-\\\\d\\\\d-\\\\d\\\\dT\\\\d\\\\d:\\\\d\\\\d:\\\\d\\\\d)', 1) | replace('T', ' ')]] | json, null) }}"
+        }
+      },
+      "columns": {
+        "name": "string",
+        "title": "string",
+        "content": "string",
+        "reference_doctype": "string",
+        "reference_docname": "string",
+        "owner": "string",
+        "creation": "timestamp",
+        "modified": "timestamp"
+      }
+    }
+  ]
+}
