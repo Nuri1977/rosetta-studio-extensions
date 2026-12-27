@@ -1,0 +1,301 @@
+{
+  "inlet": 1,
+  "type": "source-kong",
+  "displayName": "Kong Gateway",
+  "description": "Reads the services, routes, consumers, plugins, upstreams, targets and certificates of a Kong Gateway through its Admin API.",
+  "icon": {
+    "badge": "KG",
+    "color": "#003459"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-kong",
+  "spec": {
+    "type": "object",
+    "title": "Kong Gateway",
+    "required": [
+      "url"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Admin API address",
+        "description": "The address of the Kong Admin API, such as https://kong-admin.example.com or http://localhost:8001.",
+        "order": 0
+      },
+      "admin_token": {
+        "type": "string",
+        "title": "Admin token",
+        "description": "Kong Enterprise with RBAC on: a user token, sent as Kong-Admin-Token. Leave empty when the Admin API needs none.",
+        "secret": true,
+        "order": 1
+      },
+      "workspace": {
+        "type": "string",
+        "title": "Workspace",
+        "description": "Kong Enterprise: the workspace to read, such as default. Leave empty for open-source Kong.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)/*$', 1) }}",
+    "ws": "{{ if(config.workspace | trim, '/' + (config.workspace | trim | urlencode), '') }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the Kong Admin API address, starting with http:// or https://."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}{{ vars.ws }}",
+    "headers": {
+      "Kong-Admin-Token": "{{ (config.admin_token ?? '') | trim | default(null) }}"
+    },
+    "error": [
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/services",
+      "query": {
+        "size": 1
+      }
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "Kong refused the request ({{ error ?? \"unauthorized\" }}); check the admin token."
+      },
+      {
+        "status": 403,
+        "message": "This Kong admin token may not read services ({{ error ?? \"forbidden\" }})."
+      },
+      {
+        "status": 404,
+        "message": "No Kong Admin API at that address (or no such workspace)."
+      }
+    ],
+    "success": "Connected to the Kong Admin API."
+  },
+  "defaults": {
+    "primaryKey": "id"
+  },
+  "streams": [
+    {
+      "name": "services",
+      "request": {
+        "path": "/services",
+        "query": {
+          "size": 100,
+          "offset": "{{ page.token }}"
+        }
+      },
+      "records": "data",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.offset }}"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "protocol": "string",
+        "host": "string",
+        "port": "integer",
+        "path": "string",
+        "retries": "integer",
+        "connect_timeout": "integer",
+        "write_timeout": "integer",
+        "read_timeout": "integer",
+        "enabled": "boolean",
+        "client_certificate_id": {
+          "type": "string",
+          "from": "client_certificate.id"
+        },
+        "created_at": "timestamp",
+        "updated_at": "timestamp",
+        "tags": "json"
+      }
+    },
+    {
+      "name": "routes",
+      "request": {
+        "path": "/routes",
+        "query": {
+          "size": 100,
+          "offset": "{{ page.token }}"
+        }
+      },
+      "records": "data",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.offset }}"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "service_id": {
+          "type": "string",
+          "from": "service.id"
+        },
+        "protocols": "json",
+        "methods": "json",
+        "hosts": "json",
+        "paths": "json",
+        "headers": "json",
+        "https_redirect_status_code": "integer",
+        "regex_priority": "integer",
+        "strip_path": "boolean",
+        "preserve_host": "boolean",
+        "request_buffering": "boolean",
+        "response_buffering": "boolean",
+        "path_handling": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp",
+        "tags": "json"
+      }
+    },
+    {
+      "name": "consumers",
+      "request": {
+        "path": "/consumers",
+        "query": {
+          "size": 100,
+          "offset": "{{ page.token }}"
+        }
+      },
+      "records": "data",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.offset }}"
+      },
+      "columns": {
+        "id": "string",
+        "username": "string",
+        "custom_id": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp",
+        "tags": "json"
+      }
+    },
+    {
+      "name": "plugins",
+      "request": {
+        "path": "/plugins",
+        "query": {
+          "size": 100,
+          "offset": "{{ page.token }}"
+        }
+      },
+      "records": "data",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.offset }}"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "instance_name": "string",
+        "enabled": "boolean",
+        "service_id": {
+          "type": "string",
+          "from": "service.id"
+        },
+        "route_id": {
+          "type": "string",
+          "from": "route.id"
+        },
+        "consumer_id": {
+          "type": "string",
+          "from": "consumer.id"
+        },
+        "protocols": "json",
+        "config": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp",
+        "tags": "json"
+      }
+    },
+    {
+      "name": "upstreams",
+      "request": {
+        "path": "/upstreams",
+        "query": {
+          "size": 100,
+          "offset": "{{ page.token }}"
+        }
+      },
+      "records": "data",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.offset }}"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "algorithm": "string",
+        "hash_on": "string",
+        "hash_fallback": "string",
+        "slots": "integer",
+        "host_header": "string",
+        "healthchecks": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp",
+        "tags": "json"
+      }
+    },
+    {
+      "name": "targets",
+      "request": {
+        "path": "/upstreams/{{ slice.parent.id }}/targets",
+        "query": {
+          "size": 100,
+          "offset": "{{ page.token }}"
+        }
+      },
+      "records": "data",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.offset }}"
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "upstreams"
+      },
+      "columns": {
+        "id": "string",
+        "target": "string",
+        "weight": "integer",
+        "upstream_id": {
+          "type": "string",
+          "from": "upstream.id"
+        },
+        "created_at": "timestamp",
+        "updated_at": "timestamp",
+        "tags": "json"
+      }
+    },
+    {
+      "name": "certificates",
+      "request": {
+        "path": "/certificates",
+        "query": {
+          "size": 100,
+          "offset": "{{ page.token }}"
+        }
+      },
+      "records": "data",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.offset }}"
+      },
+      "columns": {
+        "id": "string",
+        "snis": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp",
+        "tags": "json"
+      }
+    }
+  ]
+}
