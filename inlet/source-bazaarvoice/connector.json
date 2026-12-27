@@ -1,0 +1,474 @@
+{
+  "inlet": 1,
+  "type": "source-bazaarvoice",
+  "displayName": "Bazaarvoice",
+  "description": "Reads the reviews, questions, answers and products of a Bazaarvoice client through the Conversations API.",
+  "icon": {
+    "badge": "BV",
+    "color": "#2b6cb0"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-bazaarvoice",
+  "spec": {
+    "type": "object",
+    "title": "Bazaarvoice",
+    "required": [
+      "passkey"
+    ],
+    "properties": {
+      "passkey": {
+        "type": "string",
+        "title": "Conversations API key",
+        "description": "A Conversations API passkey from the Bazaarvoice developer portal, for the environment below. Sent as the passkey parameter.",
+        "secret": true,
+        "order": 0
+      },
+      "environment": {
+        "type": "string",
+        "title": "Environment",
+        "description": "production, or staging for a staging key.",
+        "enum": [
+          "production",
+          "staging"
+        ],
+        "default": "production",
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read reviews, questions and answers changed since this day (YYYY-MM-DD). Empty for one year back.",
+        "format": "date",
+        "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.passkey ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Bazaarvoice Conversations API key."
+    }
+  ],
+  "requester": {
+    "base": "https://{{ config.environment == 'staging' and 'stg.' or '' }}api.bazaarvoice.com/data",
+    "auth": {
+      "type": "query",
+      "name": "passkey",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.Errors[0].Message }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/products.json",
+      "query": {
+        "apiversion": "5.4",
+        "Limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Bazaarvoice refused the key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "fail": [
+      {
+        "when": "{{ response.HasErrors }}",
+        "message": "Bazaarvoice refused the key ({{ response.Errors[0].Message ?? 'error' }})."
+      }
+    ],
+    "success": "Connected to Bazaarvoice ({{ response.TotalResults }} products)."
+  },
+  "templates": {
+    "page": {
+      "paginate": {
+        "type": "offset",
+        "size": 100,
+        "stop": "{{ response.Offset + response.Limit >= response.TotalResults }}"
+      }
+    }
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "{{ bvResults(response) }}",
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "reviews",
+      "use": "page",
+      "request": {
+        "path": "/reviews.json",
+        "query": {
+          "Filter": "LastModificationTime:gte:{{ start | unix }}",
+          "Sort": "LastModificationTime:asc",
+          "apiversion": "5.4",
+          "Limit": 100,
+          "Offset": "{{ page.offset }}"
+        }
+      },
+      "incremental": {
+        "cursor": "last_modification_time",
+        "start": "{{ config.start_date or (now | minus_days(365) | date) }}",
+        "filter": true
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "Id"
+        },
+        "product_id": {
+          "type": "string",
+          "from": "ProductId"
+        },
+        "author_id": {
+          "type": "string",
+          "from": "AuthorId"
+        },
+        "user_nickname": {
+          "type": "string",
+          "from": "UserNickname"
+        },
+        "user_location": {
+          "type": "string",
+          "from": "UserLocation"
+        },
+        "title": {
+          "type": "string",
+          "from": "Title"
+        },
+        "review_text": {
+          "type": "string",
+          "from": "ReviewText"
+        },
+        "rating": {
+          "type": "integer",
+          "from": "Rating"
+        },
+        "rating_range": {
+          "type": "integer",
+          "from": "RatingRange"
+        },
+        "is_recommended": {
+          "type": "boolean",
+          "from": "IsRecommended"
+        },
+        "is_featured": {
+          "type": "boolean",
+          "from": "IsFeatured"
+        },
+        "is_syndicated": {
+          "type": "boolean",
+          "from": "IsSyndicated"
+        },
+        "moderation_status": {
+          "type": "string",
+          "from": "ModerationStatus"
+        },
+        "content_locale": {
+          "type": "string",
+          "from": "ContentLocale"
+        },
+        "campaign_id": {
+          "type": "string",
+          "from": "CampaignId"
+        },
+        "source_client": {
+          "type": "string",
+          "from": "SourceClient"
+        },
+        "total_feedback_count": {
+          "type": "integer",
+          "from": "TotalFeedbackCount"
+        },
+        "total_positive_feedback_count": {
+          "type": "integer",
+          "from": "TotalPositiveFeedbackCount"
+        },
+        "total_negative_feedback_count": {
+          "type": "integer",
+          "from": "TotalNegativeFeedbackCount"
+        },
+        "total_comment_count": {
+          "type": "integer",
+          "from": "TotalCommentCount"
+        },
+        "secondary_ratings": {
+          "type": "json",
+          "from": "SecondaryRatings"
+        },
+        "context_data_values": {
+          "type": "json",
+          "from": "ContextDataValues"
+        },
+        "badges": {
+          "type": "json",
+          "from": "Badges"
+        },
+        "photos": {
+          "type": "json",
+          "from": "Photos"
+        },
+        "submission_time": {
+          "type": "timestamp",
+          "from": "SubmissionTime"
+        },
+        "last_moderated_time": {
+          "type": "timestamp",
+          "from": "LastModeratedTime"
+        },
+        "last_modification_time": {
+          "type": "timestamp",
+          "from": "LastModificationTime"
+        }
+      }
+    },
+    {
+      "name": "questions",
+      "use": "page",
+      "request": {
+        "path": "/questions.json",
+        "query": {
+          "Filter": "LastModificationTime:gte:{{ start | unix }}",
+          "Sort": "LastModificationTime:asc",
+          "apiversion": "5.4",
+          "Limit": 100,
+          "Offset": "{{ page.offset }}"
+        }
+      },
+      "incremental": {
+        "cursor": "last_modification_time",
+        "start": "{{ config.start_date or (now | minus_days(365) | date) }}",
+        "filter": true
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "Id"
+        },
+        "product_id": {
+          "type": "string",
+          "from": "ProductId"
+        },
+        "author_id": {
+          "type": "string",
+          "from": "AuthorId"
+        },
+        "user_nickname": {
+          "type": "string",
+          "from": "UserNickname"
+        },
+        "question_summary": {
+          "type": "string",
+          "from": "QuestionSummary"
+        },
+        "question_details": {
+          "type": "string",
+          "from": "QuestionDetails"
+        },
+        "total_answer_count": {
+          "type": "integer",
+          "from": "TotalAnswerCount"
+        },
+        "is_featured": {
+          "type": "boolean",
+          "from": "IsFeatured"
+        },
+        "moderation_status": {
+          "type": "string",
+          "from": "ModerationStatus"
+        },
+        "content_locale": {
+          "type": "string",
+          "from": "ContentLocale"
+        },
+        "total_feedback_count": {
+          "type": "integer",
+          "from": "TotalFeedbackCount"
+        },
+        "total_positive_feedback_count": {
+          "type": "integer",
+          "from": "TotalPositiveFeedbackCount"
+        },
+        "total_negative_feedback_count": {
+          "type": "integer",
+          "from": "TotalNegativeFeedbackCount"
+        },
+        "submission_time": {
+          "type": "timestamp",
+          "from": "SubmissionTime"
+        },
+        "last_moderated_time": {
+          "type": "timestamp",
+          "from": "LastModeratedTime"
+        },
+        "last_modification_time": {
+          "type": "timestamp",
+          "from": "LastModificationTime"
+        }
+      }
+    },
+    {
+      "name": "answers",
+      "use": "page",
+      "request": {
+        "path": "/answers.json",
+        "query": {
+          "Filter": "LastModificationTime:gte:{{ start | unix }}",
+          "Sort": "LastModificationTime:asc",
+          "apiversion": "5.4",
+          "Limit": 100,
+          "Offset": "{{ page.offset }}"
+        }
+      },
+      "incremental": {
+        "cursor": "last_modification_time",
+        "start": "{{ config.start_date or (now | minus_days(365) | date) }}",
+        "filter": true
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "Id"
+        },
+        "question_id": {
+          "type": "string",
+          "from": "QuestionId"
+        },
+        "author_id": {
+          "type": "string",
+          "from": "AuthorId"
+        },
+        "user_nickname": {
+          "type": "string",
+          "from": "UserNickname"
+        },
+        "answer_text": {
+          "type": "string",
+          "from": "AnswerText"
+        },
+        "is_brand_answer": {
+          "type": "boolean",
+          "from": "IsBrandAnswer"
+        },
+        "moderation_status": {
+          "type": "string",
+          "from": "ModerationStatus"
+        },
+        "content_locale": {
+          "type": "string",
+          "from": "ContentLocale"
+        },
+        "total_feedback_count": {
+          "type": "integer",
+          "from": "TotalFeedbackCount"
+        },
+        "total_positive_feedback_count": {
+          "type": "integer",
+          "from": "TotalPositiveFeedbackCount"
+        },
+        "total_negative_feedback_count": {
+          "type": "integer",
+          "from": "TotalNegativeFeedbackCount"
+        },
+        "submission_time": {
+          "type": "timestamp",
+          "from": "SubmissionTime"
+        },
+        "last_moderated_time": {
+          "type": "timestamp",
+          "from": "LastModeratedTime"
+        },
+        "last_modification_time": {
+          "type": "timestamp",
+          "from": "LastModificationTime"
+        }
+      }
+    },
+    {
+      "name": "products",
+      "use": "page",
+      "request": {
+        "path": "/products.json",
+        "query": {
+          "apiversion": "5.4",
+          "Limit": 100,
+          "Offset": "{{ page.offset }}",
+          "Stats": "Reviews"
+        }
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "Id"
+        },
+        "name": {
+          "type": "string",
+          "from": "Name"
+        },
+        "description": {
+          "type": "string",
+          "from": "Description"
+        },
+        "brand_id": {
+          "type": "string",
+          "from": "Brand.Id"
+        },
+        "brand_name": {
+          "type": "string",
+          "from": "Brand.Name"
+        },
+        "category_id": {
+          "type": "string",
+          "from": "CategoryId"
+        },
+        "product_page_url": {
+          "type": "string",
+          "from": "ProductPageUrl"
+        },
+        "image_url": {
+          "type": "string",
+          "from": "ImageUrl"
+        },
+        "active": {
+          "type": "boolean",
+          "from": "Active"
+        },
+        "disabled": {
+          "type": "boolean",
+          "from": "Disabled"
+        },
+        "total_review_count": {
+          "type": "integer",
+          "from": "TotalReviewCount"
+        },
+        "average_rating": {
+          "type": "number",
+          "from": "ReviewStatistics.AverageOverallRating"
+        },
+        "model_numbers": {
+          "type": "json",
+          "from": "ModelNumbers"
+        },
+        "eans": {
+          "type": "json",
+          "from": "EANs"
+        },
+        "upcs": {
+          "type": "json",
+          "from": "UPCs"
+        }
+      }
+    }
+  ]
+}
