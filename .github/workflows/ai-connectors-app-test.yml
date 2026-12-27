@@ -42,7 +42,9 @@ jobs:
       - run: node --test ai-connectors/connector-filesystem/tests/*.test.js
 
   app-test:
-    runs-on: ubuntu-latest
+    # ubuntu-latest is 26.04 now, which Playwright and Electron 31's system
+    # libraries do not support yet.
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
       fail-fast: false
@@ -83,7 +85,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y xvfb dbus-x11 gnome-keyring libnss3 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1
-          sudo apt-get install -y libasound2t64 || sudo apt-get install -y libasound2
+          sudo apt-get install -y libasound2t64
 
       - name: Install the system libraries Electron needs (as Studio's own e2e workflow does)
         working-directory: studio
