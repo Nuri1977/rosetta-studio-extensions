@@ -1,0 +1,134 @@
+{
+  "inlet": 1,
+  "type": "source-flodesk",
+  "displayName": "Flodesk",
+  "description": "Reads the subscribers, segments and webhooks of a Flodesk account.",
+  "icon": {
+    "badge": "FD",
+    "color": "#d9a19a"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-flodesk",
+  "spec": {
+    "type": "object",
+    "title": "Flodesk",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "A Flodesk API key: Account settings → Integrations → API keys.",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Flodesk API key."
+    }
+  ],
+  "requester": {
+    "base": "https://api.flodesk.com/v1",
+    "auth": {
+      "type": "basic",
+      "username": "{{ vars.key }}",
+      "password": ""
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.code }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/segments",
+      "query": {
+        "per_page": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Flodesk refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Flodesk."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "data",
+    "paginate": {
+      "type": "page_number",
+      "size": 100,
+      "stop": "{{ response.meta.page >= response.meta.total_pages }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "subscribers",
+      "request": {
+        "path": "/subscribers",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "email": "string",
+        "status": "string",
+        "source": "string",
+        "first_name": "string",
+        "last_name": "string",
+        "segments": "json",
+        "custom_fields": "json",
+        "optin_ip": "string",
+        "optin_timestamp": "timestamp",
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "name": "segments",
+      "request": {
+        "path": "/segments",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "segment_type": "string",
+        "color": "string",
+        "total_active_subscribers": "integer",
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "name": "webhooks",
+      "request": {
+        "path": "/webhooks",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "post_url": "string",
+        "events": "json",
+        "created_at": "timestamp"
+      }
+    }
+  ]
+}
