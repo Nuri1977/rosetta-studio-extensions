@@ -1,0 +1,248 @@
+{
+  "inlet": 1,
+  "type": "source-planetscale",
+  "displayName": "PlanetScale",
+  "description": "Reads the organizations, databases, branches, deploy requests and backups of a PlanetScale organization.",
+  "icon": {
+    "badge": "PS",
+    "color": "#1f1f1f"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-planetscale",
+  "spec": {
+    "type": "object",
+    "title": "PlanetScale",
+    "required": [
+      "token_id",
+      "token",
+      "organization"
+    ],
+    "properties": {
+      "token_id": {
+        "type": "string",
+        "title": "Service token ID",
+        "description": "In PlanetScale, organization Settings → Service tokens → New service token: the ID shown with it.",
+        "order": 0
+      },
+      "token": {
+        "type": "string",
+        "title": "Service token",
+        "description": "The service token itself (shown once). Give it read_databases, read_branches, read_deploy_requests and read_backups access on the databases to read.",
+        "secret": true,
+        "order": 1
+      },
+      "organization": {
+        "type": "string",
+        "title": "Organization",
+        "description": "The organization name, as in app.planetscale.com/<organization>.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "id": "{{ (config.token_id ?? '') | trim }}",
+    "key": "{{ (config.token ?? '') | trim }}",
+    "org": "{{ (config.organization ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.id or not vars.key }}",
+      "message": "Give a PlanetScale service token and its ID (organization Settings → Service tokens)."
+    },
+    {
+      "when": "{{ not vars.org }}",
+      "message": "Give the PlanetScale organization name (as in app.planetscale.com/<organization>)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.planetscale.com/v1",
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "{{ vars.id }}:{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/organizations/{{ vars.org }}"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "PlanetScale refused the service token ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 404,
+        "message": "PlanetScale has no organization {{ vars.org }} for this token ({{ error ?? 'not found' }})."
+      }
+    ],
+    "success": "Connected to the PlanetScale organization {{ response.name }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "data",
+    "paginate": {
+      "type": "page_number",
+      "size": 100
+    }
+  },
+  "streams": [
+    {
+      "name": "organizations",
+      "request": {
+        "path": "/organizations",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "plan": "string",
+        "billing_email": "string",
+        "sso": "boolean",
+        "valid_billing_info": "boolean",
+        "database_count": "integer",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "databases",
+      "request": {
+        "path": "/organizations/{{ vars.org }}/databases",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "kind": "string",
+        "state": "string",
+        "ready": "boolean",
+        "plan": "string",
+        "sharded": "boolean",
+        "default_branch": "string",
+        "region": {
+          "type": "string",
+          "from": "region.slug"
+        },
+        "html_url": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "branches",
+      "request": {
+        "path": "/organizations/{{ vars.org }}/databases/{{ slice.parent.name }}/branches",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": 100
+        }
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "databases"
+      },
+      "columns": {
+        "id": "string",
+        "database_name": {
+          "type": "string",
+          "value": "{{ slice.parent.name }}"
+        },
+        "name": "string",
+        "parent_branch": "string",
+        "production": "boolean",
+        "ready": "boolean",
+        "state": "string",
+        "safe_migrations": "boolean",
+        "cluster_rate_name": "string",
+        "region": {
+          "type": "string",
+          "from": "region.slug"
+        },
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "deploy_requests",
+      "request": {
+        "path": "/organizations/{{ vars.org }}/databases/{{ slice.parent.name }}/deploy-requests",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": 100
+        }
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "databases"
+      },
+      "columns": {
+        "id": "string",
+        "database_name": {
+          "type": "string",
+          "value": "{{ slice.parent.name }}"
+        },
+        "number": "integer",
+        "branch": "string",
+        "into_branch": "string",
+        "state": "string",
+        "deployment_state": "string",
+        "approved": "boolean",
+        "notes": "string",
+        "actor": {
+          "type": "string",
+          "from": "actor.display_name"
+        },
+        "created_at": "timestamp",
+        "updated_at": "timestamp",
+        "closed_at": "timestamp"
+      }
+    },
+    {
+      "name": "backups",
+      "request": {
+        "path": "/organizations/{{ vars.org }}/databases/{{ slice.parent.database_name }}/branches/{{ slice.parent.name }}/backups",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": 100
+        }
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "branches"
+      },
+      "columns": {
+        "id": "string",
+        "database_name": {
+          "type": "string",
+          "value": "{{ slice.parent.database_name }}"
+        },
+        "branch": {
+          "type": "string",
+          "value": "{{ slice.parent.name }}"
+        },
+        "name": "string",
+        "state": "string",
+        "size": "integer",
+        "required": "boolean",
+        "estimated_storage_cost": "number",
+        "started_at": "timestamp",
+        "completed_at": "timestamp",
+        "expires_at": "timestamp",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    }
+  ]
+}
