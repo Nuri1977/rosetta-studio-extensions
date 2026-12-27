@@ -1,0 +1,194 @@
+{
+  "inlet": 1,
+  "type": "source-splitwise",
+  "displayName": "Splitwise",
+  "description": "Reads the groups, friends, expenses and categories of a Splitwise account.",
+  "icon": {
+    "badge": "SW",
+    "color": "#1cc29f"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-splitwise",
+  "spec": {
+    "type": "object",
+    "title": "Splitwise",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "A Splitwise API key: secure.splitwise.com/apps → Register your application → API keys → Create API key.",
+        "secret": true,
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "Expenses updated before this day are not read on the first sync. Empty reads them all.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Splitwise API key."
+    }
+  ],
+  "requester": {
+    "base": "https://secure.splitwise.com/api/v3.0",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.errors.base | join(\", \") }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/get_current_user"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Splitwise refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to Splitwise as {{ response.user.first_name }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "current_user",
+      "records": "user",
+      "request": {
+        "path": "/get_current_user"
+      },
+      "columns": {
+        "id": "integer",
+        "first_name": "string",
+        "last_name": "string",
+        "email": "string",
+        "registration_status": "string",
+        "default_currency": "string",
+        "locale": "string",
+        "picture": "json"
+      }
+    },
+    {
+      "name": "groups",
+      "records": "groups",
+      "request": {
+        "path": "/get_groups"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "group_type": "string",
+        "simplify_by_default": "boolean",
+        "whiteboard": "string",
+        "members": "json",
+        "original_debts": "json",
+        "simplified_debts": "json",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "friends",
+      "records": "friends",
+      "request": {
+        "path": "/get_friends"
+      },
+      "columns": {
+        "id": "integer",
+        "first_name": "string",
+        "last_name": "string",
+        "email": "string",
+        "registration_status": "string",
+        "balance": "json",
+        "groups": "json",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "expenses",
+      "records": "expenses",
+      "dedupe": true,
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "request": {
+        "path": "/get_expenses",
+        "query": {
+          "limit": "100",
+          "offset": "{{ page.offset }}",
+          "updated_after": "{{ start | iso }}"
+        }
+      },
+      "incremental": {
+        "cursor": "updated_at",
+        "start": "{{ config.start_date }}"
+      },
+      "columns": {
+        "id": "integer",
+        "group_id": "integer",
+        "friendship_id": "integer",
+        "expense_bundle_id": "integer",
+        "description": "string",
+        "details": "string",
+        "payment": "boolean",
+        "repeats": "boolean",
+        "repeat_interval": "string",
+        "cost": "number",
+        "currency_code": "string",
+        "category_id": {
+          "type": "integer",
+          "from": "category.id"
+        },
+        "category_name": {
+          "type": "string",
+          "from": "category.name"
+        },
+        "created_by_id": {
+          "type": "integer",
+          "from": "created_by.id"
+        },
+        "users": "json",
+        "repayments": "json",
+        "date": "timestamp",
+        "created_at": "timestamp",
+        "updated_at": "timestamp",
+        "deleted_at": "timestamp"
+      }
+    },
+    {
+      "name": "categories",
+      "records": "categories",
+      "request": {
+        "path": "/get_categories"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "icon": "string",
+        "subcategories": "json"
+      }
+    }
+  ]
+}
