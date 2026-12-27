@@ -1,0 +1,203 @@
+{
+  "inlet": 1,
+  "type": "source-typebot",
+  "displayName": "Typebot",
+  "description": "Reads the workspaces, typebots and chat results of a Typebot account, on typebot.io or your own Typebot server.",
+  "icon": {
+    "badge": "TB",
+    "color": "#0042da"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-typebot",
+  "spec": {
+    "type": "object",
+    "title": "Typebot",
+    "required": [
+      "token"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Typebot address",
+        "description": "https://app.typebot.io, or the builder address of your own Typebot server.",
+        "default": "https://app.typebot.io",
+        "order": 0
+      },
+      "token": {
+        "type": "string",
+        "title": "API token",
+        "description": "A token from Settings & Members, My account, API tokens.",
+        "secret": true,
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Results from",
+        "format": "date",
+        "description": "The first sync reads results started on or after this day. Leave empty for all.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ ((config.url ?? '') | trim | match('^(https?://.*?)(/api(/v1)?)?/*$', 1)) or 'https://app.typebot.io' }}",
+    "token": "{{ (config.token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Enter a Typebot API token."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/api/v1",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/workspaces"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Typebot refused the API token ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 404,
+        "message": "No Typebot API at that address; give the builder address."
+      }
+    ],
+    "success": "Connected to Typebot: {{ response.workspaces | length }} workspaces."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "primaryKey": "id"
+  },
+  "streams": [
+    {
+      "name": "workspaces",
+      "request": {
+        "path": "/workspaces"
+      },
+      "records": "workspaces",
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "icon": "string",
+        "plan": "string"
+      }
+    },
+    {
+      "name": "typebots",
+      "request": {
+        "path": "/typebots",
+        "query": {
+          "workspaceId": "{{ slice.parent.id }}"
+        }
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "workspaces"
+      },
+      "records": "typebots",
+      "columns": {
+        "workspace_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "id": "string",
+        "name": "string",
+        "icon": "string",
+        "public_id": {
+          "type": "string",
+          "from": "publicId"
+        },
+        "folder_id": {
+          "type": "string",
+          "from": "folderId"
+        },
+        "published_typebot_id": {
+          "type": "string",
+          "from": "publishedTypebotId"
+        },
+        "is_closed": {
+          "type": "boolean",
+          "from": "isClosed"
+        },
+        "is_archived": {
+          "type": "boolean",
+          "from": "isArchived"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "results",
+      "request": {
+        "path": "/typebots/{{ slice.parent.id | urlencode }}/results",
+        "query": {
+          "limit": 100,
+          "cursor": "{{ page.token }}"
+        }
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "typebots"
+      },
+      "records": "results",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.nextCursor }}",
+        "stop": "{{ (response.results[-1].createdAt ?? now) < (start ?? '') }}"
+      },
+      "incremental": {
+        "cursor": "created_at",
+        "start": "{{ config.start_date or null }}",
+        "lookback": "1d",
+        "filter": true
+      },
+      "columns": {
+        "id": "string",
+        "typebot_id": {
+          "type": "string",
+          "from": "typebotId"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "has_started": {
+          "type": "boolean",
+          "from": "hasStarted"
+        },
+        "is_completed": {
+          "type": "boolean",
+          "from": "isCompleted"
+        },
+        "last_chat_session_id": {
+          "type": "string",
+          "from": "lastChatSessionId"
+        },
+        "answers": "json",
+        "variables": "json"
+      }
+    }
+  ]
+}

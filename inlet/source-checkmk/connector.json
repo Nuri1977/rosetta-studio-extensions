@@ -1,0 +1,297 @@
+{
+  "inlet": 1,
+  "type": "source-checkmk",
+  "displayName": "Checkmk",
+  "description": "Reads the hosts, folders, host groups and the current host and service states of a Checkmk site.",
+  "icon": {
+    "badge": "CM",
+    "color": "#15d1a0"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-checkmk",
+  "spec": {
+    "type": "object",
+    "title": "Checkmk",
+    "required": [
+      "url",
+      "username",
+      "secret"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Site address",
+        "description": "The address of your Checkmk site, with the site name, such as https://monitor.example.com/mysite.",
+        "order": 0
+      },
+      "username": {
+        "type": "string",
+        "title": "Automation user",
+        "description": "An automation user, such as automation.",
+        "order": 1
+      },
+      "secret": {
+        "type": "string",
+        "title": "Automation secret",
+        "description": "That user's automation secret.",
+        "secret": true,
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)(/check_mk(/api/1\\.0)?)?/*$', 1) }}",
+    "user": "{{ (config.username ?? '') | trim }}",
+    "secret": "{{ (config.secret ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the Checkmk site address, starting with https:// and ending with the site name."
+    },
+    {
+      "when": "{{ not vars.user or not vars.secret }}",
+      "message": "Enter the automation user and its secret."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/check_mk/api/1.0",
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "{{ concat('Bearer ', vars.user, ' ', vars.secret) }}"
+    },
+    "error": [
+      "{{ response.detail }}",
+      "{{ response.title }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/version"
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "Checkmk refused the automation user or secret ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 404,
+        "message": "No Checkmk REST API at that address; check that it ends with the site name."
+      }
+    ],
+    "success": "Connected to Checkmk {{ response.versions.checkmk ?? '' }} ({{ response.edition ?? '' }}), site {{ response.site ?? '' }}."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "records": "value",
+    "primaryKey": "id"
+  },
+  "streams": [
+    {
+      "name": "hosts",
+      "request": {
+        "path": "/domain-types/host_config/collections/all"
+      },
+      "columns": {
+        "id": "string",
+        "title": "string",
+        "folder": {
+          "type": "string",
+          "from": "extensions.folder"
+        },
+        "is_cluster": {
+          "type": "boolean",
+          "from": "extensions.is_cluster"
+        },
+        "is_offline": {
+          "type": "boolean",
+          "from": "extensions.is_offline"
+        },
+        "attributes": {
+          "type": "json",
+          "from": "extensions.attributes"
+        },
+        "alias": {
+          "type": "string",
+          "from": "extensions.attributes.alias"
+        },
+        "ipaddress": {
+          "type": "string",
+          "from": "extensions.attributes.ipaddress"
+        },
+        "labels": {
+          "type": "json",
+          "from": "extensions.attributes.labels"
+        }
+      }
+    },
+    {
+      "name": "folders",
+      "request": {
+        "path": "/domain-types/folder_config/collections/all",
+        "query": {
+          "parent": "~",
+          "recursive": true,
+          "show_hosts": false
+        }
+      },
+      "columns": {
+        "id": "string",
+        "title": "string",
+        "path": {
+          "type": "string",
+          "from": "extensions.path"
+        },
+        "attributes": {
+          "type": "json",
+          "from": "extensions.attributes"
+        }
+      }
+    },
+    {
+      "name": "host_groups",
+      "request": {
+        "path": "/domain-types/host_group_config/collections/all"
+      },
+      "columns": {
+        "id": "string",
+        "title": "string",
+        "alias": {
+          "type": "string",
+          "from": "extensions.alias"
+        }
+      }
+    },
+    {
+      "name": "host_states",
+      "request": {
+        "path": "/domain-types/host/collections/all",
+        "query": {
+          "columns": [
+            "name",
+            "address",
+            "state",
+            "state_type",
+            "plugin_output",
+            "last_check",
+            "last_state_change",
+            "acknowledged",
+            "scheduled_downtime_depth",
+            "num_services"
+          ]
+        }
+      },
+      "primaryKey": "name",
+      "columns": {
+        "name": {
+          "type": "string",
+          "from": "extensions.name"
+        },
+        "address": {
+          "type": "string",
+          "from": "extensions.address"
+        },
+        "state": {
+          "type": "integer",
+          "from": "extensions.state"
+        },
+        "state_type": {
+          "type": "integer",
+          "from": "extensions.state_type"
+        },
+        "plugin_output": {
+          "type": "string",
+          "from": "extensions.plugin_output"
+        },
+        "last_check": {
+          "type": "timestamp",
+          "from": "extensions.last_check"
+        },
+        "last_state_change": {
+          "type": "timestamp",
+          "from": "extensions.last_state_change"
+        },
+        "acknowledged": {
+          "type": "integer",
+          "from": "extensions.acknowledged"
+        },
+        "scheduled_downtime_depth": {
+          "type": "integer",
+          "from": "extensions.scheduled_downtime_depth"
+        },
+        "num_services": {
+          "type": "integer",
+          "from": "extensions.num_services"
+        }
+      }
+    },
+    {
+      "name": "service_states",
+      "request": {
+        "path": "/domain-types/service/collections/all",
+        "query": {
+          "columns": [
+            "host_name",
+            "description",
+            "state",
+            "state_type",
+            "plugin_output",
+            "last_check",
+            "last_state_change",
+            "acknowledged",
+            "scheduled_downtime_depth",
+            "check_command"
+          ]
+        }
+      },
+      "primaryKey": [
+        "host_name",
+        "description"
+      ],
+      "columns": {
+        "host_name": {
+          "type": "string",
+          "from": "extensions.host_name"
+        },
+        "description": {
+          "type": "string",
+          "from": "extensions.description"
+        },
+        "state": {
+          "type": "integer",
+          "from": "extensions.state"
+        },
+        "state_type": {
+          "type": "integer",
+          "from": "extensions.state_type"
+        },
+        "plugin_output": {
+          "type": "string",
+          "from": "extensions.plugin_output"
+        },
+        "last_check": {
+          "type": "timestamp",
+          "from": "extensions.last_check"
+        },
+        "last_state_change": {
+          "type": "timestamp",
+          "from": "extensions.last_state_change"
+        },
+        "acknowledged": {
+          "type": "integer",
+          "from": "extensions.acknowledged"
+        },
+        "scheduled_downtime_depth": {
+          "type": "integer",
+          "from": "extensions.scheduled_downtime_depth"
+        },
+        "check_command": {
+          "type": "string",
+          "from": "extensions.check_command"
+        }
+      }
+    }
+  ]
+}

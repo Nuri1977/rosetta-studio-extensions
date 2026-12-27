@@ -1,0 +1,226 @@
+{
+  "inlet": 1,
+  "type": "source-awx",
+  "displayName": "AWX",
+  "description": "Reads the organizations, inventories, hosts, projects, job templates and jobs of an AWX server.",
+  "icon": {
+    "badge": "AW",
+    "color": "#c9190b"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-awx",
+  "spec": {
+    "type": "object",
+    "title": "AWX",
+    "required": [
+      "url",
+      "token"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "AWX address",
+        "description": "The address of your AWX server, such as https://awx.example.com.",
+        "order": 0
+      },
+      "token": {
+        "type": "string",
+        "title": "Token",
+        "description": "A personal access token, made under your user, Tokens, with Read scope.",
+        "secret": true,
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Jobs from",
+        "format": "date",
+        "description": "The first sync reads jobs changed on or after this day. Leave empty for all.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)(/api(/v2)?)?/*$', 1) }}",
+    "token": "{{ (config.token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the AWX address, starting with http:// or https://."
+    },
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Enter an AWX token."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/api/v2",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.detail }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/me/"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "AWX refused the token ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 404,
+        "message": "No AWX API at that address."
+      }
+    ],
+    "success": "Signed in to AWX as {{ response.results[0].username ?? '' }}."
+  },
+  "defaults": {
+    "request": {
+      "query": {
+        "page_size": 200,
+        "order_by": "id"
+      }
+    },
+    "records": "results",
+    "paginate": {
+      "type": "next_url",
+      "url": "{{ response.next }}"
+    },
+    "primaryKey": "id"
+  },
+  "streams": [
+    {
+      "name": "organizations",
+      "request": {
+        "path": "/organizations/"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "description": "string",
+        "max_hosts": "integer",
+        "created": "timestamp",
+        "modified": "timestamp"
+      }
+    },
+    {
+      "name": "inventories",
+      "request": {
+        "path": "/inventories/"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "description": "string",
+        "organization": "integer",
+        "kind": "string",
+        "total_hosts": "integer",
+        "hosts_with_active_failures": "integer",
+        "total_groups": "integer",
+        "has_inventory_sources": "boolean",
+        "created": "timestamp",
+        "modified": "timestamp"
+      }
+    },
+    {
+      "name": "hosts",
+      "request": {
+        "path": "/hosts/"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "description": "string",
+        "inventory": "integer",
+        "enabled": "boolean",
+        "instance_id": "string",
+        "last_job": "integer",
+        "has_active_failures": "boolean",
+        "created": "timestamp",
+        "modified": "timestamp"
+      }
+    },
+    {
+      "name": "projects",
+      "request": {
+        "path": "/projects/"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "description": "string",
+        "organization": "integer",
+        "scm_type": "string",
+        "scm_url": "string",
+        "scm_branch": "string",
+        "status": "string",
+        "last_job_run": "timestamp",
+        "last_job_failed": "boolean",
+        "created": "timestamp",
+        "modified": "timestamp"
+      }
+    },
+    {
+      "name": "job_templates",
+      "request": {
+        "path": "/job_templates/"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "description": "string",
+        "job_type": "string",
+        "organization": "integer",
+        "inventory": "integer",
+        "project": "integer",
+        "playbook": "string",
+        "status": "string",
+        "last_job_run": "timestamp",
+        "last_job_failed": "boolean",
+        "created": "timestamp",
+        "modified": "timestamp"
+      }
+    },
+    {
+      "name": "jobs",
+      "request": {
+        "path": "/jobs/",
+        "query": {
+          "order_by": "modified",
+          "modified__gte": "{{ start }}"
+        }
+      },
+      "incremental": {
+        "cursor": "modified",
+        "start": "{{ config.start_date or null }}",
+        "filter": true
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "job_type": "string",
+        "launch_type": "string",
+        "status": "string",
+        "failed": "boolean",
+        "started": "timestamp",
+        "finished": "timestamp",
+        "elapsed": "number",
+        "job_template": "integer",
+        "inventory": "integer",
+        "project": "integer",
+        "organization": "integer",
+        "playbook": "string",
+        "limit": "string",
+        "created": "timestamp",
+        "modified": "timestamp"
+      }
+    }
+  ]
+}

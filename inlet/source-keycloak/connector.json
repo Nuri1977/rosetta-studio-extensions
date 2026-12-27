@@ -1,0 +1,256 @@
+{
+  "inlet": 1,
+  "type": "source-keycloak",
+  "displayName": "Keycloak",
+  "description": "Reads the users, groups, clients and realm roles of a Keycloak realm.",
+  "icon": {
+    "badge": "KC",
+    "color": "#4d4d4d"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-keycloak",
+  "spec": {
+    "type": "object",
+    "title": "Keycloak",
+    "required": [
+      "url",
+      "realm",
+      "client_id",
+      "client_secret"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Keycloak address",
+        "description": "The address of your Keycloak server, such as https://auth.example.com (add /auth for old servers that still use it).",
+        "order": 0
+      },
+      "realm": {
+        "type": "string",
+        "title": "Realm",
+        "description": "The realm to read, such as acme.",
+        "order": 1
+      },
+      "client_id": {
+        "type": "string",
+        "title": "Client ID",
+        "description": "A confidential client with service accounts on, whose service account has the realm-management roles view-users, view-clients and view-realm.",
+        "order": 2
+      },
+      "client_secret": {
+        "type": "string",
+        "title": "Client secret",
+        "description": "That client's secret, from its Credentials tab.",
+        "secret": true,
+        "order": 3
+      },
+      "auth_realm": {
+        "type": "string",
+        "title": "Client realm",
+        "description": "The realm the client lives in, when it is not the realm you read (such as master).",
+        "order": 4
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)/*$', 1) }}",
+    "realm": "{{ (config.realm ?? '') | trim }}",
+    "authRealm": "{{ ((config.auth_realm ?? '') | trim) or ((config.realm ?? '') | trim) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the Keycloak address, starting with https://."
+    },
+    {
+      "when": "{{ not vars.realm }}",
+      "message": "Enter the realm to read."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/admin/realms/{{ vars.realm | urlencode }}",
+    "auth": {
+      "type": "client_credentials",
+      "tokenUrl": "{{ vars.url }}/realms/{{ vars.authRealm | urlencode }}/protocol/openid-connect/token",
+      "clientId": "{{ (config.client_id ?? '') | trim }}",
+      "clientSecret": "{{ config.client_secret ?? '' }}"
+    },
+    "error": [
+      "{{ response.errorMessage }}",
+      "{{ response.error_description }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/users/count"
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "Keycloak refused the client ID or secret ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 403,
+        "message": "The client's service account may not read users; give it the realm-management role view-users."
+      },
+      {
+        "status": 404,
+        "message": "No Keycloak realm {{ vars.realm }} at that address."
+      }
+    ],
+    "success": "Connected to Keycloak realm {{ vars.realm }}: {{ response }} users."
+  },
+  "defaults": {
+    "request": {
+      "query": {
+        "first": "{{ page.offset }}",
+        "max": 100
+      }
+    },
+    "records": "",
+    "paginate": {
+      "type": "offset",
+      "size": 100
+    },
+    "primaryKey": "id"
+  },
+  "streams": [
+    {
+      "name": "users",
+      "request": {
+        "path": "/users",
+        "query": {
+          "briefRepresentation": false
+        }
+      },
+      "columns": {
+        "id": "string",
+        "username": "string",
+        "email": "string",
+        "first_name": {
+          "type": "string",
+          "from": "firstName"
+        },
+        "last_name": {
+          "type": "string",
+          "from": "lastName"
+        },
+        "enabled": "boolean",
+        "email_verified": {
+          "type": "boolean",
+          "from": "emailVerified"
+        },
+        "totp": "boolean",
+        "federation_link": {
+          "type": "string",
+          "from": "federationLink"
+        },
+        "created_timestamp": {
+          "type": "timestamp",
+          "from": "createdTimestamp"
+        },
+        "attributes": "json",
+        "required_actions": {
+          "type": "json",
+          "from": "requiredActions"
+        }
+      }
+    },
+    {
+      "name": "groups",
+      "request": {
+        "path": "/groups",
+        "query": {
+          "briefRepresentation": false
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "path": "string",
+        "sub_group_count": {
+          "type": "integer",
+          "from": "subGroupCount"
+        },
+        "attributes": "json",
+        "realm_roles": {
+          "type": "json",
+          "from": "realmRoles"
+        },
+        "sub_groups": {
+          "type": "json",
+          "from": "subGroups"
+        }
+      }
+    },
+    {
+      "name": "clients",
+      "request": {
+        "path": "/clients"
+      },
+      "columns": {
+        "id": "string",
+        "client_id": {
+          "type": "string",
+          "from": "clientId"
+        },
+        "name": "string",
+        "description": "string",
+        "enabled": "boolean",
+        "protocol": "string",
+        "public_client": {
+          "type": "boolean",
+          "from": "publicClient"
+        },
+        "bearer_only": {
+          "type": "boolean",
+          "from": "bearerOnly"
+        },
+        "service_accounts_enabled": {
+          "type": "boolean",
+          "from": "serviceAccountsEnabled"
+        },
+        "standard_flow_enabled": {
+          "type": "boolean",
+          "from": "standardFlowEnabled"
+        },
+        "root_url": {
+          "type": "string",
+          "from": "rootUrl"
+        },
+        "base_url": {
+          "type": "string",
+          "from": "baseUrl"
+        },
+        "redirect_uris": {
+          "type": "json",
+          "from": "redirectUris"
+        }
+      }
+    },
+    {
+      "name": "roles",
+      "request": {
+        "path": "/roles",
+        "query": {
+          "briefRepresentation": false
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "description": "string",
+        "composite": "boolean",
+        "client_role": {
+          "type": "boolean",
+          "from": "clientRole"
+        },
+        "container_id": {
+          "type": "string",
+          "from": "containerId"
+        },
+        "attributes": "json"
+      }
+    }
+  ]
+}
