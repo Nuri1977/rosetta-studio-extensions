@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-housecall-pro",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Housecall Pro",
+  "description": "A Housecall Pro source for Rosetta Inlet: reads the customers, jobs, estimates and employees of a Housecall Pro company.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
