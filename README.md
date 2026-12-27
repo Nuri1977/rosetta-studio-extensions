@@ -11,6 +11,7 @@ registry.json          the index: every extension, its version, tier and downloa
 extensions/<name>/     one folder per database extension (package.json + main.js / renderer.js)
   evidence/            screenshots from the desktop app that show the extension working
 inlet/<name>/          Rosetta Inlet, data ingestion: the core and one folder per source connector
+ai-connectors/<name>/  one folder per AI connector (an MCP server for the AI assistant)
 dist/                  the installable .zip of each released version
 scripts/               validate the registry, pack an extension
 CONTRIBUTING.md        how to add or update an extension
@@ -20,12 +21,13 @@ EVIDENCE.md            the test screenshots of every extension, in one table
 
 ## Extensions
 
-Every extension has a category, which Studio can use to group extensions. The category is the `category` field in the extension's `package.json` and in its `registry.json` entry, and the `categories` list at the top of `registry.json` gives each one its display name. There are two categories today:
+Every extension has a category, which Studio can use to group extensions. The category is the `category` field in the extension's `package.json` and in its `registry.json` entry, and the `categories` list at the top of `registry.json` gives each one its display name. There are three categories today:
 
 | Category | `category` | What it holds | Folder |
 |---|---|---|---|
 | **Database** | `database` | Database connections that Studio does not have built in | [`extensions/`](extensions) |
 | **Ingestion** | `ingestion` | Rosetta Inlet, the core and its source connectors | [`inlet/`](inlet) |
+| **AI connectors** | `ai-connector` | MCP servers that give Studio's AI assistant the tools of an app or data source | [`ai-connectors/`](ai-connectors) |
 
 The two stay separate: an Inlet source has its own driver and shares no code with a Database extension, so it works with only Inlet installed. Names kept for kinds of extension that come later, as in [ROADMAP.md](ROADMAP.md):
 
@@ -852,6 +854,14 @@ The full list, with versions and download links, is [`registry.json`](registry.j
 | [Inlet source: Zuora](inlet/source-zuora) | `rosetta-studio.inlet-source-zuora` | official | Reads accounts, contacts, subscriptions, rate plans and charges, the product catalog, invoices and invoice items, credit memos, payments, refunds and usage of a Zuora tenant; tested on recorded API responses, not yet on a real account |
 <!-- inlet-list end -->
 
+### AI connectors (`ai-connector`)
+
+Each one adds an MCP server to **Settings → AI → MCP Servers** while it is switched on; press **Connect** there to give its tools to the assistant. [ai-connectors/README.md](ai-connectors/README.md) says how they are built.
+
+| Extension | Id | Tier | Adds |
+|---|---|---|---|
+| [GitHub](ai-connectors/github) | `rosetta-studio.github` | official | Read repositories, files, commits, issues and pull requests (GitHub's official MCP server); read-only, needs a GitHub token |
+
 ### Test evidence
 
 Each database extension was tested in the Rosetta Studio desktop app against a real database. Its `evidence/` folder has up to four screenshots: the connection test passing, the SQL Editor with the schema and a successful SELECT, the same SELECT in a Notebook, and `dbt debug` passing where the database has a dbt adapter. [EVIDENCE.md](EVIDENCE.md) links every screenshot in one table.
@@ -900,7 +910,7 @@ These releases are an early beta. The zip names keep each extension's own versio
 }
 ```
 
-`id`, `version`, `displayName`, `category` and `studio` must match the extension's `package.json` (`publisher.name`, `version`, `displayName`, `category`, `engines.rosettaStudio`). `category` is `database` for an extension in `extensions/` and `ingestion` for one in `inlet/`. `npm run validate` checks this, and CI runs it on every pull request.
+`id`, `version`, `displayName`, `category` and `studio` must match the extension's `package.json` (`publisher.name`, `version`, `displayName`, `category`, `engines.rosettaStudio`). `category` is `database` for an extension in `extensions/`, `ingestion` for one in `inlet/` and `ai-connector` for one in `ai-connectors/`. `npm run validate` checks this, and CI runs it on every pull request.
 
 The Inlet entries (category `ingestion`) are not written by hand. `npm run lists` builds them, and the Inlet tables in this file, [inlet/README.md](inlet/README.md) and [TESTING.md](TESTING.md), from each `inlet/<folder>`: the entry from its `package.json`, the table text from its `listing.json` (which can also set `description`, `tier`, `author` or `repository` for the entry). The Lists workflow runs it on `main` after each merge and commits the result, so a pull request that adds an Inlet source touches nothing outside its folder and its zip, and two such pull requests don't clash. `npm run validate` and the release workflow use the entries as built, so they don't wait for that commit.
 
@@ -910,7 +920,7 @@ The Inlet entries (category `ingestion`) are not written by hand. `npm run lists
 npm run validate        check registry.json against every extension's package.json
 npm run lists           rebuild the Inlet entries and tables from inlet/ (--check: only report)
 npm run pack -- db2     build dist/<id>-<version>.zip from extensions/db2
-npm run pack -- inlet/core   the same for an Inlet extension, by its path
+npm run pack -- inlet/core   the same for an Inlet extension or an AI connector, by its path
 npm test                run every extension's tests
 node scripts/pack-all.mjs    build every extension's zip into release-zips/
 ```

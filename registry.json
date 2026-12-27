@@ -11,6 +11,11 @@
       "id": "ingestion",
       "displayName": "Ingestion",
       "description": "Rosetta Inlet and its source connectors: move data from a database, files or a SaaS app into one of your Studio connections."
+    },
+    {
+      "id": "ai-connector",
+      "displayName": "AI connectors",
+      "description": "MCP servers for the AI assistant: each one gives it the tools of one app or data source."
     }
   ],
   "extensions": [
@@ -11182,6 +11187,20 @@
       "category": "ingestion",
       "path": "inlet/source-zuora",
       "download": "dist/rosetta-studio.inlet-source-zuora-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
+      "id": "rosetta-studio.github",
+      "name": "github",
+      "displayName": "GitHub",
+      "description": "Lets the AI assistant read your GitHub repositories, files, commits, issues and pull requests, through GitHub's official MCP server. Read-only: it cannot change anything on GitHub. Needs a GitHub token, which is kept in Studio's keystore.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ai-connector",
+      "path": "ai-connectors/github",
+      "download": "dist/rosetta-studio.github-0.1.0.zip",
       "studio": ">=2.0.0",
       "author": "Rosetta Studio core team",
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"

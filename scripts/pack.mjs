@@ -14,7 +14,8 @@ if (!name) {
   process.exit(1);
 }
 // A database extension is named by its folder in extensions/; an Inlet
-// extension by its path (inlet/core, inlet/source-duckdb).
+// extension or an AI connector by its path (inlet/core,
+// ai-connectors/github).
 const source = name.includes('/') ? path.join(root, name) : path.join(root, 'extensions', name);
 if (!fs.existsSync(path.join(source, 'package.json'))) {
   console.error(`No extension at ${path.relative(root, source)}`);
