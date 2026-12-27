@@ -1,0 +1,247 @@
+{
+  "inlet": 1,
+  "type": "source-ticktick",
+  "displayName": "TickTick",
+  "description": "Reads the lists, sections and open tasks of a TickTick account.",
+  "icon": {
+    "badge": "TT",
+    "color": "#4772fa"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-ticktick",
+  "spec": {
+    "type": "object",
+    "title": "TickTick",
+    "required": [
+      "token"
+    ],
+    "properties": {
+      "token": {
+        "type": "string",
+        "title": "Access token",
+        "description": "An OAuth access token for the TickTick Open API with the tasks:read scope, made with an app from the TickTick developer center. Sent as a bearer token.",
+        "secret": true,
+        "order": 0
+      },
+      "service": {
+        "type": "string",
+        "title": "Service",
+        "description": "ticktick.com, or dida365.com for Dida365 accounts.",
+        "enum": [
+          "ticktick.com",
+          "dida365.com"
+        ],
+        "default": "ticktick.com",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a TickTick access token."
+    }
+  ],
+  "requester": {
+    "base": "https://api.{{ config.service or 'ticktick.com' }}/open/v1",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.errorMessage }}",
+      "{{ response.error_description }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/project"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "TickTick refused the access token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to TickTick ({{ response | length }} lists)."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "",
+    "paginate": {
+      "type": "none"
+    },
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "projects",
+      "request": {
+        "path": "/project"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "color": "string",
+        "closed": "boolean",
+        "group_id": {
+          "type": "string",
+          "from": "groupId"
+        },
+        "view_mode": {
+          "type": "string",
+          "from": "viewMode"
+        },
+        "permission": "string",
+        "kind": "string",
+        "sort_order": {
+          "type": "number",
+          "from": "sortOrder"
+        }
+      }
+    },
+    {
+      "name": "sections",
+      "request": {
+        "path": "/project/{{ slice.parent.id }}/data"
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "projects"
+      },
+      "records": "columns",
+      "columns": {
+        "id": "string",
+        "project_id": {
+          "type": "string",
+          "from": "projectId"
+        },
+        "name": "string",
+        "sort_order": {
+          "type": "number",
+          "from": "sortOrder"
+        }
+      }
+    },
+    {
+      "name": "tasks",
+      "request": {
+        "path": "/project/{{ slice.parent.id }}/data"
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "projects"
+      },
+      "records": "tasks",
+      "columns": {
+        "id": "string",
+        "project_id": {
+          "type": "string",
+          "from": "projectId"
+        },
+        "title": "string",
+        "content": "string",
+        "desc": "string",
+        "is_all_day": {
+          "type": "boolean",
+          "from": "isAllDay"
+        },
+        "start_date": {
+          "type": "timestamp",
+          "from": "startDate"
+        },
+        "due_date": {
+          "type": "timestamp",
+          "from": "dueDate"
+        },
+        "time_zone": {
+          "type": "string",
+          "from": "timeZone"
+        },
+        "priority": "integer",
+        "status": "integer",
+        "completed_time": {
+          "type": "timestamp",
+          "from": "completedTime"
+        },
+        "sort_order": {
+          "type": "number",
+          "from": "sortOrder"
+        },
+        "column_id": {
+          "type": "string",
+          "from": "columnId"
+        },
+        "kind": "string",
+        "tags": "json",
+        "items": "json",
+        "reminders": "json",
+        "repeat_flag": {
+          "type": "string",
+          "from": "repeatFlag"
+        }
+      }
+    },
+    {
+      "name": "inbox_tasks",
+      "request": {
+        "path": "/project/inbox/data"
+      },
+      "records": "tasks",
+      "columns": {
+        "id": "string",
+        "project_id": {
+          "type": "string",
+          "from": "projectId"
+        },
+        "title": "string",
+        "content": "string",
+        "desc": "string",
+        "is_all_day": {
+          "type": "boolean",
+          "from": "isAllDay"
+        },
+        "start_date": {
+          "type": "timestamp",
+          "from": "startDate"
+        },
+        "due_date": {
+          "type": "timestamp",
+          "from": "dueDate"
+        },
+        "time_zone": {
+          "type": "string",
+          "from": "timeZone"
+        },
+        "priority": "integer",
+        "status": "integer",
+        "completed_time": {
+          "type": "timestamp",
+          "from": "completedTime"
+        },
+        "sort_order": {
+          "type": "number",
+          "from": "sortOrder"
+        },
+        "column_id": {
+          "type": "string",
+          "from": "columnId"
+        },
+        "kind": "string",
+        "tags": "json",
+        "items": "json",
+        "reminders": "json",
+        "repeat_flag": {
+          "type": "string",
+          "from": "repeatFlag"
+        }
+      }
+    }
+  ]
+}
