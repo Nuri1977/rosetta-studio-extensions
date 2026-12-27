@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-planning-center",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Planning Center",
+  "description": "A Planning Center source for Rosetta Inlet: reads people, households, lists, service types, plans and calendar events.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
