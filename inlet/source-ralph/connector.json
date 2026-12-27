@@ -1,0 +1,273 @@
+{
+  "inlet": 1,
+  "type": "source-ralph",
+  "displayName": "Ralph",
+  "description": "Reads the data center assets, back office assets, licences, data centers and users of a Ralph asset management server.",
+  "icon": {
+    "badge": "RA",
+    "color": "#ef6c00"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-ralph",
+  "spec": {
+    "type": "object",
+    "title": "Ralph",
+    "required": [
+      "url",
+      "api_token"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Server address",
+        "description": "The address of your Ralph server, such as https://ralph.example.com.",
+        "order": 0
+      },
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "Your API token, from your user page in Ralph (the API token field), or one an admin made in the admin panel under API tokens.",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://[^?#]*?)(?:/api)?/*$', 1) }}",
+    "token": "{{ (config.api_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the address of your Ralph server, starting with https://."
+    },
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Enter a Ralph API token."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/api",
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "Token {{ vars.token }}"
+    },
+    "error": [
+      "{{ response.detail }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/data-centers/",
+      "query": {
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "Ralph refused the API token ({{ error ?? \"unauthorized\" }})."
+      },
+      {
+        "status": 403,
+        "message": "This Ralph user may not read data centers ({{ error ?? \"forbidden\" }})."
+      }
+    ],
+    "success": "Connected to Ralph."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "results",
+    "paginate": {
+      "type": "next_url",
+      "url": "{{ response.next }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "data_center_assets",
+      "request": {
+        "path": "/data-center-assets/",
+        "query": {
+          "limit": 100
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "hostname": "string",
+        "sn": "string",
+        "barcode": "string",
+        "status": "string",
+        "model": {
+          "type": "string",
+          "from": "model.name"
+        },
+        "manufacturer": {
+          "type": "string",
+          "from": "model.manufacturer.name"
+        },
+        "service_env": {
+          "type": "string",
+          "from": "service_env.service"
+        },
+        "remarks": "string",
+        "price": "number",
+        "invoice_no": "string",
+        "invoice_date": "date",
+        "order_no": "string",
+        "depreciation_end_date": "date",
+        "force_depreciation": "boolean",
+        "created": "timestamp",
+        "modified": "timestamp",
+        "rack": {
+          "type": "string",
+          "from": "rack.name"
+        },
+        "server_room": {
+          "type": "string",
+          "from": "rack.server_room.name"
+        },
+        "data_center": {
+          "type": "string",
+          "from": "rack.server_room.data_center.name"
+        },
+        "position": "integer",
+        "orientation": "string",
+        "management_ip": "string"
+      }
+    },
+    {
+      "name": "back_office_assets",
+      "request": {
+        "path": "/back-office-assets/",
+        "query": {
+          "limit": 100
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "hostname": "string",
+        "sn": "string",
+        "barcode": "string",
+        "status": "string",
+        "model": {
+          "type": "string",
+          "from": "model.name"
+        },
+        "manufacturer": {
+          "type": "string",
+          "from": "model.manufacturer.name"
+        },
+        "service_env": {
+          "type": "string",
+          "from": "service_env.service"
+        },
+        "remarks": "string",
+        "price": "number",
+        "invoice_no": "string",
+        "invoice_date": "date",
+        "order_no": "string",
+        "depreciation_end_date": "date",
+        "force_depreciation": "boolean",
+        "created": "timestamp",
+        "modified": "timestamp",
+        "user": {
+          "type": "string",
+          "from": "user.username"
+        },
+        "owner": {
+          "type": "string",
+          "from": "owner.username"
+        },
+        "warehouse": {
+          "type": "string",
+          "from": "warehouse.name"
+        },
+        "region": {
+          "type": "string",
+          "from": "region.name"
+        },
+        "location": "string",
+        "imei": "string"
+      }
+    },
+    {
+      "name": "licences",
+      "request": {
+        "path": "/licences/",
+        "query": {
+          "limit": 100
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "niw": "string",
+        "sn": "string",
+        "number_bought": "integer",
+        "licence_type": {
+          "type": "string",
+          "from": "licence_type.name"
+        },
+        "software": {
+          "type": "string",
+          "from": "software.name"
+        },
+        "manufacturer": {
+          "type": "string",
+          "from": "manufacturer.name"
+        },
+        "region": {
+          "type": "string",
+          "from": "region.name"
+        },
+        "valid_thru": "date",
+        "invoice_date": "date",
+        "invoice_no": "string",
+        "order_no": "string",
+        "price": "number",
+        "remarks": "string",
+        "created": "timestamp",
+        "modified": "timestamp"
+      }
+    },
+    {
+      "name": "data_centers",
+      "request": {
+        "path": "/data-centers/",
+        "query": {
+          "limit": 100
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "show_on_dashboard": "boolean",
+        "visualization_cols_num": "integer",
+        "visualization_rows_num": "integer"
+      }
+    },
+    {
+      "name": "users",
+      "request": {
+        "path": "/users/",
+        "query": {
+          "limit": 100
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "username": "string",
+        "first_name": "string",
+        "last_name": "string",
+        "email": "string",
+        "country": "string",
+        "city": "string",
+        "company": "string",
+        "department": "string",
+        "employee_id": "string",
+        "is_active": "boolean",
+        "last_login": "timestamp"
+      }
+    }
+  ]
+}
