@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-gcore",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Gcore CDN",
+  "description": "A Gcore CDN source for Rosetta Inlet: reads the CDN resources, origin groups and resource rules of a Gcore account.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
