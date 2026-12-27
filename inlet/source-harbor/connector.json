@@ -1,0 +1,202 @@
+{
+  "inlet": 1,
+  "type": "source-harbor",
+  "displayName": "Harbor",
+  "description": "Reads the projects, repositories, artifacts and audit log of a Harbor container registry.",
+  "icon": {
+    "badge": "HB",
+    "color": "#60b932"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-harbor",
+  "spec": {
+    "type": "object",
+    "title": "Harbor",
+    "required": [
+      "base_url",
+      "username",
+      "password"
+    ],
+    "properties": {
+      "base_url": {
+        "type": "string",
+        "title": "Harbor address",
+        "description": "The address you open Harbor at, such as https://harbor.example.com.",
+        "order": 0
+      },
+      "username": {
+        "type": "string",
+        "title": "User name",
+        "description": "A Harbor user, or a robot account such as robot$reader.",
+        "order": 1
+      },
+      "password": {
+        "type": "string",
+        "title": "Password or secret",
+        "description": "The user's password (or CLI secret with single sign-on), or the robot account's secret.",
+        "secret": true,
+        "order": 2
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "The first sync reads audit log entries from this day on. Leave empty to read them all.",
+        "format": "date",
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "base": "{{ (config.base_url ?? '') | trim | match('^(https?://.*?)(/api(/v2\\.0)?)?/*$', 1) }}",
+    "user": "{{ (config.username ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.base }}",
+      "message": "Give the Harbor address, starting with https://."
+    },
+    {
+      "when": "{{ not vars.user or not config.password }}",
+      "message": "Give a Harbor user name and its password, or a robot account and its secret."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}/api/v2.0",
+    "auth": {
+      "type": "basic",
+      "username": "{{ vars.user }}",
+      "password": "{{ config.password }}"
+    },
+    "error": [
+      "{{ response.errors[0].message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/projects",
+      "query": {
+        "page": 1,
+        "page_size": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Harbor refused the user name or password ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to Harbor as {{ vars.user }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "",
+    "paginate": {
+      "type": "page_number",
+      "size": 100
+    },
+    "request": {
+      "query": {
+        "page": "{{ page.number }}",
+        "page_size": 100
+      }
+    }
+  },
+  "streams": [
+    {
+      "name": "projects",
+      "primaryKey": "project_id",
+      "request": {
+        "path": "/projects"
+      },
+      "columns": {
+        "project_id": "integer",
+        "name": "string",
+        "owner_id": "integer",
+        "owner_name": "string",
+        "registry_id": "integer",
+        "repo_count": "integer",
+        "public": {
+          "type": "boolean",
+          "value": "{{ record.metadata.public == 'true' }}"
+        },
+        "metadata": "json",
+        "creation_time": "timestamp",
+        "update_time": "timestamp"
+      }
+    },
+    {
+      "name": "repositories",
+      "request": {
+        "path": "/repositories"
+      },
+      "columns": {
+        "id": "integer",
+        "project_id": "integer",
+        "name": "string",
+        "description": "string",
+        "artifact_count": "integer",
+        "pull_count": "integer",
+        "creation_time": "timestamp",
+        "update_time": "timestamp"
+      }
+    },
+    {
+      "name": "artifacts",
+      "slices": {
+        "type": "parent",
+        "stream": "repositories",
+        "where": "{{ record.artifact_count > 0 }}"
+      },
+      "request": {
+        "path": "/projects/{{ slice.parent.name | before('/') }}/repositories/{{ slice.parent.name | after('/') | urlencode | urlencode }}/artifacts",
+        "query": {
+          "with_tag": "true",
+          "with_label": "true"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "repository_id": "integer",
+        "repository_name": {
+          "type": "string",
+          "value": "{{ slice.parent.name }}"
+        },
+        "project_id": "integer",
+        "type": "string",
+        "media_type": "string",
+        "manifest_media_type": "string",
+        "digest": "string",
+        "size": "integer",
+        "push_time": "timestamp",
+        "pull_time": "timestamp",
+        "tags": "json",
+        "labels": "json",
+        "extra_attrs": "json"
+      }
+    },
+    {
+      "name": "audit_logs",
+      "request": {
+        "path": "/audit-logs",
+        "query": {
+          "sort": "op_time",
+          "q": "op_time=[{{ start | iso | match('^(.{10})T(.{8})', 1) }} {{ start | iso | match('^(.{10})T(.{8})', 2) }}~{{ now | iso | match('^(.{10})T(.{8})', 1) }} {{ now | iso | match('^(.{10})T(.{8})', 2) }}]"
+        }
+      },
+      "incremental": {
+        "cursor": "op_time",
+        "start": "{{ config.start_date or '2000-01-01' }}"
+      },
+      "columns": {
+        "id": "integer",
+        "username": "string",
+        "resource": "string",
+        "resource_type": "string",
+        "operation": "string",
+        "op_time": "timestamp"
+      }
+    }
+  ]
+}

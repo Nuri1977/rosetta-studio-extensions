@@ -1,0 +1,205 @@
+{
+  "inlet": 1,
+  "type": "source-forem",
+  "displayName": "Forem (DEV)",
+  "description": "Reads your articles, their comments, your followers and your reading list on DEV (dev.to) or another Forem community.",
+  "icon": {
+    "badge": "DV",
+    "color": "#0a0a0a"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-forem",
+  "spec": {
+    "type": "object",
+    "title": "Forem (DEV)",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "On DEV, Settings → Extensions → DEV Community API Keys → Generate API Key.",
+        "secret": true,
+        "order": 0
+      },
+      "base_url": {
+        "type": "string",
+        "title": "Community address",
+        "description": "https://dev.to for DEV, or the address of another Forem community.",
+        "default": "https://dev.to",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "base": "{{ (config.base_url or 'https://dev.to') | trim | match('^(https?://.*?)(/api)?/*$', 1) }}",
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a DEV API key (Settings → Extensions)."
+    },
+    {
+      "when": "{{ not vars.base }}",
+      "message": "Give the community address, starting with https://."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}/api",
+    "headers": {
+      "accept": "application/vnd.forem.api-v1+json"
+    },
+    "auth": {
+      "type": "header",
+      "name": "api-key",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/users/me"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Forem refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to {{ vars.base | host }} as {{ response.username }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "",
+    "paginate": {
+      "type": "page_number",
+      "size": 100
+    },
+    "request": {
+      "query": {
+        "page": "{{ page.number }}",
+        "per_page": 100
+      }
+    }
+  },
+  "streams": [
+    {
+      "name": "articles",
+      "request": {
+        "path": "/articles/me/all"
+      },
+      "columns": {
+        "id": "integer",
+        "title": "string",
+        "description": "string",
+        "published": "boolean",
+        "published_at": "timestamp",
+        "slug": "string",
+        "path": "string",
+        "url": "string",
+        "canonical_url": "string",
+        "cover_image": "string",
+        "tag_list": "json",
+        "comments_count": "integer",
+        "public_reactions_count": "integer",
+        "positive_reactions_count": "integer",
+        "page_views_count": "integer",
+        "reading_time_minutes": "integer",
+        "username": {
+          "type": "string",
+          "from": "user.username"
+        },
+        "organization": {
+          "type": "string",
+          "from": "organization.username"
+        }
+      }
+    },
+    {
+      "name": "comments",
+      "primaryKey": "id_code",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "maxPages": 1
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "articles",
+        "where": "{{ record.published and record.comments_count > 0 }}"
+      },
+      "request": {
+        "path": "/comments",
+        "query": {
+          "a_id": "{{ slice.parent.id }}"
+        }
+      },
+      "columns": {
+        "id_code": "string",
+        "article_id": {
+          "type": "integer",
+          "value": "{{ slice.parent.id }}"
+        },
+        "created_at": "timestamp",
+        "body_html": "string",
+        "username": {
+          "type": "string",
+          "from": "user.username"
+        },
+        "reply_count": {
+          "type": "integer",
+          "value": "{{ record.children | length }}"
+        },
+        "children": "json"
+      }
+    },
+    {
+      "name": "followers",
+      "request": {
+        "path": "/followers/users"
+      },
+      "columns": {
+        "id": "integer",
+        "user_id": "integer",
+        "username": "string",
+        "name": "string",
+        "path": "string",
+        "profile_image": "string",
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "name": "reading_list",
+      "request": {
+        "path": "/readinglist"
+      },
+      "columns": {
+        "id": "integer",
+        "status": "string",
+        "created_at": "timestamp",
+        "article_id": {
+          "type": "integer",
+          "from": "article.id"
+        },
+        "article_title": {
+          "type": "string",
+          "from": "article.title"
+        },
+        "article_url": {
+          "type": "string",
+          "from": "article.url"
+        },
+        "article_author": {
+          "type": "string",
+          "from": "article.user.username"
+        }
+      }
+    }
+  ]
+}

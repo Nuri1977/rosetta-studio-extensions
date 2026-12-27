@@ -1,0 +1,203 @@
+{
+  "inlet": 1,
+  "type": "source-paperless-ngx",
+  "displayName": "Paperless-ngx",
+  "description": "Reads the documents, tags, correspondents, document types and storage paths of a Paperless-ngx server.",
+  "icon": {
+    "badge": "PL",
+    "color": "#17541f"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-paperless-ngx",
+  "spec": {
+    "type": "object",
+    "title": "Paperless-ngx",
+    "required": [
+      "base_url",
+      "api_token"
+    ],
+    "properties": {
+      "base_url": {
+        "type": "string",
+        "title": "Paperless-ngx address",
+        "description": "The address you open Paperless-ngx at, such as https://paperless.example.com.",
+        "order": 0
+      },
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "In Paperless-ngx, your profile (My Profile) → API Auth Token → create or copy it.",
+        "secret": true,
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "The first sync reads documents changed on or after this day. Leave empty to read them all.",
+        "format": "date",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "base": "{{ (config.base_url ?? '') | trim | match('^(https?://.*?)(/api)?/*$', 1) }}",
+    "token": "{{ (config.api_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.base }}",
+      "message": "Give the Paperless-ngx address, starting with https://."
+    },
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a Paperless-ngx API token (My Profile → API Auth Token)."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}/api",
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "Token {{ vars.token }}"
+    },
+    "error": [
+      "{{ response.detail }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/documents/",
+      "query": {
+        "page_size": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Paperless-ngx refused the API token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to Paperless-ngx; it holds {{ response.count }} documents you can see."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "results",
+    "paginate": {
+      "type": "next_url",
+      "url": "{{ response.next }}"
+    },
+    "request": {
+      "query": {
+        "page_size": 100
+      }
+    }
+  },
+  "streams": [
+    {
+      "name": "documents",
+      "request": {
+        "path": "/documents/",
+        "query": {
+          "ordering": "modified",
+          "modified__gte": "{{ start | iso }}",
+          "truncate_content": "true"
+        }
+      },
+      "incremental": {
+        "cursor": "modified",
+        "start": "{{ config.start_date or '2000-01-01' }}"
+      },
+      "columns": {
+        "id": "integer",
+        "title": "string",
+        "correspondent": "integer",
+        "document_type": "integer",
+        "storage_path": "integer",
+        "tags": "json",
+        "created": "string",
+        "created_date": "date",
+        "modified": "timestamp",
+        "added": "timestamp",
+        "archive_serial_number": "integer",
+        "original_file_name": "string",
+        "archived_file_name": "string",
+        "owner": "integer",
+        "page_count": "integer",
+        "mime_type": "string",
+        "custom_fields": "json",
+        "notes": "json"
+      }
+    },
+    {
+      "name": "tags",
+      "request": {
+        "path": "/tags/"
+      },
+      "columns": {
+        "id": "integer",
+        "slug": "string",
+        "name": "string",
+        "match": "string",
+        "matching_algorithm": "integer",
+        "is_insensitive": "boolean",
+        "document_count": "integer",
+        "owner": "integer",
+        "color": "string",
+        "text_color": "string",
+        "is_inbox_tag": "boolean"
+      }
+    },
+    {
+      "name": "correspondents",
+      "request": {
+        "path": "/correspondents/"
+      },
+      "columns": {
+        "id": "integer",
+        "slug": "string",
+        "name": "string",
+        "match": "string",
+        "matching_algorithm": "integer",
+        "is_insensitive": "boolean",
+        "document_count": "integer",
+        "owner": "integer",
+        "last_correspondence": "timestamp"
+      }
+    },
+    {
+      "name": "document_types",
+      "request": {
+        "path": "/document_types/"
+      },
+      "columns": {
+        "id": "integer",
+        "slug": "string",
+        "name": "string",
+        "match": "string",
+        "matching_algorithm": "integer",
+        "is_insensitive": "boolean",
+        "document_count": "integer",
+        "owner": "integer"
+      }
+    },
+    {
+      "name": "storage_paths",
+      "request": {
+        "path": "/storage_paths/"
+      },
+      "columns": {
+        "id": "integer",
+        "slug": "string",
+        "name": "string",
+        "match": "string",
+        "matching_algorithm": "integer",
+        "is_insensitive": "boolean",
+        "document_count": "integer",
+        "owner": "integer",
+        "path": "string"
+      }
+    }
+  ]
+}

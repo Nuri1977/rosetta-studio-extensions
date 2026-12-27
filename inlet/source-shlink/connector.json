@@ -1,0 +1,296 @@
+{
+  "inlet": 1,
+  "type": "source-shlink",
+  "displayName": "Shlink",
+  "description": "Reads the short URLs, their visits, the tags and the domains of a Shlink server.",
+  "icon": {
+    "badge": "SH",
+    "color": "#4696e5"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-shlink",
+  "spec": {
+    "type": "object",
+    "title": "Shlink",
+    "required": [
+      "base_url",
+      "api_key"
+    ],
+    "properties": {
+      "base_url": {
+        "type": "string",
+        "title": "Shlink address",
+        "description": "The address of your Shlink server, such as https://s.example.com.",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "Made on the server with `shlink api-key:generate`; a read-only key is enough.",
+        "secret": true,
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "The first sync reads visits from this day on. Leave empty to read them all.",
+        "format": "date",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "base": "{{ (config.base_url ?? '') | trim | match('^(https?://.*?)(/rest(/v\\d+)?)?/*$', 1) }}",
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.base }}",
+      "message": "Give the Shlink server address, starting with https://."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Shlink API key."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}/rest/v3",
+    "auth": {
+      "type": "header",
+      "name": "X-Api-Key",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.detail }}",
+      "{{ response.title }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/short-urls",
+      "query": {
+        "itemsPerPage": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Shlink refused the API key ({{ error ?? 'invalid' }})."
+      }
+    ],
+    "success": "Signed in to Shlink; it has {{ response.shortUrls.pagination.totalItems }} short URLs."
+  },
+  "defaults": {
+    "request": {
+      "query": {
+        "page": "{{ page.number }}",
+        "itemsPerPage": 100
+      }
+    }
+  },
+  "streams": [
+    {
+      "name": "short_urls",
+      "primaryKey": "short_url",
+      "records": "shortUrls.data",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "stop": "{{ response.shortUrls.pagination.currentPage >= response.shortUrls.pagination.pagesCount }}"
+      },
+      "request": {
+        "path": "/short-urls",
+        "query": {
+          "orderBy": "dateCreated-ASC"
+        }
+      },
+      "columns": {
+        "short_url": {
+          "type": "string",
+          "from": "shortUrl"
+        },
+        "short_code": {
+          "type": "string",
+          "from": "shortCode"
+        },
+        "domain": "string",
+        "long_url": {
+          "type": "string",
+          "from": "longUrl"
+        },
+        "title": "string",
+        "date_created": {
+          "type": "timestamp",
+          "from": "dateCreated"
+        },
+        "tags": "json",
+        "crawlable": "boolean",
+        "forward_query": {
+          "type": "boolean",
+          "from": "forwardQuery"
+        },
+        "visits_total": {
+          "type": "integer",
+          "from": "visitsSummary.total"
+        },
+        "visits_non_bots": {
+          "type": "integer",
+          "from": "visitsSummary.nonBots"
+        },
+        "visits_bots": {
+          "type": "integer",
+          "from": "visitsSummary.bots"
+        },
+        "valid_since": {
+          "type": "timestamp",
+          "from": "meta.validSince"
+        },
+        "valid_until": {
+          "type": "timestamp",
+          "from": "meta.validUntil"
+        },
+        "max_visits": {
+          "type": "integer",
+          "from": "meta.maxVisits"
+        }
+      }
+    },
+    {
+      "name": "visits",
+      "primaryKey": [],
+      "records": "visits.data",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "stop": "{{ response.visits.pagination.currentPage >= response.visits.pagination.pagesCount }}"
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "short_urls",
+        "where": "{{ record.visits_total > 0 }}"
+      },
+      "request": {
+        "path": "/short-urls/{{ slice.parent.short_code | urlencode }}/visits",
+        "query": {
+          "domain": "{{ slice.parent.domain }}",
+          "startDate": "{{ start | plus('1s') | iso }}"
+        }
+      },
+      "incremental": {
+        "cursor": "date",
+        "start": "{{ config.start_date or '2000-01-01' }}"
+      },
+      "columns": {
+        "short_url": {
+          "type": "string",
+          "value": "{{ slice.parent.short_url }}"
+        },
+        "short_code": {
+          "type": "string",
+          "value": "{{ slice.parent.short_code }}"
+        },
+        "date": "timestamp",
+        "referer": "string",
+        "user_agent": {
+          "type": "string",
+          "from": "userAgent"
+        },
+        "potential_bot": {
+          "type": "boolean",
+          "from": "potentialBot"
+        },
+        "visited_url": {
+          "type": "string",
+          "from": "visitedUrl"
+        },
+        "redirect_url": {
+          "type": "string",
+          "from": "redirectUrl"
+        },
+        "country_code": {
+          "type": "string",
+          "from": "visitLocation.countryCode"
+        },
+        "country_name": {
+          "type": "string",
+          "from": "visitLocation.countryName"
+        },
+        "region_name": {
+          "type": "string",
+          "from": "visitLocation.regionName"
+        },
+        "city_name": {
+          "type": "string",
+          "from": "visitLocation.cityName"
+        },
+        "latitude": {
+          "type": "number",
+          "from": "visitLocation.latitude"
+        },
+        "longitude": {
+          "type": "number",
+          "from": "visitLocation.longitude"
+        },
+        "timezone": {
+          "type": "string",
+          "from": "visitLocation.timezone"
+        }
+      }
+    },
+    {
+      "name": "tags",
+      "primaryKey": "tag",
+      "records": "tags.data",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "stop": "{{ response.tags.pagination.currentPage >= response.tags.pagination.pagesCount }}"
+      },
+      "request": {
+        "path": "/tags/stats"
+      },
+      "columns": {
+        "tag": "string",
+        "short_urls_count": {
+          "type": "integer",
+          "from": "shortUrlsCount"
+        },
+        "visits_total": {
+          "type": "integer",
+          "from": "visitsSummary.total"
+        },
+        "visits_non_bots": {
+          "type": "integer",
+          "from": "visitsSummary.nonBots"
+        },
+        "visits_bots": {
+          "type": "integer",
+          "from": "visitsSummary.bots"
+        }
+      }
+    },
+    {
+      "name": "domains",
+      "primaryKey": "domain",
+      "records": "domains.data",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "maxPages": 1
+      },
+      "request": {
+        "path": "/domains"
+      },
+      "columns": {
+        "domain": "string",
+        "is_default": {
+          "type": "boolean",
+          "from": "isDefault"
+        },
+        "redirects": "json"
+      }
+    }
+  ]
+}
