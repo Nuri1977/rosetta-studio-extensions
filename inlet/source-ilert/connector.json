@@ -1,0 +1,329 @@
+{
+  "inlet": 1,
+  "type": "source-ilert",
+  "displayName": "ilert",
+  "description": "Reads the alerts, alert sources, escalation policies, schedules, users, teams, services and status incidents of an ilert account.",
+  "icon": {
+    "badge": "IL",
+    "color": "#1d4bdb"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-ilert",
+  "spec": {
+    "type": "object",
+    "title": "ilert",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "In ilert, your profile → API Keys → Create API key (a user key reads what that user can see), or an account admin's key for the whole account.",
+        "secret": true,
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read alerts reported on or after this day. Leave empty for the last 90 days.",
+        "format": "date",
+        "order": 1
+      },
+      "lookback_days": {
+        "type": "integer",
+        "title": "Look back (days)",
+        "description": "On each sync, read alerts again from this many days before the last one, to pick up alerts that were accepted or resolved since.",
+        "default": 3,
+        "minimum": 0,
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste an ilert API key (your profile → API Keys)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.ilert.com/api",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/users/current"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "ilert refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to ilert as {{ response.email ?? response.username }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "",
+    "paginate": {
+      "type": "offset",
+      "size": 100
+    },
+    "request": {
+      "query": {
+        "start-index": "{{ page.offset }}",
+        "max-results": 100
+      }
+    }
+  },
+  "streams": [
+    {
+      "name": "alerts",
+      "request": {
+        "path": "/alerts",
+        "query": {
+          "from": "{{ start | iso }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "summary": "string",
+        "details": "string",
+        "status": "string",
+        "priority": "string",
+        "alert_key": {
+          "type": "string",
+          "from": "alertKey"
+        },
+        "alert_source_id": {
+          "type": "integer",
+          "from": "alertSource.id"
+        },
+        "escalation_policy_id": {
+          "type": "integer",
+          "from": "escalationPolicy.id"
+        },
+        "escalation_rule_index": {
+          "type": "integer",
+          "from": "escalationRuleIndex"
+        },
+        "assigned_to": {
+          "type": "json",
+          "from": "assignedTo"
+        },
+        "responders": {
+          "type": "json",
+          "from": "responders"
+        },
+        "links": {
+          "type": "json",
+          "from": "links"
+        },
+        "report_time": {
+          "type": "timestamp",
+          "from": "reportTime"
+        },
+        "resolved_on": {
+          "type": "timestamp",
+          "from": "resolvedOn"
+        }
+      },
+      "incremental": {
+        "cursor": "report_time",
+        "start": "{{ config.start_date ?? (now | minus_days(90)) }}",
+        "lookback": "{{ config.lookback_days ?? 3 }}d"
+      }
+    },
+    {
+      "name": "alert_sources",
+      "request": {
+        "path": "/alert-sources"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "integration_type": {
+          "type": "string",
+          "from": "integrationType"
+        },
+        "status": "string",
+        "active": "boolean",
+        "alert_creation": {
+          "type": "string",
+          "from": "alertCreation"
+        },
+        "alert_priority_rule": {
+          "type": "string",
+          "from": "alertPriorityRule"
+        },
+        "escalation_policy_id": {
+          "type": "integer",
+          "from": "escalationPolicy.id"
+        },
+        "auto_resolution_timeout": {
+          "type": "string",
+          "from": "autoResolutionTimeout"
+        },
+        "teams": {
+          "type": "json",
+          "from": "teams"
+        }
+      }
+    },
+    {
+      "name": "escalation_policies",
+      "request": {
+        "path": "/escalation-policies"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "repeating": "boolean",
+        "frequency": "integer",
+        "routing_key": {
+          "type": "string",
+          "from": "routingKey"
+        },
+        "escalation_rules": {
+          "type": "json",
+          "from": "escalationRules"
+        },
+        "teams": {
+          "type": "json",
+          "from": "teams"
+        }
+      }
+    },
+    {
+      "name": "schedules",
+      "request": {
+        "path": "/schedules"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "timezone": "string",
+        "type": "string",
+        "teams": {
+          "type": "json",
+          "from": "teams"
+        },
+        "current_shift": {
+          "type": "json",
+          "from": "currentShift"
+        },
+        "next_shift": {
+          "type": "json",
+          "from": "nextShift"
+        }
+      }
+    },
+    {
+      "name": "users",
+      "request": {
+        "path": "/users"
+      },
+      "columns": {
+        "id": "integer",
+        "first_name": {
+          "type": "string",
+          "from": "firstName"
+        },
+        "last_name": {
+          "type": "string",
+          "from": "lastName"
+        },
+        "email": "string",
+        "username": "string",
+        "timezone": "string",
+        "position": "string",
+        "department": "string",
+        "role": "string",
+        "language": "string",
+        "region": "string"
+      }
+    },
+    {
+      "name": "teams",
+      "request": {
+        "path": "/teams"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "visibility": "string",
+        "members": {
+          "type": "json",
+          "from": "members"
+        }
+      }
+    },
+    {
+      "name": "services",
+      "request": {
+        "path": "/services"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "status": "string",
+        "description": "string",
+        "one_open_incident_only": {
+          "type": "boolean",
+          "from": "oneOpenIncidentOnly"
+        },
+        "show_uptime_history": {
+          "type": "boolean",
+          "from": "showUptimeHistory"
+        },
+        "teams": {
+          "type": "json",
+          "from": "teams"
+        }
+      }
+    },
+    {
+      "name": "incidents",
+      "request": {
+        "path": "/incidents"
+      },
+      "columns": {
+        "id": "integer",
+        "summary": "string",
+        "status": "string",
+        "message": "string",
+        "send_notification": {
+          "type": "boolean",
+          "from": "sendNotification"
+        },
+        "affected_services": {
+          "type": "json",
+          "from": "affectedServices"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        },
+        "resolved_on": {
+          "type": "timestamp",
+          "from": "resolvedOn"
+        }
+      }
+    }
+  ]
+}
