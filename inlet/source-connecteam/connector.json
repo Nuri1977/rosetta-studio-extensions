@@ -1,0 +1,335 @@
+{
+  "inlet": 1,
+  "type": "source-connecteam",
+  "displayName": "Connecteam",
+  "description": "Reads the users, schedules, shifts, time clocks, clocked time and jobs of a Connecteam account.",
+  "icon": {
+    "badge": "CT",
+    "color": "#2b6cf6"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-connecteam",
+  "spec": {
+    "type": "object",
+    "title": "Connecteam",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "A Connecteam API key: Settings → API keys (owners and admins, on plans with API access). Sent in the X-API-KEY header.",
+        "secret": true,
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read shifts and clocked time from this day (YYYY-MM-DD). Empty for 90 days back.",
+        "format": "date",
+        "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$",
+        "order": 1
+      },
+      "days_ahead": {
+        "type": "integer",
+        "title": "Days ahead",
+        "description": "How many days of future shifts to read.",
+        "default": 60,
+        "minimum": 0,
+        "maximum": 365,
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Connecteam API key."
+    }
+  ],
+  "requester": {
+    "base": "https://api.connecteam.com",
+    "auth": {
+      "type": "header",
+      "name": "X-API-KEY",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.detail }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/users/v1/users",
+      "query": {
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Connecteam refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Connecteam."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "users",
+      "primaryKey": "user_id",
+      "records": "data.users",
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "request": {
+        "path": "/users/v1/users",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}",
+          "userStatus": "all"
+        }
+      },
+      "columns": {
+        "user_id": {
+          "type": "integer",
+          "from": "userId"
+        },
+        "first_name": {
+          "type": "string",
+          "from": "firstName"
+        },
+        "last_name": {
+          "type": "string",
+          "from": "lastName"
+        },
+        "email": "string",
+        "user_type": {
+          "type": "string",
+          "from": "userType"
+        },
+        "is_archived": {
+          "type": "boolean",
+          "from": "isArchived"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "modified_at": {
+          "type": "timestamp",
+          "from": "modifiedAt"
+        },
+        "last_login": {
+          "type": "timestamp",
+          "from": "lastLogin"
+        }
+      }
+    },
+    {
+      "name": "schedulers",
+      "primaryKey": "scheduler_id",
+      "records": "data.schedulers",
+      "request": {
+        "path": "/scheduler/v1/schedulers"
+      },
+      "columns": {
+        "scheduler_id": {
+          "type": "integer",
+          "from": "schedulerId"
+        },
+        "name": "string",
+        "is_archived": {
+          "type": "boolean",
+          "from": "isArchived"
+        },
+        "timezone": "string"
+      }
+    },
+    {
+      "name": "shifts",
+      "primaryKey": "id",
+      "records": "data.shifts",
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "schedulers"
+      },
+      "request": {
+        "path": "/scheduler/v1/schedulers/{{ slice.parent.scheduler_id }}/shifts",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}",
+          "startTime": "{{ (config.start_date or (now | minus_days(90) | date)) | unix }}",
+          "endTime": "{{ (now | plus_days(config.days_ahead ?? 60) | date) | unix }}"
+        }
+      },
+      "columns": {
+        "scheduler_id": {
+          "type": "integer",
+          "value": "{{ slice.parent.scheduler_id }}"
+        },
+        "id": "string",
+        "title": "string",
+        "start_time": {
+          "type": "timestamp",
+          "from": "startTime"
+        },
+        "end_time": {
+          "type": "timestamp",
+          "from": "endTime"
+        },
+        "timezone": "string",
+        "is_open_shift": {
+          "type": "boolean",
+          "from": "isOpenShift"
+        },
+        "is_published": {
+          "type": "boolean",
+          "from": "isPublished"
+        },
+        "assigned_user_ids": {
+          "type": "json",
+          "from": "assignedUserIds"
+        },
+        "job_id": {
+          "type": "string",
+          "from": "jobId"
+        },
+        "breaks": "json",
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "time_clocks",
+      "primaryKey": "id",
+      "records": "data.timeClocks",
+      "request": {
+        "path": "/time-clock/v1/time-clocks"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "is_archived": {
+          "type": "boolean",
+          "from": "isArchived"
+        }
+      }
+    },
+    {
+      "name": "time_activities",
+      "primaryKey": "id",
+      "slices": {
+        "type": "parent",
+        "stream": "time_clocks"
+      },
+      "records": {
+        "path": "data.timeActivitiesByUsers",
+        "each": "shifts"
+      },
+      "request": {
+        "path": "/time-clock/v1/time-clocks/{{ slice.parent.id }}/time-activities",
+        "query": {
+          "startDate": "{{ (config.start_date or (now | minus_days(90) | date)) }}",
+          "endDate": "{{ now | date }}"
+        }
+      },
+      "columns": {
+        "time_clock_id": {
+          "type": "integer",
+          "value": "{{ slice.parent.id }}"
+        },
+        "user_id": {
+          "type": "integer",
+          "value": "{{ parent.userId }}"
+        },
+        "id": "string",
+        "start_time": {
+          "type": "timestamp",
+          "from": "start.timestamp"
+        },
+        "end_time": {
+          "type": "timestamp",
+          "from": "end.timestamp"
+        },
+        "timezone": {
+          "type": "string",
+          "from": "start.timezone"
+        },
+        "job_id": {
+          "type": "string",
+          "from": "jobId"
+        },
+        "is_auto_clock_out": {
+          "type": "boolean",
+          "from": "isAutoClockOut"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "modified_at": {
+          "type": "timestamp",
+          "from": "modifiedAt"
+        }
+      }
+    },
+    {
+      "name": "jobs",
+      "primaryKey": "job_id",
+      "records": "data.jobs",
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "request": {
+        "path": "/jobs/v1/jobs",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}",
+          "includeDeleted": true
+        }
+      },
+      "columns": {
+        "job_id": {
+          "type": "string",
+          "from": "jobId"
+        },
+        "title": "string",
+        "code": "string",
+        "color": "string",
+        "is_deleted": {
+          "type": "boolean",
+          "from": "isDeleted"
+        },
+        "parent_id": {
+          "type": "string",
+          "from": "parentId"
+        }
+      }
+    }
+  ]
+}
