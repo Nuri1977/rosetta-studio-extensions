@@ -1,0 +1,28 @@
+{
+  "id": "github",
+  "name": "GitHub",
+  "description": "Read and change repositories, files, issues and pull requests on GitHub. Before a change it asks you in the chat, unless the chat is on Autopilot.",
+  "upstream": {
+    "name": "GitHub's official MCP server, hosted by GitHub",
+    "repository": "https://github.com/github/github-mcp-server",
+    "license": "MIT"
+  },
+  "server": {
+    "url": "https://api.githubcopilot.com/mcp/",
+    "headers": {
+      "Authorization": "Bearer {token}",
+      "X-MCP-Toolsets": "context,repos,issues,pull_requests"
+    }
+  },
+  "target": "{owner}/{repo}",
+  "settings": [
+    {
+      "key": "token",
+      "label": "GitHub token",
+      "type": "secret",
+      "required": true,
+      "help": "A fine-grained token for the repositories the assistant may use, with Contents, Issues and Pull requests set to Read and write (Read-only if it should never change anything).",
+      "link": "https://github.com/settings/personal-access-tokens/new"
+    }
+  ]
+}
