@@ -1,0 +1,346 @@
+{
+  "inlet": 1,
+  "type": "source-shift4shop",
+  "displayName": "Shift4Shop",
+  "description": "Reads the orders, products, customers, categories and order statuses of a Shift4Shop (3dcart) store.",
+  "icon": {
+    "badge": "S4",
+    "color": "#e2231a"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-shift4shop",
+  "spec": {
+    "type": "object",
+    "title": "Shift4Shop",
+    "required": [
+      "store_url",
+      "private_key",
+      "token"
+    ],
+    "properties": {
+      "store_url": {
+        "type": "string",
+        "title": "Store address",
+        "description": "Your store's secure address, such as https://mystore.3dcartstores.com.",
+        "order": 0
+      },
+      "private_key": {
+        "type": "string",
+        "title": "Private key",
+        "description": "The private key of your Shift4Shop developer app (Shift4Shop Developer Center).",
+        "secret": true,
+        "order": 1
+      },
+      "token": {
+        "type": "string",
+        "title": "Store token",
+        "description": "The token the store gives your app when it is authorized for the store.",
+        "secret": true,
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "store": "{{ (config.store_url ?? '') | trim | host }}",
+    "key": "{{ (config.private_key ?? '') | trim }}",
+    "token": "{{ (config.token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.store }}",
+      "message": "Fill in your store's address, such as https://mystore.3dcartstores.com."
+    },
+    {
+      "when": "{{ not vars.key or not vars.token }}",
+      "message": "Paste the app's private key and the store token."
+    }
+  ],
+  "requester": {
+    "base": "https://apirest.3dcart.com/3dCartWebAPI/v2",
+    "headers": {
+      "SecureURL": "https://{{ vars.store }}",
+      "PrivateKey": "{{ vars.key }}",
+      "Token": "{{ vars.token }}"
+    },
+    "auth": {
+      "type": "none"
+    },
+    "error": "{{ response.Message }}"
+  },
+  "check": {
+    "request": {
+      "path": "/Categories",
+      "query": {
+        "limit": "1"
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Shift4Shop refused the key or token for {{ vars.store }} ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to the Shift4Shop store {{ vars.store }}."
+  },
+  "defaults": {
+    "records": "",
+    "dedupe": true,
+    "paginate": {
+      "type": "offset",
+      "size": 200
+    }
+  },
+  "streams": [
+    {
+      "name": "orders",
+      "primaryKey": "order_id",
+      "request": {
+        "path": "/Orders",
+        "query": {
+          "limit": "200",
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "order_id": {
+          "type": "integer",
+          "from": "OrderID"
+        },
+        "invoice_number_prefix": {
+          "type": "string",
+          "from": "InvoiceNumberPrefix"
+        },
+        "invoice_number": {
+          "type": "integer",
+          "from": "InvoiceNumber"
+        },
+        "order_status_id": {
+          "type": "integer",
+          "from": "OrderStatusID"
+        },
+        "customer_id": {
+          "type": "integer",
+          "from": "CustomerID"
+        },
+        "order_amount": {
+          "type": "number",
+          "from": "OrderAmount"
+        },
+        "sales_tax": {
+          "type": "number",
+          "from": "SalesTax"
+        },
+        "order_discount": {
+          "type": "number",
+          "from": "OrderDiscount"
+        },
+        "billing_email": {
+          "type": "string",
+          "from": "BillingEmail"
+        },
+        "billing_country": {
+          "type": "string",
+          "from": "BillingCountry"
+        },
+        "card_type": {
+          "type": "string",
+          "from": "CardType"
+        },
+        "order_items": {
+          "type": "json",
+          "from": "OrderItemList"
+        },
+        "shipments": {
+          "type": "json",
+          "from": "ShipmentList"
+        },
+        "order_date": {
+          "type": "timestamp",
+          "from": "OrderDate"
+        },
+        "last_update": {
+          "type": "timestamp",
+          "from": "LastUpdate"
+        }
+      }
+    },
+    {
+      "name": "products",
+      "primaryKey": "catalog_id",
+      "request": {
+        "path": "/Products",
+        "query": {
+          "limit": "200",
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "catalog_id": {
+          "type": "integer",
+          "from": "SKUInfo.CatalogID"
+        },
+        "sku": {
+          "type": "string",
+          "from": "SKUInfo.SKU"
+        },
+        "name": {
+          "type": "string",
+          "from": "SKUInfo.Name"
+        },
+        "price": {
+          "type": "number",
+          "from": "SKUInfo.Price"
+        },
+        "cost": {
+          "type": "number",
+          "from": "SKUInfo.Cost"
+        },
+        "retail_price": {
+          "type": "number",
+          "from": "SKUInfo.RetailPrice"
+        },
+        "sale_price": {
+          "type": "number",
+          "from": "SKUInfo.SalePrice"
+        },
+        "on_sale": {
+          "type": "boolean",
+          "from": "SKUInfo.OnSale"
+        },
+        "stock": {
+          "type": "number",
+          "from": "SKUInfo.Stock"
+        },
+        "manufacturer_id": {
+          "type": "integer",
+          "from": "MFGID"
+        },
+        "hide": {
+          "type": "boolean",
+          "from": "Hide"
+        },
+        "categories": {
+          "type": "json",
+          "from": "CategoryList"
+        },
+        "last_update": {
+          "type": "timestamp",
+          "from": "LastUpdate"
+        }
+      }
+    },
+    {
+      "name": "customers",
+      "primaryKey": "customer_id",
+      "request": {
+        "path": "/Customers",
+        "query": {
+          "limit": "200",
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "customer_id": {
+          "type": "integer",
+          "from": "CustomerID"
+        },
+        "email": {
+          "type": "string",
+          "from": "Email"
+        },
+        "first_name": {
+          "type": "string",
+          "from": "BillingFirstName"
+        },
+        "last_name": {
+          "type": "string",
+          "from": "BillingLastName"
+        },
+        "company": {
+          "type": "string",
+          "from": "BillingCompany"
+        },
+        "country": {
+          "type": "string",
+          "from": "BillingCountry"
+        },
+        "customer_group_id": {
+          "type": "integer",
+          "from": "CustomerGroupID"
+        },
+        "enabled": {
+          "type": "boolean",
+          "from": "Enabled"
+        },
+        "last_update": {
+          "type": "timestamp",
+          "from": "LastUpdate"
+        }
+      }
+    },
+    {
+      "name": "categories",
+      "primaryKey": "category_id",
+      "request": {
+        "path": "/Categories",
+        "query": {
+          "limit": "200",
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "category_id": {
+          "type": "integer",
+          "from": "CategoryID"
+        },
+        "name": {
+          "type": "string",
+          "from": "CategoryName"
+        },
+        "parent_id": {
+          "type": "integer",
+          "from": "CategoryParent"
+        },
+        "hide": {
+          "type": "boolean",
+          "from": "Hide"
+        },
+        "sorting": {
+          "type": "integer",
+          "from": "Sorting"
+        }
+      }
+    },
+    {
+      "name": "order_statuses",
+      "primaryKey": "order_status_id",
+      "request": {
+        "path": "/OrderStatus",
+        "query": {
+          "limit": "200",
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "order_status_id": {
+          "type": "integer",
+          "from": "OrderStatusID"
+        },
+        "name": {
+          "type": "string",
+          "from": "StatusDefinition"
+        },
+        "visible": {
+          "type": "boolean",
+          "from": "Visible"
+        },
+        "sorting": {
+          "type": "integer",
+          "from": "Sorting"
+        }
+      }
+    }
+  ]
+}
