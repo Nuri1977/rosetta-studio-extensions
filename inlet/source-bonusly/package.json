@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-bonusly",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Bonusly",
+  "description": "A Bonusly source for Rosetta Inlet: reads the bonuses, users and reward redemptions of a Bonusly company.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
