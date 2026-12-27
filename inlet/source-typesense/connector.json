@@ -1,0 +1,156 @@
+{
+  "inlet": 1,
+  "type": "source-typesense",
+  "displayName": "Typesense",
+  "description": "Reads the collections, aliases, API keys, stopword sets and search presets of a Typesense server (not the documents).",
+  "icon": {
+    "badge": "TS",
+    "color": "#d52e6f"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-typesense",
+  "spec": {
+    "type": "object",
+    "title": "Typesense",
+    "required": [
+      "url",
+      "api_key"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Server address",
+        "description": "Such as http://localhost:8108, or https://xxx.a1.typesense.net for a Typesense Cloud cluster.",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "Admin API key",
+        "description": "The bootstrap admin key, or a key with collections, aliases, keys, stopwords and presets read actions.",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "url": "{{ (config.url ?? '') | trim | match('^(https?://.*?)/*$', 1) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "Enter the Typesense address, starting with http:// or https://."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Typesense API key."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}",
+    "auth": {
+      "type": "header",
+      "name": "X-TYPESENSE-API-KEY",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/collections"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Typesense refused the API key ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 404,
+        "message": "No Typesense API at that address."
+      }
+    ],
+    "success": "Connected to Typesense ({{ response | length }} collections)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "collections",
+      "primaryKey": "name",
+      "request": {
+        "path": "/collections"
+      },
+      "records": "",
+      "columns": {
+        "name": "string",
+        "num_documents": "integer",
+        "default_sorting_field": "string",
+        "enable_nested_fields": "boolean",
+        "token_separators": "json",
+        "symbols_to_index": "json",
+        "fields": "json",
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "name": "aliases",
+      "primaryKey": "name",
+      "request": {
+        "path": "/aliases"
+      },
+      "records": "aliases",
+      "columns": {
+        "name": "string",
+        "collection_name": "string"
+      }
+    },
+    {
+      "name": "keys",
+      "primaryKey": "id",
+      "request": {
+        "path": "/keys"
+      },
+      "records": "keys",
+      "columns": {
+        "id": "integer",
+        "description": "string",
+        "value_prefix": "string",
+        "actions": "json",
+        "collections": "json",
+        "expires_at": "timestamp"
+      }
+    },
+    {
+      "name": "stopwords",
+      "primaryKey": "id",
+      "request": {
+        "path": "/stopwords"
+      },
+      "records": "stopwords",
+      "columns": {
+        "id": "string",
+        "locale": "string",
+        "stopwords": "json"
+      }
+    },
+    {
+      "name": "presets",
+      "primaryKey": "name",
+      "request": {
+        "path": "/presets"
+      },
+      "records": "presets",
+      "columns": {
+        "name": "string",
+        "value": "json"
+      }
+    }
+  ]
+}
