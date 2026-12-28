@@ -1,0 +1,200 @@
+{
+  "inlet": 1,
+  "type": "source-purpleair",
+  "displayName": "PurpleAir",
+  "description": "Reads air quality sensors and their history (particles, temperature, humidity, pressure) from the PurpleAir API.",
+  "icon": {
+    "badge": "PA",
+    "color": "#7B2D8E"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-purpleair",
+  "spec": {
+    "type": "object",
+    "title": "PurpleAir",
+    "required": [
+      "api_key",
+      "sensor_indexes"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "Read API key",
+        "secret": true,
+        "description": "A read key from develop.purpleair.com. Each request uses points from your account.",
+        "order": 0
+      },
+      "sensor_indexes": {
+        "type": "string",
+        "title": "Sensors",
+        "description": "Sensor index numbers, separated by commas, such as 131075. The number is in the sensor's page address on the PurpleAir map.",
+        "order": 1
+      },
+      "average": {
+        "type": "string",
+        "title": "History average",
+        "default": "60",
+        "enum": [
+          "10",
+          "30",
+          "60",
+          "360",
+          "1440"
+        ],
+        "description": "Minutes each history row averages: 10, 30, 60, 360 or 1440 (a day).",
+        "order": 2
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "The first day of history to read. Empty starts seven days ago.",
+        "order": 3
+      },
+      "read_key": {
+        "type": "string",
+        "title": "Private sensor key",
+        "secret": true,
+        "description": "Optional. The read key of private sensors, for the sensors stream.",
+        "order": 4
+      }
+    }
+  },
+  "requester": {
+    "base": "https://api.purpleair.com/v1",
+    "auth": {
+      "type": "header",
+      "name": "X-API-Key",
+      "value": "{{ config.api_key }}"
+    },
+    "error": [
+      "{{ response.description }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/keys"
+    },
+    "errors": [
+      {
+        "status": 403,
+        "message": "PurpleAir refused the key: {{ error ?? 'check it.' }}"
+      }
+    ],
+    "fail": [
+      {
+        "when": "{{ response.api_key_type != 'READ' }}",
+        "message": "This is a {{ response.api_key_type }} key; use a read key."
+      }
+    ],
+    "success": "Signed in with a read key (API {{ response.api_version }})."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "sensor_history",
+      "primaryKey": [
+        "sensor_index",
+        "time_stamp"
+      ],
+      "slices": {
+        "type": "list",
+        "values": "{{ config.sensor_indexes | string | split(',') }}"
+      },
+      "read": "readHistory",
+      "incremental": {
+        "cursor": "time_stamp",
+        "start": "{{ config.start_date or (now | minus('7d') | date) }}",
+        "lookback": "1d"
+      },
+      "columns": {
+        "sensor_index": "integer",
+        "time_stamp": {
+          "type": "timestamp",
+          "description": "The start of the averaged period, in UTC"
+        },
+        "humidity": "number",
+        "temperature": {
+          "type": "number",
+          "description": "Inside the sensor, in °F; usually about 8 °F above the air around it"
+        },
+        "pressure": "number",
+        "pm1_0_atm": {
+          "type": "number",
+          "value": "{{ record['pm1.0_atm'] }}"
+        },
+        "pm2_5_atm": {
+          "type": "number",
+          "value": "{{ record['pm2.5_atm'] }}"
+        },
+        "pm2_5_cf_1": {
+          "type": "number",
+          "value": "{{ record['pm2.5_cf_1'] }}"
+        },
+        "pm10_0_atm": {
+          "type": "number",
+          "value": "{{ record['pm10.0_atm'] }}"
+        },
+        "pm2_5_alt": {
+          "type": "number",
+          "value": "{{ record['pm2.5_alt'] }}"
+        }
+      }
+    },
+    {
+      "name": "sensors",
+      "primaryKey": "sensor_index",
+      "request": {
+        "path": "/sensors",
+        "query": {
+          "show_only": "{{ config.sensor_indexes | string | split(',') | join(',') }}",
+          "read_keys": "{{ config.read_key or null }}",
+          "fields": "name,location_type,private,latitude,longitude,altitude,model,hardware,firmware_version,date_created,last_modified,last_seen,uptime,rssi,confidence,humidity,temperature,pressure,pm2.5,pm2.5_10minute,pm2.5_60minute"
+        }
+      },
+      "records": {
+        "hook": "rows"
+      },
+      "columns": {
+        "sensor_index": "integer",
+        "name": "string",
+        "location_type": {
+          "type": "integer",
+          "description": "0 outside, 1 inside"
+        },
+        "private": "integer",
+        "latitude": "number",
+        "longitude": "number",
+        "altitude": "number",
+        "model": "string",
+        "hardware": "string",
+        "firmware_version": "string",
+        "date_created": "timestamp",
+        "last_modified": "timestamp",
+        "last_seen": "timestamp",
+        "uptime": "integer",
+        "rssi": "integer",
+        "confidence": "integer",
+        "humidity": "number",
+        "temperature": "number",
+        "pressure": "number",
+        "pm2_5": {
+          "type": "number",
+          "value": "{{ record['pm2.5'] }}"
+        },
+        "pm2_5_10minute": {
+          "type": "number",
+          "value": "{{ record['pm2.5_10minute'] }}"
+        },
+        "pm2_5_60minute": {
+          "type": "number",
+          "value": "{{ record['pm2.5_60minute'] }}"
+        }
+      }
+    }
+  ]
+}

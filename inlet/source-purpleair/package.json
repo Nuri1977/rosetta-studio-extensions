@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-purpleair",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: PurpleAir",
+  "description": "A PurpleAir source for Rosetta Inlet: reads air quality sensors and their history from the PurpleAir API.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
