@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-dotdigital",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Dotdigital",
+  "description": "A Dotdigital source for Rosetta Inlet: reads the contacts, address books, campaigns and data fields of a Dotdigital account.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-ably",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Ably",
+  "description": "An Ably source for Rosetta Inlet: reads the hourly and daily usage statistics and the active channels of an Ably app.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

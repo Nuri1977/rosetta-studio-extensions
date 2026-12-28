@@ -1,0 +1,262 @@
+{
+  "inlet": 1,
+  "type": "source-ably",
+  "displayName": "Ably",
+  "description": "Reads the hourly and daily usage statistics and the active channels of an Ably app.",
+  "icon": {
+    "badge": "AB",
+    "color": "#ff5416"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-ably",
+  "spec": {
+    "type": "object",
+    "title": "Ably",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "An API key of the app (app dashboard, API Keys), the whole appId.keyId:secret text, with the statistics capability. Sent as Basic auth.",
+        "secret": true,
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read statistics from this time on (ISO, like 2025-01-01T00:00:00Z). Empty reads the last 30 days.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "start": "{{ (config.start_date or (now | minus('30d'))) | unix_ms }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.key | matches('^[^:]+\\\\.[^:]+:.+$')) }}",
+      "message": "Fill in the whole API key, appId.keyId:secret (Ably, app dashboard, API Keys)."
+    }
+  ],
+  "requester": {
+    "base": "https://rest.ably.io",
+    "headers": {
+      "x-ably-version": "2"
+    },
+    "auth": {
+      "type": "basic",
+      "username": "{{ vars.key | before(':') }}",
+      "password": "{{ vars.key | after(':') }}"
+    },
+    "error": [
+      "{{ response.error.message }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/stats",
+      "query": {
+        "unit": "day",
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Ably refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to the Ably app {{ vars.key | before('.') }}."
+  },
+  "defaults": {
+    "records": "",
+    "paginate": {
+      "type": "link_header"
+    },
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "stats_hourly",
+      "primaryKey": "interval_id",
+      "request": {
+        "path": "/stats",
+        "query": {
+          "unit": "hour",
+          "direction": "forwards",
+          "limit": 1000,
+          "start": "{{ vars.start }}"
+        }
+      },
+      "columns": {
+        "interval_id": {
+          "type": "string",
+          "from": "intervalId"
+        },
+        "unit": "string",
+        "app_id": {
+          "type": "string",
+          "from": "appId"
+        },
+        "schema": "string",
+        "in_progress": {
+          "type": "string",
+          "from": "inProgress"
+        },
+        "messages": {
+          "type": "number",
+          "value": "{{ record.entries['messages.all.all.count'] ?? null }}"
+        },
+        "messages_data": {
+          "type": "number",
+          "value": "{{ record.entries['messages.all.all.data'] ?? null }}"
+        },
+        "messages_inbound": {
+          "type": "number",
+          "value": "{{ record.entries['messages.inbound.all.all.count'] ?? null }}"
+        },
+        "messages_outbound": {
+          "type": "number",
+          "value": "{{ record.entries['messages.outbound.all.all.count'] ?? null }}"
+        },
+        "messages_persisted": {
+          "type": "number",
+          "value": "{{ record.entries['messages.persisted.all.count'] ?? null }}"
+        },
+        "connections_peak": {
+          "type": "number",
+          "value": "{{ record.entries['connections.all.peak'] ?? null }}"
+        },
+        "channels_peak": {
+          "type": "number",
+          "value": "{{ record.entries['channels.peak'] ?? null }}"
+        },
+        "api_requests_succeeded": {
+          "type": "number",
+          "value": "{{ record.entries['apiRequests.all.succeeded'] ?? null }}"
+        },
+        "api_requests_failed": {
+          "type": "number",
+          "value": "{{ record.entries['apiRequests.all.failed'] ?? null }}"
+        },
+        "token_requests_succeeded": {
+          "type": "number",
+          "value": "{{ record.entries['apiRequests.tokenRequests.succeeded'] ?? null }}"
+        },
+        "entries": "json"
+      }
+    },
+    {
+      "name": "stats_daily",
+      "primaryKey": "interval_id",
+      "request": {
+        "path": "/stats",
+        "query": {
+          "unit": "day",
+          "direction": "forwards",
+          "limit": 1000,
+          "start": "{{ vars.start }}"
+        }
+      },
+      "columns": {
+        "interval_id": {
+          "type": "string",
+          "from": "intervalId"
+        },
+        "unit": "string",
+        "app_id": {
+          "type": "string",
+          "from": "appId"
+        },
+        "schema": "string",
+        "in_progress": {
+          "type": "string",
+          "from": "inProgress"
+        },
+        "messages": {
+          "type": "number",
+          "value": "{{ record.entries['messages.all.all.count'] ?? null }}"
+        },
+        "messages_data": {
+          "type": "number",
+          "value": "{{ record.entries['messages.all.all.data'] ?? null }}"
+        },
+        "messages_inbound": {
+          "type": "number",
+          "value": "{{ record.entries['messages.inbound.all.all.count'] ?? null }}"
+        },
+        "messages_outbound": {
+          "type": "number",
+          "value": "{{ record.entries['messages.outbound.all.all.count'] ?? null }}"
+        },
+        "messages_persisted": {
+          "type": "number",
+          "value": "{{ record.entries['messages.persisted.all.count'] ?? null }}"
+        },
+        "connections_peak": {
+          "type": "number",
+          "value": "{{ record.entries['connections.all.peak'] ?? null }}"
+        },
+        "channels_peak": {
+          "type": "number",
+          "value": "{{ record.entries['channels.peak'] ?? null }}"
+        },
+        "api_requests_succeeded": {
+          "type": "number",
+          "value": "{{ record.entries['apiRequests.all.succeeded'] ?? null }}"
+        },
+        "api_requests_failed": {
+          "type": "number",
+          "value": "{{ record.entries['apiRequests.all.failed'] ?? null }}"
+        },
+        "token_requests_succeeded": {
+          "type": "number",
+          "value": "{{ record.entries['apiRequests.tokenRequests.succeeded'] ?? null }}"
+        },
+        "entries": "json"
+      }
+    },
+    {
+      "name": "channels",
+      "primaryKey": "channel_id",
+      "request": {
+        "path": "/channels",
+        "query": {
+          "limit": 1000
+        }
+      },
+      "columns": {
+        "channel_id": {
+          "type": "string",
+          "from": "channelId"
+        },
+        "is_active": {
+          "type": "boolean",
+          "from": "status.isActive"
+        },
+        "connections": {
+          "type": "integer",
+          "from": "status.occupancy.metrics.connections"
+        },
+        "publishers": {
+          "type": "integer",
+          "from": "status.occupancy.metrics.publishers"
+        },
+        "subscribers": {
+          "type": "integer",
+          "from": "status.occupancy.metrics.subscribers"
+        },
+        "presence_members": {
+          "type": "integer",
+          "from": "status.occupancy.metrics.presenceMembers"
+        }
+      }
+    }
+  ]
+}

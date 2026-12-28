@@ -1,0 +1,208 @@
+{
+  "inlet": 1,
+  "type": "source-pushbullet",
+  "displayName": "Pushbullet",
+  "description": "Reads the pushes, devices, chats and channel subscriptions of a Pushbullet account.",
+  "icon": {
+    "badge": "PB",
+    "color": "#4ab367"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-pushbullet",
+  "spec": {
+    "type": "object",
+    "title": "Pushbullet",
+    "required": [
+      "access_token"
+    ],
+    "properties": {
+      "access_token": {
+        "type": "string",
+        "title": "Access token",
+        "description": "An access token from Pushbullet (Settings, Account, Create Access Token), sent in the Access-Token header.",
+        "secret": true,
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read pushes changed from this time on (ISO, like 2025-01-01T00:00:00Z). Empty reads them all.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.access_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Fill in the access token (Pushbullet, Settings, Account)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.pushbullet.com/v2",
+    "auth": {
+      "type": "header",
+      "name": "Access-Token",
+      "value": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.error.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/users/me"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Pushbullet refused the access token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Pushbullet as {{ response.email ?? response.name }}."
+  },
+  "defaults": {
+    "primaryKey": "iden",
+    "paginate": {
+      "type": "token",
+      "token": "{{ response.cursor }}"
+    },
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "pushes",
+      "records": "pushes",
+      "request": {
+        "path": "/pushes",
+        "query": {
+          "limit": 500,
+          "cursor": "{{ page.token }}",
+          "modified_after": "{{ if(start, start | unix, null) }}"
+        }
+      },
+      "incremental": {
+        "cursor": "modified",
+        "start": "{{ config.start_date or null }}"
+      },
+      "columns": {
+        "iden": "string",
+        "active": "boolean",
+        "created": "timestamp",
+        "modified": "timestamp",
+        "type": "string",
+        "dismissed": "boolean",
+        "direction": "string",
+        "sender_iden": "string",
+        "sender_email": "string",
+        "sender_name": "string",
+        "receiver_iden": "string",
+        "receiver_email": "string",
+        "target_device_iden": "string",
+        "source_device_iden": "string",
+        "title": "string",
+        "body": "string",
+        "url": "string",
+        "file_name": "string",
+        "file_type": "string",
+        "file_url": "string"
+      }
+    },
+    {
+      "name": "devices",
+      "records": "devices",
+      "request": {
+        "path": "/devices",
+        "query": {
+          "cursor": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "iden": "string",
+        "active": "boolean",
+        "created": "timestamp",
+        "modified": "timestamp",
+        "nickname": "string",
+        "manufacturer": "string",
+        "model": "string",
+        "app_version": "integer",
+        "type": "string",
+        "kind": "string",
+        "pushable": "boolean",
+        "has_sms": "boolean",
+        "icon": "string"
+      }
+    },
+    {
+      "name": "chats",
+      "records": "chats",
+      "request": {
+        "path": "/chats",
+        "query": {
+          "cursor": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "iden": "string",
+        "active": "boolean",
+        "created": "timestamp",
+        "modified": "timestamp",
+        "muted": "boolean",
+        "with_type": {
+          "type": "string",
+          "from": "with.type"
+        },
+        "with_name": {
+          "type": "string",
+          "from": "with.name"
+        },
+        "with_email": {
+          "type": "string",
+          "from": "with.email"
+        },
+        "with_iden": {
+          "type": "string",
+          "from": "with.iden"
+        }
+      }
+    },
+    {
+      "name": "subscriptions",
+      "records": "subscriptions",
+      "request": {
+        "path": "/subscriptions",
+        "query": {
+          "cursor": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "iden": "string",
+        "active": "boolean",
+        "created": "timestamp",
+        "modified": "timestamp",
+        "muted": "boolean",
+        "channel_iden": {
+          "type": "string",
+          "from": "channel.iden"
+        },
+        "channel_tag": {
+          "type": "string",
+          "from": "channel.tag"
+        },
+        "channel_name": {
+          "type": "string",
+          "from": "channel.name"
+        },
+        "channel_description": {
+          "type": "string",
+          "from": "channel.description"
+        }
+      }
+    }
+  ]
+}
