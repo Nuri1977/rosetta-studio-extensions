@@ -1,0 +1,291 @@
+{
+  "inlet": 1,
+  "type": "source-openaq",
+  "displayName": "OpenAQ",
+  "description": "Reads air quality monitoring locations, their sensors and measurements, and the measured parameters from the OpenAQ API v3.",
+  "icon": {
+    "badge": "AQ",
+    "color": "#584dae"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-openaq",
+  "spec": {
+    "type": "object",
+    "title": "OpenAQ",
+    "required": [
+      "api_key",
+      "location_ids"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "An OpenAQ API key (explore.openaq.org, account settings). Sent in the X-API-Key header.",
+        "secret": true,
+        "order": 0
+      },
+      "location_ids": {
+        "type": "string",
+        "title": "Location IDs",
+        "description": "OpenAQ location IDs, separated by commas, like 2178,8118 (the number in a location's explore.openaq.org address).",
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read measurements from this day on (YYYY-MM-DD). Empty reads the last 7 days.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "ids": "{{ (config.location_ids ?? '') | replace(' ', '') | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Fill in the API key (explore.openaq.org, account settings)."
+    },
+    {
+      "when": "{{ not (vars.ids | length) }}",
+      "message": "Fill in at least one OpenAQ location ID, like 2178."
+    }
+  ],
+  "requester": {
+    "base": "https://api.openaq.org/v3",
+    "auth": {
+      "type": "header",
+      "name": "X-API-Key",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.detail }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/locations/{{ vars.ids | first }}"
+    },
+    "errors": [
+      {
+        "status": 404,
+        "message": "OpenAQ has no location {{ vars.ids | first }}."
+      },
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "OpenAQ refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to OpenAQ; the first location is {{ response.results[0].name }}."
+  },
+  "streams": [
+    {
+      "name": "locations",
+      "primaryKey": "id",
+      "records": "results",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.ids }}"
+      },
+      "request": {
+        "path": "/locations/{{ slice.value | trim }}"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "locality": "string",
+        "timezone": "string",
+        "country_code": {
+          "type": "string",
+          "from": "country.code"
+        },
+        "country_name": {
+          "type": "string",
+          "from": "country.name"
+        },
+        "owner_name": {
+          "type": "string",
+          "from": "owner.name"
+        },
+        "provider_name": {
+          "type": "string",
+          "from": "provider.name"
+        },
+        "is_mobile": {
+          "type": "boolean",
+          "from": "isMobile"
+        },
+        "is_monitor": {
+          "type": "boolean",
+          "from": "isMonitor"
+        },
+        "latitude": {
+          "type": "number",
+          "from": "coordinates.latitude"
+        },
+        "longitude": {
+          "type": "number",
+          "from": "coordinates.longitude"
+        },
+        "datetime_first": {
+          "type": "timestamp",
+          "from": "datetimeFirst.utc"
+        },
+        "datetime_last": {
+          "type": "timestamp",
+          "from": "datetimeLast.utc"
+        },
+        "instruments": "json"
+      }
+    },
+    {
+      "name": "sensors",
+      "primaryKey": "id",
+      "records": "results",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.ids }}"
+      },
+      "request": {
+        "path": "/locations/{{ slice.value | trim }}/sensors"
+      },
+      "columns": {
+        "id": "integer",
+        "location_id": {
+          "type": "integer",
+          "value": "{{ slice.value | trim | int }}"
+        },
+        "name": "string",
+        "parameter_id": {
+          "type": "integer",
+          "from": "parameter.id"
+        },
+        "parameter_name": {
+          "type": "string",
+          "from": "parameter.name"
+        },
+        "parameter_units": {
+          "type": "string",
+          "from": "parameter.units"
+        },
+        "datetime_first": {
+          "type": "timestamp",
+          "from": "datetimeFirst.utc"
+        },
+        "datetime_last": {
+          "type": "timestamp",
+          "from": "datetimeLast.utc"
+        },
+        "latest_value": {
+          "type": "number",
+          "from": "latest.value"
+        },
+        "latest_at": {
+          "type": "timestamp",
+          "from": "latest.datetime.utc"
+        }
+      }
+    },
+    {
+      "name": "measurements",
+      "primaryKey": [
+        "sensor_id",
+        "datetime_from"
+      ],
+      "records": "results",
+      "slices": {
+        "type": "parent",
+        "stream": "sensors"
+      },
+      "paginate": {
+        "type": "page_number",
+        "size": 1000,
+        "startAt": 1
+      },
+      "request": {
+        "path": "/sensors/{{ slice.parent.id }}/measurements",
+        "query": {
+          "datetime_from": "{{ start | iso }}",
+          "datetime_to": "{{ now | iso }}",
+          "limit": 1000,
+          "page": "{{ page.number }}"
+        }
+      },
+      "incremental": {
+        "cursor": "datetime_from",
+        "start": "{{ config.start_date or (now | minus('7d')) }}",
+        "lookback": "1d"
+      },
+      "columns": {
+        "sensor_id": {
+          "type": "integer",
+          "value": "{{ slice.parent.id }}"
+        },
+        "location_id": {
+          "type": "integer",
+          "value": "{{ slice.parent.location_id }}"
+        },
+        "datetime_from": {
+          "type": "timestamp",
+          "from": "period.datetimeFrom.utc"
+        },
+        "datetime_to": {
+          "type": "timestamp",
+          "from": "period.datetimeTo.utc"
+        },
+        "period": {
+          "type": "string",
+          "from": "period.label"
+        },
+        "interval": {
+          "type": "string",
+          "from": "period.interval"
+        },
+        "value": "number",
+        "parameter_name": {
+          "type": "string",
+          "from": "parameter.name"
+        },
+        "units": {
+          "type": "string",
+          "from": "parameter.units"
+        },
+        "has_flags": {
+          "type": "boolean",
+          "from": "flagInfo.hasFlags"
+        }
+      }
+    },
+    {
+      "name": "parameters",
+      "primaryKey": "id",
+      "records": "results",
+      "paginate": {
+        "type": "page_number",
+        "size": 1000,
+        "startAt": 1
+      },
+      "request": {
+        "path": "/parameters",
+        "query": {
+          "limit": 1000,
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "units": "string",
+        "display_name": {
+          "type": "string",
+          "from": "displayName"
+        },
+        "description": "string"
+      }
+    }
+  ]
+}
