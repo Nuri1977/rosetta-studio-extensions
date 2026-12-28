@@ -1,0 +1,176 @@
+{
+  "inlet": 1,
+  "type": "source-hex-pm",
+  "displayName": "Hex.pm",
+  "description": "Reads package details, every release with its retirement status and the owners of chosen Elixir and Erlang packages from the Hex.pm API.",
+  "icon": {
+    "badge": "Hex",
+    "color": "#6E4A7E"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-hex-pm",
+  "spec": {
+    "type": "object",
+    "title": "Hex.pm",
+    "required": [
+      "packages"
+    ],
+    "properties": {
+      "packages": {
+        "type": "string",
+        "title": "Packages",
+        "default": "phoenix,ecto",
+        "description": "Package names separated by commas, such as phoenix or jason.",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "secret": true,
+        "description": "Optional. A Hex.pm API key (mix hex.user key generate, or your dashboard) raises the limit on requests. Reading public packages needs none.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "packages": "{{ (config.packages ?? '') | replace(' ', '') | lower | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.packages | length) }}",
+      "message": "Name at least one package, such as phoenix."
+    }
+  ],
+  "requester": {
+    "base": "https://hex.pm/api",
+    "headers": {
+      "authorization": "{{ config.api_key or null }}"
+    },
+    "error": "{{ response.message }}"
+  },
+  "check": {
+    "request": {
+      "path": "/packages/{{ vars.packages | first }}"
+    },
+    "errors": [
+      {
+        "status": 404,
+        "message": "Hex.pm has no package {{ vars.packages | first }}."
+      },
+      {
+        "status": 401,
+        "message": "Hex.pm refused the API key: {{ error }}."
+      }
+    ],
+    "success": "Connected to Hex.pm ({{ response.name }}, latest {{ response.latest_version }})."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "slices": {
+      "type": "list",
+      "values": "{{ vars.packages }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "packages",
+      "primaryKey": "name",
+      "request": {
+        "path": "/packages/{{ slice.value }}"
+      },
+      "records": "",
+      "columns": {
+        "name": "string",
+        "description": {
+          "type": "string",
+          "from": "meta.description"
+        },
+        "licenses": {
+          "type": "json",
+          "from": "meta.licenses"
+        },
+        "links": {
+          "type": "json",
+          "from": "meta.links"
+        },
+        "latest_version": "string",
+        "latest_stable_version": "string",
+        "repository": "string",
+        "downloads_all": {
+          "type": "integer",
+          "from": "downloads.all"
+        },
+        "downloads_recent": {
+          "type": "integer",
+          "from": "downloads.recent"
+        },
+        "downloads_week": {
+          "type": "integer",
+          "from": "downloads.week"
+        },
+        "downloads_day": {
+          "type": "integer",
+          "from": "downloads.day"
+        },
+        "inserted_at": "timestamp",
+        "updated_at": "timestamp",
+        "html_url": "string",
+        "docs_html_url": "string",
+        "release_count": {
+          "type": "integer",
+          "value": "{{ record.releases | length }}"
+        }
+      }
+    },
+    {
+      "name": "releases",
+      "primaryKey": [
+        "package",
+        "version"
+      ],
+      "request": {
+        "path": "/packages/{{ slice.value }}"
+      },
+      "records": {
+        "hook": "releases"
+      },
+      "columns": {
+        "package": "string",
+        "version": "string",
+        "inserted_at": "timestamp",
+        "has_docs": "boolean",
+        "retired": "boolean",
+        "retirement_reason": {
+          "type": "string",
+          "description": "Like security, deprecated, invalid or renamed"
+        },
+        "retirement_message": "string",
+        "url": "string"
+      }
+    },
+    {
+      "name": "owners",
+      "primaryKey": [
+        "package",
+        "username"
+      ],
+      "request": {
+        "path": "/packages/{{ slice.value }}/owners"
+      },
+      "records": "",
+      "columns": {
+        "package": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "username": "string",
+        "level": {
+          "type": "string",
+          "description": "full or maintainer"
+        },
+        "url": "string"
+      }
+    }
+  ]
+}
