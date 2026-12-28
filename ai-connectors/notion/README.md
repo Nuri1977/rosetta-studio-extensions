@@ -6,6 +6,8 @@ Lets Studio's AI assistant work in Notion in every chat: search and read pages, 
 
 1. **Settings → Extensions → Install from file**: first `rosetta-studio.ai-connectors-<version>.zip` (the [core](../core), 0.2.0 or newer), then `rosetta-studio.notion-<version>.zip`, both from this repository's `dist/` folder. Switch both on.
 2. **Settings → AI connectors**: under Notion, press **Sign in with Notion**. Your browser opens; choose the workspace and allow Rosetta Studio. There is no key to copy and no app to make. Notion is then switched on.
+
+   Or paste an **MCP token** instead, press **Save** and switch Notion on. Notion offers these only on its Business and Enterprise plans, where a workspace owner makes one in the Developer portal with **New MCP token**. The token of a Notion integration does not work with this server.
 3. **Settings → AI Settings → MCP Servers**, press **Connect** next to Notion. Studio does not connect MCP servers by itself, so do this again after a restart.
 4. Ask in any chat, for example: *Use the Notion tools to find our onboarding page and sum it up.*
 
@@ -32,6 +34,7 @@ When there is no answer, or the prompt cannot be shown, nothing is changed. When
 
 ## The sign-in and your data
 
+- The browser sign-in and a pasted token take each other's place: the last one you use counts.
 - The sign-in is kept in the system's keystore and renewed by itself. Notion ends it after 180 days at most; then sign in again.
 - **Sign out** deletes it on this computer. To end the access in Notion too, disconnect Rosetta Studio in Notion's settings.
 - The assistant reaches what you can reach in the workspace you chose. What it reads is sent to the AI provider you chose.

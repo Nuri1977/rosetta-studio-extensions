@@ -15,5 +15,13 @@
     }
   },
   "target": "{page_id}",
-  "settings": []
+  "settings": [
+    {
+      "key": "token",
+      "label": "Notion MCP token (only without the browser sign-in)",
+      "type": "secret",
+      "required": false,
+      "help": "Not needed when you sign in with the browser. A workspace owner on Notion's Business or Enterprise plan can make one in Notion's Developer portal with New MCP token. Tokens of integrations do not work here."
+    }
+  ]
 }
