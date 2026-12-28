@@ -61,7 +61,8 @@ const getJson = async (address) => {
 // Where to sign in to an MCP server: RFC 9728, then RFC 8414.
 const discover = async (serverUrl) => {
   const refused = await send(serverUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
-  const named = /resource_metadata="([^"]+)"/.exec(refused.headers['www-authenticate'] || '');
+  const challenge = refused.headers['www-authenticate'] || '';
+  const named = /resource_metadata="([^"]+)"/.exec(challenge);
   const server = new URL(serverUrl);
   const resource = await getJson(named ? named[1] : `${server.origin}/.well-known/oauth-protected-resource${server.pathname}`);
   if (resource.resource !== serverUrl) throw new Error(`The sign-in at ${server.hostname} is for another server`);
@@ -72,7 +73,9 @@ const discover = async (serverUrl) => {
   if (!(meta.code_challenge_methods_supported || []).includes('S256')) throw new Error(`${at.hostname} has no safe way to sign in (PKCE)`);
   if (!meta.registration_endpoint) throw new Error(`${at.hostname} does not let an app register itself`);
   [meta.authorization_endpoint, meta.token_endpoint, meta.registration_endpoint].forEach(secureUrl);
-  return meta;
+  // What the server says it needs, in the order of the MCP specification.
+  const asked = /(?:^|[\s,])scope="([^"]*)"/.exec(challenge);
+  return { ...meta, scope: asked ? asked[1] : (resource.scopes_supported || []).join(' ') };
 };
 
 // The same from the connector's own definition, for `clientId`.
@@ -222,7 +225,7 @@ const startSignIn = async ({ url, own = null, openBrowser, waitMs = WAIT_MS, ste
     const resource = own ? '' : url;
     const target = new URL(meta.authorization_endpoint);
     Object.entries(given({
-      ...(own ? { ...own.params, scope: own.scopes.join(' ') } : {}),
+      ...(own ? { ...own.params, scope: own.scopes.join(' ') } : { scope: meta.scope }),
       response_type: 'code',
       client_id: clientId,
       redirect_uri: listener.redirect,

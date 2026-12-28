@@ -53,7 +53,7 @@ const signInServer = async (t, change = {}) => {
         if (state.over || fields.refresh_token !== state.refresh) return json(400, { error: 'invalid_grant', error_description: fields.refresh_token });
         return json(200, issue());
       }
-      if (request.headers.authorization !== `Bearer ${state.access}`) return json(401, {}, { 'WWW-Authenticate': `Bearer resource_metadata="${origin}/.well-known/oauth-protected-resource/mcp"` });
+      if (request.headers.authorization !== `Bearer ${state.access}`) return json(401, {}, { 'WWW-Authenticate': `Bearer resource_metadata="${origin}/.well-known/oauth-protected-resource/mcp", scope="read write"` });
       const message = JSON.parse(body);
       return message.id === undefined ? response.writeHead(202).end() : json(200, { jsonrpc: '2.0', id: message.id, result: { ok: message.method } });
     });
@@ -65,6 +65,7 @@ const signInServer = async (t, change = {}) => {
   state.browser = (answer = {}) => async (address) => {
     const asked = new URL(address).searchParams;
     state.challenge = asked.get('code_challenge');
+    state.scope = asked.get('scope');
     assert.equal(asked.get('code_challenge_method'), 'S256');
     const back = new URL(asked.get('redirect_uri'));
     Object.entries({ code: 'the-code', state: asked.get('state'), ...(state.iss ? { iss: state.origin } : {}), ...answer }).forEach(([key, value]) => value && back.searchParams.set(key, value));
@@ -82,6 +83,7 @@ test('signs in with the browser, as an app that registers itself', async (t) => 
   assert.equal(kept.refresh, 'refresh-1');
   assert.equal(kept.account, 'Acme');
   assert.equal(server.registered.token_endpoint_auth_method, 'none');
+  assert.equal(server.scope, 'read write'); // as the server asks when it refuses
   assert.match(server.registered.redirect_uris[0], /^http:\/\/127\.0\.0\.1:\d+\/callback$/);
   assert.equal(runsOut(kept), false);
   assert.equal(runsOut({ expiresAt: Date.now() + 1000 }), true);
