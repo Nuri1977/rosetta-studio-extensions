@@ -1,0 +1,279 @@
+{
+  "inlet": 1,
+  "type": "source-ncbi-eutils",
+  "displayName": "NCBI E-utilities",
+  "description": "Reads the records of a PubMed (or other Entrez database) search, by the day they entered the database, with authors, journal, dates and IDs, plus the database's description and search fields, from NCBI E-utilities.",
+  "icon": {
+    "badge": "NCBI",
+    "color": "#20558a"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-ncbi-eutils",
+  "spec": {
+    "type": "object",
+    "title": "NCBI E-utilities",
+    "required": [
+      "term"
+    ],
+    "properties": {
+      "term": {
+        "type": "string",
+        "title": "Search",
+        "default": "crispr[tiab]",
+        "description": "An Entrez search, as you would type it in PubMed, like crispr[tiab] or \"machine learning\"[MeSH] AND review[pt].",
+        "order": 0
+      },
+      "db": {
+        "type": "string",
+        "title": "Database",
+        "default": "pubmed",
+        "description": "The Entrez database to search, like pubmed or pmc. The record columns follow PubMed; the whole summary is kept in the document column for any database.",
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "The first day records entered the database to read. Empty starts 30 days ago.",
+        "order": 2
+      },
+      "email": {
+        "type": "string",
+        "title": "Your email",
+        "description": "Optional. NCBI asks tools to send a contact address so it can reach you before blocking heavy use.",
+        "order": 3
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "secret": true,
+        "description": "Optional. An NCBI API key (from your NCBI account settings) raises the limit from 3 to 10 requests a second.",
+        "order": 4
+      }
+    }
+  },
+  "vars": {
+    "db": "{{ config.db | default('pubmed') | trim | lower }}",
+    "term": "{{ config.term | default(\"\") | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.term }}",
+      "message": "Write a search, like crispr[tiab]."
+    },
+    {
+      "when": "{{ not (vars.db | matches('^[a-z]+$')) }}",
+      "message": "Write the database as its Entrez name, like pubmed."
+    }
+  ],
+  "requester": {
+    "base": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils",
+    "auth": {
+      "type": "query",
+      "name": "api_key",
+      "value": "{{ config.api_key | default('') | trim or null }}"
+    },
+    "error": [
+      "{{ response.error }}",
+      "{{ response.esearchresult.ERROR }}",
+      "{{ response.einforesult.ERROR }}",
+      "{{ response.text }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/einfo.fcgi",
+      "query": {
+        "db": "{{ vars.db }}",
+        "retmode": "json",
+        "tool": "rosetta-inlet",
+        "email": "{{ config.email | default('') | trim or null }}"
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          400,
+          401,
+          403
+        ],
+        "message": "NCBI refused the request: {{ error ?? \"check the API key\" }}"
+      }
+    ],
+    "fail": [
+      {
+        "when": "{{ response.einforesult.ERROR or not (response.einforesult.dbinfo | length) }}",
+        "message": "NCBI has no database {{ vars.db }} ({{ response.einforesult.ERROR ?? \"check the name\" }})."
+      }
+    ],
+    "success": "Connected to NCBI ({{ (response.einforesult.dbinfo | first).menuname }}, {{ (response.einforesult.dbinfo | first).count }} records)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "records",
+      "primaryKey": [
+        "db",
+        "uid"
+      ],
+      "read": "ncbiRecords",
+      "slices": {
+        "type": "time_windows",
+        "from": "{{ start }}",
+        "to": "{{ now }}",
+        "step": "7d"
+      },
+      "incremental": {
+        "cursor": "entrez_date",
+        "start": "{{ config.start_date or (now | minus_days(30) | date) }}",
+        "lookback": "2d"
+      },
+      "columns": {
+        "db": "string",
+        "uid": "string",
+        "title": "string",
+        "source": "string",
+        "full_journal_name": {
+          "type": "string",
+          "from": "fulljournalname"
+        },
+        "pub_date": {
+          "type": "string",
+          "from": "pubdate"
+        },
+        "epub_date": {
+          "type": "string",
+          "from": "epubdate"
+        },
+        "sort_pub_date": "timestamp",
+        "entrez_date": "timestamp",
+        "volume": "string",
+        "issue": "string",
+        "pages": "string",
+        "elocation_id": {
+          "type": "string",
+          "from": "elocationid"
+        },
+        "doi": "string",
+        "pmcid": "string",
+        "authors": "json",
+        "last_author": {
+          "type": "string",
+          "from": "lastauthor"
+        },
+        "lang": "json",
+        "pub_types": {
+          "type": "json",
+          "from": "pubtype"
+        },
+        "issn": "string",
+        "essn": "string",
+        "pmc_ref_count": {
+          "type": "integer",
+          "from": "pmcrefcount"
+        },
+        "document": "json"
+      }
+    },
+    {
+      "name": "database_info",
+      "primaryKey": "db",
+      "request": {
+        "path": "/einfo.fcgi",
+        "query": {
+          "db": "{{ vars.db }}",
+          "retmode": "json",
+          "tool": "rosetta-inlet",
+          "email": "{{ config.email | default('') | trim or null }}"
+        }
+      },
+      "records": "einforesult.dbinfo",
+      "columns": {
+        "db": {
+          "type": "string",
+          "from": "dbname"
+        },
+        "menu_name": {
+          "type": "string",
+          "from": "menuname"
+        },
+        "description": "string",
+        "build": {
+          "type": "string",
+          "from": "dbbuild"
+        },
+        "record_count": {
+          "type": "integer",
+          "value": "{{ record.count | int }}"
+        },
+        "last_update": {
+          "type": "timestamp",
+          "value": "{{ (record.lastupdate | replace('/', '-') | replace(' ', 'T')) + ':00Z' }}"
+        },
+        "links": {
+          "type": "integer",
+          "value": "{{ record.linklist | length }}"
+        }
+      }
+    },
+    {
+      "name": "search_fields",
+      "primaryKey": [
+        "db",
+        "name"
+      ],
+      "request": {
+        "path": "/einfo.fcgi",
+        "query": {
+          "db": "{{ vars.db }}",
+          "retmode": "json",
+          "tool": "rosetta-inlet",
+          "email": "{{ config.email | default('') | trim or null }}"
+        }
+      },
+      "records": {
+        "path": "einforesult.dbinfo",
+        "each": "fieldlist"
+      },
+      "columns": {
+        "db": {
+          "type": "string",
+          "value": "{{ parent.dbname }}"
+        },
+        "name": "string",
+        "full_name": {
+          "type": "string",
+          "from": "fullname"
+        },
+        "description": "string",
+        "term_count": {
+          "type": "integer",
+          "value": "{{ record.termcount | int }}"
+        },
+        "is_date": {
+          "type": "boolean",
+          "value": "{{ if(record.isdate, record.isdate == 'Y', null) }}"
+        },
+        "is_numerical": {
+          "type": "boolean",
+          "value": "{{ if(record.isnumerical, record.isnumerical == 'Y', null) }}"
+        },
+        "single_token": {
+          "type": "boolean",
+          "value": "{{ if(record.singletoken, record.singletoken == 'Y', null) }}"
+        },
+        "hierarchy": {
+          "type": "boolean",
+          "value": "{{ if(record.hierarchy, record.hierarchy == 'Y', null) }}"
+        },
+        "is_hidden": {
+          "type": "boolean",
+          "value": "{{ if(record.ishidden, record.ishidden == 'Y', null) }}"
+        }
+      }
+    }
+  ]
+}
