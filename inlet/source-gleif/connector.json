@@ -1,0 +1,270 @@
+{
+  "inlet": 1,
+  "type": "source-gleif",
+  "displayName": "GLEIF",
+  "description": "Reads Legal Entity Identifier (LEI) records of the countries picked, the LEI issuers and the entity legal forms from the GLEIF API.",
+  "icon": {
+    "badge": "LEI",
+    "color": "#00557f"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-gleif",
+  "spec": {
+    "type": "object",
+    "title": "GLEIF",
+    "required": [
+      "countries"
+    ],
+    "properties": {
+      "countries": {
+        "type": "string",
+        "title": "Countries",
+        "description": "Read the LEI records of entities whose legal address is in these countries: two-letter codes separated by commas, like MK,AL. There are about 2.8 million records in all.",
+        "order": 0
+      },
+      "status": {
+        "type": "string",
+        "title": "Registration status",
+        "description": "Only records with this registration status. Empty reads every status.",
+        "enum": [
+          "ISSUED",
+          "LAPSED",
+          "RETIRED",
+          "ANNULLED",
+          "PENDING_TRANSFER",
+          "PENDING_ARCHIVAL",
+          "DUPLICATE",
+          "MERGED",
+          "TRANSFERRED"
+        ],
+        "order": 1
+      }
+    }
+  },
+  "assert": [
+    {
+      "when": "{{ not (config.countries | default('') | replace(' ', '') | matches('^[A-Za-z]{2}(,[A-Za-z]{2})*$')) }}",
+      "message": "Write the countries as two-letter codes separated by commas, like MK,AL."
+    }
+  ],
+  "requester": {
+    "base": "https://api.gleif.org/api/v1",
+    "headers": {
+      "accept": "application/vnd.api+json"
+    },
+    "error": [
+      "{{ response.errors[0].detail }}",
+      "{{ response.errors[0].title }}",
+      "{{ response }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/lei-records",
+      "query": {
+        "filter[entity.legalAddress.country]": "{{ config.countries | replace(' ', '') | upper }}",
+        "page[size]": 1
+      }
+    },
+    "success": "Connected to GLEIF; {{ response.meta.pagination.total ?? 0 }} LEI records match."
+  },
+  "streams": [
+    {
+      "name": "lei_records",
+      "primaryKey": "lei",
+      "records": "data",
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response.links.next }}"
+      },
+      "request": {
+        "path": "/lei-records",
+        "query": {
+          "filter[entity.legalAddress.country]": "{{ config.countries | replace(' ', '') | upper }}",
+          "filter[registration.status]": "{{ config.status or null }}",
+          "page[size]": 200,
+          "page[number]": 1
+        }
+      },
+      "columns": {
+        "lei": {
+          "type": "string",
+          "from": "attributes.lei"
+        },
+        "legal_name": {
+          "type": "string",
+          "from": "attributes.entity.legalName.name"
+        },
+        "legal_name_language": {
+          "type": "string",
+          "from": "attributes.entity.legalName.language"
+        },
+        "legal_address_lines": {
+          "type": "json",
+          "from": "attributes.entity.legalAddress.addressLines"
+        },
+        "legal_city": {
+          "type": "string",
+          "from": "attributes.entity.legalAddress.city"
+        },
+        "legal_region": {
+          "type": "string",
+          "from": "attributes.entity.legalAddress.region"
+        },
+        "legal_country": {
+          "type": "string",
+          "from": "attributes.entity.legalAddress.country"
+        },
+        "legal_postal_code": {
+          "type": "string",
+          "from": "attributes.entity.legalAddress.postalCode"
+        },
+        "hq_city": {
+          "type": "string",
+          "from": "attributes.entity.headquartersAddress.city"
+        },
+        "hq_country": {
+          "type": "string",
+          "from": "attributes.entity.headquartersAddress.country"
+        },
+        "registered_at": {
+          "type": "string",
+          "from": "attributes.entity.registeredAt.id"
+        },
+        "registered_as": {
+          "type": "string",
+          "from": "attributes.entity.registeredAs"
+        },
+        "jurisdiction": {
+          "type": "string",
+          "from": "attributes.entity.jurisdiction"
+        },
+        "category": {
+          "type": "string",
+          "from": "attributes.entity.category"
+        },
+        "legal_form_id": {
+          "type": "string",
+          "from": "attributes.entity.legalForm.id"
+        },
+        "entity_status": {
+          "type": "string",
+          "from": "attributes.entity.status"
+        },
+        "entity_creation_date": {
+          "type": "timestamp",
+          "from": "attributes.entity.creationDate"
+        },
+        "initial_registration_date": {
+          "type": "timestamp",
+          "from": "attributes.registration.initialRegistrationDate"
+        },
+        "last_update_date": {
+          "type": "timestamp",
+          "from": "attributes.registration.lastUpdateDate"
+        },
+        "registration_status": {
+          "type": "string",
+          "from": "attributes.registration.status"
+        },
+        "next_renewal_date": {
+          "type": "timestamp",
+          "from": "attributes.registration.nextRenewalDate"
+        },
+        "managing_lou": {
+          "type": "string",
+          "from": "attributes.registration.managingLou"
+        },
+        "corroboration_level": {
+          "type": "string",
+          "from": "attributes.registration.corroborationLevel"
+        },
+        "bic": {
+          "type": "json",
+          "from": "attributes.bic"
+        }
+      }
+    },
+    {
+      "name": "lei_issuers",
+      "primaryKey": "lei",
+      "records": "data",
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response.links.next }}"
+      },
+      "request": {
+        "path": "/lei-issuers",
+        "query": {
+          "page[size]": 200
+        }
+      },
+      "columns": {
+        "lei": {
+          "type": "string",
+          "from": "attributes.lei"
+        },
+        "name": {
+          "type": "string",
+          "from": "attributes.name"
+        },
+        "marketing_name": {
+          "type": "string",
+          "from": "attributes.marketingName"
+        },
+        "website": {
+          "type": "string",
+          "from": "attributes.website"
+        },
+        "accreditation_date": {
+          "type": "timestamp",
+          "from": "attributes.accreditationDate"
+        }
+      }
+    },
+    {
+      "name": "entity_legal_forms",
+      "primaryKey": "code",
+      "records": "data",
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response.links.next }}"
+      },
+      "request": {
+        "path": "/entity-legal-forms",
+        "query": {
+          "page[size]": 200
+        }
+      },
+      "columns": {
+        "code": {
+          "type": "string",
+          "from": "attributes.code"
+        },
+        "country": {
+          "type": "string",
+          "from": "attributes.country"
+        },
+        "country_code": {
+          "type": "string",
+          "from": "attributes.countryCode"
+        },
+        "jurisdiction": {
+          "type": "string",
+          "from": "attributes.jurisdiction"
+        },
+        "names": {
+          "type": "json",
+          "from": "attributes.names"
+        },
+        "status": {
+          "type": "string",
+          "from": "attributes.status"
+        },
+        "modification_date": {
+          "type": "string",
+          "from": "attributes.modificationDate"
+        }
+      }
+    }
+  ]
+}
