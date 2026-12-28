@@ -64,7 +64,7 @@ const discover = async (serverUrl) => {
   const challenge = refused.headers['www-authenticate'] || '';
   const named = /resource_metadata="([^"]+)"/.exec(challenge);
   const server = new URL(serverUrl);
-  const resource = await getJson(named ? named[1] : `${server.origin}/.well-known/oauth-protected-resource${server.pathname}`);
+  const resource = await getJson(named ? named[1] : `${server.origin}/.well-known/oauth-protected-resource${server.pathname.replace(/\/$/, '')}`);
   // Its name for itself may be the whole address or a part of it, such as
   // the site, as long as this server lies within it.
   const within = new URL(resource.resource || 'about:blank');
