@@ -1,0 +1,280 @@
+{
+  "inlet": 1,
+  "type": "source-litmos",
+  "displayName": "Litmos",
+  "description": "Reads the users, courses, teams and learning paths of a Litmos account.",
+  "icon": {
+    "badge": "LI",
+    "color": "#00a3e0"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-litmos",
+  "spec": {
+    "type": "object",
+    "title": "Litmos",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "A Litmos API key: My Profile & Settings → API key (an administrator).",
+        "secret": true,
+        "order": 0
+      },
+      "api_host": {
+        "type": "string",
+        "title": "API host",
+        "description": "The account's API host: api.litmos.com, or the host of another region that Litmos gave you.",
+        "default": "api.litmos.com",
+        "order": 1
+      },
+      "source": {
+        "type": "string",
+        "title": "Source name",
+        "description": "The name Litmos logs for the calls (its source parameter).",
+        "default": "rosetta-inlet",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "host": "{{ (config.api_host ?? 'api.litmos.com') | trim | lower | replace('https://', '') | before('/') }}",
+    "source": "{{ (config.source ?? 'rosetta-inlet') | trim | default('rosetta-inlet') }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Litmos API key."
+    },
+    {
+      "when": "{{ not vars.host | matches(\"^[a-z0-9.-]+$\") }}",
+      "message": "The API host looks like api.litmos.com."
+    }
+  ],
+  "requester": {
+    "base": "https://{{ vars.host }}/v1.svc",
+    "auth": {
+      "type": "header",
+      "name": "apikey",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.Message }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/users",
+      "query": {
+        "source": "{{ vars.source }}",
+        "format": "json",
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Litmos ({{ vars.host }}) refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Litmos ({{ vars.host }})."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "",
+    "paginate": {
+      "type": "offset",
+      "size": 1000
+    },
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "users",
+      "request": {
+        "path": "/users",
+        "query": {
+          "source": "{{ vars.source }}",
+          "format": "json",
+          "limit": 1000,
+          "start": "{{ page.offset }}",
+          "showInactive": true
+        }
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "Id"
+        },
+        "user_name": {
+          "type": "string",
+          "from": "UserName"
+        },
+        "first_name": {
+          "type": "string",
+          "from": "FirstName"
+        },
+        "last_name": {
+          "type": "string",
+          "from": "LastName"
+        },
+        "email": {
+          "type": "string",
+          "from": "Email"
+        },
+        "active": {
+          "type": "boolean",
+          "from": "Active"
+        },
+        "access_level": {
+          "type": "string",
+          "from": "AccessLevel"
+        },
+        "brand": {
+          "type": "string",
+          "from": "Brand"
+        }
+      }
+    },
+    {
+      "name": "courses",
+      "request": {
+        "path": "/courses",
+        "query": {
+          "source": "{{ vars.source }}",
+          "format": "json",
+          "limit": 1000,
+          "start": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "Id"
+        },
+        "code": {
+          "type": "string",
+          "from": "Code"
+        },
+        "name": {
+          "type": "string",
+          "from": "Name"
+        },
+        "active": {
+          "type": "boolean",
+          "from": "Active"
+        },
+        "for_sale": {
+          "type": "boolean",
+          "from": "ForSale"
+        },
+        "original_id": {
+          "type": "integer",
+          "from": "OriginalId"
+        },
+        "description": {
+          "type": "string",
+          "from": "Description"
+        },
+        "ecommerce_short_description": {
+          "type": "string",
+          "from": "EcommerceShortDescription"
+        },
+        "course_code_for_bulk_import": {
+          "type": "string",
+          "from": "CourseCodeForBulkImport"
+        },
+        "price": {
+          "type": "number",
+          "from": "Price"
+        },
+        "access_till_days": {
+          "type": "integer",
+          "from": "AccessTillDays"
+        },
+        "course_team_library": {
+          "type": "boolean",
+          "from": "CourseTeamLibrary"
+        }
+      }
+    },
+    {
+      "name": "teams",
+      "request": {
+        "path": "/teams",
+        "query": {
+          "source": "{{ vars.source }}",
+          "format": "json",
+          "limit": 1000,
+          "start": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "Id"
+        },
+        "name": {
+          "type": "string",
+          "from": "Name"
+        },
+        "team_code_for_bulk_import": {
+          "type": "string",
+          "from": "TeamCodeForBulkImport"
+        },
+        "parent_team_id": {
+          "type": "string",
+          "from": "ParentTeamId"
+        }
+      }
+    },
+    {
+      "name": "learning_paths",
+      "request": {
+        "path": "/learningpaths",
+        "query": {
+          "source": "{{ vars.source }}",
+          "format": "json",
+          "limit": 1000,
+          "start": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "Id"
+        },
+        "name": {
+          "type": "string",
+          "from": "Name"
+        },
+        "description": {
+          "type": "string",
+          "from": "Description"
+        },
+        "active": {
+          "type": "boolean",
+          "from": "Active"
+        },
+        "for_sale": {
+          "type": "boolean",
+          "from": "ForSale"
+        },
+        "original_id": {
+          "type": "integer",
+          "from": "OriginalId"
+        },
+        "price": {
+          "type": "number",
+          "from": "Price"
+        }
+      }
+    }
+  ]
+}

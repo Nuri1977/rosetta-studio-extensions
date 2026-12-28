@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-litmos",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Litmos",
+  "description": "A Litmos source for Rosetta Inlet: reads the users, courses, teams and learning paths of a Litmos account.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

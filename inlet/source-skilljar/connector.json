@@ -1,0 +1,170 @@
+{
+  "inlet": 1,
+  "type": "source-skilljar",
+  "displayName": "Skilljar",
+  "description": "Reads the users, courses, domains and published courses of a Skilljar organization.",
+  "icon": {
+    "badge": "SJ",
+    "color": "#e8543a"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-skilljar",
+  "spec": {
+    "type": "object",
+    "title": "Skilljar",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "A Skilljar API key: Organization settings → Integrations → API keys.",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Skilljar API key."
+    }
+  ],
+  "requester": {
+    "base": "https://api.skilljar.com/v1",
+    "auth": {
+      "type": "basic",
+      "username": "{{ vars.key }}",
+      "password": ""
+    },
+    "error": [
+      "{{ response.detail }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/domains/"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Skilljar refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Skilljar: {{ response.count }} domains."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "results",
+    "paginate": {
+      "type": "next_url",
+      "url": "{{ response.next }}"
+    },
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "users",
+      "request": {
+        "path": "/users/"
+      },
+      "columns": {
+        "id": "string",
+        "email": "string",
+        "username": "string",
+        "first_name": "string",
+        "last_name": "string",
+        "is_active": "boolean",
+        "sso_id": "string",
+        "domain": "string",
+        "groups": "json",
+        "custom_attributes": "json",
+        "date_joined": "timestamp"
+      }
+    },
+    {
+      "name": "courses",
+      "request": {
+        "path": "/courses/"
+      },
+      "columns": {
+        "id": "string",
+        "title": "string",
+        "short_description": "string",
+        "lesson_count": "integer",
+        "required_lesson_count": "integer",
+        "tags": "json"
+      }
+    },
+    {
+      "name": "domains",
+      "primaryKey": "name",
+      "request": {
+        "path": "/domains/"
+      },
+      "columns": {
+        "name": "string",
+        "display_name": "string",
+        "is_default": "boolean"
+      }
+    },
+    {
+      "name": "published_courses",
+      "request": {
+        "path": "/domains/{{ slice.parent.name }}/published-courses/"
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "domains"
+      },
+      "columns": {
+        "id": "string",
+        "domain": {
+          "type": "string",
+          "value": "{{ slice.parent.name }}"
+        },
+        "course_id": {
+          "type": "string",
+          "from": "course.id"
+        },
+        "course_title": {
+          "type": "string",
+          "from": "course.title"
+        },
+        "slug": "string",
+        "course_url": "string",
+        "hidden": "boolean",
+        "registration_required": "boolean",
+        "registration_starts_at": "timestamp",
+        "registration_ends_at": "timestamp",
+        "allow_self_service_reenroll": "boolean",
+        "unique_progress_per_enrollment": "boolean",
+        "require_all_prerequisites": "boolean",
+        "timezone": "string",
+        "offer_id": {
+          "type": "string",
+          "from": "offer.id"
+        },
+        "registration_open": {
+          "type": "boolean",
+          "from": "offer.registration_open"
+        },
+        "price_amount": {
+          "type": "number",
+          "from": "offer.price.amount"
+        },
+        "price_currency": {
+          "type": "string",
+          "from": "offer.price.currency_code"
+        }
+      }
+    }
+  ]
+}

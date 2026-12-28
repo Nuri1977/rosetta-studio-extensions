@@ -1,0 +1,137 @@
+{
+  "inlet": 1,
+  "type": "source-comeet",
+  "displayName": "Comeet",
+  "description": "Reads the open positions of a company's Comeet careers site.",
+  "icon": {
+    "badge": "CO",
+    "color": "#00b388"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-comeet",
+  "spec": {
+    "type": "object",
+    "title": "Comeet",
+    "required": [
+      "company_uid",
+      "token"
+    ],
+    "properties": {
+      "company_uid": {
+        "type": "string",
+        "title": "Company UID",
+        "description": "The company UID, from Comeet: Company settings → Careers website → Careers API.",
+        "order": 0
+      },
+      "token": {
+        "type": "string",
+        "title": "Careers API token",
+        "description": "The Careers API token shown beside the company UID.",
+        "secret": true,
+        "order": 1
+      },
+      "details": {
+        "type": "boolean",
+        "title": "Read descriptions",
+        "description": "Also read each position's description sections (HTML).",
+        "default": true,
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "uid": "{{ (config.company_uid ?? '') | trim }}",
+    "token": "{{ (config.token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.uid }}",
+      "message": "Fill in the Comeet company UID."
+    },
+    {
+      "when": "{{ not vars.uid | matches(\"^[A-Za-z0-9.]+$\") }}",
+      "message": "The company UID looks like 12.345 (letters, digits and dots)."
+    },
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste the Comeet Careers API token."
+    }
+  ],
+  "requester": {
+    "base": "https://www.comeet.co/careers-api/2.0/company/{{ vars.uid }}",
+    "auth": {
+      "type": "query",
+      "name": "token",
+      "value": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.error }}",
+      "{{ response.message }}",
+      "{{ response.detail }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/positions"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403,
+          404
+        ],
+        "message": "Comeet refused the company UID or token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Comeet: {{ response | length }} positions."
+  },
+  "defaults": {
+    "primaryKey": "uid",
+    "records": "",
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "positions",
+      "request": {
+        "path": "/positions",
+        "query": {
+          "details": "{{ if(config.details == false, 'false', 'true') }}"
+        }
+      },
+      "columns": {
+        "uid": "string",
+        "name": "string",
+        "department": "string",
+        "email": "string",
+        "employment_type": "string",
+        "experience_level": "string",
+        "workplace_type": "string",
+        "internal_use_custom_id": "string",
+        "company_name": "string",
+        "location_name": {
+          "type": "string",
+          "from": "location.name"
+        },
+        "location_city": {
+          "type": "string",
+          "from": "location.city"
+        },
+        "location_country": {
+          "type": "string",
+          "from": "location.country"
+        },
+        "location": "json",
+        "categories": "json",
+        "details": "json",
+        "url_comeet_hosted_page": "string",
+        "url_active_page": "string",
+        "position_url": "string",
+        "picture_url": "string",
+        "time_updated": "timestamp"
+      }
+    }
+  ]
+}
