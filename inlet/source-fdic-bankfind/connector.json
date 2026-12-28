@@ -1,0 +1,346 @@
+{
+  "inlet": 1,
+  "type": "source-fdic-bankfind",
+  "displayName": "FDIC BankFind",
+  "description": "Reads FDIC-insured banks, bank failures and bank branch offices from the US Federal Deposit Insurance Corporation's BankFind Suite API.",
+  "icon": {
+    "badge": "FDIC",
+    "color": "#003256"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-fdic-bankfind",
+  "spec": {
+    "type": "object",
+    "title": "FDIC BankFind",
+    "required": [],
+    "properties": {
+      "state": {
+        "type": "string",
+        "title": "State",
+        "description": "Optional. A two-letter state code, such as NY, to read only that state's banks, failures and branches. Empty reads the whole country.",
+        "order": 0
+      },
+      "active_only": {
+        "type": "boolean",
+        "title": "Active banks only",
+        "default": true,
+        "description": "Off also reads banks that have closed or merged (about 27,000 more).",
+        "order": 1
+      },
+      "read_locations": {
+        "type": "boolean",
+        "title": "Read branches",
+        "default": false,
+        "description": "On reads every branch office as well (about 75,000 for the whole country).",
+        "order": 2
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "secret": true,
+        "description": "Optional. A free key from api.fdic.gov raises the request limit.",
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "state": "{{ (config.state or '') | trim | upper }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.state and not (vars.state | matches('^[A-Z]{2}$')) }}",
+      "message": "The state is a two-letter code, such as NY."
+    }
+  ],
+  "requester": {
+    "base": "https://api.fdic.gov/banks",
+    "auth": {
+      "type": "query",
+      "name": "api_key",
+      "value": "{{ config.api_key or null }}"
+    },
+    "error": [
+      "{{ response.error.message }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/institutions",
+      "query": {
+        "limit": 1,
+        "fields": "CERT",
+        "format": "json"
+      }
+    },
+    "success": "Connected to FDIC BankFind ({{ response.meta.total }} institutions)."
+  },
+  "defaults": {
+    "records": "data",
+    "paginate": {
+      "type": "offset",
+      "size": 1000
+    }
+  },
+  "streams": [
+    {
+      "name": "institutions",
+      "primaryKey": "cert",
+      "request": {
+        "path": "/institutions",
+        "query": {
+          "filters": "{{ if(config.active_only == false, if(vars.state, concat('STALP:', vars.state), null), if(vars.state, concat('ACTIVE:1 AND STALP:', vars.state), 'ACTIVE:1')) }}",
+          "fields": "CERT,NAME,CITY,STALP,STNAME,ZIP,COUNTY,ACTIVE,BKCLASS,REGAGNT,FED_RSSD,ASSET,DEP,NETINC,REPDTE,ESTYMD,INSDATE,ENDEFYMD,OFFDOM,WEBADDR,DATEUPDT",
+          "sort_by": "CERT",
+          "sort_order": "ASC",
+          "limit": 1000,
+          "offset": "{{ page.offset }}",
+          "format": "json"
+        }
+      },
+      "columns": {
+        "cert": {
+          "type": "integer",
+          "from": "data.CERT"
+        },
+        "name": {
+          "type": "string",
+          "from": "data.NAME"
+        },
+        "city": {
+          "type": "string",
+          "from": "data.CITY"
+        },
+        "state": {
+          "type": "string",
+          "from": "data.STALP"
+        },
+        "state_name": {
+          "type": "string",
+          "from": "data.STNAME"
+        },
+        "zip": {
+          "type": "string",
+          "from": "data.ZIP"
+        },
+        "county": {
+          "type": "string",
+          "from": "data.COUNTY"
+        },
+        "active": {
+          "type": "integer",
+          "from": "data.ACTIVE"
+        },
+        "bank_class": {
+          "type": "string",
+          "from": "data.BKCLASS"
+        },
+        "regulator": {
+          "type": "string",
+          "from": "data.REGAGNT"
+        },
+        "fed_rssd": {
+          "type": "integer",
+          "from": "data.FED_RSSD"
+        },
+        "total_assets": {
+          "type": "number",
+          "from": "data.ASSET",
+          "description": "Total assets, in thousands of dollars"
+        },
+        "total_deposits": {
+          "type": "number",
+          "from": "data.DEP",
+          "description": "Total deposits, in thousands of dollars"
+        },
+        "net_income": {
+          "type": "number",
+          "from": "data.NETINC",
+          "description": "Net income, in thousands of dollars"
+        },
+        "report_date": {
+          "type": "string",
+          "from": "data.REPDTE",
+          "description": "A date as given by the API (text)"
+        },
+        "established": {
+          "type": "string",
+          "from": "data.ESTYMD",
+          "description": "A date as given by the API (text)"
+        },
+        "insured_since": {
+          "type": "string",
+          "from": "data.INSDATE",
+          "description": "A date as given by the API (text)"
+        },
+        "closed": {
+          "type": "string",
+          "from": "data.ENDEFYMD",
+          "description": "A date as given by the API (text)"
+        },
+        "domestic_offices": {
+          "type": "integer",
+          "from": "data.OFFDOM"
+        },
+        "web_address": {
+          "type": "string",
+          "from": "data.WEBADDR"
+        },
+        "updated": {
+          "type": "string",
+          "from": "data.DATEUPDT",
+          "description": "A date as given by the API (text)"
+        }
+      }
+    },
+    {
+      "name": "failures",
+      "primaryKey": "cert",
+      "request": {
+        "path": "/failures",
+        "query": {
+          "filters": "{{ if(vars.state, concat('PSTALP:', vars.state), null) }}",
+          "fields": "CERT,NAME,CITYST,PSTALP,FAILDATE,FAILYR,RESTYPE,RESTYPE1,SAVR,QBFASSET,QBFDEP,COST",
+          "sort_by": "CERT",
+          "sort_order": "ASC",
+          "limit": 1000,
+          "offset": "{{ page.offset }}",
+          "format": "json"
+        }
+      },
+      "columns": {
+        "cert": {
+          "type": "integer",
+          "from": "data.CERT"
+        },
+        "name": {
+          "type": "string",
+          "from": "data.NAME"
+        },
+        "city_state": {
+          "type": "string",
+          "from": "data.CITYST"
+        },
+        "state": {
+          "type": "string",
+          "from": "data.PSTALP"
+        },
+        "fail_date": {
+          "type": "string",
+          "from": "data.FAILDATE",
+          "description": "A date as given by the API (text)"
+        },
+        "fail_year": {
+          "type": "integer",
+          "from": "data.FAILYR"
+        },
+        "resolution": {
+          "type": "string",
+          "from": "data.RESTYPE"
+        },
+        "transaction_type": {
+          "type": "string",
+          "from": "data.RESTYPE1"
+        },
+        "insurance_fund": {
+          "type": "string",
+          "from": "data.SAVR"
+        },
+        "total_assets": {
+          "type": "number",
+          "from": "data.QBFASSET",
+          "description": "Total assets at failure, in thousands of dollars"
+        },
+        "total_deposits": {
+          "type": "number",
+          "from": "data.QBFDEP",
+          "description": "Total deposits at failure, in thousands of dollars"
+        },
+        "estimated_loss": {
+          "type": "number",
+          "from": "data.COST",
+          "description": "Estimated loss to the fund, in thousands of dollars"
+        }
+      }
+    },
+    {
+      "name": "locations",
+      "primaryKey": "uninum",
+      "enabled": "{{ config.read_locations == true }}",
+      "request": {
+        "path": "/locations",
+        "query": {
+          "filters": "{{ if(vars.state, concat('STALP:', vars.state), null) }}",
+          "fields": "UNINUM,CERT,NAME,OFFNAME,OFFNUM,MAINOFF,SERVTYPE,ADDRESS,CITY,STALP,ZIP,COUNTY,ESTYMD,LATITUDE,LONGITUDE",
+          "sort_by": "UNINUM",
+          "sort_order": "ASC",
+          "limit": 1000,
+          "offset": "{{ page.offset }}",
+          "format": "json"
+        }
+      },
+      "columns": {
+        "uninum": {
+          "type": "integer",
+          "from": "data.UNINUM"
+        },
+        "cert": {
+          "type": "integer",
+          "from": "data.CERT"
+        },
+        "bank_name": {
+          "type": "string",
+          "from": "data.NAME"
+        },
+        "office_name": {
+          "type": "string",
+          "from": "data.OFFNAME"
+        },
+        "office_number": {
+          "type": "integer",
+          "from": "data.OFFNUM"
+        },
+        "main_office": {
+          "type": "integer",
+          "from": "data.MAINOFF"
+        },
+        "service_type": {
+          "type": "integer",
+          "from": "data.SERVTYPE"
+        },
+        "address": {
+          "type": "string",
+          "from": "data.ADDRESS"
+        },
+        "city": {
+          "type": "string",
+          "from": "data.CITY"
+        },
+        "state": {
+          "type": "string",
+          "from": "data.STALP"
+        },
+        "zip": {
+          "type": "string",
+          "from": "data.ZIP"
+        },
+        "county": {
+          "type": "string",
+          "from": "data.COUNTY"
+        },
+        "established": {
+          "type": "string",
+          "from": "data.ESTYMD",
+          "description": "A date as given by the API (text)"
+        },
+        "latitude": {
+          "type": "number",
+          "from": "data.LATITUDE"
+        },
+        "longitude": {
+          "type": "number",
+          "from": "data.LONGITUDE"
+        }
+      }
+    }
+  ]
+}
