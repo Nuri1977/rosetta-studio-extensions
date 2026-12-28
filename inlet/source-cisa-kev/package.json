@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-cisa-kev",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: CISA KEV",
+  "description": "A CISA KEV source for Rosetta Inlet: reads the Known Exploited Vulnerabilities catalog from CISA's public JSON feed.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
