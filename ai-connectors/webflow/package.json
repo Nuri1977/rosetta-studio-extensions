@@ -1,0 +1,20 @@
+{
+  "name": "webflow",
+  "publisher": "rosetta-studio",
+  "displayName": "Webflow",
+  "description": "Lets the AI assistant work in Webflow: read and change Webflow sites, pages, styles and CMS content, through Webflow's official MCP server. Asks before each change, except in Autopilot. Signs in with your browser.",
+  "category": "ai-connector",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.ai-connectors"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
