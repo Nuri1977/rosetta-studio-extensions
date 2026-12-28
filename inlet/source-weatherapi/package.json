@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-weatherapi",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: WeatherAPI.com",
+  "description": "A WeatherAPI.com source for Rosetta Inlet: reads current weather, daily forecasts and hourly weather history for the places you name.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
