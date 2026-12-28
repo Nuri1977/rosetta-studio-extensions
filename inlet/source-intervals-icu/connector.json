@@ -1,0 +1,229 @@
+{
+  "inlet": 1,
+  "type": "source-intervals-icu",
+  "displayName": "intervals.icu",
+  "description": "Reads the activities, wellness days and calendar events of an intervals.icu athlete.",
+  "icon": {
+    "badge": "IC",
+    "color": "#1e88e5"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-intervals-icu",
+  "spec": {
+    "type": "object",
+    "title": "intervals.icu",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "Your intervals.icu API key: Settings → Developer Settings → API key.",
+        "secret": true,
+        "order": 0
+      },
+      "athlete_id": {
+        "type": "string",
+        "title": "Athlete ID",
+        "description": "The athlete to read, like i12345 (shown under Developer Settings). 0 means the athlete the key belongs to.",
+        "default": "0",
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read activities, wellness and events from this day on (YYYY-MM-DD). Empty for the last two years.",
+        "format": "date",
+        "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "athlete": "{{ (config.athlete_id ?? '') | trim | default('0') }}",
+    "from": "{{ config.start_date or (now | minus_days(730) | date) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste your intervals.icu API key (Settings → Developer Settings)."
+    }
+  ],
+  "requester": {
+    "base": "https://intervals.icu/api/v1/athlete/{{ vars.athlete }}",
+    "auth": {
+      "type": "basic",
+      "username": "API_KEY",
+      "password": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.error }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": ""
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "intervals.icu refused the API key ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 404,
+        "message": "intervals.icu has no athlete {{ vars.athlete }}."
+      }
+    ],
+    "success": "Signed in to intervals.icu: athlete {{ response.name ?? response.id }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "",
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "activities",
+      "slices": {
+        "type": "time_windows",
+        "from": "{{ start }}",
+        "to": "{{ now }}",
+        "step": "90d"
+      },
+      "request": {
+        "path": "/activities",
+        "query": {
+          "oldest": "{{ slice.start | date }}",
+          "newest": "{{ slice.end | date }}"
+        }
+      },
+      "incremental": {
+        "cursor": "start_date",
+        "start": "{{ vars.from }}"
+      },
+      "columns": {
+        "id": "string",
+        "start_date": "timestamp",
+        "start_date_local": "string",
+        "type": "string",
+        "name": "string",
+        "description": "string",
+        "distance": "number",
+        "moving_time": "integer",
+        "elapsed_time": "integer",
+        "total_elevation_gain": "number",
+        "average_speed": "number",
+        "max_speed": "number",
+        "average_heartrate": "number",
+        "max_heartrate": "number",
+        "average_cadence": "number",
+        "icu_average_watts": "number",
+        "icu_training_load": "number",
+        "icu_intensity": "number",
+        "calories": "number",
+        "trainer": "boolean",
+        "commute": "boolean",
+        "device_name": "string",
+        "source": "string"
+      }
+    },
+    {
+      "name": "wellness",
+      "slices": {
+        "type": "time_windows",
+        "from": "{{ start }}",
+        "to": "{{ now }}",
+        "step": "90d"
+      },
+      "request": {
+        "path": "/wellness",
+        "query": {
+          "oldest": "{{ slice.start | date }}",
+          "newest": "{{ slice.end | date }}"
+        }
+      },
+      "incremental": {
+        "cursor": "date",
+        "start": "{{ vars.from }}",
+        "lookback": "7d"
+      },
+      "columns": {
+        "id": "string",
+        "date": {
+          "type": "date",
+          "value": "{{ record.id }}"
+        },
+        "ctl": "number",
+        "atl": "number",
+        "ramp_rate": {
+          "type": "number",
+          "from": "rampRate"
+        },
+        "ctl_load": {
+          "type": "number",
+          "from": "ctlLoad"
+        },
+        "atl_load": {
+          "type": "number",
+          "from": "atlLoad"
+        },
+        "weight": "number",
+        "resting_hr": {
+          "type": "integer",
+          "from": "restingHR"
+        },
+        "hrv": "number",
+        "hrv_sdnn": {
+          "type": "number",
+          "from": "hrvSDNN"
+        },
+        "sleep_secs": {
+          "type": "integer",
+          "from": "sleepSecs"
+        },
+        "sleep_score": {
+          "type": "number",
+          "from": "sleepScore"
+        },
+        "sleep_quality": {
+          "type": "integer",
+          "from": "sleepQuality"
+        },
+        "steps": "integer",
+        "soreness": "integer",
+        "fatigue": "integer",
+        "stress": "integer",
+        "mood": "integer",
+        "motivation": "integer",
+        "updated": "timestamp"
+      }
+    },
+    {
+      "name": "events",
+      "request": {
+        "path": "/events",
+        "query": {
+          "oldest": "{{ vars.from }}",
+          "newest": "{{ now | plus_days(365) | date }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "start_date_local": "string",
+        "end_date_local": "string",
+        "category": "string",
+        "name": "string",
+        "description": "string",
+        "type": "string",
+        "moving_time": "integer",
+        "distance": "number",
+        "icu_training_load": "number"
+      }
+    }
+  ]
+}

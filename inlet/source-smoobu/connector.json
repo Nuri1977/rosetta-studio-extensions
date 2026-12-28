@@ -1,0 +1,265 @@
+{
+  "inlet": 1,
+  "type": "source-smoobu",
+  "displayName": "Smoobu",
+  "description": "Reads the apartments and reservations of a Smoobu account.",
+  "icon": {
+    "badge": "SM",
+    "color": "#1d5d90"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-smoobu",
+  "spec": {
+    "type": "object",
+    "title": "Smoobu",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "A Smoobu API key: Settings → Advanced → API keys.",
+        "secret": true,
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read reservations changed on or after this day (YYYY-MM-DD). Empty for all of them.",
+        "format": "date",
+        "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Smoobu API key (Settings → Advanced → API keys)."
+    }
+  ],
+  "requester": {
+    "base": "https://login.smoobu.com",
+    "auth": {
+      "type": "header",
+      "name": "Api-Key",
+      "value": "{{ vars.key }}"
+    },
+    "headers": {
+      "Cache-Control": "no-cache"
+    },
+    "error": [
+      "{{ response.detail }}",
+      "{{ response.title }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/api/me"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Smoobu refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to Smoobu as {{ response.email }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "apartments",
+      "records": "apartments",
+      "request": {
+        "path": "/api/apartments"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string"
+      }
+    },
+    {
+      "name": "apartment_details",
+      "records": "",
+      "slices": {
+        "type": "parent",
+        "stream": "apartments"
+      },
+      "request": {
+        "path": "/api/apartments/{{ slice.parent.id }}"
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "value": "{{ slice.parent.id }}"
+        },
+        "name": {
+          "type": "string",
+          "value": "{{ slice.parent.name }}"
+        },
+        "street": {
+          "type": "string",
+          "from": "location.street"
+        },
+        "zip": {
+          "type": "string",
+          "from": "location.zip"
+        },
+        "city": {
+          "type": "string",
+          "from": "location.city"
+        },
+        "country": {
+          "type": "string",
+          "from": "location.country"
+        },
+        "latitude": {
+          "type": "number",
+          "from": "location.latitude"
+        },
+        "longitude": {
+          "type": "number",
+          "from": "location.longitude"
+        },
+        "time_zone": {
+          "type": "string",
+          "from": "timeZone"
+        },
+        "max_occupancy": {
+          "type": "integer",
+          "from": "rooms.maxOccupancy"
+        },
+        "bedrooms": {
+          "type": "integer",
+          "from": "rooms.bedrooms"
+        },
+        "bathrooms": {
+          "type": "number",
+          "from": "rooms.bathrooms"
+        },
+        "equipments": "json",
+        "currency": "string",
+        "price_minimal": {
+          "type": "number",
+          "from": "price.minimal"
+        },
+        "price_maximal": {
+          "type": "number",
+          "from": "price.maximal"
+        },
+        "type_name": {
+          "type": "string",
+          "from": "type.name"
+        }
+      }
+    },
+    {
+      "name": "reservations",
+      "records": "bookings",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "startAt": 1,
+        "stop": "{{ response.page >= response.page_count }}"
+      },
+      "request": {
+        "path": "/api/reservations",
+        "query": {
+          "page": "{{ page.number }}",
+          "pageSize": 100,
+          "showCancellation": true,
+          "modifiedFrom": "{{ start | date }}"
+        }
+      },
+      "incremental": {
+        "cursor": "modified_at",
+        "start": "{{ config.start_date or '2000-01-01' }}",
+        "filter": true
+      },
+      "columns": {
+        "id": "integer",
+        "type": "string",
+        "arrival": "date",
+        "departure": "date",
+        "modified_at": {
+          "type": "timestamp",
+          "from": "modifiedAt"
+        },
+        "apartment_id": {
+          "type": "integer",
+          "from": "apartment.id"
+        },
+        "apartment_name": {
+          "type": "string",
+          "from": "apartment.name"
+        },
+        "channel_id": {
+          "type": "integer",
+          "from": "channel.id"
+        },
+        "channel_name": {
+          "type": "string",
+          "from": "channel.name"
+        },
+        "email": "string",
+        "phone": "string",
+        "adults": "integer",
+        "children": "integer",
+        "notice": "string",
+        "price": "number",
+        "prepayment": "number",
+        "deposit": "number",
+        "language": "string",
+        "guest_id": {
+          "type": "integer",
+          "from": "guestId"
+        },
+        "reference_id": {
+          "type": "string",
+          "value": "{{ record['reference-id'] ?? null }}"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "value": "{{ record['created-at'] ?? null }}"
+        },
+        "guest_name": {
+          "type": "string",
+          "value": "{{ record['guest-name'] ?? null }}"
+        },
+        "check_in": {
+          "type": "string",
+          "value": "{{ record['check-in'] ?? null }}"
+        },
+        "check_out": {
+          "type": "string",
+          "value": "{{ record['check-out'] ?? null }}"
+        },
+        "price_paid": {
+          "type": "string",
+          "value": "{{ record['price-paid'] ?? null }}"
+        },
+        "prepayment_paid": {
+          "type": "string",
+          "value": "{{ record['prepayment-paid'] ?? null }}"
+        },
+        "deposit_paid": {
+          "type": "string",
+          "value": "{{ record['deposit-paid'] ?? null }}"
+        },
+        "is_blocked_booking": {
+          "type": "boolean",
+          "value": "{{ record['is-blocked-booking'] ?? null }}"
+        }
+      }
+    }
+  ]
+}

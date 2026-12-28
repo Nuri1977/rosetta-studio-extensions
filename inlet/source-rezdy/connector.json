@@ -1,0 +1,279 @@
+{
+  "inlet": 1,
+  "type": "source-rezdy",
+  "displayName": "Rezdy",
+  "description": "Reads the products, bookings and categories of a Rezdy supplier account.",
+  "icon": {
+    "badge": "RZ",
+    "color": "#e2412c"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-rezdy",
+  "spec": {
+    "type": "object",
+    "title": "Rezdy",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "A Rezdy API key: Integrations → Rezdy API → Request key (Rezdy approves it).",
+        "secret": true,
+        "order": 0
+      },
+      "environment": {
+        "type": "string",
+        "title": "Environment",
+        "description": "production (api.rezdy.com) or staging (api.rezdy-staging.com).",
+        "enum": [
+          "production",
+          "staging"
+        ],
+        "default": "production",
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read bookings changed on or after this day (YYYY-MM-DD). Empty for all of them.",
+        "format": "date",
+        "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "base": "{{ if(config.environment == 'staging', 'https://api.rezdy-staging.com/v1', 'https://api.rezdy.com/v1') }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Rezdy API key (Integrations → Rezdy API)."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}",
+    "auth": {
+      "type": "query",
+      "name": "apiKey",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.requestStatus.error.errorMessage }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/products",
+      "query": {
+        "limit": 1,
+        "offset": 0
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Rezdy refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "fail": [
+      {
+        "when": "{{ response.requestStatus.success == false }}",
+        "message": "Rezdy answered with an error: {{ response.requestStatus.error.errorMessage ?? 'unknown' }}."
+      }
+    ],
+    "success": "Connected to Rezdy."
+  },
+  "defaults": {
+    "dedupe": true,
+    "paginate": {
+      "type": "offset",
+      "size": 100
+    }
+  },
+  "streams": [
+    {
+      "name": "products",
+      "records": "products",
+      "primaryKey": "product_code",
+      "request": {
+        "path": "/products",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "product_code": {
+          "type": "string",
+          "from": "productCode"
+        },
+        "name": "string",
+        "short_description": {
+          "type": "string",
+          "from": "shortDescription"
+        },
+        "product_type": {
+          "type": "string",
+          "from": "productType"
+        },
+        "internal_code": {
+          "type": "string",
+          "from": "internalCode"
+        },
+        "supplier_id": {
+          "type": "integer",
+          "from": "supplierId"
+        },
+        "supplier_name": {
+          "type": "string",
+          "from": "supplierName"
+        },
+        "timezone": "string",
+        "advertised_price": {
+          "type": "number",
+          "from": "advertisedPrice"
+        },
+        "currency": "string",
+        "duration_minutes": {
+          "type": "integer",
+          "from": "durationMinutes"
+        },
+        "booking_mode": {
+          "type": "string",
+          "from": "bookingMode"
+        },
+        "confirm_mode": {
+          "type": "string",
+          "from": "confirmMode"
+        },
+        "quantity_required_min": {
+          "type": "integer",
+          "from": "quantityRequiredMin"
+        },
+        "quantity_required_max": {
+          "type": "integer",
+          "from": "quantityRequiredMax"
+        },
+        "price_options": {
+          "type": "json",
+          "from": "priceOptions"
+        },
+        "location_address": {
+          "type": "json",
+          "from": "locationAddress"
+        }
+      }
+    },
+    {
+      "name": "bookings",
+      "records": "bookings",
+      "primaryKey": "order_number",
+      "request": {
+        "path": "/bookings",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}",
+          "updatedSince": "{{ start | iso | replace('.000', '') }}"
+        }
+      },
+      "incremental": {
+        "cursor": "date_updated",
+        "start": "{{ config.start_date or '2000-01-01' }}"
+      },
+      "columns": {
+        "order_number": {
+          "type": "string",
+          "from": "orderNumber"
+        },
+        "status": "string",
+        "supplier_id": {
+          "type": "integer",
+          "from": "supplierId"
+        },
+        "supplier_name": {
+          "type": "string",
+          "from": "supplierName"
+        },
+        "customer_id": {
+          "type": "integer",
+          "from": "customer.id"
+        },
+        "customer_first_name": {
+          "type": "string",
+          "from": "customer.firstName"
+        },
+        "customer_last_name": {
+          "type": "string",
+          "from": "customer.lastName"
+        },
+        "customer_email": {
+          "type": "string",
+          "from": "customer.email"
+        },
+        "items": "json",
+        "total_amount": {
+          "type": "number",
+          "from": "totalAmount"
+        },
+        "total_currency": {
+          "type": "string",
+          "from": "totalCurrency"
+        },
+        "total_paid": {
+          "type": "number",
+          "from": "totalPaid"
+        },
+        "total_due": {
+          "type": "number",
+          "from": "totalDue"
+        },
+        "source": "string",
+        "source_channel": {
+          "type": "string",
+          "from": "sourceChannel"
+        },
+        "comments": "string",
+        "payments": "json",
+        "date_created": {
+          "type": "timestamp",
+          "from": "dateCreated"
+        },
+        "date_confirmed": {
+          "type": "timestamp",
+          "from": "dateConfirmed"
+        },
+        "date_updated": {
+          "type": "timestamp",
+          "from": "dateUpdated"
+        }
+      }
+    },
+    {
+      "name": "categories",
+      "records": "categories",
+      "primaryKey": "id",
+      "request": {
+        "path": "/categories",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "is_visible": {
+          "type": "boolean",
+          "from": "isVisible"
+        },
+        "image": "json"
+      }
+    }
+  ]
+}

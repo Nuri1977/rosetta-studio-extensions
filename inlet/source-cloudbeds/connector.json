@@ -1,0 +1,266 @@
+{
+  "inlet": 1,
+  "type": "source-cloudbeds",
+  "displayName": "Cloudbeds",
+  "description": "Reads the properties, room types and reservations of a Cloudbeds account.",
+  "icon": {
+    "badge": "CB",
+    "color": "#2f6fea"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-cloudbeds",
+  "spec": {
+    "type": "object",
+    "title": "Cloudbeds",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "A Cloudbeds API key: Account → Apps & Marketplace → API credentials (with read scopes for hotel, room and reservation).",
+        "secret": true,
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read reservations changed on or after this day (YYYY-MM-DD). Empty for all of them.",
+        "format": "date",
+        "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Cloudbeds API key (Apps & Marketplace → API credentials)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.cloudbeds.com/api/v1.2",
+    "auth": {
+      "type": "header",
+      "name": "x-api-key",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/getHotels",
+      "query": {
+        "pageNumber": 1,
+        "pageSize": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Cloudbeds refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "fail": [
+      {
+        "when": "{{ response.success == false }}",
+        "message": "Cloudbeds answered with an error: {{ response.message ?? 'unknown' }}."
+      }
+    ],
+    "success": "Connected to Cloudbeds: {{ response.total ?? response.count ?? 0 }} properties."
+  },
+  "defaults": {
+    "records": "data",
+    "dedupe": true,
+    "paginate": {
+      "type": "page_number",
+      "size": 100,
+      "startAt": 1
+    }
+  },
+  "streams": [
+    {
+      "name": "properties",
+      "primaryKey": "property_id",
+      "request": {
+        "path": "/getHotels",
+        "query": {
+          "pageNumber": "{{ page.number }}",
+          "pageSize": 100
+        }
+      },
+      "columns": {
+        "property_id": {
+          "type": "string",
+          "from": "propertyID"
+        },
+        "property_name": {
+          "type": "string",
+          "from": "propertyName"
+        },
+        "property_description": {
+          "type": "string",
+          "from": "propertyDescription"
+        },
+        "property_timezone": {
+          "type": "string",
+          "from": "propertyTimezone"
+        },
+        "currency_code": {
+          "type": "string",
+          "from": "propertyCurrency.currencyCode"
+        },
+        "property_image": {
+          "type": "json",
+          "from": "propertyImage"
+        }
+      }
+    },
+    {
+      "name": "room_types",
+      "primaryKey": "room_type_id",
+      "slices": {
+        "type": "parent",
+        "stream": "properties"
+      },
+      "request": {
+        "path": "/getRoomTypes",
+        "query": {
+          "propertyIDs": "{{ slice.parent.property_id }}",
+          "pageNumber": "{{ page.number }}",
+          "pageSize": 100
+        }
+      },
+      "columns": {
+        "room_type_id": {
+          "type": "string",
+          "from": "roomTypeID"
+        },
+        "property_id": {
+          "type": "string",
+          "value": "{{ record.propertyID ?? slice.parent.property_id }}"
+        },
+        "room_type_name": {
+          "type": "string",
+          "from": "roomTypeName"
+        },
+        "room_type_name_short": {
+          "type": "string",
+          "from": "roomTypeNameShort"
+        },
+        "room_type_description": {
+          "type": "string",
+          "from": "roomTypeDescription"
+        },
+        "is_private": {
+          "type": "boolean",
+          "from": "isPrivate"
+        },
+        "max_guests": {
+          "type": "integer",
+          "from": "maxGuests"
+        },
+        "adults_included": {
+          "type": "integer",
+          "from": "adultsIncluded"
+        },
+        "children_included": {
+          "type": "integer",
+          "from": "childrenIncluded"
+        },
+        "room_type_units": {
+          "type": "integer",
+          "from": "roomTypeUnits"
+        },
+        "room_type_features": {
+          "type": "json",
+          "from": "roomTypeFeatures"
+        }
+      }
+    },
+    {
+      "name": "reservations",
+      "primaryKey": "reservation_id",
+      "slices": {
+        "type": "parent",
+        "stream": "properties"
+      },
+      "request": {
+        "path": "/getReservations",
+        "query": {
+          "propertyID": "{{ slice.parent.property_id }}",
+          "pageNumber": "{{ page.number }}",
+          "pageSize": 100,
+          "sortByRecent": false,
+          "modifiedFrom": "{{ start | iso | replace('T', ' ') | before('.') }}"
+        }
+      },
+      "incremental": {
+        "cursor": "date_modified",
+        "start": "{{ config.start_date or '2000-01-01' }}"
+      },
+      "columns": {
+        "reservation_id": {
+          "type": "string",
+          "from": "reservationID"
+        },
+        "property_id": {
+          "type": "string",
+          "value": "{{ record.propertyID ?? slice.parent.property_id }}"
+        },
+        "date_created": {
+          "type": "timestamp",
+          "from": "dateCreated"
+        },
+        "date_modified": {
+          "type": "timestamp",
+          "from": "dateModified"
+        },
+        "status": "string",
+        "guest_id": {
+          "type": "string",
+          "from": "guestID"
+        },
+        "guest_name": {
+          "type": "string",
+          "from": "guestName"
+        },
+        "start_date": {
+          "type": "date",
+          "from": "startDate"
+        },
+        "end_date": {
+          "type": "date",
+          "from": "endDate"
+        },
+        "adults": "integer",
+        "children": "integer",
+        "balance": "number",
+        "source_name": {
+          "type": "string",
+          "from": "sourceName"
+        },
+        "source_id": {
+          "type": "string",
+          "from": "sourceID"
+        },
+        "third_party_identifier": {
+          "type": "string",
+          "from": "thirdPartyIdentifier"
+        },
+        "allotment_block_code": {
+          "type": "string",
+          "from": "allotmentBlockCode"
+        }
+      }
+    }
+  ]
+}

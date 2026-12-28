@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-hostaway",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Hostaway",
+  "description": "A Hostaway source for Rosetta Inlet: reads the listings, reservations and conversations of a Hostaway account.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

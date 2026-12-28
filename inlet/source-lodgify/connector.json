@@ -1,0 +1,198 @@
+{
+  "inlet": 1,
+  "type": "source-lodgify",
+  "displayName": "Lodgify",
+  "description": "Reads the properties, room types and bookings of a Lodgify account.",
+  "icon": {
+    "badge": "LG",
+    "color": "#00a5a8"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-lodgify",
+  "spec": {
+    "type": "object",
+    "title": "Lodgify",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "A Lodgify public API key: Settings → Public API → Generate API key.",
+        "secret": true,
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read bookings changed on or after this day (YYYY-MM-DD). Empty for all of them.",
+        "format": "date",
+        "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Lodgify API key (Settings → Public API)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.lodgify.com",
+    "auth": {
+      "type": "header",
+      "name": "X-ApiKey",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.Message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/v2/properties",
+      "query": {
+        "page": 1,
+        "size": 1,
+        "includeCount": true
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Lodgify refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Lodgify: {{ response.count ?? 0 }} properties."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "items",
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "properties",
+      "paginate": {
+        "type": "page_number",
+        "size": 50,
+        "startAt": 1
+      },
+      "request": {
+        "path": "/v2/properties",
+        "query": {
+          "page": "{{ page.number }}",
+          "size": 50,
+          "includeCount": false
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "description": "string",
+        "latitude": "number",
+        "longitude": "number",
+        "address": "string",
+        "zip": "string",
+        "city": "string",
+        "country": "string",
+        "image_url": "string",
+        "has_addons": "boolean",
+        "rating": "number",
+        "price_unit_in_days": "integer",
+        "min_price": "number",
+        "max_price": "number",
+        "currency_code": "string",
+        "is_active": "boolean",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "rooms",
+      "records": "",
+      "slices": {
+        "type": "parent",
+        "stream": "properties"
+      },
+      "request": {
+        "path": "/v2/properties/{{ slice.parent.id }}/rooms"
+      },
+      "columns": {
+        "id": "integer",
+        "property_id": {
+          "type": "integer",
+          "value": "{{ slice.parent.id }}"
+        },
+        "name": "string",
+        "image_url": "string",
+        "max_people": "integer"
+      }
+    },
+    {
+      "name": "bookings",
+      "paginate": {
+        "type": "page_number",
+        "size": 50,
+        "startAt": 1
+      },
+      "request": {
+        "path": "/v2/reservations/bookings",
+        "query": {
+          "page": "{{ page.number }}",
+          "size": 50,
+          "includeCount": false,
+          "stayFilter": "All",
+          "updatedSince": "{{ start | iso }}"
+        }
+      },
+      "incremental": {
+        "cursor": "updated_at",
+        "start": "{{ config.start_date or '2000-01-01' }}"
+      },
+      "columns": {
+        "id": "integer",
+        "arrival": "date",
+        "departure": "date",
+        "property_id": "integer",
+        "status": "string",
+        "source": "string",
+        "source_text": "string",
+        "is_deleted": "boolean",
+        "language": "string",
+        "guest_id": {
+          "type": "string",
+          "from": "guest.id"
+        },
+        "guest_name": {
+          "type": "string",
+          "from": "guest.name"
+        },
+        "guest_email": {
+          "type": "string",
+          "from": "guest.email"
+        },
+        "guest_country_code": {
+          "type": "string",
+          "from": "guest.country_code"
+        },
+        "rooms": "json",
+        "currency_code": "string",
+        "total_amount": "number",
+        "amount_paid": "number",
+        "amount_due": "number",
+        "created_at": "timestamp",
+        "updated_at": "timestamp",
+        "canceled_at": "timestamp"
+      }
+    }
+  ]
+}
