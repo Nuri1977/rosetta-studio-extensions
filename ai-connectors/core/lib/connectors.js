@@ -48,6 +48,14 @@ const validateDefinition = (def) => {
     if (!server.url) problems.push('"signIn" is only for a hosted server ("server.url")');
     if (!JSON.stringify(server.headers || {}).includes('{token}')) problems.push('"signIn" needs "{token}" in "server.headers"');
   }
+  if (def.signIn && typeof def.signIn === 'object') {
+    const { clientId, clientSecret, scopes, tokenUrl, authorizeUrl, deviceUrl } = def.signIn;
+    if (!clientId) problems.push('"signIn.clientId" is missing');
+    if (!Array.isArray(scopes)) problems.push('"signIn.scopes" must be a list');
+    if (!tokenUrl || !(authorizeUrl || deviceUrl)) problems.push('"signIn" needs a "tokenUrl", and an "authorizeUrl" or a "deviceUrl"');
+    for (const address of [tokenUrl, authorizeUrl, deviceUrl]) if (address && !/^https:\/\/[^{}]+$/.test(address)) problems.push(`"signIn" has an address that is not https: ${address}`);
+    if (clientSecret && !(def.settings || []).some((field) => field.type === 'secret' && clientSecret === `{${field.key}}`)) problems.push('"signIn.clientSecret" must be a setting of the type "secret"');
+  }
   for (const field of def.settings || []) {
     if (!/^[a-zA-Z][a-zA-Z0-9]*$/.test(String(field.key || ''))) problems.push(`a setting has a bad key: ${field.key}`);
     if (keys.has(field.key)) problems.push(`the setting "${field.key}" is listed twice`);
@@ -58,10 +66,10 @@ const validateDefinition = (def) => {
   for (const field of def.settings || []) {
     if (field.type === 'secret' && JSON.stringify(server.args || []).includes(`{${field.key}}`)) problems.push(`the secret "${field.key}" may not be in "args"; use "env" or "headers"`);
   }
-  const used = JSON.stringify([server.args || [], server.env || {}, server.headers || {}]).match(/\{([a-zA-Z][a-zA-Z0-9]*)\}/g) || [];
+  const used = JSON.stringify([server.args || [], server.env || {}, server.headers || {}, def.signIn || {}]).match(/\{([a-zA-Z][a-zA-Z0-9]*)\}/g) || [];
   for (const token of used) {
     const key = token.slice(1, -1);
-    if (!keys.has(key) && !(def.signIn && key === 'token')) problems.push(`"${token}" is used in the server but is not a setting`);
+    if (!keys.has(key) && !(def.signIn && key === 'token')) problems.push(`"${token}" is used but is not a setting`);
   }
   return problems;
 };
@@ -137,7 +145,7 @@ const buildServerEntry = (def, values, { baseDir, execPath }) => {
 // mcp: { addServer(id, entry) -> Disposable, setServerCommand(id, resolve) -> Disposable }
 // secrets: { get(id, key), set(id, key, value), remove(id, key) }
 // approvals: (id) -> Promise of what bridge.js needs to ask before a change: { approvals: address, key }
-// signIn: { start({ url }) -> Promise of { done, cancel }, renew(signIn), runsOut(signIn) }, see signin.js
+// signIn: { start({ url, own }) -> Promise of { done, cancel, code }, renew(signIn, { clientSecret }), runsOut(signIn) }, see signin.js
 // check: (server) -> Promise that fails when a hosted server refuses the settings
 const createConnectors = ({ storagePath, mcp, secrets, execPath, approvals = async () => ({}), signIn = null, check = async () => {}, log = console }) => {
   const settingsFile = path.join(storagePath, 'settings.json');
@@ -175,6 +183,13 @@ const createConnectors = ({ storagePath, mcp, secrets, execPath, approvals = asy
     save(id, { ...savedFor(id), signIn: null });
   };
 
+  // What signin.js needs where the user signs in with an app of their own.
+  const ownClient = (def, values) => {
+    if (typeof def.signIn !== 'object') return null;
+    const { clientId, clientSecret } = expandEnv({ clientId: def.signIn.clientId, clientSecret: def.signIn.clientSecret || '' }, values);
+    return { ...def.signIn, clientId: clientId.trim(), clientSecret };
+  };
+
   // One at a time for each connector: a server retires the refresh token once
   // it is used, so a second renewal with the same one would end the sign-in.
   const renewals = new Map();
@@ -185,12 +200,13 @@ const createConnectors = ({ storagePath, mcp, secrets, execPath, approvals = asy
         const record = savedFor(id);
         const refresh = await secrets.get(id, REFRESH);
         try {
-          const renewed = await signIn.renew({ ...record.signIn, refresh: refresh === '-' ? '' : refresh });
+          const own = ownClient(item.def, await valuesWithSecrets(item)) || {};
+          const renewed = await signIn.renew({ ...record.signIn, refresh: refresh === '-' ? '' : refresh }, own);
           // Signed out, or signed in again, in the meantime.
-          if ((savedFor(id).signIn || {}).clientId === record.signIn.clientId) await keepSignIn(id, renewed);
+          if ((savedFor(id).signIn || {}).session === record.signIn.session) await keepSignIn(id, renewed);
         } catch (error) {
           if (!error.over) throw error;
-          if ((savedFor(id).signIn || {}).clientId === record.signIn.clientId) await dropSignIn(id);
+          if ((savedFor(id).signIn || {}).session === record.signIn.session) await dropSignIn(id);
           throw new Error(`Sign in to ${name} again under Settings > AI connectors`);
         }
       };
@@ -322,7 +338,9 @@ const createConnectors = ({ storagePath, mcp, secrets, execPath, approvals = asy
       const turn = { cancelled: false, cancel() { this.cancelled = true; if (this.started) this.started.cancel(); } };
       waiting.set(id, turn);
       try {
-        turn.started = await signIn.start({ url: item.def.server.url });
+        const own = ownClient(item.def, await valuesWithSecrets(item));
+        if (own && (!own.clientId || (item.def.signIn.clientSecret && !own.clientSecret))) throw new Error(`Fill in the client ID${item.def.signIn.clientSecret ? ' and the client secret' : ''} first`);
+        turn.started = await signIn.start({ url: item.def.server.url, own });
         if (turn.cancelled) turn.started.cancel();
         const result = await turn.started.done;
         await check(hosted(item.def, { ...(await valuesWithSecrets(item)), token: result.token }));
@@ -334,6 +352,10 @@ const createConnectors = ({ storagePath, mcp, secrets, execPath, approvals = asy
       } finally {
         if (waiting.get(id) === turn) waiting.delete(id);
       }
+    },
+    // The code to type in the browser, where the sign-in works that way.
+    signInCode(id) {
+      return waiting.get(id)?.started?.code || null;
     },
     cancelSignIn(id) {
       if (waiting.has(id)) waiting.get(id).cancel();
@@ -384,6 +406,14 @@ const createConnectors = ({ storagePath, mcp, secrets, execPath, approvals = asy
     async forget(id) {
       const item = connectors.get(id);
       if (!item) throw new Error(`No AI connector ${id}`);
+      // Signing out keeps the settings, such as the client ID, for the next time.
+      const { signIn: signedIn, values } = savedFor(id);
+      if (signedIn) {
+        await dropSignIn(id);
+        save(id, { enabled: false, values });
+        await apply(id);
+        return view(item);
+      }
       for (const field of item.def.settings || []) if (field.type === 'secret') await secrets.remove(id, field.key); // eslint-disable-line no-await-in-loop
       if (item.def.signIn) await dropSignIn(id);
       save(id, { enabled: false, values: {} });

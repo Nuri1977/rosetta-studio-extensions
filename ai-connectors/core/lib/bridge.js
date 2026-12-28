@@ -192,6 +192,10 @@ const checkServer = async (server) => {
     params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'rosetta-studio-ai-connectors', version: '0.1.0' } },
   });
   if (!answer?.result) throw new Error(answer?.error?.message || `${server.name} did not answer`);
+  // Google's servers greet everyone, and look at the token only here.
+  await handle({ jsonrpc: '2.0', method: 'notifications/initialized' });
+  await handle({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
+  if (!answer?.result) throw new Error(answer?.error?.message || `${server.name} did not list its tools`);
 };
 
 module.exports = { VARIABLE, checkServer, createBridge, proxyAgent };

@@ -161,7 +161,7 @@ test('activate wires the channels and exports registerConnector', async () => {
   };
   const exported = core.activate(api);
   assert.equal(typeof exported.registerConnector, 'function');
-  assert.deepEqual([...handlers.keys()].sort(), ['ai-connectors:cancel-sign-in', 'ai-connectors:forget', 'ai-connectors:list', 'ai-connectors:pick-folders', 'ai-connectors:save', 'ai-connectors:sign-in']);
+  assert.deepEqual([...handlers.keys()].sort(), ['ai-connectors:cancel-sign-in', 'ai-connectors:forget', 'ai-connectors:list', 'ai-connectors:pick-folders', 'ai-connectors:save', 'ai-connectors:sign-in', 'ai-connectors:sign-in-code']);
   await exported.registerConnector(definition, { baseDir: '/ext' }).ready;
   const saved = await handlers.get('ai-connectors:save')(null, 'demo', { enabled: true, values: { folders: ['/a'], token: 'k' } });
   assert.equal(saved.running, true);

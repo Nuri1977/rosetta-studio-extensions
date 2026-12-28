@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0
+
+- Browser sign-in also where an app cannot register itself, such as GitHub and Google: with the client ID of the user's own app, by a short code or by coming back from the browser.
+- A pasted token can stand next to the sign-in.
+- Checks a key also with servers that greet everyone and look at the key only later, as Google's do.
+
 ## 0.2.0
 
 - Browser sign-in for hosted servers (`"signIn": true`): no key to copy. The tokens are kept in Studio's keystore and renewed by themselves.

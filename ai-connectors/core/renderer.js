@@ -61,6 +61,7 @@ window.rosettaStudio.define('rosetta-studio.ai-connectors', ['react', '@mui/mate
     const [values, setValues] = useState(() => Object.fromEntries(connector.settings.map((f) => [f.key, f.type === 'secret' ? '' : f.value])));
     const [busy, setBusy] = useState(false);
     const [signingIn, setSigningIn] = useState(false);
+    const [code, setCode] = useState(null);
     const [error, setError] = useState(null);
     const set = (key, value) => setValues((old) => ({ ...old, [key]: value }));
 
@@ -83,13 +84,20 @@ window.rosettaStudio.define('rosetta-studio.ai-connectors', ['react', '@mui/mate
     const signIn = async () => {
       setSigningIn(true);
       setError(null);
+      const asking = setInterval(() => call('ai-connectors:sign-in-code', connector.id).then(setCode, () => undefined), 500);
       try {
+        // What was typed for the sign-in, such as a client ID, is saved first.
+        // A pasted token is not: the sign-in takes its place.
+        const typed = Object.fromEntries(Object.entries(values).filter(([key]) => key !== 'token'));
+        if (Object.keys(typed).length) onSaved(await call('ai-connectors:save', connector.id, { values: typed }));
         const view = await call('ai-connectors:sign-in', connector.id);
         setEnabled(view.enabled);
         onSaved(view);
       } catch (e) {
         if (!/was cancelled$/.test(messageOf(e))) setError(messageOf(e));
       } finally {
+        clearInterval(asking);
+        setCode(null);
         setSigningIn(false);
       }
     };
@@ -108,7 +116,7 @@ window.rosettaStudio.define('rosetta-studio.ai-connectors', ['react', '@mui/mate
         h(
           Mui.Typography,
           { variant: 'body2', color: 'text.secondary', 'data-testid': `ai-connector-signed-in-${connector.id}` },
-          signingIn ? 'Finish in your browser, then come back here.' : signedIn ? `Signed in${connector.signIn.account ? ` to ${connector.signIn.account}` : ''}.` : 'Opens your browser. There is no key to copy.',
+          signingIn ? (code ? h(React.Fragment, null, 'Type this code in your browser: ', h('strong', { style: { fontFamily: 'monospace', fontSize: '1.2em', userSelect: 'all' }, 'data-testid': `ai-connector-code-${connector.id}` }, code)) : 'Finish in your browser, then come back here.') : signedIn ? `Signed in${connector.signIn.account ? ` to ${connector.signIn.account}` : ''}.` : 'Opens your browser.',
         ),
       )
       : null;
