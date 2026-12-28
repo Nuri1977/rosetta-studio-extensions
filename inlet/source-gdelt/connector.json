@@ -1,0 +1,216 @@
+{
+  "inlet": 1,
+  "type": "source-gdelt",
+  "displayName": "GDELT DOC API",
+  "description": "Reads news articles matching a search, and the coverage volume and tone over time, from the GDELT Project's DOC 2.0 API (worldwide online news, last three months).",
+  "icon": {
+    "badge": "GDT",
+    "color": "#2B5797"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-gdelt",
+  "spec": {
+    "type": "object",
+    "title": "GDELT DOC API",
+    "required": [
+      "query"
+    ],
+    "properties": {
+      "query": {
+        "type": "string",
+        "title": "Search",
+        "description": "A GDELT search, such as \"climate change\" sourcelang:english, or domain:example.com. Words of three letters or fewer need quotes around a phrase.",
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "The first day to read. Empty starts 7 days ago. GDELT keeps the last three months.",
+        "order": 1
+      },
+      "window_hours": {
+        "type": "integer",
+        "title": "Window hours",
+        "default": 6,
+        "minimum": 1,
+        "maximum": 72,
+        "description": "How many hours each request covers. GDELT answers at most 250 articles a request, so a busy search needs a short window.",
+        "order": 2
+      }
+    }
+  },
+  "requester": {
+    "base": "https://api.gdeltproject.org/api/v2",
+    "retry": {
+      "when": "{{ status == 200 and (response | string | matches('^Please limit requests')) }}",
+      "max": 5
+    }
+  },
+  "check": {
+    "request": {
+      "path": "/doc/doc",
+      "query": {
+        "mode": "ArtList",
+        "format": "json",
+        "query": "{{ config.query }}",
+        "maxrecords": 1,
+        "timespan": "1d"
+      }
+    },
+    "success": "GDELT accepted the search."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "articles",
+      "primaryKey": "url",
+      "slices": {
+        "type": "time_windows",
+        "from": "{{ start }}",
+        "to": "{{ now }}",
+        "step": "{{ config.window_hours or 6 }}h"
+      },
+      "dedupe": true,
+      "request": {
+        "path": "/doc/doc",
+        "query": {
+          "mode": "ArtList",
+          "format": "json",
+          "query": "{{ config.query }}",
+          "startdatetime": "{{ slice.start | replace('-', '') | replace(':', '') | replace('T', '') | match('^(\\\\d{14})', 1) }}",
+          "enddatetime": "{{ slice.end | replace('-', '') | replace(':', '') | replace('T', '') | match('^(\\\\d{14})', 1) }}",
+          "maxrecords": 250,
+          "sort": "DateAsc"
+        }
+      },
+      "records": {
+        "hook": "articles"
+      },
+      "incremental": {
+        "cursor": "seen_at",
+        "start": "{{ config.start_date or (now | minus('7d') | date) }}",
+        "filter": true
+      },
+      "columns": {
+        "url": "string",
+        "url_mobile": "string",
+        "title": "string",
+        "domain": "string",
+        "language": "string",
+        "sourcecountry": {
+          "type": "string",
+          "from": "sourcecountry",
+          "description": "The country of the news source"
+        },
+        "socialimage": "string",
+        "seen_at": {
+          "type": "timestamp",
+          "value": "{{ if(record.seendate, concat(record.seendate | match('^(\\\\d{4})', 1), '-', record.seendate | match('^\\\\d{4}(\\\\d\\\\d)', 1), '-', record.seendate | match('^\\\\d{6}(\\\\d\\\\d)', 1), 'T', record.seendate | match('T(\\\\d\\\\d)', 1), ':', record.seendate | match('T\\\\d\\\\d(\\\\d\\\\d)', 1), ':', record.seendate | match('T\\\\d{4}(\\\\d\\\\d)', 1), 'Z')) }}",
+          "description": "Sent as YYYYMMDDTHHMMSSZ (UTC)"
+        }
+      }
+    },
+    {
+      "name": "volume_timeline",
+      "primaryKey": [
+        "series",
+        "date"
+      ],
+      "slices": {
+        "type": "time_windows",
+        "from": "{{ start }}",
+        "to": "{{ now }}",
+        "step": "{{ config.window_hours or 6 }}h"
+      },
+      "dedupe": true,
+      "request": {
+        "path": "/doc/doc",
+        "query": {
+          "mode": "TimelineVol",
+          "format": "json",
+          "query": "{{ config.query }}",
+          "startdatetime": "{{ slice.start | replace('-', '') | replace(':', '') | replace('T', '') | match('^(\\\\d{14})', 1) }}",
+          "enddatetime": "{{ slice.end | replace('-', '') | replace(':', '') | replace('T', '') | match('^(\\\\d{14})', 1) }}"
+        }
+      },
+      "records": {
+        "hook": "timeline"
+      },
+      "incremental": {
+        "cursor": "date",
+        "start": "{{ config.start_date or (now | minus('7d') | date) }}",
+        "filter": true
+      },
+      "columns": {
+        "series": {
+          "type": "string",
+          "from": "series",
+          "description": "Which line of the chart"
+        },
+        "date": {
+          "type": "timestamp",
+          "value": "{{ if(record.date, concat(record.date | match('^(\\\\d{4})', 1), '-', record.date | match('^\\\\d{4}(\\\\d\\\\d)', 1), '-', record.date | match('^\\\\d{6}(\\\\d\\\\d)', 1), 'T', record.date | match('T(\\\\d\\\\d)', 1), ':', record.date | match('T\\\\d\\\\d(\\\\d\\\\d)', 1), ':', record.date | match('T\\\\d{4}(\\\\d\\\\d)', 1), 'Z')) }}",
+          "description": "Sent as YYYYMMDDTHHMMSSZ (UTC)"
+        },
+        "value": {
+          "type": "number",
+          "from": "value",
+          "description": "The share of all monitored articles that matched, in percent"
+        }
+      }
+    },
+    {
+      "name": "tone_timeline",
+      "primaryKey": [
+        "series",
+        "date"
+      ],
+      "slices": {
+        "type": "time_windows",
+        "from": "{{ start }}",
+        "to": "{{ now }}",
+        "step": "{{ config.window_hours or 6 }}h"
+      },
+      "dedupe": true,
+      "request": {
+        "path": "/doc/doc",
+        "query": {
+          "mode": "TimelineTone",
+          "format": "json",
+          "query": "{{ config.query }}",
+          "startdatetime": "{{ slice.start | replace('-', '') | replace(':', '') | replace('T', '') | match('^(\\\\d{14})', 1) }}",
+          "enddatetime": "{{ slice.end | replace('-', '') | replace(':', '') | replace('T', '') | match('^(\\\\d{14})', 1) }}"
+        }
+      },
+      "records": {
+        "hook": "timeline"
+      },
+      "incremental": {
+        "cursor": "date",
+        "start": "{{ config.start_date or (now | minus('7d') | date) }}",
+        "filter": true
+      },
+      "columns": {
+        "series": {
+          "type": "string",
+          "from": "series",
+          "description": "Which line of the chart"
+        },
+        "date": {
+          "type": "timestamp",
+          "value": "{{ if(record.date, concat(record.date | match('^(\\\\d{4})', 1), '-', record.date | match('^\\\\d{4}(\\\\d\\\\d)', 1), '-', record.date | match('^\\\\d{6}(\\\\d\\\\d)', 1), 'T', record.date | match('T(\\\\d\\\\d)', 1), ':', record.date | match('T\\\\d\\\\d(\\\\d\\\\d)', 1), ':', record.date | match('T\\\\d{4}(\\\\d\\\\d)', 1), 'Z')) }}",
+          "description": "Sent as YYYYMMDDTHHMMSSZ (UTC)"
+        },
+        "value": {
+          "type": "number",
+          "from": "value",
+          "description": "The average tone of the matching articles (below 0 is negative)"
+        }
+      }
+    }
+  ]
+}

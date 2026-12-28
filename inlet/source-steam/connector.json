@@ -1,0 +1,223 @@
+{
+  "inlet": 1,
+  "type": "source-steam",
+  "displayName": "Steam Web API",
+  "description": "Reads the Steam store's app list, and the news, current player counts and global achievement rates of chosen apps, from Valve's Steam Web API.",
+  "icon": {
+    "badge": "STM",
+    "color": "#1B2838"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-steam",
+  "spec": {
+    "type": "object",
+    "title": "Steam Web API",
+    "required": [],
+    "properties": {
+      "app_ids": {
+        "type": "string",
+        "title": "Apps",
+        "default": "440,570",
+        "description": "Steam app ids, separated by commas, such as 440 (Team Fortress 2), to read news, player counts and achievement rates of. Empty leaves those streams out.",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "Web API key",
+        "secret": true,
+        "description": "Optional. A Steam Web API key from steamcommunity.com/dev/apikey. Only the apps stream needs it; empty leaves that stream out.",
+        "order": 1
+      },
+      "include_dlc": {
+        "type": "boolean",
+        "title": "Include DLC",
+        "default": false,
+        "description": "On lists downloadable content in the apps stream as well as games.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "apps": "{{ (config.app_ids or '') | replace(' ', '') | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.apps | join(',') | matches('[^0-9,]') }}",
+      "message": "App ids are numbers, separated by commas, such as 440."
+    }
+  ],
+  "requester": {
+    "base": "https://api.steampowered.com",
+    "auth": {
+      "type": "query",
+      "name": "key",
+      "value": "{{ config.api_key or null }}"
+    }
+  },
+  "check": {
+    "request": {
+      "path": "/ISteamWebAPIUtil/GetServerInfo/v1/"
+    },
+    "success": "Connected to the Steam Web API."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "apps",
+      "primaryKey": "app_id",
+      "enabled": "{{ config.api_key }}",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.response.last_appid }}",
+        "stop": "{{ not response.response.have_more_results }}"
+      },
+      "request": {
+        "path": "/IStoreService/GetAppList/v1/",
+        "query": {
+          "include_games": "true",
+          "include_dlc": "{{ if(config.include_dlc == true, 'true', 'false') }}",
+          "if_modified_since": "{{ if(start, start | unix, null) }}",
+          "last_appid": "{{ page.token }}",
+          "max_results": 50000
+        }
+      },
+      "records": "response.apps",
+      "incremental": {
+        "cursor": "last_modified",
+        "start": "{{ null }}"
+      },
+      "columns": {
+        "app_id": {
+          "type": "integer",
+          "from": "appid"
+        },
+        "name": "string",
+        "last_modified": {
+          "type": "timestamp",
+          "from": "last_modified",
+          "description": "When the store page last changed (sent as Unix seconds)"
+        },
+        "price_change_number": "integer"
+      }
+    },
+    {
+      "name": "news",
+      "primaryKey": "gid",
+      "enabled": "{{ vars.apps | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.apps }}"
+      },
+      "request": {
+        "path": "/ISteamNews/GetNewsForApp/v2/",
+        "query": {
+          "appid": "{{ slice.value }}",
+          "count": 100
+        }
+      },
+      "records": "appnews.newsitems",
+      "incremental": {
+        "cursor": "date",
+        "start": "{{ null }}",
+        "filter": true
+      },
+      "columns": {
+        "gid": "string",
+        "app_id": {
+          "type": "integer",
+          "from": "appid"
+        },
+        "title": "string",
+        "url": "string",
+        "is_external_url": "boolean",
+        "author": "string",
+        "contents": "string",
+        "feedlabel": "string",
+        "feedname": "string",
+        "feed_type": "integer",
+        "date": {
+          "type": "timestamp",
+          "from": "date",
+          "description": "When the item was posted (sent as Unix seconds)"
+        },
+        "tags": "json"
+      }
+    },
+    {
+      "name": "player_counts",
+      "primaryKey": [
+        "app_id",
+        "read_at"
+      ],
+      "enabled": "{{ vars.apps | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.apps }}"
+      },
+      "request": {
+        "path": "/ISteamUserStats/GetNumberOfCurrentPlayers/v1/",
+        "query": {
+          "appid": "{{ slice.value }}"
+        }
+      },
+      "records": {
+        "path": "response",
+        "where": "{{ record.result == 1 }}"
+      },
+      "columns": {
+        "app_id": {
+          "type": "integer",
+          "value": "{{ slice.value }}"
+        },
+        "read_at": {
+          "type": "timestamp",
+          "value": "{{ now }}",
+          "description": "When the count was read"
+        },
+        "player_count": {
+          "type": "integer",
+          "from": "player_count",
+          "description": "Players in the app at that moment"
+        }
+      }
+    },
+    {
+      "name": "achievement_rates",
+      "primaryKey": [
+        "app_id",
+        "name"
+      ],
+      "enabled": "{{ vars.apps | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.apps }}"
+      },
+      "request": {
+        "path": "/ISteamUserStats/GetGlobalAchievementPercentagesForApp/v2/",
+        "query": {
+          "gameid": "{{ slice.value }}"
+        }
+      },
+      "records": "achievementpercentages.achievements",
+      "columns": {
+        "app_id": {
+          "type": "integer",
+          "value": "{{ slice.value }}"
+        },
+        "name": {
+          "type": "string",
+          "from": "name",
+          "description": "The achievement's API name"
+        },
+        "percent": {
+          "type": "number",
+          "from": "percent",
+          "description": "The share of players who have it, in percent"
+        }
+      }
+    }
+  ]
+}

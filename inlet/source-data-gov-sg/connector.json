@@ -1,0 +1,197 @@
+{
+  "inlet": 1,
+  "type": "source-data-gov-sg",
+  "displayName": "data.gov.sg",
+  "description": "Reads the catalog of datasets and collections of Singapore's open data portal (data.gov.sg), and the rows of chosen datasets.",
+  "icon": {
+    "badge": "SG",
+    "color": "#DE1E28"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-data-gov-sg",
+  "spec": {
+    "type": "object",
+    "title": "data.gov.sg",
+    "required": [],
+    "properties": {
+      "dataset_ids": {
+        "type": "string",
+        "title": "Datasets",
+        "description": "Dataset ids, separated by commas, such as d_8b84c4ee58e3cfc0ece0d773c8ca6abc (from the dataset's address), to read the rows of. Empty leaves the dataset_rows stream out.",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "secret": true,
+        "description": "Optional. A key from the data.gov.sg developer portal raises the request limit.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "datasets": "{{ (config.dataset_ids or '') | replace(' ', '') | lower | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.datasets | join(',') | matches('[^a-z0-9_,]') }}",
+      "message": "Dataset ids look like d_ followed by letters and digits, separated by commas."
+    }
+  ],
+  "requester": {
+    "base": "https://data.gov.sg/api/action",
+    "headers": {
+      "x-api-key": "{{ config.api_key or null }}"
+    },
+    "error": [
+      "{{ response.errorMsg }}",
+      "{{ response.error.message }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "url": "https://api-production.data.gov.sg/v2/public/api/datasets",
+      "query": {
+        "page": 1
+      }
+    },
+    "fail": [
+      {
+        "when": "{{ response.code != 0 }}",
+        "message": "data.gov.sg answered: {{ response.errorMsg }}"
+      }
+    ],
+    "success": "Connected to data.gov.sg."
+  },
+  "streams": [
+    {
+      "name": "datasets",
+      "primaryKey": "dataset_id",
+      "paginate": {
+        "type": "page_number",
+        "startAt": 1,
+        "stop": "{{ page.number >= response.data.pages }}"
+      },
+      "request": {
+        "url": "https://api-production.data.gov.sg/v2/public/api/datasets",
+        "query": {
+          "page": "{{ page.number }}"
+        }
+      },
+      "records": "data.datasets",
+      "columns": {
+        "dataset_id": {
+          "type": "string",
+          "from": "datasetId"
+        },
+        "name": "string",
+        "status": "string",
+        "format": "string",
+        "managed_by_agency_name": {
+          "type": "string",
+          "from": "managedByAgencyName"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "last_updated_at": {
+          "type": "timestamp",
+          "from": "lastUpdatedAt"
+        },
+        "coverage_start": {
+          "type": "timestamp",
+          "from": "coverageStart"
+        },
+        "coverage_end": {
+          "type": "timestamp",
+          "from": "coverageEnd"
+        }
+      }
+    },
+    {
+      "name": "collections",
+      "primaryKey": "collection_id",
+      "paginate": {
+        "type": "page_number",
+        "startAt": 1,
+        "stop": "{{ page.number >= response.data.pages }}"
+      },
+      "request": {
+        "url": "https://api-production.data.gov.sg/v2/public/api/collections",
+        "query": {
+          "page": "{{ page.number }}"
+        }
+      },
+      "records": "data.collections",
+      "columns": {
+        "collection_id": {
+          "type": "string",
+          "from": "collectionId"
+        },
+        "name": "string",
+        "description": "string",
+        "frequency": "string",
+        "sources": "json",
+        "managed_by_agency_name": {
+          "type": "string",
+          "from": "managedByAgencyName"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "last_updated_at": {
+          "type": "timestamp",
+          "from": "lastUpdatedAt"
+        },
+        "child_datasets": {
+          "type": "json",
+          "from": "childDatasets",
+          "description": "The ids of the datasets in the collection"
+        }
+      }
+    },
+    {
+      "name": "dataset_rows",
+      "primaryKey": [
+        "dataset_id",
+        "row_id"
+      ],
+      "enabled": "{{ vars.datasets | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.datasets }}"
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 1000
+      },
+      "request": {
+        "path": "/datastore_search",
+        "query": {
+          "resource_id": "{{ slice.value }}",
+          "limit": 1000,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "records": "result.records",
+      "columns": {
+        "dataset_id": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "row_id": {
+          "type": "integer",
+          "from": "_id",
+          "description": "The row's number in the dataset"
+        },
+        "data": {
+          "type": "json",
+          "value": "{{ record }}",
+          "description": "The whole row, every column of the dataset as text"
+        }
+      }
+    }
+  ]
+}

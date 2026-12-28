@@ -1,0 +1,341 @@
+{
+  "inlet": 1,
+  "type": "source-national-weather-service",
+  "displayName": "National Weather Service",
+  "description": "Reads weather alerts, weather stations and station observations for the United States from the National Weather Service API (api.weather.gov).",
+  "icon": {
+    "badge": "NWS",
+    "color": "#0A4595"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-national-weather-service",
+  "spec": {
+    "type": "object",
+    "title": "National Weather Service",
+    "required": [
+      "user_agent"
+    ],
+    "properties": {
+      "user_agent": {
+        "type": "string",
+        "title": "User agent",
+        "description": "Sent with every request, as the National Weather Service asks: a name for your app and a way to reach you, such as (my-warehouse, you@example.com).",
+        "order": 0
+      },
+      "area": {
+        "type": "string",
+        "title": "State or area",
+        "description": "Optional. A two-letter state or marine area code, such as NY, for alerts and stations. Empty reads alerts for every area and leaves the stations stream out.",
+        "order": 1
+      },
+      "station_ids": {
+        "type": "string",
+        "title": "Stations",
+        "description": "Station ids, separated by commas, such as KNYC or KJFK, to read observations of. Empty leaves the observations stream out.",
+        "order": 2
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "The first day of alerts and observations to read. Empty starts 3 days ago. The API keeps observations for about a week.",
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "area": "{{ (config.area or '') | trim | upper }}",
+    "stations": "{{ (config.station_ids or '') | replace(' ', '') | upper | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.area and not (vars.area | matches('^[A-Z]{2}$')) }}",
+      "message": "The area is a two-letter code, such as NY."
+    }
+  ],
+  "requester": {
+    "base": "https://api.weather.gov",
+    "headers": {
+      "user-agent": "{{ config.user_agent }}",
+      "accept": "application/geo+json"
+    },
+    "error": [
+      "{{ response.detail }}",
+      "{{ response.title }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/alerts/active/count"
+    },
+    "success": "Connected to the National Weather Service ({{ response.total }} active alerts)."
+  },
+  "defaults": {
+    "records": "features",
+    "paginate": {
+      "type": "next_url",
+      "url": "{{ response.pagination.next }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "alerts",
+      "primaryKey": "id",
+      "request": {
+        "path": "/alerts",
+        "query": {
+          "area": "{{ vars.area or null }}",
+          "start": "{{ start | iso }}",
+          "limit": 500
+        }
+      },
+      "incremental": {
+        "cursor": "sent",
+        "start": "{{ config.start_date or (now | minus('3d') | date) }}",
+        "filter": true
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "properties.id"
+        },
+        "area_desc": {
+          "type": "string",
+          "from": "properties.areaDesc"
+        },
+        "sent": {
+          "type": "timestamp",
+          "from": "properties.sent"
+        },
+        "effective": {
+          "type": "timestamp",
+          "from": "properties.effective"
+        },
+        "onset": {
+          "type": "timestamp",
+          "from": "properties.onset"
+        },
+        "expires": {
+          "type": "timestamp",
+          "from": "properties.expires"
+        },
+        "ends": {
+          "type": "timestamp",
+          "from": "properties.ends"
+        },
+        "status": {
+          "type": "string",
+          "from": "properties.status"
+        },
+        "message_type": {
+          "type": "string",
+          "from": "properties.messageType"
+        },
+        "category": {
+          "type": "string",
+          "from": "properties.category"
+        },
+        "severity": {
+          "type": "string",
+          "from": "properties.severity"
+        },
+        "certainty": {
+          "type": "string",
+          "from": "properties.certainty"
+        },
+        "urgency": {
+          "type": "string",
+          "from": "properties.urgency"
+        },
+        "event": {
+          "type": "string",
+          "from": "properties.event"
+        },
+        "sender": {
+          "type": "string",
+          "from": "properties.sender"
+        },
+        "sender_name": {
+          "type": "string",
+          "from": "properties.senderName"
+        },
+        "headline": {
+          "type": "string",
+          "from": "properties.headline"
+        },
+        "description": {
+          "type": "string",
+          "from": "properties.description"
+        },
+        "instruction": {
+          "type": "string",
+          "from": "properties.instruction"
+        },
+        "response": {
+          "type": "string",
+          "from": "properties.response"
+        },
+        "geocode": {
+          "type": "json",
+          "from": "properties.geocode"
+        },
+        "affected_zones": {
+          "type": "json",
+          "from": "properties.affectedZones"
+        },
+        "references": {
+          "type": "json",
+          "from": "properties.references"
+        },
+        "geometry": "json"
+      }
+    },
+    {
+      "name": "stations",
+      "primaryKey": "station_id",
+      "enabled": "{{ vars.area | length > 0 }}",
+      "request": {
+        "path": "/stations",
+        "query": {
+          "state": "{{ vars.area }}",
+          "limit": 500
+        }
+      },
+      "columns": {
+        "station_id": {
+          "type": "string",
+          "from": "properties.stationIdentifier"
+        },
+        "name": {
+          "type": "string",
+          "from": "properties.name"
+        },
+        "time_zone": {
+          "type": "string",
+          "from": "properties.timeZone"
+        },
+        "elevation_m": {
+          "type": "number",
+          "from": "properties.elevation.value"
+        },
+        "county": {
+          "type": "string",
+          "from": "properties.county"
+        },
+        "forecast_zone": {
+          "type": "string",
+          "from": "properties.forecast"
+        },
+        "fire_weather_zone": {
+          "type": "string",
+          "from": "properties.fireWeatherZone"
+        },
+        "longitude": {
+          "type": "number",
+          "value": "{{ record.geometry.coordinates[0] }}"
+        },
+        "latitude": {
+          "type": "number",
+          "value": "{{ record.geometry.coordinates[1] }}"
+        }
+      }
+    },
+    {
+      "name": "observations",
+      "primaryKey": [
+        "station_id",
+        "observed_at"
+      ],
+      "enabled": "{{ vars.stations | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.stations }}"
+      },
+      "request": {
+        "path": "/stations/{{ slice.value }}/observations",
+        "query": {
+          "start": "{{ start | iso }}",
+          "limit": 500
+        }
+      },
+      "incremental": {
+        "cursor": "observed_at",
+        "start": "{{ config.start_date or (now | minus('3d') | date) }}",
+        "filter": true
+      },
+      "columns": {
+        "station_id": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "observed_at": {
+          "type": "timestamp",
+          "from": "properties.timestamp"
+        },
+        "text_description": {
+          "type": "string",
+          "from": "properties.textDescription"
+        },
+        "temperature": {
+          "type": "number",
+          "from": "properties.temperature.value",
+          "description": "In degrees Celsius, as the API usually sends it"
+        },
+        "dewpoint": {
+          "type": "number",
+          "from": "properties.dewpoint.value",
+          "description": "In degrees Celsius, as the API usually sends it"
+        },
+        "wind_direction": {
+          "type": "number",
+          "from": "properties.windDirection.value",
+          "description": "In degrees, as the API usually sends it"
+        },
+        "wind_speed": {
+          "type": "number",
+          "from": "properties.windSpeed.value",
+          "description": "In km/h, as the API usually sends it"
+        },
+        "wind_gust": {
+          "type": "number",
+          "from": "properties.windGust.value",
+          "description": "In km/h, as the API usually sends it"
+        },
+        "barometric_pressure": {
+          "type": "number",
+          "from": "properties.barometricPressure.value",
+          "description": "In pascals, as the API usually sends it"
+        },
+        "sea_level_pressure": {
+          "type": "number",
+          "from": "properties.seaLevelPressure.value",
+          "description": "In pascals, as the API usually sends it"
+        },
+        "visibility": {
+          "type": "number",
+          "from": "properties.visibility.value",
+          "description": "In metres, as the API usually sends it"
+        },
+        "relative_humidity": {
+          "type": "number",
+          "from": "properties.relativeHumidity.value",
+          "description": "In percent, as the API usually sends it"
+        },
+        "precipitation_last_hour": {
+          "type": "number",
+          "from": "properties.precipitationLastHour.value",
+          "description": "In millimetres, as the API usually sends it"
+        },
+        "heat_index": {
+          "type": "number",
+          "from": "properties.heatIndex.value",
+          "description": "In degrees Celsius, as the API usually sends it"
+        },
+        "wind_chill": {
+          "type": "number",
+          "from": "properties.windChill.value",
+          "description": "In degrees Celsius, as the API usually sends it"
+        }
+      }
+    }
+  ]
+}

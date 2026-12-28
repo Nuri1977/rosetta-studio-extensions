@@ -1,0 +1,251 @@
+{
+  "inlet": 1,
+  "type": "source-htx",
+  "displayName": "HTX (Huobi)",
+  "description": "Reads public market data from the HTX (formerly Huobi) exchange: trading pairs, currencies, 24-hour tickers of every pair and candles of chosen pairs.",
+  "icon": {
+    "badge": "HTX",
+    "color": "#1E6BFF"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-htx",
+  "spec": {
+    "type": "object",
+    "title": "HTX (Huobi)",
+    "required": [],
+    "properties": {
+      "symbols": {
+        "type": "string",
+        "title": "Pairs for candles",
+        "default": "btcusdt,ethusdt",
+        "description": "Trading pairs, separated by commas, such as btcusdt. Empty leaves the candles stream out.",
+        "order": 0
+      },
+      "period": {
+        "type": "string",
+        "title": "Candle period",
+        "default": "60min",
+        "enum": [
+          "1min",
+          "5min",
+          "15min",
+          "30min",
+          "60min",
+          "4hour",
+          "1day",
+          "1week",
+          "1mon"
+        ],
+        "description": "How long each candle is.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "symbols": "{{ (config.symbols or '') | replace(' ', '') | lower | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.symbols | join(',') | matches('[^a-z0-9,]') }}",
+      "message": "Pairs are letters and digits, separated by commas, such as btcusdt."
+    }
+  ],
+  "requester": {
+    "base": "https://api.huobi.pro",
+    "error": [
+      "{{ response['err-msg'] }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/v1/common/timestamp"
+    },
+    "fail": [
+      {
+        "when": "{{ response.status != 'ok' }}",
+        "message": "HTX answered: {{ response['err-msg'] ?? 'no reason given' }}."
+      }
+    ],
+    "success": "Connected to the HTX market API."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "records": {
+      "hook": "data"
+    }
+  },
+  "streams": [
+    {
+      "name": "symbols",
+      "primaryKey": "symbol",
+      "request": {
+        "path": "/v1/common/symbols"
+      },
+      "columns": {
+        "symbol": {
+          "type": "string",
+          "from": "symbol"
+        },
+        "base_currency": {
+          "type": "string",
+          "from": "base-currency"
+        },
+        "quote_currency": {
+          "type": "string",
+          "from": "quote-currency"
+        },
+        "state": {
+          "type": "string",
+          "from": "state"
+        },
+        "symbol_partition": {
+          "type": "string",
+          "from": "symbol-partition"
+        },
+        "price_precision": {
+          "type": "integer",
+          "from": "price-precision"
+        },
+        "amount_precision": {
+          "type": "integer",
+          "from": "amount-precision"
+        },
+        "value_precision": {
+          "type": "integer",
+          "from": "value-precision"
+        },
+        "min_order_amt": {
+          "type": "number",
+          "from": "min-order-amt"
+        },
+        "max_order_amt": {
+          "type": "number",
+          "from": "max-order-amt"
+        },
+        "min_order_value": {
+          "type": "number",
+          "from": "min-order-value"
+        },
+        "leverage_ratio": {
+          "type": "number",
+          "from": "leverage-ratio"
+        },
+        "api_trading": {
+          "type": "string",
+          "from": "api-trading"
+        }
+      }
+    },
+    {
+      "name": "currencies",
+      "primaryKey": "currency",
+      "request": {
+        "path": "/v2/reference/currencies"
+      },
+      "columns": {
+        "currency": "string",
+        "asset_type": {
+          "type": "integer",
+          "from": "assetType"
+        },
+        "inst_status": {
+          "type": "string",
+          "from": "instStatus"
+        },
+        "chains": "json"
+      }
+    },
+    {
+      "name": "tickers",
+      "primaryKey": [
+        "symbol",
+        "read_at"
+      ],
+      "request": {
+        "path": "/market/tickers"
+      },
+      "columns": {
+        "symbol": "string",
+        "open": "number",
+        "high": "number",
+        "low": "number",
+        "close": "number",
+        "amount": {
+          "type": "number",
+          "from": "amount",
+          "description": "Volume over 24 hours, in the base currency"
+        },
+        "vol": {
+          "type": "number",
+          "from": "vol",
+          "description": "Volume over 24 hours, in the quote currency"
+        },
+        "count": "integer",
+        "bid": "number",
+        "bid_size": {
+          "type": "number",
+          "from": "bidSize"
+        },
+        "ask": "number",
+        "ask_size": {
+          "type": "number",
+          "from": "askSize"
+        },
+        "read_at": {
+          "type": "timestamp",
+          "from": "_ts",
+          "description": "When HTX answered (the ts of the answer)"
+        }
+      }
+    },
+    {
+      "name": "candles",
+      "primaryKey": [
+        "symbol",
+        "open_time"
+      ],
+      "enabled": "{{ vars.symbols | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.symbols }}"
+      },
+      "request": {
+        "path": "/market/history/kline",
+        "query": {
+          "symbol": "{{ slice.value }}",
+          "period": "{{ config.period or '60min' }}",
+          "size": 2000
+        }
+      },
+      "incremental": {
+        "cursor": "open_time",
+        "start": "{{ null }}",
+        "filter": true
+      },
+      "columns": {
+        "symbol": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "period": {
+          "type": "string",
+          "value": "{{ config.period or '60min' }}"
+        },
+        "open_time": {
+          "type": "timestamp",
+          "from": "id",
+          "description": "When the candle opened (sent as Unix seconds)"
+        },
+        "open": "number",
+        "high": "number",
+        "low": "number",
+        "close": "number",
+        "amount": "number",
+        "vol": "number",
+        "count": "integer"
+      }
+    }
+  ]
+}
