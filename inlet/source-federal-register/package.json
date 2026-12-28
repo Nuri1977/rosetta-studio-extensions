@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-federal-register",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Federal Register",
+  "description": "A Federal Register source for Rosetta Inlet: reads rules, proposed rules, notices and presidential documents, the agencies list and today's public inspection documents.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

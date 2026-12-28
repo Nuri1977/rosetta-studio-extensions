@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-openfda",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: openFDA",
+  "description": "An openFDA source for Rosetta Inlet: reads drug, food and device recall (enforcement) reports and drug adverse event reports from the U.S. FDA.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

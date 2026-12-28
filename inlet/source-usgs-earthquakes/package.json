@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-usgs-earthquakes",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: USGS Earthquakes",
+  "description": "A USGS Earthquakes source for Rosetta Inlet: reads earthquakes with their magnitude, place, depth and alerts from the U.S. Geological Survey catalog and feeds.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

@@ -1,0 +1,234 @@
+{
+  "inlet": 1,
+  "type": "source-openfec",
+  "displayName": "OpenFEC",
+  "description": "Reads U.S. federal election candidates, committees and their filed financial reports from the Federal Election Commission's OpenFEC API.",
+  "icon": {
+    "badge": "FEC",
+    "color": "#112e51"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-openfec",
+  "spec": {
+    "type": "object",
+    "title": "OpenFEC",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "A free api.data.gov key (api.open.fec.gov/developers). DEMO_KEY works for a try, with a very low limit.",
+        "secret": true,
+        "order": 0
+      },
+      "cycle": {
+        "type": "integer",
+        "title": "Election cycle",
+        "description": "The two-year period, named by its even year, like 2026. Empty reads the current one.",
+        "order": 1
+      },
+      "office": {
+        "type": "string",
+        "title": "Office",
+        "description": "H (House), S (Senate) or P (President). Empty reads every office.",
+        "order": 2
+      },
+      "state": {
+        "type": "string",
+        "title": "State",
+        "description": "Two-letter state code, like CA. Empty reads every state.",
+        "order": 3
+      },
+      "committee_ids": {
+        "type": "string",
+        "title": "Committee IDs",
+        "description": "Read filings of only these committees, like C00401224, separated by commas. Empty reads every filing.",
+        "order": 4
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read filings received on or after this day (YYYY-MM-DD). Empty reads the last 30 days.",
+        "order": 5
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "cycle": "{{ config.cycle ?? ((now | date | before('-') | int) + (now | date | before('-') | int) % 2) }}",
+    "office": "{{ (config.office ?? '') | trim | upper }}",
+    "state": "{{ (config.state ?? '') | trim | upper }}",
+    "committees": "{{ (config.committee_ids ?? '') | replace(' ', '') | upper | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Fill in an api.data.gov API key (api.open.fec.gov/developers), or DEMO_KEY to try."
+    },
+    {
+      "when": "{{ vars.office and not (vars.office in ['H', 'S', 'P']) }}",
+      "message": "The office is H, S or P."
+    },
+    {
+      "when": "{{ vars.cycle % 2 != 0 }}",
+      "message": "An election cycle is named by its even year, like 2026."
+    }
+  ],
+  "requester": {
+    "base": "https://api.open.fec.gov/v1",
+    "auth": {
+      "type": "query",
+      "name": "api_key",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.error.message }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/candidates/",
+      "query": {
+        "per_page": 1,
+        "cycle": "{{ vars.cycle }}"
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "OpenFEC refused the API key ({{ error ?? 'forbidden' }})."
+      }
+    ],
+    "success": "Connected to OpenFEC; {{ response.pagination.count ?? 0 }} candidates in {{ vars.cycle }}."
+  },
+  "streams": [
+    {
+      "name": "candidates",
+      "primaryKey": "candidate_id",
+      "records": "results",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "stop": "{{ response.pagination.page >= response.pagination.pages }}"
+      },
+      "request": {
+        "path": "/candidates/",
+        "query": {
+          "cycle": "{{ vars.cycle }}",
+          "office": "{{ vars.office or null }}",
+          "state": "{{ vars.state or null }}",
+          "sort": "name",
+          "per_page": 100,
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "candidate_id": "string",
+        "name": "string",
+        "party": "string",
+        "party_full": "string",
+        "office": "string",
+        "office_full": "string",
+        "state": "string",
+        "district": "string",
+        "incumbent_challenge_full": "string",
+        "candidate_status": "string",
+        "has_raised_funds": "boolean",
+        "election_years": "json",
+        "cycles": "json",
+        "first_file_date": "date",
+        "last_file_date": "date",
+        "load_date": "timestamp"
+      }
+    },
+    {
+      "name": "committees",
+      "primaryKey": "committee_id",
+      "records": "results",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "stop": "{{ response.pagination.page >= response.pagination.pages }}"
+      },
+      "request": {
+        "path": "/committees/",
+        "query": {
+          "cycle": "{{ vars.cycle }}",
+          "state": "{{ vars.state or null }}",
+          "sort": "name",
+          "per_page": 100,
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "committee_id": "string",
+        "name": "string",
+        "committee_type": "string",
+        "committee_type_full": "string",
+        "designation_full": "string",
+        "organization_type_full": "string",
+        "party_full": "string",
+        "state": "string",
+        "treasurer_name": "string",
+        "filing_frequency": "string",
+        "first_file_date": "date",
+        "last_file_date": "date",
+        "cycles": "json",
+        "candidate_ids": "json"
+      }
+    },
+    {
+      "name": "filings",
+      "primaryKey": "file_number",
+      "records": "results",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "stop": "{{ response.pagination.page >= response.pagination.pages }}"
+      },
+      "request": {
+        "path": "/filings/",
+        "query": {
+          "min_receipt_date": "{{ start | date }}",
+          "committee_id": "{{ vars.committees }}",
+          "sort": "receipt_date",
+          "per_page": 100,
+          "page": "{{ page.number }}"
+        }
+      },
+      "incremental": {
+        "cursor": "receipt_date",
+        "start": "{{ config.start_date or (now | minus('30d') | date) }}"
+      },
+      "columns": {
+        "file_number": "integer",
+        "committee_id": "string",
+        "committee_name": "string",
+        "candidate_id": "string",
+        "candidate_name": "string",
+        "form_type": "string",
+        "report_type": "string",
+        "report_type_full": "string",
+        "document_description": "string",
+        "receipt_date": "date",
+        "coverage_start_date": "date",
+        "coverage_end_date": "date",
+        "total_receipts": "number",
+        "total_disbursements": "number",
+        "cash_on_hand_end_period": "number",
+        "debts_owed_by_committee": "number",
+        "amendment_indicator": "string",
+        "is_amended": "boolean",
+        "most_recent": "boolean",
+        "cycle": "integer",
+        "pdf_url": "string",
+        "fec_url": "string"
+      }
+    }
+  ]
+}

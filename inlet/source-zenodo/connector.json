@@ -1,0 +1,285 @@
+{
+  "inlet": 1,
+  "type": "source-zenodo",
+  "displayName": "Zenodo",
+  "description": "Reads research records with their files and statistics, a community, and your own uploads from the Zenodo API.",
+  "icon": {
+    "badge": "ZN",
+    "color": "#1f6fb2"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-zenodo",
+  "spec": {
+    "type": "object",
+    "title": "Zenodo",
+    "properties": {
+      "query": {
+        "type": "string",
+        "title": "Search",
+        "description": "A Zenodo search, like climate model or creators.name:\"Doe, Jane\". Fill in this, a community, or both.",
+        "order": 0
+      },
+      "community": {
+        "type": "string",
+        "title": "Community",
+        "description": "A community's short name, the part after zenodo.org/communities/, like zenodo. Reads only its records.",
+        "order": 1
+      },
+      "token": {
+        "type": "string",
+        "title": "Personal access token",
+        "description": "Optional. A token from zenodo.org (Applications → Personal access tokens) with the deposit:write scope adds your own uploads, drafts included.",
+        "secret": true,
+        "order": 2
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read records updated on or after this day (YYYY-MM-DD). Empty reads the last 365 days.",
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "query": "{{ (config.query ?? '') | trim }}",
+    "community": "{{ (config.community ?? '') | trim | lower | replace('https://zenodo.org/communities/', '') | replace('/', '') }}",
+    "token": "{{ (config.token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.query and not vars.community }}",
+      "message": "Fill in a search, a community, or both, so Zenodo is not read whole."
+    }
+  ],
+  "requester": {
+    "base": "https://zenodo.org/api",
+    "headers": {
+      "Authorization": "{{ if(vars.token, 'Bearer ' + vars.token, null) }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "{{ if(vars.token, '/deposit/depositions', '/records') }}",
+      "query": {
+        "size": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Zenodo refused the access token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Zenodo."
+  },
+  "streams": [
+    {
+      "name": "records",
+      "primaryKey": "id",
+      "records": "hits.hits",
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response.links.next }}"
+      },
+      "incremental": {
+        "cursor": "updated",
+        "start": "{{ config.start_date or (now | minus('365d') | date) }}",
+        "filter": true
+      },
+      "request": {
+        "path": "{{ if(vars.community, '/communities/' + vars.community + '/records', '/records') }}",
+        "query": {
+          "q": "{{ if(vars.query, '(' + vars.query + ') AND ', '') + 'updated:[' + (start | date) + ' TO *]' }}",
+          "sort": "updated-asc",
+          "size": 25
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "doi": "string",
+        "conceptdoi": "string",
+        "conceptrecid": "string",
+        "created": "timestamp",
+        "updated": "timestamp",
+        "title": {
+          "type": "string",
+          "from": "metadata.title"
+        },
+        "publication_date": {
+          "type": "date",
+          "from": "metadata.publication_date"
+        },
+        "resource_type": {
+          "type": "string",
+          "from": "metadata.resource_type.type"
+        },
+        "access_right": {
+          "type": "string",
+          "from": "metadata.access_right"
+        },
+        "license": {
+          "type": "string",
+          "from": "metadata.license.id"
+        },
+        "version": {
+          "type": "string",
+          "from": "metadata.version"
+        },
+        "creators": {
+          "type": "json",
+          "value": "{{ record.metadata.creators | map('name') }}"
+        },
+        "keywords": {
+          "type": "json",
+          "from": "metadata.keywords"
+        },
+        "downloads": {
+          "type": "integer",
+          "from": "stats.downloads"
+        },
+        "unique_downloads": {
+          "type": "integer",
+          "from": "stats.unique_downloads"
+        },
+        "views": {
+          "type": "integer",
+          "from": "stats.views"
+        },
+        "unique_views": {
+          "type": "integer",
+          "from": "stats.unique_views"
+        },
+        "html_url": {
+          "type": "string",
+          "from": "links.html"
+        }
+      }
+    },
+    {
+      "name": "record_files",
+      "primaryKey": [
+        "record_id",
+        "key"
+      ],
+      "records": {
+        "path": "hits.hits",
+        "each": "files"
+      },
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response.links.next }}"
+      },
+      "incremental": {
+        "cursor": "updated",
+        "start": "{{ config.start_date or (now | minus('365d') | date) }}",
+        "filter": true
+      },
+      "request": {
+        "path": "{{ if(vars.community, '/communities/' + vars.community + '/records', '/records') }}",
+        "query": {
+          "q": "{{ if(vars.query, '(' + vars.query + ') AND ', '') + 'updated:[' + (start | date) + ' TO *]' }}",
+          "sort": "updated-asc",
+          "size": 25
+        }
+      },
+      "columns": {
+        "record_id": {
+          "type": "integer",
+          "value": "{{ parent.id }}"
+        },
+        "updated": {
+          "type": "timestamp",
+          "value": "{{ parent.updated }}"
+        },
+        "key": "string",
+        "id": "string",
+        "size": "integer",
+        "checksum": "string",
+        "url": {
+          "type": "string",
+          "from": "links.self"
+        }
+      }
+    },
+    {
+      "name": "community",
+      "primaryKey": "id",
+      "records": "",
+      "enabled": "{{ vars.community }}",
+      "request": {
+        "path": "/communities/{{ vars.community }}"
+      },
+      "columns": {
+        "id": "string",
+        "slug": "string",
+        "created": "timestamp",
+        "updated": "timestamp",
+        "title": {
+          "type": "string",
+          "from": "metadata.title"
+        },
+        "description": {
+          "type": "string",
+          "from": "metadata.description"
+        },
+        "type": {
+          "type": "string",
+          "from": "metadata.type.id"
+        },
+        "website": {
+          "type": "string",
+          "from": "metadata.website"
+        },
+        "html_url": {
+          "type": "string",
+          "from": "links.self_html"
+        }
+      }
+    },
+    {
+      "name": "my_depositions",
+      "primaryKey": "id",
+      "records": "",
+      "enabled": "{{ vars.token }}",
+      "paginate": {
+        "type": "page_number",
+        "size": 100
+      },
+      "request": {
+        "path": "/deposit/depositions",
+        "query": {
+          "page": "{{ page.number }}",
+          "size": 100
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "title": "string",
+        "state": "string",
+        "submitted": "boolean",
+        "created": "timestamp",
+        "modified": "timestamp",
+        "doi": "string",
+        "conceptrecid": "string",
+        "publication_date": {
+          "type": "date",
+          "from": "metadata.publication_date"
+        },
+        "upload_type": {
+          "type": "string",
+          "from": "metadata.upload_type"
+        },
+        "html_url": {
+          "type": "string",
+          "from": "links.html"
+        }
+      }
+    }
+  ]
+}
