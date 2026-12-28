@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-elexon",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Elexon Insights (BMRS)",
+  "description": "An Elexon Insights source for Rosetta Inlet: reads Great Britain's half-hourly generation by fuel type, system prices and demand outturn.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
