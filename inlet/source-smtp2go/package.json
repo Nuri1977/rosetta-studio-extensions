@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-smtp2go",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: SMTP2GO",
+  "description": "An SMTP2GO source for Rosetta Inlet: reads the email activity events, sender domains, SMTP users, suppressions and sending totals of an SMTP2GO account.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
