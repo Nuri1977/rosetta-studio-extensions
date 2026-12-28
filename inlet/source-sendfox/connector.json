@@ -1,0 +1,139 @@
+{
+  "inlet": 1,
+  "type": "source-sendfox",
+  "displayName": "SendFox",
+  "description": "Reads the contacts, lists, campaigns and unsubscribed contacts of a SendFox account.",
+  "icon": {
+    "badge": "SF",
+    "color": "#e8622a"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-sendfox",
+  "spec": {
+    "type": "object",
+    "title": "SendFox",
+    "required": [
+      "access_token"
+    ],
+    "properties": {
+      "access_token": {
+        "type": "string",
+        "title": "Personal access token",
+        "description": "A personal access token from SendFox (Settings, API), sent as a Bearer token.",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.access_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Fill in the personal access token (SendFox, Settings, API)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.sendfox.com",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/me"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "SendFox refused the token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to SendFox as {{ response.email ?? response.name }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "data",
+    "paginate": {
+      "type": "next_url",
+      "url": "{{ response.next_page_url }}"
+    },
+    "dedupe": true
+  },
+  "templates": {
+    "contact": {
+      "columns": {
+        "id": "integer",
+        "email": "string",
+        "first_name": "string",
+        "last_name": "string",
+        "ip_address": "string",
+        "unsubscribed_at": "timestamp",
+        "bounced_at": "timestamp",
+        "lists": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    }
+  },
+  "streams": [
+    {
+      "name": "contacts",
+      "use": "contact",
+      "request": {
+        "path": "/contacts"
+      }
+    },
+    {
+      "name": "unsubscribes",
+      "use": "contact",
+      "request": {
+        "path": "/contacts",
+        "query": {
+          "unsubscribed": true
+        }
+      }
+    },
+    {
+      "name": "lists",
+      "request": {
+        "path": "/lists"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "subscribed_contacts_count": "integer",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "campaigns",
+      "request": {
+        "path": "/campaigns"
+      },
+      "columns": {
+        "id": "integer",
+        "title": "string",
+        "subject": "string",
+        "from_name": "string",
+        "from_email": "string",
+        "sent_count": "integer",
+        "opened_count": "integer",
+        "clicked_count": "integer",
+        "scheduled_at": "timestamp",
+        "sent_at": "timestamp",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    }
+  ]
+}
