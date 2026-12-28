@@ -1,0 +1,244 @@
+{
+  "inlet": 1,
+  "type": "source-brightcove",
+  "displayName": "Brightcove",
+  "description": "Reads the videos, playlists, folders, players and daily video analytics of a Brightcove Video Cloud account.",
+  "icon": {
+    "badge": "BC",
+    "color": "#000000"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-brightcove",
+  "spec": {
+    "type": "object",
+    "title": "Brightcove",
+    "required": [
+      "account_id",
+      "client_id",
+      "client_secret"
+    ],
+    "properties": {
+      "account_id": {
+        "type": "string",
+        "title": "Account ID",
+        "description": "The Video Cloud account ID (Studio, Admin, Account Information).",
+        "order": 0
+      },
+      "client_id": {
+        "type": "string",
+        "title": "Client ID",
+        "description": "The client ID of API credentials (Studio, Admin, API Authentication) with read permissions for CMS (videos, playlists, folders), Players and Analytics.",
+        "order": 1
+      },
+      "client_secret": {
+        "type": "string",
+        "title": "Client secret",
+        "description": "The client secret of those credentials. Traded for an access token at oauth.brightcove.com.",
+        "secret": true,
+        "order": 2
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read daily analytics from this day on (YYYY-MM-DD). Empty reads the last 30 days.",
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "account": "{{ (config.account_id ?? '') | trim }}",
+    "id": "{{ (config.client_id ?? '') | trim }}",
+    "start": "{{ config.start_date or (now | minus('30d') | date) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.account or not vars.id or not config.client_secret }}",
+      "message": "Fill in the account ID, the client ID and the client secret (Brightcove Studio, Admin, API Authentication)."
+    }
+  ],
+  "requester": {
+    "base": "https://cms.api.brightcove.com/v1/accounts/{{ vars.account }}",
+    "auth": {
+      "type": "client_credentials",
+      "tokenUrl": "https://oauth.brightcove.com/v4/access_token",
+      "clientId": "{{ vars.id }}",
+      "clientSecret": "{{ config.client_secret }}",
+      "sendAs": "basic"
+    },
+    "error": [
+      "{{ response[0].message }}",
+      "{{ response[0].error_code }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/counts/videos"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Brightcove refused the credentials ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to the Brightcove account {{ vars.account }} ({{ response.count ?? 0 }} videos)."
+  },
+  "defaults": {
+    "records": "",
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "videos",
+      "primaryKey": "id",
+      "request": {
+        "path": "/videos",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}",
+          "sort": "updated_at"
+        }
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "description": "string",
+        "long_description": "string",
+        "reference_id": "string",
+        "state": "string",
+        "duration": "integer",
+        "folder_id": "string",
+        "tags": "json",
+        "custom_fields": "json",
+        "economics": "string",
+        "delivery_type": "string",
+        "has_digital_master": "boolean",
+        "original_filename": "string",
+        "published_at": "timestamp",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "playlists",
+      "primaryKey": "id",
+      "request": {
+        "path": "/playlists",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "description": "string",
+        "reference_id": "string",
+        "type": "string",
+        "favorite": "boolean",
+        "search": "string",
+        "video_ids": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "folders",
+      "primaryKey": "id",
+      "request": {
+        "path": "/folders"
+      },
+      "paginate": {
+        "type": "none"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "video_count": "integer",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "players",
+      "primaryKey": "id",
+      "records": "items",
+      "request": {
+        "url": "https://players.api.brightcove.com/v2/accounts/{{ vars.account }}/players"
+      },
+      "paginate": {
+        "type": "none"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "description": "string",
+        "url": "string",
+        "embed_count": "integer",
+        "published_version": {
+          "type": "string",
+          "from": "branches.master.configuration.player.template.version"
+        },
+        "created_at": "timestamp",
+        "last_published_at": "timestamp"
+      }
+    },
+    {
+      "name": "video_analytics_daily",
+      "primaryKey": [
+        "date",
+        "video"
+      ],
+      "records": "items",
+      "request": {
+        "url": "https://analytics.api.brightcove.com/v1/data",
+        "query": {
+          "accounts": "{{ vars.account }}",
+          "dimensions": "date,video",
+          "fields": "date,video,video_name,video_view,video_impression,play_rate,engagement_score,video_seconds_viewed,video_engagement_100",
+          "from": "{{ slice.start | date }}",
+          "to": "{{ slice.end | date }}",
+          "limit": 1000,
+          "offset": "{{ page.offset }}",
+          "sort": "date"
+        }
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 1000
+      },
+      "incremental": {
+        "cursor": "date",
+        "start": "{{ vars.start }}",
+        "lookback": "3d"
+      },
+      "slices": {
+        "type": "time_windows",
+        "from": "{{ start }}",
+        "to": "{{ now }}",
+        "step": "31d"
+      },
+      "columns": {
+        "date": "date",
+        "video": "string",
+        "video_name": "string",
+        "video_view": "integer",
+        "video_impression": "integer",
+        "play_rate": "number",
+        "engagement_score": "number",
+        "video_seconds_viewed": "integer",
+        "video_engagement_100": "number"
+      }
+    }
+  ]
+}
