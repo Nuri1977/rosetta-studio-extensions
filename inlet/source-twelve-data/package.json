@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-twelve-data",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Twelve Data",
+  "description": "A Twelve Data source for Rosetta Inlet: reads price history of chosen stocks, forex pairs and crypto, and the lists of stocks, forex pairs, cryptocurrencies and exchanges.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
