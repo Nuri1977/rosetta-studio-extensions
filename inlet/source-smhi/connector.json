@@ -1,0 +1,172 @@
+{
+  "inlet": 1,
+  "type": "source-smhi",
+  "displayName": "SMHI Open Data",
+  "description": "Reads weather observations, stations and parameters from the Swedish Meteorological and Hydrological Institute's open data API.",
+  "icon": {
+    "badge": "SMHI",
+    "color": "#0065A4"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-smhi",
+  "spec": {
+    "type": "object",
+    "title": "SMHI Open Data",
+    "required": [
+      "station_ids"
+    ],
+    "properties": {
+      "station_ids": {
+        "type": "string",
+        "title": "Stations",
+        "description": "Station numbers, separated by commas, such as 98210 (Stockholm). The stations stream lists them all.",
+        "order": 0
+      },
+      "parameter": {
+        "type": "string",
+        "title": "Parameter",
+        "default": "1",
+        "description": "The parameter number, such as 1 (air temperature each hour), 4 (wind speed) or 7 (precipitation each hour). The parameters stream lists them all.",
+        "order": 1
+      },
+      "period": {
+        "type": "string",
+        "title": "Period",
+        "default": "latest-months",
+        "enum": [
+          "latest-hour",
+          "latest-day",
+          "latest-months"
+        ],
+        "description": "How far back each read goes: the last hour, the last day, or the last four months.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "parameter": "{{ (config.parameter or '1') | string | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.parameter | matches('^[0-9]+$')) }}",
+      "message": "The parameter is a number, such as 1."
+    }
+  ],
+  "requester": {
+    "base": "https://opendata-download-metobs.smhi.se/api/version/1.0"
+  },
+  "check": {
+    "request": {
+      "path": "/parameter/{{ vars.parameter }}.json"
+    },
+    "errors": [
+      {
+        "status": 404,
+        "message": "SMHI has no parameter {{ vars.parameter }}."
+      }
+    ],
+    "success": "Found {{ response.title }} ({{ response.station | length }} stations)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "observations",
+      "primaryKey": [
+        "station_id",
+        "parameter",
+        "observed_at"
+      ],
+      "slices": {
+        "type": "list",
+        "values": "{{ config.station_ids | split(',') }}"
+      },
+      "request": {
+        "path": "/parameter/{{ vars.parameter }}/station/{{ slice.value }}/period/{{ config.period or 'latest-months' }}/data.json"
+      },
+      "records": "value",
+      "incremental": {
+        "cursor": "observed_at"
+      },
+      "columns": {
+        "station_id": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "parameter": {
+          "type": "string",
+          "value": "{{ vars.parameter }}"
+        },
+        "observed_at": {
+          "type": "timestamp",
+          "from": "date",
+          "description": "The time of the observation, in UTC"
+        },
+        "value": "number",
+        "quality": "string",
+        "ref": {
+          "type": "string",
+          "value": "{{ record.ref }}",
+          "description": "For values over a period, the day or month they cover"
+        }
+      }
+    },
+    {
+      "name": "stations",
+      "primaryKey": "id",
+      "request": {
+        "path": "/parameter/{{ vars.parameter }}.json"
+      },
+      "records": "station",
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "key"
+        },
+        "name": "string",
+        "owner": "string",
+        "owner_category": {
+          "type": "string",
+          "from": "ownerCategory"
+        },
+        "latitude": "number",
+        "longitude": "number",
+        "height": "number",
+        "active": "boolean",
+        "from": {
+          "type": "timestamp",
+          "from": "from",
+          "description": "First observation"
+        },
+        "to": {
+          "type": "timestamp",
+          "from": "to",
+          "description": "Latest observation"
+        },
+        "updated": {
+          "type": "timestamp",
+          "from": "updated"
+        }
+      }
+    },
+    {
+      "name": "parameters",
+      "primaryKey": "id",
+      "request": {
+        "url": "https://opendata-download-metobs.smhi.se/api/version/1.0.json"
+      },
+      "records": "resource",
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "key"
+        },
+        "title": "string",
+        "summary": "string",
+        "unit": "string"
+      }
+    }
+  ]
+}
