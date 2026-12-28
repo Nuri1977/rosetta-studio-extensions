@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-tiingo",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Tiingo",
+  "description": "A Tiingo source for Rosetta Inlet: reads end-of-day stock prices and ticker details, and daily crypto and forex prices, from the Tiingo API.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
