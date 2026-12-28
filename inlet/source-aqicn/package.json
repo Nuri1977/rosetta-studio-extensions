@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-aqicn",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: World Air Quality Index",
+  "description": "A World Air Quality Index source for Rosetta Inlet: reads current air quality and forecasts for chosen stations from the aqicn.org API.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
