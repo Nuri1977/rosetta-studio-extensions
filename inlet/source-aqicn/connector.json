@@ -1,0 +1,179 @@
+{
+  "inlet": 1,
+  "type": "source-aqicn",
+  "displayName": "World Air Quality Index",
+  "description": "Reads current air quality and daily forecasts for chosen stations or cities from the World Air Quality Index project (aqicn.org) API.",
+  "icon": {
+    "badge": "AQI",
+    "color": "#009966"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-aqicn",
+  "spec": {
+    "type": "object",
+    "title": "World Air Quality Index",
+    "required": [
+      "token",
+      "stations"
+    ],
+    "properties": {
+      "token": {
+        "type": "string",
+        "title": "Token",
+        "secret": true,
+        "description": "Your data platform token from aqicn.org/data-platform/token.",
+        "order": 0
+      },
+      "stations": {
+        "type": "string",
+        "title": "Stations",
+        "description": "Stations or cities, separated by commas: a station id with @ (such as @1451), a city name (such as skopje), or geo:lat;lng for the nearest station.",
+        "order": 1
+      }
+    }
+  },
+  "requester": {
+    "base": "https://api.waqi.info",
+    "auth": {
+      "type": "query",
+      "name": "token",
+      "value": "{{ config.token }}"
+    }
+  },
+  "check": {
+    "request": {
+      "path": "/feed/{{ config.stations | split(',') | first }}/"
+    },
+    "fail": [
+      {
+        "when": "{{ response.status != 'ok' }}",
+        "message": "The World Air Quality Index refused the request: {{ response.data }}."
+      }
+    ],
+    "success": "Read {{ response.data.city.name }} (AQI {{ response.data.aqi }})."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "slices": {
+      "type": "list",
+      "values": "{{ config.stations | split(',') }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "current",
+      "primaryKey": [
+        "idx",
+        "measured_at"
+      ],
+      "request": {
+        "path": "/feed/{{ slice.value }}/"
+      },
+      "records": {
+        "hook": "feed"
+      },
+      "incremental": {
+        "cursor": "measured_at"
+      },
+      "columns": {
+        "idx": {
+          "type": "integer",
+          "description": "The station id"
+        },
+        "query": {
+          "type": "string",
+          "value": "{{ slice.value }}",
+          "description": "The station or city as written in the settings"
+        },
+        "aqi": {
+          "type": "number",
+          "description": "The US EPA air quality index of the station now"
+        },
+        "dominant_pollutant": {
+          "type": "string",
+          "from": "dominentpol"
+        },
+        "city_name": "string",
+        "city_url": "string",
+        "latitude": "number",
+        "longitude": "number",
+        "measured_at": {
+          "type": "timestamp",
+          "description": "When the station measured, from its local time with the offset"
+        },
+        "time_zone": "string",
+        "pm25": {
+          "type": "number",
+          "description": "PM2.5, as an index value"
+        },
+        "pm10": {
+          "type": "number",
+          "description": "PM10, as an index value"
+        },
+        "o3": {
+          "type": "number",
+          "description": "Ozone, as an index value"
+        },
+        "no2": {
+          "type": "number",
+          "description": "Nitrogen dioxide, as an index value"
+        },
+        "so2": {
+          "type": "number",
+          "description": "Sulfur dioxide, as an index value"
+        },
+        "co": {
+          "type": "number",
+          "description": "Carbon monoxide, as an index value"
+        },
+        "t": {
+          "type": "number",
+          "description": "Temperature, °C"
+        },
+        "h": {
+          "type": "number",
+          "description": "Humidity, %"
+        },
+        "p": {
+          "type": "number",
+          "description": "Pressure, hPa"
+        },
+        "w": {
+          "type": "number",
+          "description": "Wind, m/s"
+        },
+        "dew": {
+          "type": "number",
+          "description": "Dew point, °C"
+        },
+        "attributions": "json"
+      }
+    },
+    {
+      "name": "forecast",
+      "primaryKey": [
+        "idx",
+        "pollutant",
+        "day"
+      ],
+      "request": {
+        "path": "/feed/{{ slice.value }}/"
+      },
+      "records": {
+        "hook": "forecast"
+      },
+      "columns": {
+        "idx": "integer",
+        "pollutant": {
+          "type": "string",
+          "description": "pm25, pm10, o3 or uvi"
+        },
+        "day": "date",
+        "avg": "number",
+        "min": "number",
+        "max": "number"
+      }
+    }
+  ]
+}

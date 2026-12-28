@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-insee-sirene",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: INSEE Sirene",
+  "description": "An INSEE Sirene source for Rosetta Inlet: reads French companies and establishments from the Sirene register with INSEE's Sirene API 3.11.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

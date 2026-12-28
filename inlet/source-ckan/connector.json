@@ -1,0 +1,238 @@
+{
+  "inlet": 1,
+  "type": "source-ckan",
+  "displayName": "CKAN",
+  "description": "Reads datasets, their files, organizations and groups from a CKAN open data portal (data.gov, the EU and many national portals) with the CKAN Action API.",
+  "icon": {
+    "badge": "CKAN",
+    "color": "#C1343B"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-ckan",
+  "spec": {
+    "type": "object",
+    "title": "CKAN",
+    "required": [
+      "site_url"
+    ],
+    "properties": {
+      "site_url": {
+        "type": "string",
+        "title": "Portal address",
+        "description": "The portal's address, such as https://catalog.data.gov or https://demo.ckan.org.",
+        "order": 0
+      },
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "secret": true,
+        "description": "Optional. A token from your user page on the portal, to read private datasets of your organizations.",
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "Optional. The first day of dataset changes to read. Empty reads every dataset.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "trimmed": "{{ config.site_url | trim | match('^(.*?)/*$', 1) }}",
+    "site": "{{ if(vars.trimmed | matches('^https?://'), vars.trimmed, concat('https://', vars.trimmed)) }}"
+  },
+  "requester": {
+    "base": "{{ vars.site }}/api/3/action",
+    "headers": {
+      "Authorization": "{{ config.api_token or null }}"
+    },
+    "error": "{{ response.error.message }}"
+  },
+  "check": {
+    "request": {
+      "path": "/status_show"
+    },
+    "errors": [
+      {
+        "status": 404,
+        "message": "There is no CKAN API at {{ vars.site }}; check the address."
+      },
+      {
+        "status": 403,
+        "message": "The portal refused the token: {{ error ?? 'check it' }}."
+      }
+    ],
+    "success": "Connected to {{ response.result.site_title }} (CKAN {{ response.result.ckan_version }})."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "offset",
+      "size": 1000
+    }
+  },
+  "streams": [
+    {
+      "name": "datasets",
+      "primaryKey": "id",
+      "request": {
+        "path": "/package_search",
+        "query": {
+          "q": "*:*",
+          "fq": "{{ if(start, concat('metadata_modified:[', start | iso, ' TO *]'), null) }}",
+          "sort": "metadata_modified asc, id asc",
+          "rows": 1000,
+          "start": "{{ page.offset }}",
+          "include_private": "{{ if(config.api_token, true, null) }}"
+        }
+      },
+      "records": "result.results",
+      "incremental": {
+        "cursor": "metadata_modified",
+        "start": "{{ config.start_date or null }}"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "title": "string",
+        "notes": "string",
+        "state": "string",
+        "private": "boolean",
+        "type": "string",
+        "license_id": "string",
+        "author": "string",
+        "maintainer": "string",
+        "version": "string",
+        "url": "string",
+        "num_resources": "integer",
+        "num_tags": "integer",
+        "organization_id": {
+          "type": "string",
+          "from": "owner_org"
+        },
+        "organization_name": {
+          "type": "string",
+          "from": "organization.name"
+        },
+        "tags": "json",
+        "groups": "json",
+        "extras": "json",
+        "metadata_created": {
+          "type": "timestamp",
+          "value": "{{ if(record.metadata_created, concat(record.metadata_created | replace(' ', 'T'), 'Z')) }}",
+          "description": "In UTC; the portal gives it without a time zone"
+        },
+        "metadata_modified": {
+          "type": "timestamp",
+          "value": "{{ if(record.metadata_modified, concat(record.metadata_modified | replace(' ', 'T'), 'Z')) }}",
+          "description": "In UTC; the portal gives it without a time zone"
+        }
+      }
+    },
+    {
+      "name": "resources",
+      "primaryKey": "id",
+      "request": {
+        "path": "/package_search",
+        "query": {
+          "q": "*:*",
+          "fq": "{{ if(start, concat('metadata_modified:[', start | iso, ' TO *]'), null) }}",
+          "sort": "metadata_modified asc, id asc",
+          "rows": 1000,
+          "start": "{{ page.offset }}",
+          "include_private": "{{ if(config.api_token, true, null) }}"
+        }
+      },
+      "records": {
+        "path": "result.results",
+        "each": "resources"
+      },
+      "incremental": {
+        "cursor": "dataset_modified",
+        "start": "{{ config.start_date or null }}"
+      },
+      "columns": {
+        "id": "string",
+        "package_id": "string",
+        "name": "string",
+        "description": "string",
+        "format": "string",
+        "mimetype": "string",
+        "url": "string",
+        "size": "integer",
+        "state": "string",
+        "position": "integer",
+        "url_type": "string",
+        "created": {
+          "type": "timestamp",
+          "value": "{{ if(record.created, concat(record.created | replace(' ', 'T'), 'Z')) }}",
+          "description": "In UTC"
+        },
+        "last_modified": {
+          "type": "timestamp",
+          "value": "{{ if(record.last_modified, concat(record.last_modified | replace(' ', 'T'), 'Z')) }}",
+          "description": "In UTC; when the file last changed, if the portal knows"
+        },
+        "dataset_modified": {
+          "type": "timestamp",
+          "value": "{{ concat(parent.metadata_modified, 'Z') }}",
+          "description": "When the dataset it belongs to last changed, in UTC"
+        }
+      }
+    },
+    {
+      "name": "organizations",
+      "primaryKey": "id",
+      "request": {
+        "path": "/organization_list",
+        "query": {
+          "all_fields": true,
+          "limit": 1000,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "records": "result",
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "title": "string",
+        "description": "string",
+        "state": "string",
+        "approval_status": "string",
+        "package_count": "integer",
+        "image_url": "string",
+        "created": {
+          "type": "timestamp",
+          "value": "{{ if(record.created, concat(record.created | replace(' ', 'T'), 'Z')) }}",
+          "description": "In UTC"
+        }
+      }
+    },
+    {
+      "name": "groups",
+      "primaryKey": "id",
+      "request": {
+        "path": "/group_list",
+        "query": {
+          "all_fields": true,
+          "limit": 1000,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "records": "result",
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "title": "string",
+        "description": "string",
+        "state": "string",
+        "package_count": "integer",
+        "image_url": "string",
+        "created": {
+          "type": "timestamp",
+          "value": "{{ if(record.created, concat(record.created | replace(' ', 'T'), 'Z')) }}",
+          "description": "In UTC"
+        }
+      }
+    }
+  ]
+}

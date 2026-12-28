@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-ckan",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: CKAN",
+  "description": "A CKAN source for Rosetta Inlet: reads datasets, files, organizations and groups from a CKAN open data portal with the Action API.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

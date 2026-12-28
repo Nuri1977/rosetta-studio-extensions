@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-uk-parliament",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: UK Parliament",
+  "description": "A UK Parliament source for Rosetta Inlet: reads members, parties and bills from the UK Parliament's open Members and Bills APIs.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

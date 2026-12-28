@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-socrata",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Socrata (SODA)",
+  "description": "A Socrata source for Rosetta Inlet: reads one dataset of a Socrata open data portal with the SODA API.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
