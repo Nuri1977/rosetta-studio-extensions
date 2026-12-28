@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-yelp",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Yelp Places",
+  "description": "A Yelp Places source for Rosetta Inlet: reads businesses that match a search near a location, their newest review excerpts and the list of business categories.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
