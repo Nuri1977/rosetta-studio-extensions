@@ -1,0 +1,228 @@
+{
+  "inlet": 1,
+  "type": "source-termii",
+  "displayName": "Termii",
+  "description": "Reads the balance, sent messages, sender IDs, phonebooks and contacts of a Termii account.",
+  "icon": {
+    "badge": "TE",
+    "color": "#f66b0e"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-termii",
+  "spec": {
+    "type": "object",
+    "title": "Termii",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "The API key from the Termii dashboard.",
+        "secret": true,
+        "order": 0
+      },
+      "base_url": {
+        "type": "string",
+        "title": "Base URL",
+        "default": "https://api.ng.termii.com",
+        "description": "The base URL shown beside the API key in the dashboard; each account may have its own.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "base": "{{ ((config.base_url ?? '') | trim) or 'https://api.ng.termii.com' }}",
+    "host": "{{ vars.base | host }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Fill in the Termii API key."
+    },
+    {
+      "when": "{{ not (vars.host | matches('^[a-z0-9.-]+\\.termii\\.com$')) }}",
+      "message": "The base URL is the Termii address from the dashboard, such as https://api.ng.termii.com."
+    }
+  ],
+  "requester": {
+    "base": "https://{{ vars.host }}",
+    "auth": {
+      "type": "query",
+      "name": "api_key",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/api/get-balance"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403,
+          404
+        ],
+        "message": "Termii refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Termii as {{ response.user }}."
+  },
+  "defaults": {
+    "records": "",
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "balance",
+      "primaryKey": "user",
+      "request": {
+        "path": "/api/get-balance"
+      },
+      "columns": {
+        "user": "string",
+        "balance": "number",
+        "currency": "string"
+      }
+    },
+    {
+      "name": "messages",
+      "primaryKey": "message_id",
+      "request": {
+        "path": "/api/sms/inbox"
+      },
+      "columns": {
+        "message_id": "string",
+        "sender": "string",
+        "receiver": "string",
+        "message": "string",
+        "amount": "number",
+        "reroute": "integer",
+        "status": "string",
+        "sms_type": "string",
+        "send_by": "string",
+        "media_url": "string",
+        "notify_url": "string",
+        "notify_id": "string",
+        "created_at": {
+          "type": "timestamp",
+          "value": "{{ if(record.created_at, concat(record.created_at | replace(' ', 'T'), 'Z')) }}",
+          "description": "Termii gives it without a time zone; kept as if it were UTC"
+        }
+      }
+    },
+    {
+      "name": "sender_ids",
+      "primaryKey": "sender_id",
+      "request": {
+        "path": "/api/sender-id",
+        "query": {
+          "page": "{{ page.number }}"
+        }
+      },
+      "records": "data",
+      "paginate": {
+        "type": "page_number",
+        "size": 15,
+        "startAt": 1,
+        "stop": "{{ response.current_page >= response.last_page }}"
+      },
+      "columns": {
+        "sender_id": "string",
+        "status": "string",
+        "company": "string",
+        "usecase": "string",
+        "country": "string",
+        "created_at": {
+          "type": "timestamp",
+          "value": "{{ if(record.created_at, concat(record.created_at | replace(' ', 'T'), 'Z')) }}",
+          "description": "Termii gives it without a time zone; kept as if it were UTC"
+        }
+      }
+    },
+    {
+      "name": "phonebooks",
+      "primaryKey": "id",
+      "request": {
+        "path": "/api/phonebooks",
+        "query": {
+          "page": "{{ page.number }}"
+        }
+      },
+      "records": "data",
+      "paginate": {
+        "type": "page_number",
+        "size": 15,
+        "startAt": 1,
+        "stop": "{{ response.meta.current_page >= response.meta.last_page }}"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "description": "string",
+        "total_number_of_contacts": "integer",
+        "date_created": {
+          "type": "timestamp",
+          "value": "{{ if(record.date_created, concat(record.date_created | replace(' ', 'T'), 'Z')) }}",
+          "description": "Termii gives it without a time zone; kept as if it were UTC"
+        },
+        "last_updated": {
+          "type": "timestamp",
+          "value": "{{ if(record.last_updated, concat(record.last_updated | replace(' ', 'T'), 'Z')) }}",
+          "description": "Termii gives it without a time zone; kept as if it were UTC"
+        }
+      }
+    },
+    {
+      "name": "contacts",
+      "primaryKey": "id",
+      "request": {
+        "path": "/api/phonebooks/{{ slice.parent.id }}/contacts",
+        "query": {
+          "page": "{{ page.number }}"
+        }
+      },
+      "records": "data",
+      "paginate": {
+        "type": "page_number",
+        "size": 15,
+        "startAt": 1,
+        "stop": "{{ response.meta.current_page >= response.meta.last_page }}"
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "phonebooks"
+      },
+      "columns": {
+        "id": "integer",
+        "phonebook_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "phone_number": "string",
+        "email_address": "string",
+        "first_name": "string",
+        "last_name": "string",
+        "company": "string",
+        "create_at": {
+          "type": "timestamp",
+          "value": "{{ if(record.create_at, concat(record.create_at | replace(' ', 'T'), 'Z')) }}",
+          "description": "Termii gives it without a time zone; kept as if it were UTC"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "value": "{{ if(record.updated_at, concat(record.updated_at | replace(' ', 'T'), 'Z')) }}",
+          "description": "Termii gives it without a time zone; kept as if it were UTC"
+        }
+      }
+    }
+  ]
+}
