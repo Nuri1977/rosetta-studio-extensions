@@ -1,0 +1,229 @@
+{
+  "inlet": 1,
+  "type": "source-luno",
+  "displayName": "Luno",
+  "description": "Reads Luno's markets, tickers and recent trades of chosen pairs, and with an API key your balances and daily candles, from the Luno API.",
+  "icon": {
+    "badge": "LUNO",
+    "color": "#0F2C5C"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-luno",
+  "spec": {
+    "type": "object",
+    "title": "Luno",
+    "required": [],
+    "properties": {
+      "pairs": {
+        "type": "string",
+        "title": "Pairs",
+        "default": "XBTZAR,ETHZAR",
+        "description": "Market pairs, separated by commas, such as XBTZAR or ETHMYR, to read trades (and candles) of. Empty leaves those streams out.",
+        "order": 0
+      },
+      "api_key_id": {
+        "type": "string",
+        "title": "API key id",
+        "description": "Optional. The id of a Luno API key (Settings, API keys) with read permission. Balances and candles need it; empty leaves them out.",
+        "order": 1
+      },
+      "api_key_secret": {
+        "type": "string",
+        "title": "API key secret",
+        "secret": true,
+        "description": "The secret of that API key.",
+        "order": 2
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Candles start date",
+        "format": "date",
+        "description": "The first day of daily candles to read. Empty starts 365 days ago.",
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "pairs": "{{ (config.pairs or '') | replace(' ', '') | upper | split(',') | compact }}",
+    "signed": "{{ config.api_key_id and config.api_key_secret }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.pairs | join(',') | matches('[^A-Z0-9,]') }}",
+      "message": "Pairs are letters and digits, separated by commas, such as XBTZAR."
+    },
+    {
+      "when": "{{ config.api_key_id and not config.api_key_secret }}",
+      "message": "Give the API key secret with the key id."
+    }
+  ],
+  "requester": {
+    "base": "https://api.luno.com/api",
+    "headers": {
+      "Authorization": "{{ if(vars.signed, concat('Basic ', concat(config.api_key_id, ':', config.api_key_secret) | base64), null) }}"
+    },
+    "error": [
+      "{{ response.error }}",
+      "{{ response.error_code }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "{{ if(vars.signed, '/1/balance', '/1/tickers') }}"
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "Luno refused the API key: {{ error ?? 'check the key id and secret' }}."
+      }
+    ],
+    "success": "{{ if(vars.signed, 'Signed in to Luno.', 'Connected to Luno.') }}"
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "markets",
+      "primaryKey": "market_id",
+      "request": {
+        "path": "/exchange/1/markets"
+      },
+      "records": "markets",
+      "columns": {
+        "market_id": "string",
+        "trading_status": "string",
+        "base_currency": "string",
+        "counter_currency": "string",
+        "min_volume": "number",
+        "max_volume": "number",
+        "volume_scale": "integer",
+        "min_price": "number",
+        "max_price": "number",
+        "price_scale": "integer",
+        "fee_scale": "integer"
+      }
+    },
+    {
+      "name": "tickers",
+      "primaryKey": [
+        "pair",
+        "timestamp"
+      ],
+      "request": {
+        "path": "/1/tickers"
+      },
+      "records": "tickers",
+      "columns": {
+        "pair": "string",
+        "timestamp": {
+          "type": "timestamp",
+          "from": "timestamp",
+          "description": "When the ticker was made (sent as Unix milliseconds)"
+        },
+        "bid": "number",
+        "ask": "number",
+        "last_trade": "number",
+        "rolling_24_hour_volume": "number",
+        "status": "string"
+      }
+    },
+    {
+      "name": "trades",
+      "primaryKey": [
+        "pair",
+        "sequence"
+      ],
+      "enabled": "{{ vars.pairs | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.pairs }}"
+      },
+      "request": {
+        "path": "/1/trades",
+        "query": {
+          "pair": "{{ slice.value }}",
+          "since": "{{ max(start | unix_ms, now | minus('23h') | unix_ms) }}"
+        }
+      },
+      "records": "trades",
+      "incremental": {
+        "cursor": "timestamp",
+        "start": "{{ now | minus('23h') }}"
+      },
+      "columns": {
+        "pair": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "sequence": "integer",
+        "timestamp": {
+          "type": "timestamp",
+          "from": "timestamp",
+          "description": "When the trade was made (sent as Unix milliseconds)"
+        },
+        "price": "number",
+        "volume": "number",
+        "is_buy": "boolean"
+      }
+    },
+    {
+      "name": "balances",
+      "primaryKey": "account_id",
+      "enabled": "{{ vars.signed }}",
+      "request": {
+        "path": "/1/balance"
+      },
+      "records": "balance",
+      "columns": {
+        "account_id": "string",
+        "asset": "string",
+        "balance": "number",
+        "reserved": "number",
+        "unconfirmed": "number"
+      }
+    },
+    {
+      "name": "candles",
+      "primaryKey": [
+        "pair",
+        "timestamp"
+      ],
+      "enabled": "{{ vars.signed and vars.pairs | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.pairs }}"
+      },
+      "request": {
+        "path": "/exchange/1/candles",
+        "query": {
+          "pair": "{{ slice.value }}",
+          "since": "{{ start | unix_ms }}",
+          "duration": 86400
+        }
+      },
+      "records": "candles",
+      "incremental": {
+        "cursor": "timestamp",
+        "start": "{{ config.start_date or (now | minus('365d') | date) }}"
+      },
+      "columns": {
+        "pair": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "timestamp": {
+          "type": "timestamp",
+          "from": "timestamp",
+          "description": "The start of the day (sent as Unix milliseconds)"
+        },
+        "open": "number",
+        "high": "number",
+        "low": "number",
+        "close": "number",
+        "volume": "number"
+      }
+    }
+  ]
+}
