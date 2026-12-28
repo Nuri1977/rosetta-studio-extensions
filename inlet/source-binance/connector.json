@@ -1,0 +1,291 @@
+{
+  "inlet": 1,
+  "type": "source-binance",
+  "displayName": "Binance",
+  "description": "Reads trading pairs with their rules, 24-hour tickers and the daily price candles of chosen pairs from the public Binance spot market data API.",
+  "icon": {
+    "badge": "BN",
+    "color": "#F0B90B"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-binance",
+  "spec": {
+    "type": "object",
+    "title": "Binance",
+    "required": [
+      "symbols"
+    ],
+    "properties": {
+      "symbols": {
+        "type": "string",
+        "title": "Symbols",
+        "default": "BTCUSDT,ETHUSDT",
+        "description": "Binance spot symbols separated by commas, such as BTCUSDT or ETHEUR. They pick the pairs, tickers and candles to read.",
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "The first day of candles to read. Empty starts on Jan 1 2024.",
+        "order": 1
+      },
+      "base_url": {
+        "type": "string",
+        "title": "API address",
+        "default": "https://data-api.binance.vision",
+        "enum": [
+          "https://data-api.binance.vision",
+          "https://api.binance.com"
+        ],
+        "description": "Where to read from. data-api.binance.vision serves the same public market data and is the address Binance gives for market data only; api.binance.com is the main address, which refuses some countries.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "symbols": "{{ (config.symbols ?? '') | replace(' ', '') | upper | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.symbols | length) }}",
+      "message": "Name at least one symbol, such as BTCUSDT."
+    }
+  ],
+  "requester": {
+    "base": "{{ config.base_url or 'https://data-api.binance.vision' }}/api/v3",
+    "error": "{{ response.msg }}",
+    "retry": {
+      "when": "{{ status == 418 }}",
+      "max": 3
+    }
+  },
+  "check": {
+    "request": {
+      "path": "/ticker/price",
+      "query": {
+        "symbols": "{{ vars.symbols | json }}"
+      }
+    },
+    "errors": [
+      {
+        "status": 400,
+        "message": "Binance refused the symbols: {{ error }}"
+      }
+    ],
+    "success": "Connected to Binance ({{ response | length }} symbols found)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "symbols",
+      "primaryKey": "symbol",
+      "request": {
+        "path": "/exchangeInfo",
+        "query": {
+          "symbols": "{{ vars.symbols | json }}"
+        }
+      },
+      "records": "symbols",
+      "columns": {
+        "symbol": "string",
+        "status": "string",
+        "base_asset": {
+          "type": "string",
+          "from": "baseAsset"
+        },
+        "base_asset_precision": {
+          "type": "integer",
+          "from": "baseAssetPrecision"
+        },
+        "quote_asset": {
+          "type": "string",
+          "from": "quoteAsset"
+        },
+        "quote_precision": {
+          "type": "integer",
+          "from": "quotePrecision"
+        },
+        "quote_asset_precision": {
+          "type": "integer",
+          "from": "quoteAssetPrecision"
+        },
+        "order_types": {
+          "type": "json",
+          "from": "orderTypes"
+        },
+        "iceberg_allowed": {
+          "type": "boolean",
+          "from": "icebergAllowed"
+        },
+        "oco_allowed": {
+          "type": "boolean",
+          "from": "ocoAllowed"
+        },
+        "is_spot_trading_allowed": {
+          "type": "boolean",
+          "from": "isSpotTradingAllowed"
+        },
+        "is_margin_trading_allowed": {
+          "type": "boolean",
+          "from": "isMarginTradingAllowed"
+        },
+        "filters": "json",
+        "permission_sets": {
+          "type": "json",
+          "from": "permissionSets"
+        }
+      }
+    },
+    {
+      "name": "ticker_24h",
+      "primaryKey": "symbol",
+      "request": {
+        "path": "/ticker/24hr",
+        "query": {
+          "symbols": "{{ vars.symbols | json }}"
+        }
+      },
+      "records": "",
+      "columns": {
+        "symbol": "string",
+        "price_change": {
+          "type": "number",
+          "value": "{{ record.priceChange | number }}"
+        },
+        "price_change_percent": {
+          "type": "number",
+          "value": "{{ record.priceChangePercent | number }}"
+        },
+        "weighted_avg_price": {
+          "type": "number",
+          "value": "{{ record.weightedAvgPrice | number }}"
+        },
+        "prev_close_price": {
+          "type": "number",
+          "value": "{{ record.prevClosePrice | number }}"
+        },
+        "last_price": {
+          "type": "number",
+          "value": "{{ record.lastPrice | number }}"
+        },
+        "bid_price": {
+          "type": "number",
+          "value": "{{ record.bidPrice | number }}"
+        },
+        "ask_price": {
+          "type": "number",
+          "value": "{{ record.askPrice | number }}"
+        },
+        "open_price": {
+          "type": "number",
+          "value": "{{ record.openPrice | number }}"
+        },
+        "high_price": {
+          "type": "number",
+          "value": "{{ record.highPrice | number }}"
+        },
+        "low_price": {
+          "type": "number",
+          "value": "{{ record.lowPrice | number }}"
+        },
+        "volume": {
+          "type": "number",
+          "value": "{{ record.volume | number }}"
+        },
+        "quote_volume": {
+          "type": "number",
+          "value": "{{ record.quoteVolume | number }}"
+        },
+        "open_time": {
+          "type": "timestamp",
+          "from": "openTime"
+        },
+        "close_time": {
+          "type": "timestamp",
+          "from": "closeTime"
+        },
+        "trade_count": {
+          "type": "integer",
+          "from": "count"
+        }
+      }
+    },
+    {
+      "name": "klines_daily",
+      "primaryKey": [
+        "symbol",
+        "open_time"
+      ],
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.symbols }}"
+      },
+      "request": {
+        "path": "/klines",
+        "query": {
+          "symbol": "{{ slice.value }}",
+          "interval": "1d",
+          "limit": 1000,
+          "startTime": "{{ page.token ?? (start | unix_ms) }}"
+        }
+      },
+      "records": {
+        "hook": "klines"
+      },
+      "paginate": {
+        "type": "token",
+        "token": "{{ if((response | length) == 1000, (response | last | first) + 1, null) }}"
+      },
+      "incremental": {
+        "cursor": "open_time",
+        "start": "{{ config.start_date or '2024-01-01' }}",
+        "lookback": "1d"
+      },
+      "columns": {
+        "symbol": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "open_time": "timestamp",
+        "open": {
+          "type": "number",
+          "value": "{{ record.open | number }}"
+        },
+        "high": {
+          "type": "number",
+          "value": "{{ record.high | number }}"
+        },
+        "low": {
+          "type": "number",
+          "value": "{{ record.low | number }}"
+        },
+        "close": {
+          "type": "number",
+          "value": "{{ record.close | number }}"
+        },
+        "volume": {
+          "type": "number",
+          "value": "{{ record.volume | number }}"
+        },
+        "close_time": "timestamp",
+        "quote_volume": {
+          "type": "number",
+          "value": "{{ record.quote_volume | number }}"
+        },
+        "trade_count": "integer",
+        "taker_buy_base_volume": {
+          "type": "number",
+          "value": "{{ record.taker_buy_base_volume | number }}"
+        },
+        "taker_buy_quote_volume": {
+          "type": "number",
+          "value": "{{ record.taker_buy_quote_volume | number }}"
+        }
+      }
+    }
+  ]
+}
