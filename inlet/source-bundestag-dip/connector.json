@@ -1,0 +1,298 @@
+{
+  "inlet": 1,
+  "type": "source-bundestag-dip",
+  "displayName": "Bundestag DIP",
+  "description": "Reads proceedings, printed papers, plenary minutes and persons of the German Bundestag and Bundesrat from the DIP documentation system's API.",
+  "icon": {
+    "badge": "DIP",
+    "color": "#1B1B1B"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-bundestag-dip",
+  "spec": {
+    "type": "object",
+    "title": "Bundestag DIP",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "secret": true,
+        "description": "A DIP API key, asked for free from the Bundestag (dip.bundestag.de, under API).",
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "Read records changed since this day. Empty starts 30 days ago.",
+        "order": 1
+      },
+      "electoral_term": {
+        "type": "integer",
+        "title": "Electoral term",
+        "description": "Optional. Read only one electoral term (Wahlperiode), such as 21. Empty reads every term.",
+        "order": 2
+      }
+    }
+  },
+  "requester": {
+    "base": "https://search.dip.bundestag.de/api/v1",
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "ApiKey {{ config.api_key }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.code }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/vorgang",
+      "query": {
+        "f.wahlperiode": 21
+      }
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "DIP refused the API key: {{ error ?? 'check it' }}."
+      }
+    ],
+    "success": "Connected to DIP ({{ response.numFound }} proceedings in the 21st term)."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "documents",
+    "paginate": {
+      "type": "token",
+      "token": "{{ response.cursor }}",
+      "stop": "{{ (response.documents | length) < 100 }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "proceedings",
+      "request": {
+        "path": "/vorgang",
+        "query": {
+          "f.aktualisiert.start": "{{ start | iso | replace('.000Z', 'Z') }}",
+          "f.wahlperiode": "{{ config.electoral_term or null }}",
+          "cursor": "{{ page.token }}"
+        }
+      },
+      "incremental": {
+        "cursor": "updated",
+        "start": "{{ config.start_date or (now | minus('30d') | date) }}"
+      },
+      "columns": {
+        "id": "string",
+        "title": {
+          "type": "string",
+          "from": "titel"
+        },
+        "electoral_term": {
+          "type": "integer",
+          "from": "wahlperiode"
+        },
+        "date": {
+          "type": "date",
+          "from": "datum"
+        },
+        "updated": {
+          "type": "timestamp",
+          "from": "aktualisiert",
+          "description": "When the record last changed"
+        },
+        "proceeding_type": {
+          "type": "string",
+          "from": "vorgangstyp"
+        },
+        "status": {
+          "type": "string",
+          "from": "beratungsstand"
+        },
+        "abstract": "string",
+        "initiative": {
+          "type": "json",
+          "from": "initiative"
+        },
+        "subject_areas": {
+          "type": "json",
+          "from": "sachgebiet"
+        },
+        "keywords": {
+          "type": "json",
+          "from": "deskriptor"
+        },
+        "gesta": {
+          "type": "string",
+          "from": "gesta",
+          "description": "The legislation planning number, where it has one"
+        }
+      }
+    },
+    {
+      "name": "printed_papers",
+      "request": {
+        "path": "/drucksache",
+        "query": {
+          "f.aktualisiert.start": "{{ start | iso | replace('.000Z', 'Z') }}",
+          "f.wahlperiode": "{{ config.electoral_term or null }}",
+          "cursor": "{{ page.token }}"
+        }
+      },
+      "incremental": {
+        "cursor": "updated",
+        "start": "{{ config.start_date or (now | minus('30d') | date) }}"
+      },
+      "columns": {
+        "id": "string",
+        "title": {
+          "type": "string",
+          "from": "titel"
+        },
+        "electoral_term": {
+          "type": "integer",
+          "from": "wahlperiode"
+        },
+        "date": {
+          "type": "date",
+          "from": "datum"
+        },
+        "updated": {
+          "type": "timestamp",
+          "from": "aktualisiert",
+          "description": "When the record last changed"
+        },
+        "document_number": {
+          "type": "string",
+          "from": "dokumentnummer"
+        },
+        "paper_type": {
+          "type": "string",
+          "from": "drucksachetyp"
+        },
+        "publisher": {
+          "type": "string",
+          "from": "herausgeber",
+          "description": "BT (Bundestag) or BR (Bundesrat)"
+        },
+        "authors": {
+          "type": "json",
+          "from": "urheber"
+        },
+        "pdf_url": {
+          "type": "string",
+          "from": "fundstelle.pdf_url"
+        },
+        "proceedings": {
+          "type": "json",
+          "from": "vorgangsbezug",
+          "description": "The proceedings it belongs to"
+        }
+      }
+    },
+    {
+      "name": "plenary_minutes",
+      "request": {
+        "path": "/plenarprotokoll",
+        "query": {
+          "f.aktualisiert.start": "{{ start | iso | replace('.000Z', 'Z') }}",
+          "f.wahlperiode": "{{ config.electoral_term or null }}",
+          "cursor": "{{ page.token }}"
+        }
+      },
+      "incremental": {
+        "cursor": "updated",
+        "start": "{{ config.start_date or (now | minus('30d') | date) }}"
+      },
+      "columns": {
+        "id": "string",
+        "title": {
+          "type": "string",
+          "from": "titel"
+        },
+        "electoral_term": {
+          "type": "integer",
+          "from": "wahlperiode"
+        },
+        "date": {
+          "type": "date",
+          "from": "datum"
+        },
+        "updated": {
+          "type": "timestamp",
+          "from": "aktualisiert",
+          "description": "When the record last changed"
+        },
+        "document_number": {
+          "type": "string",
+          "from": "dokumentnummer"
+        },
+        "publisher": {
+          "type": "string",
+          "from": "herausgeber"
+        },
+        "pdf_url": {
+          "type": "string",
+          "from": "fundstelle.pdf_url"
+        },
+        "session_note": {
+          "type": "string",
+          "from": "sitzungsbemerkung"
+        }
+      }
+    },
+    {
+      "name": "persons",
+      "request": {
+        "path": "/person",
+        "query": {
+          "f.aktualisiert.start": "{{ start | iso | replace('.000Z', 'Z') }}",
+          "f.wahlperiode": "{{ config.electoral_term or null }}",
+          "cursor": "{{ page.token }}"
+        }
+      },
+      "incremental": {
+        "cursor": "updated",
+        "start": "{{ config.start_date or (now | minus('30d') | date) }}"
+      },
+      "columns": {
+        "id": "string",
+        "last_name": {
+          "type": "string",
+          "from": "nachname"
+        },
+        "first_name": {
+          "type": "string",
+          "from": "vorname"
+        },
+        "title": {
+          "type": "string",
+          "from": "titel"
+        },
+        "type": {
+          "type": "string",
+          "from": "typ"
+        },
+        "electoral_terms": {
+          "type": "json",
+          "from": "wahlperiode"
+        },
+        "date": {
+          "type": "date",
+          "from": "datum"
+        },
+        "updated": {
+          "type": "timestamp",
+          "from": "aktualisiert",
+          "description": "When the record last changed"
+        }
+      }
+    }
+  ]
+}
