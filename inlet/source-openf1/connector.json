@@ -1,0 +1,197 @@
+{
+  "inlet": 1,
+  "type": "source-openf1",
+  "displayName": "OpenF1",
+  "description": "Reads Formula 1 meetings, sessions, the drivers of each session and session results of chosen seasons from the free OpenF1 API.",
+  "icon": {
+    "badge": "F1",
+    "color": "#E10600"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-openf1",
+  "spec": {
+    "type": "object",
+    "title": "OpenF1",
+    "required": [
+      "years"
+    ],
+    "properties": {
+      "years": {
+        "type": "string",
+        "title": "Seasons",
+        "default": "2025",
+        "description": "Season years separated by commas, such as 2024,2025. OpenF1 has data from 2023 on.",
+        "order": 0
+      },
+      "base_url": {
+        "type": "string",
+        "title": "API address",
+        "default": "https://api.openf1.org/v1",
+        "description": "Where to read from. Change it only for an OpenF1 you host yourself.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "years": "{{ (config.years ?? '') | replace(' ', '') | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.years | join(',') | matches('^\\\\d{4}(,\\\\d{4})*$')) }}",
+      "message": "The seasons are years separated by commas, such as 2024,2025."
+    }
+  ],
+  "requester": {
+    "base": "{{ config.base_url or 'https://api.openf1.org/v1' }}",
+    "error": "{{ response.detail ?? response.error }}"
+  },
+  "check": {
+    "request": {
+      "path": "/meetings",
+      "query": {
+        "year": "{{ vars.years | first }}"
+      }
+    },
+    "errors": [
+      {
+        "status": 404,
+        "message": "OpenF1 has no meetings in {{ vars.years | first }} ({{ error }})."
+      }
+    ],
+    "success": "Connected to OpenF1 ({{ response | length }} meetings in {{ vars.years | first }})."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "records": ""
+  },
+  "streams": [
+    {
+      "name": "meetings",
+      "primaryKey": "meeting_key",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.years }}"
+      },
+      "request": {
+        "path": "/meetings",
+        "query": {
+          "year": "{{ slice.value }}"
+        }
+      },
+      "columns": {
+        "meeting_key": "integer",
+        "meeting_name": "string",
+        "meeting_official_name": "string",
+        "location": "string",
+        "country_key": "integer",
+        "country_code": "string",
+        "country_name": "string",
+        "circuit_key": "integer",
+        "circuit_short_name": "string",
+        "date_start": "timestamp",
+        "gmt_offset": "string",
+        "year": "integer"
+      }
+    },
+    {
+      "name": "sessions",
+      "primaryKey": "session_key",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.years }}"
+      },
+      "request": {
+        "path": "/sessions",
+        "query": {
+          "year": "{{ slice.value }}"
+        }
+      },
+      "columns": {
+        "session_key": "integer",
+        "session_name": "string",
+        "session_type": "string",
+        "meeting_key": "integer",
+        "date_start": "timestamp",
+        "date_end": "timestamp",
+        "gmt_offset": "string",
+        "location": "string",
+        "country_key": "integer",
+        "country_code": "string",
+        "country_name": "string",
+        "circuit_key": "integer",
+        "circuit_short_name": "string",
+        "year": "integer"
+      }
+    },
+    {
+      "name": "drivers",
+      "primaryKey": [
+        "session_key",
+        "driver_number"
+      ],
+      "slices": {
+        "type": "parent",
+        "stream": "sessions",
+        "where": "{{ record.date_end < now }}"
+      },
+      "request": {
+        "path": "/drivers",
+        "query": {
+          "session_key": "{{ slice.parent.session_key }}"
+        }
+      },
+      "columns": {
+        "session_key": "integer",
+        "meeting_key": "integer",
+        "driver_number": "integer",
+        "broadcast_name": "string",
+        "full_name": "string",
+        "name_acronym": "string",
+        "first_name": "string",
+        "last_name": "string",
+        "team_name": "string",
+        "team_colour": "string",
+        "country_code": "string",
+        "headshot_url": "string"
+      }
+    },
+    {
+      "name": "session_results",
+      "primaryKey": [
+        "session_key",
+        "driver_number"
+      ],
+      "slices": {
+        "type": "parent",
+        "stream": "sessions",
+        "where": "{{ record.date_end < now }}"
+      },
+      "request": {
+        "path": "/session_result",
+        "query": {
+          "session_key": "{{ slice.parent.session_key }}"
+        }
+      },
+      "columns": {
+        "session_key": "integer",
+        "meeting_key": "integer",
+        "driver_number": "integer",
+        "position": "integer",
+        "number_of_laps": "integer",
+        "points": "number",
+        "dnf": "boolean",
+        "dns": "boolean",
+        "dsq": "boolean",
+        "duration": {
+          "type": "json",
+          "description": "Seconds; in qualifying, a list of one time per part (Q1, Q2, Q3)"
+        },
+        "gap_to_leader": {
+          "type": "json",
+          "description": "Seconds behind the leader, or text such as +1 LAP; in qualifying, a list per part"
+        }
+      }
+    }
+  ]
+}
