@@ -1,0 +1,19 @@
+{
+  "id": "intercom",
+  "name": "Intercom",
+  "description": "Read conversations and contacts in Intercom, add internal notes, and create or update articles. Before a change it asks you in the chat, unless the chat is on Autopilot.",
+  "upstream": {
+    "name": "Intercom's official MCP server, hosted by Intercom",
+    "repository": "https://developers.intercom.com/docs/guides/mcp",
+    "license": "Intercom's terms"
+  },
+  "signIn": true,
+  "server": {
+    "url": "https://mcp.intercom.com/mcp",
+    "headers": {
+      "Authorization": "Bearer {token}"
+    }
+  },
+  "target": "{single_call}",
+  "settings": []
+}
