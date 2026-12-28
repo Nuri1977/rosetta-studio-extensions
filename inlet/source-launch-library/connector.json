@@ -1,0 +1,274 @@
+{
+  "inlet": 1,
+  "type": "source-launch-library",
+  "displayName": "Launch Library 2",
+  "description": "Reads rocket launches, launch agencies, astronauts and launch pads from The Space Devs Launch Library 2 API.",
+  "icon": {
+    "badge": "LL2",
+    "color": "#0B3D91"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-launch-library",
+  "spec": {
+    "type": "object",
+    "title": "Launch Library 2",
+    "required": [],
+    "properties": {
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "secret": true,
+        "description": "Optional. A token from a Space Devs Patreon tier lifts the limit of 15 requests an hour.",
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "Launches changed on or after this day. Empty reads every launch since 1957.",
+        "order": 1
+      },
+      "server": {
+        "type": "string",
+        "title": "Server",
+        "default": "https://ll.thespacedevs.com",
+        "description": "Use https://lldev.thespacedevs.com to try it out: same answers, no limit, older data.",
+        "order": 2
+      },
+      "api_version": {
+        "type": "string",
+        "title": "API version",
+        "default": "2.2.0",
+        "description": "The version in the address, such as 2.2.0. The columns follow 2.2.0.",
+        "order": 3
+      }
+    }
+  },
+  "requester": {
+    "base": "{{ config.server or 'https://ll.thespacedevs.com' }}/{{ config.api_version or '2.2.0' }}",
+    "headers": {
+      "authorization": "{{ if(config.api_token, concat('Token ', config.api_token), null) }}"
+    },
+    "error": "{{ response.detail }}"
+  },
+  "check": {
+    "request": {
+      "path": "/launch/",
+      "query": {
+        "limit": 1,
+        "mode": "list"
+      }
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "The Space Devs refused the token ({{ error }})"
+      },
+      {
+        "status": 403,
+        "message": "The Space Devs refused the token ({{ error }})"
+      }
+    ],
+    "success": "Connected to Launch Library 2 ({{ response.count }} launches)."
+  },
+  "defaults": {
+    "records": "results",
+    "primaryKey": "id",
+    "paginate": {
+      "type": "next_url",
+      "url": "{{ response.next }}"
+    },
+    "request": {
+      "query": {
+        "limit": 100,
+        "mode": "normal"
+      }
+    }
+  },
+  "streams": [
+    {
+      "name": "launches",
+      "request": {
+        "path": "/launch/",
+        "query": {
+          "ordering": "last_updated",
+          "last_updated__gte": "{{ start | iso }}"
+        }
+      },
+      "incremental": {
+        "cursor": "last_updated",
+        "start": "{{ config.start_date or null }}"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "slug": "string",
+        "status": {
+          "type": "string",
+          "from": "status.name"
+        },
+        "status_abbrev": {
+          "type": "string",
+          "from": "status.abbrev"
+        },
+        "last_updated": "timestamp",
+        "net": "timestamp",
+        "window_start": "timestamp",
+        "window_end": "timestamp",
+        "probability": "integer",
+        "holdreason": "string",
+        "failreason": "string",
+        "provider_id": {
+          "type": "integer",
+          "from": "launch_service_provider.id"
+        },
+        "provider_name": {
+          "type": "string",
+          "from": "launch_service_provider.name"
+        },
+        "provider_type": {
+          "type": "string",
+          "from": "launch_service_provider.type"
+        },
+        "rocket_id": {
+          "type": "integer",
+          "from": "rocket.configuration.id"
+        },
+        "rocket_name": {
+          "type": "string",
+          "from": "rocket.configuration.full_name"
+        },
+        "mission_name": {
+          "type": "string",
+          "from": "mission.name"
+        },
+        "mission_type": {
+          "type": "string",
+          "from": "mission.type"
+        },
+        "mission_orbit": {
+          "type": "string",
+          "from": "mission.orbit.name"
+        },
+        "mission_description": {
+          "type": "string",
+          "from": "mission.description"
+        },
+        "pad_id": {
+          "type": "integer",
+          "from": "pad.id"
+        },
+        "pad_name": {
+          "type": "string",
+          "from": "pad.name"
+        },
+        "location_name": {
+          "type": "string",
+          "from": "pad.location.name"
+        },
+        "country_code": {
+          "type": "string",
+          "from": "pad.location.country_code"
+        },
+        "webcast_live": "boolean",
+        "image": "string",
+        "url": "string"
+      }
+    },
+    {
+      "name": "agencies",
+      "request": {
+        "path": "/agencies/"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "abbrev": "string",
+        "type": "string",
+        "country_code": "string",
+        "featured": "boolean",
+        "founding_year": "string",
+        "administrator": "string",
+        "description": "string",
+        "total_launch_count": "integer",
+        "successful_launches": "integer",
+        "failed_launches": "integer",
+        "pending_launches": "integer",
+        "info_url": "string",
+        "wiki_url": "string",
+        "url": "string"
+      }
+    },
+    {
+      "name": "astronauts",
+      "request": {
+        "path": "/astronaut/"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "status": {
+          "type": "string",
+          "from": "status.name"
+        },
+        "type": {
+          "type": "string",
+          "from": "type.name"
+        },
+        "agency_id": {
+          "type": "integer",
+          "from": "agency.id"
+        },
+        "agency_name": {
+          "type": "string",
+          "from": "agency.name"
+        },
+        "nationality": "string",
+        "date_of_birth": "date",
+        "date_of_death": "date",
+        "in_space": "boolean",
+        "time_in_space": {
+          "type": "string",
+          "description": "An ISO 8601 duration, like P120DT3H"
+        },
+        "eva_time": "string",
+        "flights_count": "integer",
+        "landings_count": "integer",
+        "spacewalks_count": "integer",
+        "first_flight": "timestamp",
+        "last_flight": "timestamp",
+        "bio": "string",
+        "last_updated": "timestamp",
+        "url": "string"
+      }
+    },
+    {
+      "name": "pads",
+      "request": {
+        "path": "/pad/"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "location_id": {
+          "type": "integer",
+          "from": "location.id"
+        },
+        "location_name": {
+          "type": "string",
+          "from": "location.name"
+        },
+        "country_code": {
+          "type": "string",
+          "from": "location.country_code"
+        },
+        "latitude": "number",
+        "longitude": "number",
+        "total_launch_count": "integer",
+        "orbital_launch_attempt_count": "integer",
+        "map_url": "string",
+        "wiki_url": "string",
+        "url": "string"
+      }
+    }
+  ]
+}
