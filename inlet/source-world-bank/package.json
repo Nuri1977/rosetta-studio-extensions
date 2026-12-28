@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-world-bank",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: World Bank",
+  "description": "A World Bank source for Rosetta Inlet: reads development indicators by country and year, with countries, regions, income levels and data sources, from the World Bank Indicators API.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
