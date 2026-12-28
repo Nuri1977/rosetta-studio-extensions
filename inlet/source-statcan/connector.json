@@ -1,0 +1,235 @@
+{
+  "inlet": 1,
+  "type": "source-statcan",
+  "displayName": "Statistics Canada",
+  "description": "Reads data points of chosen vectors (time series), the list of data tables and which tables changed each day from Statistics Canada's Web Data Service.",
+  "icon": {
+    "badge": "SC",
+    "color": "#26374A"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-statcan",
+  "spec": {
+    "type": "object",
+    "title": "Statistics Canada",
+    "required": [],
+    "properties": {
+      "vector_ids": {
+        "type": "string",
+        "title": "Vectors",
+        "description": "Vector ids, separated by commas, such as v41690973 (the consumer price index). Empty leaves the vector_data stream out.",
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "The first release day to read. Empty starts 30 days ago; an early day such as 1990-01-01 reads every data point of the vectors.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "vectors": "{{ (config.vector_ids or '') | replace('v', '') | replace('V', '') | split(',') }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.vectors | join(',') | matches('[^0-9,]') }}",
+      "message": "Vector ids are numbers, with or without a v in front, separated by commas."
+    }
+  ],
+  "requester": {
+    "base": "https://www150.statcan.gc.ca/t1/wds/rest"
+  },
+  "check": {
+    "request": {
+      "path": "/getCodeSets"
+    },
+    "fail": [
+      {
+        "when": "{{ response.status != 'SUCCESS' }}",
+        "message": "The Web Data Service answered {{ response.status }}."
+      }
+    ],
+    "success": "Connected to the Statistics Canada Web Data Service."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "vector_data",
+      "primaryKey": [
+        "vector_id",
+        "ref_per"
+      ],
+      "enabled": "{{ vars.vectors | length > 0 }}",
+      "request": {
+        "method": "POST",
+        "path": "/getBulkVectorDataByRange",
+        "json": {
+          "vectorIds": "{{ vars.vectors }}",
+          "startDataPointReleaseDate": "{{ start | iso | match('^(.{16})', 1) }}",
+          "endDataPointReleaseDate": "{{ now | plus('1d') | iso | match('^(.{16})', 1) }}"
+        }
+      },
+      "records": {
+        "path": "",
+        "each": "object.vectorDataPoint"
+      },
+      "incremental": {
+        "cursor": "release_time",
+        "start": "{{ config.start_date or (now | minus('30d') | date) }}"
+      },
+      "columns": {
+        "vector_id": {
+          "type": "integer",
+          "value": "{{ parent.object.vectorId }}"
+        },
+        "product_id": {
+          "type": "integer",
+          "value": "{{ parent.object.productId }}",
+          "description": "The table the vector belongs to"
+        },
+        "coordinate": {
+          "type": "string",
+          "value": "{{ parent.object.coordinate }}",
+          "description": "The vector's place in the table's dimensions"
+        },
+        "ref_per": {
+          "type": "date",
+          "from": "refPer",
+          "description": "The reference period"
+        },
+        "ref_per2": {
+          "type": "date",
+          "from": "refPer2"
+        },
+        "ref_per_raw": {
+          "type": "date",
+          "from": "refPerRaw"
+        },
+        "value": "number",
+        "decimals": "integer",
+        "scalar_factor_code": {
+          "type": "integer",
+          "from": "scalarFactorCode"
+        },
+        "symbol_code": {
+          "type": "integer",
+          "from": "symbolCode"
+        },
+        "status_code": {
+          "type": "integer",
+          "from": "statusCode"
+        },
+        "security_level_code": {
+          "type": "integer",
+          "from": "securityLevelCode"
+        },
+        "frequency_code": {
+          "type": "integer",
+          "from": "frequencyCode"
+        },
+        "release_time": {
+          "type": "timestamp",
+          "value": "{{ if(record.releaseTime, concat(record.releaseTime | replace(' ', 'T'), 'Z')) }}",
+          "description": "Release time, as given (Statistics Canada gives Eastern time with no zone)"
+        }
+      }
+    },
+    {
+      "name": "changed_tables",
+      "primaryKey": [
+        "product_id",
+        "release_time"
+      ],
+      "slices": {
+        "type": "time_windows",
+        "from": "{{ start }}",
+        "to": "{{ now }}",
+        "step": "1d"
+      },
+      "request": {
+        "path": "/getChangedCubeList/{{ slice.start | date }}"
+      },
+      "records": "object",
+      "incremental": {
+        "cursor": "release_time",
+        "start": "{{ config.start_date or (now | minus('30d') | date) }}"
+      },
+      "columns": {
+        "product_id": {
+          "type": "integer",
+          "from": "productId"
+        },
+        "release_time": {
+          "type": "timestamp",
+          "value": "{{ if(record.releaseTime, concat(record.releaseTime | replace(' ', 'T'), 'Z')) }}",
+          "description": "Release time, as given (Statistics Canada gives Eastern time with no zone)"
+        },
+        "response_status_code": {
+          "type": "integer",
+          "from": "responseStatusCode"
+        }
+      }
+    },
+    {
+      "name": "tables",
+      "primaryKey": "product_id",
+      "request": {
+        "path": "/getAllCubesListLite"
+      },
+      "records": "",
+      "columns": {
+        "product_id": {
+          "type": "integer",
+          "from": "productId"
+        },
+        "cansim_id": {
+          "type": "string",
+          "from": "cansimId"
+        },
+        "title_en": {
+          "type": "string",
+          "from": "cubeTitleEn"
+        },
+        "title_fr": {
+          "type": "string",
+          "from": "cubeTitleFr"
+        },
+        "start_date": {
+          "type": "date",
+          "from": "cubeStartDate"
+        },
+        "end_date": {
+          "type": "date",
+          "from": "cubeEndDate"
+        },
+        "archived": {
+          "type": "string",
+          "description": "1 archived, 2 current"
+        },
+        "frequency_code": {
+          "type": "integer",
+          "from": "frequencyCode"
+        },
+        "subject_codes": {
+          "type": "json",
+          "from": "subjectCode"
+        },
+        "survey_codes": {
+          "type": "json",
+          "from": "surveyCode"
+        },
+        "corrections": "json",
+        "release_time": {
+          "type": "timestamp",
+          "value": "{{ if(record.releaseTime, concat(record.releaseTime | replace(' ', 'T'), 'Z')) }}",
+          "description": "Release time, as given (Statistics Canada gives Eastern time with no zone)"
+        }
+      }
+    }
+  ]
+}
