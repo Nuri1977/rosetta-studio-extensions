@@ -91,7 +91,9 @@ const fromDefinition = ({ issuer, authorizeUrl, tokenUrl, deviceUrl }) => {
 const page = (title, text) => `<!doctype html><meta charset="utf-8"><title>${title}</title><body style="font:16px system-ui;margin:20vh auto;max-width:28em;text-align:center"><h1 style="font-size:1.4em">${title}</h1><p>${text}</p>`;
 
 // Waits on this computer for the browser to come back with the answer.
-const listenForAnswer = async ({ state, issuer, needsIssuer }) => {
+// With a `port` the address is always the same, for services that only send
+// the browser back to an address the user wrote down there.
+const listenForAnswer = async ({ state, issuer, needsIssuer, port }) => {
   let settle;
   const answer = new Promise((resolve, reject) => { settle = { resolve, reject }; });
   answer.catch(() => undefined); // it may fail before anyone waits for it
@@ -114,11 +116,11 @@ const listenForAnswer = async ({ state, issuer, needsIssuer }) => {
     else settle.resolve(query.get('code'));
   });
   await new Promise((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(0, '127.0.0.1', resolve);
+    server.once('error', (error) => reject(error.code === 'EADDRINUSE' ? new Error(`Another program uses port ${port}, which the sign-in needs. Close it and try again`) : error));
+    server.listen(port || 0, '127.0.0.1', resolve);
   });
   return {
-    redirect: `http://127.0.0.1:${server.address().port}/callback`,
+    redirect: `http://${port ? 'localhost' : '127.0.0.1'}:${server.address().port}/callback`,
     answer,
     fail: (message) => settle.reject(new Error(message)),
     close: () => server.close(),
@@ -206,7 +208,7 @@ const startSignIn = async ({ url, own = null, openBrowser, waitMs = WAIT_MS, ste
   if (own && own.deviceUrl) return startWithCode({ meta, own, openBrowser, waitMs, stepMs });
   const state = random();
   const verifier = random();
-  const listener = await listenForAnswer({ state, issuer: meta.issuer, needsIssuer: meta.authorization_response_iss_parameter_supported === true });
+  const listener = await listenForAnswer({ state, issuer: meta.issuer, needsIssuer: meta.authorization_response_iss_parameter_supported === true, port: own && own.port });
   let timer;
   const register = async () => {
     const registered = await send(meta.registration_endpoint, {

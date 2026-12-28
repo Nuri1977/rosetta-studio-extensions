@@ -49,7 +49,8 @@ const validateDefinition = (def) => {
     if (!JSON.stringify(server.headers || {}).includes('{token}')) problems.push('"signIn" needs "{token}" in "server.headers"');
   }
   if (def.signIn && typeof def.signIn === 'object') {
-    const { clientId, clientSecret, scopes, tokenUrl, authorizeUrl, deviceUrl } = def.signIn;
+    const { clientId, clientSecret, scopes, tokenUrl, authorizeUrl, deviceUrl, port } = def.signIn;
+    if (port != null && !(Number.isInteger(port) && port > 1023 && port < 65536)) problems.push('"signIn.port" must be a number from 1024 to 65535');
     if (!clientId) problems.push('"signIn.clientId" is missing');
     if (!Array.isArray(scopes)) problems.push('"signIn.scopes" must be a list');
     if (!tokenUrl || !(authorizeUrl || deviceUrl)) problems.push('"signIn" needs a "tokenUrl", and an "authorizeUrl" or a "deviceUrl"');

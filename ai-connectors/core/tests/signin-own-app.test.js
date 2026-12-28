@@ -85,6 +85,19 @@ test('signs in by coming back from the browser, and renews with the client secre
   assert.equal(JSON.stringify(kept).includes('"s"'), false);
 });
 
+test('with a port, the browser always comes back to the same address', async (t) => {
+  const { origin } = await signInServer(t, [{ access_token: 'a1' }]);
+  const blocker = http.createServer();
+  await new Promise((resolve) => { blocker.listen(0, '127.0.0.1', resolve); });
+  const { port } = blocker.address();
+  const start = () => startSignIn({ url: 'https://mcp.example.com/', own: { ...byReturn(origin), port }, openBrowser: comeBack });
+  await assert.rejects(start(), new RegExp(`Another program uses port ${port}`));
+  await new Promise((resolve) => { blocker.close(resolve); });
+  assert.equal((await (await start()).done).token, 'a1');
+  assert.equal(comeBack.query.redirect_uri, `http://localhost:${port}/callback`);
+  assert.match(validateDefinition(definition({ ...byReturn('https://a.example'), port: 80 })).join(), /1024/);
+});
+
 test('a permission left out in the browser is not a sign-in', async (t) => {
   const { origin } = await signInServer(t, [{ access_token: 'a1', scope: 'read' }]);
   await assert.rejects((await startSignIn({ url: 'https://mcp.example.com/', own: byReturn(origin), openBrowser: comeBack })).done, /tick every box/);
