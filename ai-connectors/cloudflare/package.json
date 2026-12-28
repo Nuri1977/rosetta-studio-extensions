@@ -1,0 +1,20 @@
+{
+  "name": "cloudflare",
+  "publisher": "rosetta-studio",
+  "displayName": "Cloudflare",
+  "description": "Lets the AI assistant work in Cloudflare: look up and change anything in your Cloudflare account, such as Workers, DNS, storage and databases, through Cloudflare's official MCP server. Asks before each change, except in Autopilot. Signs in with your browser.",
+  "category": "ai-connector",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.ai-connectors"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
