@@ -44,6 +44,10 @@ const validateDefinition = (def) => {
   if (server.url && !/^https:\/\/[^{}]+$/.test(server.url)) problems.push('"server.url" must be a https address without settings in it');
   if (server.script && path.isAbsolute(server.script)) problems.push('"server.script" must be a path inside the connector\'s folder');
   const keys = new Set();
+  if (def.signIn) {
+    if (!server.url) problems.push('"signIn" is only for a hosted server ("server.url")');
+    if (!JSON.stringify(server.headers || {}).includes('{token}')) problems.push('"signIn" needs "{token}" in "server.headers"');
+  }
   for (const field of def.settings || []) {
     if (!/^[a-zA-Z][a-zA-Z0-9]*$/.test(String(field.key || ''))) problems.push(`a setting has a bad key: ${field.key}`);
     if (keys.has(field.key)) problems.push(`the setting "${field.key}" is listed twice`);
@@ -57,15 +61,20 @@ const validateDefinition = (def) => {
   const used = JSON.stringify([server.args || [], server.env || {}, server.headers || {}]).match(/\{([a-zA-Z][a-zA-Z0-9]*)\}/g) || [];
   for (const token of used) {
     const key = token.slice(1, -1);
-    if (!keys.has(key)) problems.push(`"${token}" is used in the server but is not a setting`);
+    if (!keys.has(key) && !(def.signIn && key === 'token')) problems.push(`"${token}" is used in the server but is not a setting`);
   }
   return problems;
 };
 
 const isFilled = (field, value) => (field.type === 'folders' ? Array.isArray(value) && value.length > 0 : typeof value === 'string' && value.trim() !== '');
 
+const SIGN_IN = 'the sign-in';
+
 // The settings that still need a value before the connector can start.
-const missingSettings = (def, values) => (def.settings || []).filter((f) => f.required && !isFilled(f, values[f.key])).map((f) => f.label || f.key);
+const missingSettings = (def, values) => (def.settings || []).filter((f) => f.required && !isFilled(f, values[f.key])).map((f) => f.label || f.key)
+  .concat(def.signIn && !values.token && !(def.settings || []).some((f) => f.key === 'token') ? [SIGN_IN] : []);
+
+const toDo = (missing) => (missing.includes(SIGN_IN) ? `Sign in${missing.length > 1 ? ` and fill in ${missing.filter((label) => label !== SIGN_IN).join(', ')}` : ''}` : `Fill in ${missing.join(', ')}`);
 
 // "{folders}" alone in an argument stands for all the folders, one argument
 // each; "{key}" inside a longer argument is replaced by the setting's text.
@@ -127,9 +136,10 @@ const buildServerEntry = (def, values, { baseDir, execPath }) => {
 
 // mcp: { addServer(id, entry) -> Disposable, setServerCommand(id, resolve) -> Disposable }
 // secrets: { get(id, key), set(id, key, value), remove(id, key) }
-// approvals: () -> Promise of the address where bridge.js asks before a change
+// approvals: (id) -> Promise of what bridge.js needs to ask before a change: { approvals: address, key }
+// signIn: { start({ url }) -> Promise of { done, cancel }, renew(signIn), runsOut(signIn) }, see signin.js
 // check: (server) -> Promise that fails when a hosted server refuses the settings
-const createConnectors = ({ storagePath, mcp, secrets, execPath, approvals = async () => null, check = async () => {}, log = console }) => {
+const createConnectors = ({ storagePath, mcp, secrets, execPath, approvals = async () => ({}), signIn = null, check = async () => {}, log = console }) => {
   const settingsFile = path.join(storagePath, 'settings.json');
   const connectors = new Map(); // id -> { def, baseDir, extensionId, active: Disposable[] | null, error }
 
@@ -147,8 +157,50 @@ const createConnectors = ({ storagePath, mcp, secrets, execPath, approvals = asy
       if (field.type === 'secret') values[field.key] = (await secrets.get(item.def.id, field.key)) || ''; // eslint-disable-line no-await-in-loop
       else if (values[field.key] == null && field.default != null) values[field.key] = field.default;
     }
+    if (item.def.signIn) values.token = (await secrets.get(item.def.id, 'token')) || '';
     return values;
   };
+
+  // A sign-in keeps its token where a typed one goes. What it needs to renew
+  // the token is no secret, except the refresh token.
+  const REFRESH = 'tokenRefresh';
+  const keepSignIn = async (id, { token, refresh, ...rest }) => {
+    await secrets.set(id, REFRESH, refresh || '-'); // the keystore takes no empty text
+    await secrets.set(id, 'token', token);
+    save(id, { ...savedFor(id), signIn: rest });
+  };
+  const dropSignIn = async (id) => {
+    await secrets.remove(id, REFRESH);
+    await secrets.remove(id, 'token');
+    save(id, { ...savedFor(id), signIn: null });
+  };
+
+  // One at a time for each connector: a server retires the refresh token once
+  // it is used, so a second renewal with the same one would end the sign-in.
+  const renewals = new Map();
+  const renewToken = (item) => {
+    const { id, name } = item.def;
+    if (!renewals.has(id)) {
+      const run = async () => {
+        const record = savedFor(id);
+        const refresh = await secrets.get(id, REFRESH);
+        try {
+          const renewed = await signIn.renew({ ...record.signIn, refresh: refresh === '-' ? '' : refresh });
+          // Signed out, or signed in again, in the meantime.
+          if ((savedFor(id).signIn || {}).clientId === record.signIn.clientId) await keepSignIn(id, renewed);
+        } catch (error) {
+          if (!error.over) throw error;
+          if ((savedFor(id).signIn || {}).clientId === record.signIn.clientId) await dropSignIn(id);
+          throw new Error(`Sign in to ${name} again under Settings > AI connectors`);
+        }
+      };
+      renewals.set(id, run().finally(() => renewals.delete(id)));
+    }
+    return renewals.get(id);
+  };
+
+  // The browser a user is signing in with, by connector.
+  const waiting = new Map();
 
   const hosted = (def, values) => ({ connector: def.id, name: def.name, url: def.server.url, headers: expandEnv(def.server.headers, values) });
 
@@ -157,11 +209,13 @@ const createConnectors = ({ storagePath, mcp, secrets, execPath, approvals = asy
   // servers is shown. So the secrets are in it only for the start itself:
   // setImmediate comes after Studio's read and before any other request.
   const startWithSecrets = (item, entry) => async () => {
+    const { signIn: signedIn } = savedFor(item.def.id);
+    if (signedIn && signIn.runsOut(signedIn)) await renewToken(item);
     const values = await valuesWithSecrets(item);
     const missing = missingSettings(item.def, values);
-    if (missing.length) throw new Error(`Fill in ${missing.join(', ')} under Settings > AI connectors first`);
+    if (missing.length) throw new Error(`${toDo(missing)} under Settings > AI connectors first`);
     const extra = item.def.server.url
-      ? { [VARIABLE]: JSON.stringify({ ...hosted(item.def, values), approvals: await approvals() }) }
+      ? { [VARIABLE]: JSON.stringify({ ...hosted(item.def, values), renews: !!signedIn, ...(await approvals(item.def.id)) }) }
       : expandEnv(secretEnv(item.def), values);
     Object.assign(entry.env, extra);
     setImmediate(() => Object.keys(extra).forEach((name) => { delete entry.env[name]; }));
@@ -190,7 +244,7 @@ const createConnectors = ({ storagePath, mcp, secrets, execPath, approvals = asy
     const values = await valuesWithSecrets(item);
     const missing = missingSettings(item.def, values);
     if (missing.length) {
-      item.error = `Fill in ${missing.join(', ')} first`;
+      item.error = `${toDo(missing)} first`;
       return;
     }
     const serverId = SERVER_PREFIX + id;
@@ -216,6 +270,7 @@ const createConnectors = ({ storagePath, mcp, secrets, execPath, approvals = asy
       enabled: !!record.enabled,
       running: !!item.active,
       hosted: !!item.def.server.url,
+      signIn: item.def.signIn ? { signedIn: !!(record.signIn && values.token), account: (record.signIn && record.signIn.account) || '' } : null,
       error: item.error,
       missing: missingSettings(item.def, values),
       settings: (item.def.settings || []).map((field) => ({
@@ -246,6 +301,7 @@ const createConnectors = ({ storagePath, mcp, secrets, execPath, approvals = asy
       return {
         ready,
         dispose() {
+          if (waiting.has(def.id)) waiting.get(def.id).cancel();
           stop(item);
           connectors.delete(def.id);
         },
@@ -255,6 +311,38 @@ const createConnectors = ({ storagePath, mcp, secrets, execPath, approvals = asy
     find(id) {
       const item = connectors.get(id);
       return item ? { name: item.def.name, target: item.def.target } : null;
+    },
+    // Opens the browser; resolves once the user has signed in there. It is
+    // then switched on, as that is what a sign-in is for.
+    async signIn(id) {
+      const item = connectors.get(id);
+      if (!item || !item.def.signIn) throw new Error(`${id} has no sign-in`);
+      if (waiting.has(id)) waiting.get(id).cancel();
+      const turn = { cancelled: false, cancel() { this.cancelled = true; if (this.started) this.started.cancel(); } };
+      waiting.set(id, turn);
+      try {
+        turn.started = await signIn.start({ url: item.def.server.url });
+        if (turn.cancelled) turn.started.cancel();
+        const result = await turn.started.done;
+        await check(hosted(item.def, { ...(await valuesWithSecrets(item)), token: result.token }));
+        if (turn.cancelled || connectors.get(id) !== item) throw new Error('The sign-in was cancelled');
+        await keepSignIn(id, result);
+        save(id, { ...savedFor(id), enabled: true });
+        await apply(id);
+        return view(item);
+      } finally {
+        if (waiting.get(id) === turn) waiting.delete(id);
+      }
+    },
+    cancelSignIn(id) {
+      if (waiting.has(id)) waiting.get(id).cancel();
+    },
+    // A new token for bridge.js when the server no longer takes the old one.
+    async renewedHeaders(id) {
+      const item = connectors.get(id);
+      if (!item || !item.active || !savedFor(id).signIn) return null;
+      await renewToken(item);
+      return hosted(item.def, await valuesWithSecrets(item)).headers;
     },
     async list() {
       return Promise.all([...connectors.values()].map(view));
@@ -286,8 +374,9 @@ const createConnectors = ({ storagePath, mcp, secrets, execPath, approvals = asy
         const values = { ...(await valuesWithSecrets(item)), ...plain, ...typed };
         if (!missingSettings(item.def, values).length) await check(hosted(item.def, values));
       }
+      if (typed.token && record.signIn) await dropSignIn(id); // a typed token takes its place
       for (const [key, secret] of Object.entries(typed)) await secrets.set(id, key, secret); // eslint-disable-line no-await-in-loop
-      save(id, { enabled: enabled == null ? record.enabled : !!enabled, values: plain });
+      save(id, { ...savedFor(id), enabled: enabled == null ? record.enabled : !!enabled, values: plain });
       await apply(id);
       return view(item);
     },
@@ -295,11 +384,13 @@ const createConnectors = ({ storagePath, mcp, secrets, execPath, approvals = asy
       const item = connectors.get(id);
       if (!item) throw new Error(`No AI connector ${id}`);
       for (const field of item.def.settings || []) if (field.type === 'secret') await secrets.remove(id, field.key); // eslint-disable-line no-await-in-loop
+      if (item.def.signIn) await dropSignIn(id);
       save(id, { enabled: false, values: {} });
       await apply(id);
       return view(item);
     },
     stopAll() {
+      for (const turn of waiting.values()) turn.cancel();
       for (const item of connectors.values()) stop(item);
     },
   };

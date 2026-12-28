@@ -60,6 +60,7 @@ window.rosettaStudio.define('rosetta-studio.ai-connectors', ['react', '@mui/mate
     const [enabled, setEnabled] = useState(connector.enabled);
     const [values, setValues] = useState(() => Object.fromEntries(connector.settings.map((f) => [f.key, f.type === 'secret' ? '' : f.value])));
     const [busy, setBusy] = useState(false);
+    const [signingIn, setSigningIn] = useState(false);
     const [error, setError] = useState(null);
     const set = (key, value) => setValues((old) => ({ ...old, [key]: value }));
 
@@ -77,6 +78,40 @@ window.rosettaStudio.define('rosetta-studio.ai-connectors', ['react', '@mui/mate
         setBusy(false);
       }
     };
+
+    // Opens the user's browser and waits until they have signed in there.
+    const signIn = async () => {
+      setSigningIn(true);
+      setError(null);
+      try {
+        const view = await call('ai-connectors:sign-in', connector.id);
+        setEnabled(view.enabled);
+        onSaved(view);
+      } catch (e) {
+        if (!/was cancelled$/.test(messageOf(e))) setError(messageOf(e));
+      } finally {
+        setSigningIn(false);
+      }
+    };
+
+    const signedIn = !!(connector.signIn && connector.signIn.signedIn);
+    const signInArea = connector.signIn
+      ? h(
+        Mui.Stack,
+        { direction: 'row', spacing: 1, alignItems: 'center', sx: { mb: 2 } },
+        h(
+          Mui.Button,
+          { variant: signedIn ? 'outlined' : 'contained', disabled: busy || signingIn, onClick: signIn, 'data-testid': `ai-connector-sign-in-${connector.id}` },
+          signedIn ? 'Sign in again' : `Sign in with ${connector.name}`,
+        ),
+        signingIn ? h(Mui.Button, { onClick: () => call('ai-connectors:cancel-sign-in', connector.id) }, 'Cancel') : null,
+        h(
+          Mui.Typography,
+          { variant: 'body2', color: 'text.secondary', 'data-testid': `ai-connector-signed-in-${connector.id}` },
+          signingIn ? 'Finish in your browser, then come back here.' : signedIn ? `Signed in${connector.signIn.account ? ` to ${connector.signIn.account}` : ''}.` : 'Opens your browser. There is no key to copy.',
+        ),
+      )
+      : null;
 
     // Takes out the saved secrets and the other settings, and switches it off.
     const forget = async () => {
@@ -116,6 +151,7 @@ window.rosettaStudio.define('rosetta-studio.ai-connectors', ['react', '@mui/mate
           }),
         ),
         h(Mui.Typography, { variant: 'body2', color: 'text.secondary', sx: { mb: 2 } }, connector.description),
+        signInArea,
         ...connector.settings.map((field) => {
           if (field.type === 'folders') return h(FoldersField, { key: field.key, field, value: values[field.key], onChange: (v) => set(field.key, v) });
           return h(Mui.TextField, {
@@ -136,8 +172,8 @@ window.rosettaStudio.define('rosetta-studio.ai-connectors', ['react', '@mui/mate
         h(
           Mui.Stack,
           { direction: 'row', spacing: 1, alignItems: 'center' },
-          h(Mui.Button, { variant: 'contained', disabled: busy, onClick: () => save(), 'data-testid': `ai-connector-save-${connector.id}` }, busy ? 'Checking...' : 'Save'),
-          connector.settings.some((f) => f.isSet) ? h(Mui.Button, { color: 'error', disabled: busy, onClick: forget, 'data-testid': `ai-connector-remove-${connector.id}` }, 'Remove key') : null,
+          connector.settings.length === 0 ? null : h(Mui.Button, { variant: 'contained', disabled: busy, onClick: () => save(), 'data-testid': `ai-connector-save-${connector.id}` }, busy ? 'Checking...' : 'Save'),
+          signedIn || connector.settings.some((f) => f.isSet) ? h(Mui.Button, { color: 'error', disabled: busy || signingIn, onClick: forget, 'data-testid': `ai-connector-remove-${connector.id}` }, signedIn ? 'Sign out' : 'Remove key') : null,
           connector.running ? h(Mui.Typography, { variant: 'body2', color: 'text.secondary' }, `Now press Connect next to ${connector.name} under Settings > AI Settings > MCP Servers.`) : null,
         ),
         connector.upstream

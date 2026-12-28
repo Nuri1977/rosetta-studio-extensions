@@ -8,17 +8,20 @@ const http = require('node:http');
 const https = require('node:https');
 const readline = require('node:readline');
 const tls = require('node:tls');
-const { ask } = require('./approvals.js');
+const { ask, askForHeaders } = require('./approvals.js');
 
 // What the bridge process is given: one JSON object with `connector`, `name`,
-// `url`, `headers` and `approvals`.
+// `url`, `headers` and `approvals`, and `renews` with a `key` when the user
+// signed in, so the token can be renewed.
 const VARIABLE = 'ROSETTA_AI_CONNECTOR';
 const TIMEOUT_MS = 120000;
 
-const createBridge = ({ connector, name, url: address, headers = {}, send, approve = async () => false, agent }) => {
+const createBridge = ({ connector, name, url: address, headers: given = {}, send, renewHeaders = null, approve = async () => false, agent }) => {
   const url = new URL(address);
   const client = url.protocol === 'http:' ? http : https; // http: only in the tests
   const tools = new Map(); // name -> whether it only reads
+  let headers = given;
+  let renewing = null;
   let initialize = null;
   let session = null;
   let protocolVersion = null;
@@ -66,8 +69,21 @@ const createBridge = ({ connector, name, url: address, headers = {}, send, appro
     return `The MCP server of ${name} answered with status ${status}`;
   };
 
+  // Messages that are refused at the same time wait for one new token.
+  const renewed = async (refused) => {
+    if (headers === refused) {
+      renewing = renewing || renewHeaders().finally(() => { renewing = null; });
+      const fresh = await renewing;
+      if (!fresh) return false;
+      headers = fresh;
+    }
+    return true;
+  };
+
   const exchange = async (message) => {
-    const answer = await post(message);
+    const used = headers;
+    let answer = await post(message);
+    if (answer.status === 401 && renewHeaders && (await renewed(used))) answer = await post(message);
     if (answer.status < 200 || answer.status > 299) throw Object.assign(new Error(problem(answer.status)), { status: answer.status });
     if (message.method === 'initialize') session = answer.headers['mcp-session-id'] || null;
     return messagesIn(answer);
@@ -181,12 +197,13 @@ const checkServer = async (server) => {
 module.exports = { VARIABLE, checkServer, createBridge, proxyAgent };
 
 if (require.main === module) {
-  const { approvals, ...server } = JSON.parse(process.env[VARIABLE]);
+  const { approvals, renews, key, ...server } = JSON.parse(process.env[VARIABLE]);
   delete process.env[VARIABLE];
   const handle = createBridge({
     ...server,
     agent: proxyAgent(new URL(server.url).hostname),
     approve: (question) => ask(approvals, question),
+    renewHeaders: renews ? () => askForHeaders(approvals, server.connector, key) : null,
     send: (message) => process.stdout.write(`${JSON.stringify(message)}\n`),
   });
   // Requests may overlap, but each waits for the start of the session and for
