@@ -1,0 +1,285 @@
+{
+  "inlet": 1,
+  "type": "source-bitmex",
+  "displayName": "BitMEX",
+  "description": "Reads instruments with their prices and open interest, funding rate history and daily trade buckets of chosen contracts from the public BitMEX REST API.",
+  "icon": {
+    "badge": "BMX",
+    "color": "#e8411a"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-bitmex",
+  "spec": {
+    "type": "object",
+    "title": "BitMEX",
+    "required": [
+      "symbols"
+    ],
+    "properties": {
+      "symbols": {
+        "type": "string",
+        "title": "Contracts",
+        "default": "XBTUSD,ETHUSD",
+        "description": "BitMEX contract symbols separated by commas, like XBTUSD, ETHUSD or XBTUSDT. They pick the instruments, funding and daily buckets to read.",
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "The first day of funding and daily buckets to read. Empty starts on Jan 1 2024.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "symbols": "{{ (config.symbols ?? '') | replace(' ', '') | upper | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.symbols | length) }}",
+      "message": "Name at least one contract, like XBTUSD."
+    }
+  ],
+  "requester": {
+    "base": "https://www.bitmex.com/api/v1",
+    "error": [
+      "{{ response.error.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/instrument",
+      "query": {
+        "symbol": "{{ vars.symbols | first }}"
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          400,
+          404
+        ],
+        "message": "BitMEX refused the contract: {{ error }}"
+      }
+    ],
+    "fail": [
+      {
+        "when": "{{ not (response | length) }}",
+        "message": "BitMEX has no contract {{ vars.symbols | first }}."
+      }
+    ],
+    "success": "Connected to BitMEX ({{ (response | first).symbol }} at {{ (response | first).lastPrice }})."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "slices": {
+      "type": "list",
+      "values": "{{ vars.symbols }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "instruments",
+      "primaryKey": "symbol",
+      "request": {
+        "path": "/instrument",
+        "query": {
+          "symbol": "{{ slice.value }}"
+        }
+      },
+      "records": "",
+      "columns": {
+        "symbol": "string",
+        "root_symbol": {
+          "type": "string",
+          "from": "rootSymbol"
+        },
+        "state": "string",
+        "typ": "string",
+        "listing": "timestamp",
+        "front": "timestamp",
+        "expiry": "timestamp",
+        "settle": "timestamp",
+        "underlying": "string",
+        "quote_currency": {
+          "type": "string",
+          "from": "quoteCurrency"
+        },
+        "position_currency": {
+          "type": "string",
+          "from": "positionCurrency"
+        },
+        "settl_currency": {
+          "type": "string",
+          "from": "settlCurrency"
+        },
+        "tick_size": {
+          "type": "number",
+          "from": "tickSize"
+        },
+        "multiplier": "number",
+        "lot_size": {
+          "type": "number",
+          "from": "lotSize"
+        },
+        "maker_fee": {
+          "type": "number",
+          "from": "makerFee"
+        },
+        "taker_fee": {
+          "type": "number",
+          "from": "takerFee"
+        },
+        "funding_rate": {
+          "type": "number",
+          "from": "fundingRate"
+        },
+        "indicative_funding_rate": {
+          "type": "number",
+          "from": "indicativeFundingRate"
+        },
+        "funding_timestamp": {
+          "type": "timestamp",
+          "from": "fundingTimestamp"
+        },
+        "prev_close_price": {
+          "type": "number",
+          "from": "prevClosePrice"
+        },
+        "last_price": {
+          "type": "number",
+          "from": "lastPrice"
+        },
+        "mark_price": {
+          "type": "number",
+          "from": "markPrice"
+        },
+        "indicative_settle_price": {
+          "type": "number",
+          "from": "indicativeSettlePrice"
+        },
+        "fair_basis": {
+          "type": "number",
+          "from": "fairBasis"
+        },
+        "open_interest": {
+          "type": "number",
+          "from": "openInterest"
+        },
+        "open_value": {
+          "type": "number",
+          "from": "openValue"
+        },
+        "volume24h": "number",
+        "turnover24h": "number",
+        "high_price": {
+          "type": "number",
+          "from": "highPrice"
+        },
+        "low_price": {
+          "type": "number",
+          "from": "lowPrice"
+        },
+        "timestamp": "timestamp"
+      }
+    },
+    {
+      "name": "funding",
+      "primaryKey": [
+        "symbol",
+        "timestamp"
+      ],
+      "request": {
+        "path": "/funding",
+        "query": {
+          "symbol": "{{ slice.value }}",
+          "startTime": "{{ start | iso }}",
+          "count": 500,
+          "start": "{{ page.offset }}",
+          "reverse": "false"
+        }
+      },
+      "records": "",
+      "paginate": {
+        "type": "offset",
+        "size": 500
+      },
+      "incremental": {
+        "cursor": "timestamp",
+        "start": "{{ config.start_date or '2024-01-01' }}",
+        "lookback": "1d"
+      },
+      "columns": {
+        "timestamp": "timestamp",
+        "symbol": "string",
+        "funding_interval": {
+          "type": "string",
+          "from": "fundingInterval"
+        },
+        "funding_rate": {
+          "type": "number",
+          "from": "fundingRate"
+        },
+        "funding_rate_daily": {
+          "type": "number",
+          "from": "fundingRateDaily"
+        }
+      }
+    },
+    {
+      "name": "trade_buckets_daily",
+      "primaryKey": [
+        "symbol",
+        "timestamp"
+      ],
+      "request": {
+        "path": "/trade/bucketed",
+        "query": {
+          "symbol": "{{ slice.value }}",
+          "startTime": "{{ start | iso }}",
+          "count": 500,
+          "start": "{{ page.offset }}",
+          "reverse": "false",
+          "binSize": "1d",
+          "partial": "false"
+        }
+      },
+      "records": "",
+      "paginate": {
+        "type": "offset",
+        "size": 500
+      },
+      "incremental": {
+        "cursor": "timestamp",
+        "start": "{{ config.start_date or '2024-01-01' }}",
+        "lookback": "1d"
+      },
+      "columns": {
+        "timestamp": "timestamp",
+        "symbol": "string",
+        "open": "number",
+        "high": "number",
+        "low": "number",
+        "close": "number",
+        "trades": "integer",
+        "volume": "number",
+        "vwap": "number",
+        "last_size": {
+          "type": "number",
+          "from": "lastSize"
+        },
+        "turnover": "number",
+        "home_notional": {
+          "type": "number",
+          "from": "homeNotional"
+        },
+        "foreign_notional": {
+          "type": "number",
+          "from": "foreignNotional"
+        }
+      }
+    }
+  ]
+}

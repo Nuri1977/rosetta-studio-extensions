@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-bitmex",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: BitMEX",
+  "description": "A BitMEX source for Rosetta Inlet: reads instruments, funding rate history and daily trade buckets of chosen contracts from the public BitMEX REST API.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
