@@ -1,0 +1,290 @@
+{
+  "inlet": 1,
+  "type": "source-fiscal-data",
+  "displayName": "U.S. Treasury Fiscal Data",
+  "description": "Reads the U.S. federal debt by day, average interest rates on Treasury securities and Treasury exchange rates from the Fiscal Data API.",
+  "icon": {
+    "badge": "FD",
+    "color": "#1f4e79"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-fiscal-data",
+  "spec": {
+    "type": "object",
+    "title": "U.S. Treasury Fiscal Data",
+    "properties": {
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read records dated from this day on (YYYY-MM-DD). Empty reads the last two years.",
+        "order": 0
+      },
+      "lookback_days": {
+        "type": "integer",
+        "title": "Days read again",
+        "description": "Each sync reads this many days before the last record date again, as Treasury sometimes revises recent figures.",
+        "default": 31,
+        "order": 1
+      },
+      "countries": {
+        "type": "string",
+        "title": "Exchange rate countries",
+        "description": "Only these countries in the exchange rates, separated by commas as Treasury writes them, like Canada,Mexico,Euro Zone. Empty reads every country.",
+        "order": 2
+      }
+    }
+  },
+  "assert": [
+    {
+      "when": "{{ config.start_date and not (config.start_date | trim | matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')) }}",
+      "message": "Write the start date as YYYY-MM-DD."
+    }
+  ],
+  "requester": {
+    "base": "https://api.fiscaldata.treasury.gov/services/api/fiscal_service",
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}",
+      "{{ response }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/v2/accounting/od/debt_to_penny",
+      "query": {
+        "sort": "-record_date",
+        "page[size]": 1
+      }
+    },
+    "success": "Connected to Fiscal Data; the latest debt figure is for {{ response.data[0].record_date ?? \"no day yet\" }}."
+  },
+  "streams": [
+    {
+      "name": "debt_to_penny",
+      "primaryKey": "record_date",
+      "records": "data",
+      "request": {
+        "path": "/v2/accounting/od/debt_to_penny",
+        "query": {
+          "filter": "record_date:gte:{{ start | date }}",
+          "sort": "record_date",
+          "page[number]": "{{ page.number }}",
+          "page[size]": 1000
+        }
+      },
+      "paginate": {
+        "type": "page_number",
+        "size": 1000,
+        "stop": "{{ page.number >= (response.meta['total-pages'] ?? 0) }}"
+      },
+      "incremental": {
+        "cursor": "record_date",
+        "start": "{{ config.start_date or (now | minus('730d') | date) }}",
+        "lookback": "{{ config.lookback_days ?? 31 }}d",
+        "filter": true
+      },
+      "columns": {
+        "record_date": {
+          "type": "date",
+          "value": "{{ if(record.record_date == 'null', null, record.record_date) }}"
+        },
+        "debt_held_public_amt": {
+          "type": "number",
+          "value": "{{ if(record.debt_held_public_amt == 'null' or record.debt_held_public_amt == '', null, record.debt_held_public_amt | number) }}"
+        },
+        "intragov_hold_amt": {
+          "type": "number",
+          "value": "{{ if(record.intragov_hold_amt == 'null' or record.intragov_hold_amt == '', null, record.intragov_hold_amt | number) }}"
+        },
+        "tot_pub_debt_out_amt": {
+          "type": "number",
+          "value": "{{ if(record.tot_pub_debt_out_amt == 'null' or record.tot_pub_debt_out_amt == '', null, record.tot_pub_debt_out_amt | number) }}"
+        },
+        "src_line_nbr": {
+          "type": "integer",
+          "value": "{{ if(record.src_line_nbr == 'null' or record.src_line_nbr == '', null, record.src_line_nbr | int) }}"
+        },
+        "record_fiscal_year": {
+          "type": "integer",
+          "value": "{{ if(record.record_fiscal_year == 'null' or record.record_fiscal_year == '', null, record.record_fiscal_year | int) }}"
+        },
+        "record_fiscal_quarter": {
+          "type": "integer",
+          "value": "{{ if(record.record_fiscal_quarter == 'null' or record.record_fiscal_quarter == '', null, record.record_fiscal_quarter | int) }}"
+        },
+        "record_calendar_year": {
+          "type": "integer",
+          "value": "{{ if(record.record_calendar_year == 'null' or record.record_calendar_year == '', null, record.record_calendar_year | int) }}"
+        },
+        "record_calendar_quarter": {
+          "type": "integer",
+          "value": "{{ if(record.record_calendar_quarter == 'null' or record.record_calendar_quarter == '', null, record.record_calendar_quarter | int) }}"
+        },
+        "record_calendar_month": {
+          "type": "integer",
+          "value": "{{ if(record.record_calendar_month == 'null' or record.record_calendar_month == '', null, record.record_calendar_month | int) }}"
+        },
+        "record_calendar_day": {
+          "type": "integer",
+          "value": "{{ if(record.record_calendar_day == 'null' or record.record_calendar_day == '', null, record.record_calendar_day | int) }}"
+        }
+      }
+    },
+    {
+      "name": "avg_interest_rates",
+      "primaryKey": [
+        "record_date",
+        "security_type_desc",
+        "security_desc"
+      ],
+      "records": "data",
+      "request": {
+        "path": "/v2/accounting/od/avg_interest_rates",
+        "query": {
+          "filter": "record_date:gte:{{ start | date }}",
+          "sort": "record_date",
+          "page[number]": "{{ page.number }}",
+          "page[size]": 1000
+        }
+      },
+      "paginate": {
+        "type": "page_number",
+        "size": 1000,
+        "stop": "{{ page.number >= (response.meta['total-pages'] ?? 0) }}"
+      },
+      "incremental": {
+        "cursor": "record_date",
+        "start": "{{ config.start_date or (now | minus('730d') | date) }}",
+        "lookback": "{{ config.lookback_days ?? 31 }}d",
+        "filter": true
+      },
+      "columns": {
+        "record_date": {
+          "type": "date",
+          "value": "{{ if(record.record_date == 'null', null, record.record_date) }}"
+        },
+        "security_type_desc": {
+          "type": "string",
+          "value": "{{ if(record.security_type_desc == 'null', null, record.security_type_desc) }}"
+        },
+        "security_desc": {
+          "type": "string",
+          "value": "{{ if(record.security_desc == 'null', null, record.security_desc) }}"
+        },
+        "avg_interest_rate_amt": {
+          "type": "number",
+          "value": "{{ if(record.avg_interest_rate_amt == 'null' or record.avg_interest_rate_amt == '', null, record.avg_interest_rate_amt | number) }}"
+        },
+        "src_line_nbr": {
+          "type": "integer",
+          "value": "{{ if(record.src_line_nbr == 'null' or record.src_line_nbr == '', null, record.src_line_nbr | int) }}"
+        },
+        "record_fiscal_year": {
+          "type": "integer",
+          "value": "{{ if(record.record_fiscal_year == 'null' or record.record_fiscal_year == '', null, record.record_fiscal_year | int) }}"
+        },
+        "record_fiscal_quarter": {
+          "type": "integer",
+          "value": "{{ if(record.record_fiscal_quarter == 'null' or record.record_fiscal_quarter == '', null, record.record_fiscal_quarter | int) }}"
+        },
+        "record_calendar_year": {
+          "type": "integer",
+          "value": "{{ if(record.record_calendar_year == 'null' or record.record_calendar_year == '', null, record.record_calendar_year | int) }}"
+        },
+        "record_calendar_quarter": {
+          "type": "integer",
+          "value": "{{ if(record.record_calendar_quarter == 'null' or record.record_calendar_quarter == '', null, record.record_calendar_quarter | int) }}"
+        },
+        "record_calendar_month": {
+          "type": "integer",
+          "value": "{{ if(record.record_calendar_month == 'null' or record.record_calendar_month == '', null, record.record_calendar_month | int) }}"
+        },
+        "record_calendar_day": {
+          "type": "integer",
+          "value": "{{ if(record.record_calendar_day == 'null' or record.record_calendar_day == '', null, record.record_calendar_day | int) }}"
+        }
+      }
+    },
+    {
+      "name": "rates_of_exchange",
+      "primaryKey": [
+        "record_date",
+        "country_currency_desc"
+      ],
+      "records": "data",
+      "request": {
+        "path": "/v1/accounting/od/rates_of_exchange",
+        "query": {
+          "filter": "record_date:gte:{{ start | date }}{{ if(config.countries, ',country:in:(' + (config.countries | replace(', ', ',') | trim) + ')', '') }}",
+          "sort": "record_date",
+          "page[number]": "{{ page.number }}",
+          "page[size]": 1000
+        }
+      },
+      "paginate": {
+        "type": "page_number",
+        "size": 1000,
+        "stop": "{{ page.number >= (response.meta['total-pages'] ?? 0) }}"
+      },
+      "incremental": {
+        "cursor": "record_date",
+        "start": "{{ config.start_date or (now | minus('730d') | date) }}",
+        "lookback": "{{ config.lookback_days ?? 31 }}d",
+        "filter": true
+      },
+      "columns": {
+        "record_date": {
+          "type": "date",
+          "value": "{{ if(record.record_date == 'null', null, record.record_date) }}"
+        },
+        "country_currency_desc": {
+          "type": "string",
+          "value": "{{ if(record.country_currency_desc == 'null', null, record.country_currency_desc) }}"
+        },
+        "country": {
+          "type": "string",
+          "value": "{{ if(record.country == 'null', null, record.country) }}"
+        },
+        "currency": {
+          "type": "string",
+          "value": "{{ if(record.currency == 'null', null, record.currency) }}"
+        },
+        "exchange_rate": {
+          "type": "number",
+          "value": "{{ if(record.exchange_rate == 'null' or record.exchange_rate == '', null, record.exchange_rate | number) }}"
+        },
+        "effective_date": {
+          "type": "date",
+          "value": "{{ if(record.effective_date == 'null', null, record.effective_date) }}"
+        },
+        "src_line_nbr": {
+          "type": "integer",
+          "value": "{{ if(record.src_line_nbr == 'null' or record.src_line_nbr == '', null, record.src_line_nbr | int) }}"
+        },
+        "record_fiscal_year": {
+          "type": "integer",
+          "value": "{{ if(record.record_fiscal_year == 'null' or record.record_fiscal_year == '', null, record.record_fiscal_year | int) }}"
+        },
+        "record_fiscal_quarter": {
+          "type": "integer",
+          "value": "{{ if(record.record_fiscal_quarter == 'null' or record.record_fiscal_quarter == '', null, record.record_fiscal_quarter | int) }}"
+        },
+        "record_calendar_year": {
+          "type": "integer",
+          "value": "{{ if(record.record_calendar_year == 'null' or record.record_calendar_year == '', null, record.record_calendar_year | int) }}"
+        },
+        "record_calendar_quarter": {
+          "type": "integer",
+          "value": "{{ if(record.record_calendar_quarter == 'null' or record.record_calendar_quarter == '', null, record.record_calendar_quarter | int) }}"
+        },
+        "record_calendar_month": {
+          "type": "integer",
+          "value": "{{ if(record.record_calendar_month == 'null' or record.record_calendar_month == '', null, record.record_calendar_month | int) }}"
+        },
+        "record_calendar_day": {
+          "type": "integer",
+          "value": "{{ if(record.record_calendar_day == 'null' or record.record_calendar_day == '', null, record.record_calendar_day | int) }}"
+        }
+      }
+    }
+  ]
+}
