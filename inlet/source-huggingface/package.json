@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-huggingface",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Hugging Face Hub",
+  "description": "A Hugging Face Hub source for Rosetta Inlet: reads the models, datasets and Spaces of chosen users and organizations, with downloads, likes, tags and dates, from the Hub API.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
