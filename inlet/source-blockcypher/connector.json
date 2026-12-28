@@ -1,0 +1,219 @@
+{
+  "inlet": 1,
+  "type": "source-blockcypher",
+  "displayName": "BlockCypher",
+  "description": "Reads the transactions and balances of chosen blockchain addresses, and the chain's latest state, from the BlockCypher API (Bitcoin, Litecoin, Dogecoin, Dash, Ethereum).",
+  "icon": {
+    "badge": "BC",
+    "color": "#1D2E4D"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-blockcypher",
+  "spec": {
+    "type": "object",
+    "title": "BlockCypher",
+    "required": [
+      "addresses"
+    ],
+    "properties": {
+      "network": {
+        "type": "string",
+        "title": "Network",
+        "default": "btc/main",
+        "enum": [
+          "btc/main",
+          "btc/test3",
+          "ltc/main",
+          "doge/main",
+          "dash/main",
+          "eth/main",
+          "bcy/test"
+        ],
+        "description": "The coin and chain.",
+        "order": 0
+      },
+      "addresses": {
+        "type": "string",
+        "title": "Addresses",
+        "description": "Public addresses to read, separated by commas.",
+        "order": 1
+      },
+      "token": {
+        "type": "string",
+        "title": "Token",
+        "secret": true,
+        "description": "Optional. A free token from accounts.blockcypher.com raises the limit from 100 to 2,000 requests an hour.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "network": "{{ config.network or 'btc/main' }}"
+  },
+  "requester": {
+    "base": "https://api.blockcypher.com/v1/{{ vars.network }}",
+    "auth": {
+      "type": "query",
+      "name": "token",
+      "value": "{{ config.token or null }}"
+    },
+    "error": "{{ response.error }}"
+  },
+  "check": {
+    "request": {
+      "url": "https://api.blockcypher.com/v1/{{ vars.network }}"
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "BlockCypher refused the token: {{ error ?? 'check it.' }}"
+      },
+      {
+        "status": 404,
+        "message": "BlockCypher has no network {{ vars.network }}."
+      }
+    ],
+    "success": "Connected to {{ response.name }} (block {{ response.height }})."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "slices": {
+      "type": "list",
+      "values": "{{ config.addresses | split(',') }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "address_transactions",
+      "primaryKey": [
+        "address",
+        "tx_hash",
+        "tx_input_n",
+        "tx_output_n"
+      ],
+      "request": {
+        "path": "/addrs/{{ slice.value }}",
+        "query": {
+          "limit": 2000,
+          "after": "{{ start }}",
+          "before": "{{ page.token }}"
+        }
+      },
+      "paginate": {
+        "type": "token",
+        "token": "{{ page.lastRecord.block_height }}",
+        "stop": "{{ not response.hasMore }}"
+      },
+      "records": "txrefs",
+      "incremental": {
+        "cursor": "block_height"
+      },
+      "columns": {
+        "address": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "tx_hash": "string",
+        "block_height": "integer",
+        "tx_input_n": {
+          "type": "integer",
+          "description": "The input of the transaction this address spent from, or -1 for an output"
+        },
+        "tx_output_n": {
+          "type": "integer",
+          "description": "The output of the transaction this address got, or -1 for an input"
+        },
+        "value": {
+          "type": "number",
+          "description": "In the coin's smallest unit (satoshis; wei on Ethereum, where large amounts lose precision)"
+        },
+        "ref_balance": {
+          "type": "number",
+          "description": "The address's balance after this transaction, in the coin's smallest unit"
+        },
+        "spent": "boolean",
+        "confirmations": "integer",
+        "confirmed": "timestamp",
+        "double_spend": "boolean"
+      }
+    },
+    {
+      "name": "addresses",
+      "primaryKey": "address",
+      "request": {
+        "path": "/addrs/{{ slice.value }}/balance"
+      },
+      "records": {
+        "path": "",
+        "where": "{{ true }}"
+      },
+      "columns": {
+        "address": "string",
+        "total_received": {
+          "type": "number",
+          "description": "In the coin's smallest unit (satoshis; wei on Ethereum, where large amounts lose precision)"
+        },
+        "total_sent": {
+          "type": "number",
+          "description": "In the coin's smallest unit (satoshis; wei on Ethereum, where large amounts lose precision)"
+        },
+        "balance": {
+          "type": "number",
+          "description": "In the coin's smallest unit (satoshis; wei on Ethereum, where large amounts lose precision)"
+        },
+        "unconfirmed_balance": {
+          "type": "number",
+          "description": "In the coin's smallest unit (satoshis; wei on Ethereum, where large amounts lose precision)"
+        },
+        "final_balance": {
+          "type": "number",
+          "description": "In the coin's smallest unit (satoshis; wei on Ethereum, where large amounts lose precision)"
+        },
+        "n_tx": "integer",
+        "unconfirmed_n_tx": "integer",
+        "final_n_tx": "integer"
+      }
+    },
+    {
+      "name": "chain",
+      "primaryKey": [
+        "name",
+        "height"
+      ],
+      "slices": {
+        "type": "list",
+        "values": "{{ ['latest'] }}"
+      },
+      "request": {
+        "url": "https://api.blockcypher.com/v1/{{ vars.network }}"
+      },
+      "records": {
+        "path": "",
+        "where": "{{ true }}"
+      },
+      "columns": {
+        "name": "string",
+        "height": "integer",
+        "hash": "string",
+        "time": "timestamp",
+        "previous_hash": "string",
+        "peer_count": "integer",
+        "unconfirmed_count": "integer",
+        "last_fork_height": "integer",
+        "high_fee_per_kb": {
+          "type": "number",
+          "description": "Fee per kilobyte for fast confirmation, in the smallest unit"
+        },
+        "medium_fee_per_kb": {
+          "type": "number",
+          "description": "Fee per kilobyte, medium"
+        },
+        "low_fee_per_kb": {
+          "type": "number",
+          "description": "Fee per kilobyte, slow"
+        }
+      }
+    }
+  ]
+}
