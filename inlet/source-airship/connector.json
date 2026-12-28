@@ -1,0 +1,164 @@
+{
+  "inlet": 1,
+  "type": "source-airship",
+  "displayName": "Airship",
+  "description": "Reads the channels, named users, segments and static lists of an Airship project.",
+  "icon": {
+    "badge": "AS",
+    "color": "#0e1a43"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-airship",
+  "spec": {
+    "type": "object",
+    "title": "Airship",
+    "required": [
+      "app_key",
+      "master_secret"
+    ],
+    "properties": {
+      "data_center": {
+        "type": "string",
+        "title": "Data center",
+        "enum": [
+          "us",
+          "eu"
+        ],
+        "default": "us",
+        "description": "Where the project lives: us (go.urbanairship.com) or eu (go.airship.eu).",
+        "order": 0
+      },
+      "app_key": {
+        "type": "string",
+        "title": "App key",
+        "description": "The app key of the project (Settings, APIs and Integrations).",
+        "order": 1
+      },
+      "master_secret": {
+        "type": "string",
+        "title": "App master secret",
+        "description": "The app master secret shown next to the app key, sent with the key as Basic auth.",
+        "secret": true,
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "host": "{{ if((config.data_center ?? 'us') == 'eu', 'go.airship.eu', 'go.urbanairship.com') }}",
+    "key": "{{ (config.app_key ?? '') | trim }}",
+    "secret": "{{ (config.master_secret ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key or not vars.secret }}",
+      "message": "Fill in the app key and the app master secret (Airship, Settings, APIs and Integrations)."
+    }
+  ],
+  "requester": {
+    "base": "https://{{ vars.host }}/api",
+    "headers": {
+      "accept": "application/vnd.urbanairship+json; version=3"
+    },
+    "auth": {
+      "type": "basic",
+      "username": "{{ vars.key }}",
+      "password": "{{ vars.secret }}"
+    },
+    "error": [
+      "{{ response.error }}",
+      "{{ response.details.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/segments"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Airship refused the app key and master secret ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to the Airship project {{ vars.key }}."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "next_url",
+      "url": "{{ response.next_page }}"
+    },
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "channels",
+      "primaryKey": "channel_id",
+      "records": "channels",
+      "request": {
+        "path": "/channels",
+        "query": {
+          "limit": 1000
+        }
+      },
+      "columns": {
+        "channel_id": "string",
+        "device_type": "string",
+        "installed": "boolean",
+        "opt_in": "boolean",
+        "background": "boolean",
+        "named_user_id": "string",
+        "alias": "string",
+        "tags": "json",
+        "tag_groups": "json",
+        "created": "timestamp",
+        "last_registration": "timestamp"
+      }
+    },
+    {
+      "name": "named_users",
+      "primaryKey": "named_user_id",
+      "records": "named_users",
+      "request": {
+        "path": "/named_users"
+      },
+      "columns": {
+        "named_user_id": "string",
+        "tags": "json",
+        "attributes": "json",
+        "channels": "json"
+      }
+    },
+    {
+      "name": "segments",
+      "primaryKey": "id",
+      "records": "segments",
+      "request": {
+        "path": "/segments"
+      },
+      "columns": {
+        "id": "string",
+        "display_name": "string",
+        "creation_date": "timestamp",
+        "modification_date": "timestamp"
+      }
+    },
+    {
+      "name": "lists",
+      "primaryKey": "name",
+      "records": "lists",
+      "request": {
+        "path": "/lists"
+      },
+      "columns": {
+        "name": "string",
+        "description": "string",
+        "extra": "json",
+        "channel_count": "integer",
+        "status": "string",
+        "created": "timestamp",
+        "last_updated": "timestamp"
+      }
+    }
+  ]
+}
