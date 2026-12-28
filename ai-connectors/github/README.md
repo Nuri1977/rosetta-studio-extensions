@@ -53,4 +53,4 @@ When there is no answer, or the prompt cannot be shown, nothing is changed. When
 
 - Unit tests for the definition here, and for the token, the connection, the prompt and refused changes in the [core](../core).
 - Against GitHub's server from the Rosetta Studio 2.0.0 desktop app on Linux; screenshots in [`evidence/`](evidence). On that machine a proxy put the real token into the requests, so the keystore held a placeholder. This was version 0.1.0, with a token.
-- The browser sign-in with stand-in servers only, not yet with GitHub itself.
+- The browser sign-in in the same app, with a **stand-in** for GitHub's sign-in (images 6 and 7) and GitHub's real server for the tools. **Not yet tested with a real GitHub sign-in.**
