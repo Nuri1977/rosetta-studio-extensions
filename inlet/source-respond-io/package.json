@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-respond-io",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Respond.io",
+  "description": "A respond.io source for Rosetta Inlet: reads the contacts, users, channels and contact fields of a respond.io workspace.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

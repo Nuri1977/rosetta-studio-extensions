@@ -1,0 +1,190 @@
+{
+  "inlet": 1,
+  "type": "source-respond-io",
+  "displayName": "Respond.io",
+  "description": "Reads the contacts, users, channels and contact fields of a respond.io workspace.",
+  "icon": {
+    "badge": "RI",
+    "color": "#2a6df4"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-respond-io",
+  "spec": {
+    "type": "object",
+    "title": "Respond.io",
+    "required": [
+      "access_token"
+    ],
+    "properties": {
+      "access_token": {
+        "type": "string",
+        "title": "API access token",
+        "description": "An API access token of the workspace (Settings, Integrations, Developer API). Sent as a Bearer token.",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.access_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Fill in the API access token (respond.io, Settings, Integrations, Developer API)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.respond.io/v2",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/space/channel",
+      "query": {
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Respond.io refused the access token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to the respond.io workspace."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "items",
+    "paginate": {
+      "type": "token",
+      "token": "{{ response.pagination.next | match('cursorId=([^&]+)', 1) }}"
+    },
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "contacts",
+      "request": {
+        "method": "POST",
+        "path": "/contact/list",
+        "query": {
+          "limit": 99,
+          "cursorId": "{{ page.token }}"
+        },
+        "json": {
+          "search": "",
+          "timezone": "UTC",
+          "filter": {
+            "$and": []
+          }
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "first_name": {
+          "type": "string",
+          "from": "firstName"
+        },
+        "last_name": {
+          "type": "string",
+          "from": "lastName"
+        },
+        "phone": "string",
+        "email": "string",
+        "language": "string",
+        "country_code": {
+          "type": "string",
+          "from": "countryCode"
+        },
+        "status": "string",
+        "lifecycle": "string",
+        "assignee_id": {
+          "type": "integer",
+          "from": "assignee.id"
+        },
+        "assignee_email": {
+          "type": "string",
+          "from": "assignee.email"
+        },
+        "tags": "json",
+        "custom_fields": "json",
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "name": "users",
+      "request": {
+        "path": "/space/user",
+        "query": {
+          "limit": 100,
+          "cursorId": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "first_name": {
+          "type": "string",
+          "from": "firstName"
+        },
+        "last_name": {
+          "type": "string",
+          "from": "lastName"
+        },
+        "email": "string",
+        "role": "string",
+        "team": "json",
+        "restrictions": "json"
+      }
+    },
+    {
+      "name": "channels",
+      "request": {
+        "path": "/space/channel",
+        "query": {
+          "limit": 100,
+          "cursorId": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "source": "string",
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "name": "custom_fields",
+      "request": {
+        "path": "/space/custom_field",
+        "query": {
+          "limit": 100,
+          "cursorId": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "slug": "string",
+        "description": "string",
+        "data_type": {
+          "type": "string",
+          "from": "dataType"
+        },
+        "allowed_values": {
+          "type": "json",
+          "from": "allowedValues"
+        }
+      }
+    }
+  ]
+}
