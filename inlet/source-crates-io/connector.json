@@ -1,0 +1,178 @@
+{
+  "inlet": 1,
+  "type": "source-crates-io",
+  "displayName": "crates.io",
+  "description": "Reads crate details, every published version and daily downloads per version of chosen Rust crates from the crates.io API.",
+  "icon": {
+    "badge": "RS",
+    "color": "#264323"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-crates-io",
+  "spec": {
+    "type": "object",
+    "title": "crates.io",
+    "required": [
+      "crates"
+    ],
+    "properties": {
+      "crates": {
+        "type": "string",
+        "title": "Crates",
+        "default": "serde,tokio",
+        "description": "Crate names separated by commas, such as serde or tokio.",
+        "order": 0
+      },
+      "contact": {
+        "type": "string",
+        "title": "Contact",
+        "description": "An email address or web page added to the user agent of every call, as the crates.io data access policy asks. Empty sends no contact.",
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "The first day of downloads to keep. crates.io gives the last 90 days, so an empty date keeps them all.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "crates": "{{ (config.crates ?? '') | replace(' ', '') | lower | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.crates | length) }}",
+      "message": "Name at least one crate, such as serde."
+    }
+  ],
+  "requester": {
+    "base": "https://crates.io/api/v1",
+    "headers": {
+      "user-agent": "{{ concat('RosettaInlet/0.1 (Rosetta Studio Inlet source', if(config.contact, concat('; ', config.contact), ''), ')') }}"
+    },
+    "error": "{{ response.errors | map('detail') | join('; ') }}"
+  },
+  "check": {
+    "request": {
+      "path": "/crates/{{ vars.crates | first }}"
+    },
+    "errors": [
+      {
+        "status": 404,
+        "message": "crates.io refused the crate: {{ error }}"
+      },
+      {
+        "status": 403,
+        "message": "crates.io refused the call: {{ error }}"
+      }
+    ],
+    "success": "Connected to crates.io ({{ response.crate.name }}, newest {{ response.crate.newest_version }})."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "slices": {
+      "type": "list",
+      "values": "{{ vars.crates }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "crates",
+      "primaryKey": "id",
+      "request": {
+        "path": "/crates/{{ slice.value }}"
+      },
+      "records": "crate",
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "description": "string",
+        "homepage": "string",
+        "documentation": "string",
+        "repository": "string",
+        "downloads": "integer",
+        "recent_downloads": "integer",
+        "max_version": "string",
+        "max_stable_version": "string",
+        "newest_version": "string",
+        "keywords": "json",
+        "categories": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "versions",
+      "primaryKey": "id",
+      "request": {
+        "path": "/crates/{{ slice.value }}/versions",
+        "query": {
+          "per_page": 100
+        }
+      },
+      "records": "versions",
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ if(response.meta.next_page, concat('https://crates.io/api/v1/crates/', slice.value, '/versions', response.meta.next_page), null) }}"
+      },
+      "columns": {
+        "id": "integer",
+        "crate": "string",
+        "num": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp",
+        "downloads": "integer",
+        "yanked": "boolean",
+        "yank_message": "string",
+        "license": "string",
+        "crate_size": {
+          "type": "integer",
+          "from": "crate_size",
+          "description": "In bytes"
+        },
+        "rust_version": "string",
+        "edition": "string",
+        "checksum": "string",
+        "features": "json",
+        "published_by": {
+          "type": "string",
+          "from": "published_by.login",
+          "description": "The crates.io user who published it"
+        }
+      }
+    },
+    {
+      "name": "version_downloads",
+      "primaryKey": [
+        "version_id",
+        "date"
+      ],
+      "request": {
+        "path": "/crates/{{ slice.value }}/downloads"
+      },
+      "records": "version_downloads",
+      "incremental": {
+        "cursor": "date",
+        "start": "{{ config.start_date or (now | minus('90d') | date) }}",
+        "lookback": "3d",
+        "filter": true
+      },
+      "columns": {
+        "crate": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "version_id": {
+          "type": "integer",
+          "from": "version",
+          "description": "The id column of the versions stream"
+        },
+        "date": "date",
+        "downloads": "integer"
+      }
+    }
+  ]
+}
