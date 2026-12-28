@@ -1,0 +1,305 @@
+{
+  "inlet": 1,
+  "type": "source-mempool-space",
+  "displayName": "Mempool.space",
+  "description": "Reads Bitcoin blocks with their fees and mining pool, mining pool shares, recommended fees and the next difficulty adjustment from the mempool.space API (or a mempool instance you host).",
+  "icon": {
+    "badge": "MP",
+    "color": "#7B2BF9"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-mempool-space",
+  "spec": {
+    "type": "object",
+    "title": "Mempool.space",
+    "properties": {
+      "network": {
+        "type": "string",
+        "title": "Network",
+        "default": "mainnet",
+        "enum": [
+          "mainnet",
+          "testnet4",
+          "signet"
+        ],
+        "description": "The Bitcoin network to read.",
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "The first day of blocks to read. Empty starts two days ago (a day of blocks is about 144, read 15 at a time).",
+        "order": 1
+      },
+      "pool_period": {
+        "type": "string",
+        "title": "Pool period",
+        "default": "1w",
+        "enum": [
+          "24h",
+          "3d",
+          "1w",
+          "1m",
+          "3m",
+          "6m",
+          "1y",
+          "2y",
+          "3y",
+          "all"
+        ],
+        "description": "The time span the mining pool shares are counted over.",
+        "order": 2
+      },
+      "base_url": {
+        "type": "string",
+        "title": "Server address",
+        "default": "https://mempool.space",
+        "description": "The address of the mempool site, such as https://mempool.space or your own instance.",
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "period": "{{ config.pool_period or '1w' }}",
+    "network": "{{ config.network or 'mainnet' }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.period | matches('^(24h|3d|1w|1m|3m|6m|1y|2y|3y|all)$')) }}",
+      "message": "The pool period is one of 24h, 3d, 1w, 1m, 3m, 6m, 1y, 2y, 3y, all."
+    },
+    {
+      "when": "{{ not (vars.network | matches('^(mainnet|testnet4|signet)$')) }}",
+      "message": "The network is mainnet, testnet4 or signet."
+    }
+  ],
+  "requester": {
+    "base": "{{ config.base_url or 'https://mempool.space' }}{{ if(vars.network != 'mainnet', concat('/', vars.network), '') }}/api"
+  },
+  "check": {
+    "request": {
+      "path": "/v1/fees/recommended"
+    },
+    "success": "Connected to mempool ({{ response.fastestFee }} sat/vB for the next block)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "blocks",
+      "primaryKey": "id",
+      "request": {
+        "path": "{{ if(page.token, concat('/v1/blocks/', page.token), '/v1/blocks') }}"
+      },
+      "records": {
+        "path": "",
+        "where": "{{ record.timestamp >= (start | unix) }}"
+      },
+      "paginate": {
+        "type": "token",
+        "token": "{{ if((response | last).timestamp >= (start | unix) and (response | last).height > 0, (response | last).height - 1, null) }}"
+      },
+      "incremental": {
+        "cursor": "timestamp",
+        "start": "{{ config.start_date or (now | minus('2d') | date) }}",
+        "lookback": "1h"
+      },
+      "columns": {
+        "id": "string",
+        "height": "integer",
+        "version": "integer",
+        "timestamp": "timestamp",
+        "median_time": {
+          "type": "timestamp",
+          "from": "mediantime"
+        },
+        "bits": "integer",
+        "nonce": "integer",
+        "difficulty": "number",
+        "merkle_root": "string",
+        "tx_count": "integer",
+        "size": "integer",
+        "weight": "integer",
+        "previous_block_hash": {
+          "type": "string",
+          "from": "previousblockhash"
+        },
+        "total_fees": {
+          "type": "integer",
+          "from": "extras.totalFees"
+        },
+        "median_fee": {
+          "type": "number",
+          "from": "extras.medianFee"
+        },
+        "avg_fee": {
+          "type": "integer",
+          "from": "extras.avgFee"
+        },
+        "avg_fee_rate": {
+          "type": "number",
+          "from": "extras.avgFeeRate"
+        },
+        "reward": {
+          "type": "integer",
+          "from": "extras.reward"
+        },
+        "fee_range": {
+          "type": "json",
+          "from": "extras.feeRange"
+        },
+        "pool_id": {
+          "type": "integer",
+          "from": "extras.pool.id"
+        },
+        "pool_name": {
+          "type": "string",
+          "from": "extras.pool.name"
+        },
+        "pool_slug": {
+          "type": "string",
+          "from": "extras.pool.slug"
+        }
+      }
+    },
+    {
+      "name": "mining_pools",
+      "primaryKey": "pool_id",
+      "request": {
+        "path": "/v1/mining/pools/{{ vars.period }}"
+      },
+      "records": "pools",
+      "columns": {
+        "pool_id": {
+          "type": "integer",
+          "from": "poolId"
+        },
+        "name": "string",
+        "link": "string",
+        "block_count": {
+          "type": "integer",
+          "from": "blockCount"
+        },
+        "rank": "integer",
+        "empty_blocks": {
+          "type": "integer",
+          "from": "emptyBlocks"
+        },
+        "slug": "string",
+        "avg_match_rate": {
+          "type": "number",
+          "from": "avgMatchRate"
+        },
+        "avg_fee_delta": {
+          "type": "string",
+          "from": "avgFeeDelta"
+        },
+        "pool_unique_id": {
+          "type": "integer",
+          "from": "poolUniqueId"
+        },
+        "period": {
+          "type": "string",
+          "value": "{{ vars.period }}",
+          "description": "The time span the blocks are counted over"
+        }
+      }
+    },
+    {
+      "name": "recommended_fees",
+      "primaryKey": "read_at",
+      "request": {
+        "path": "/v1/fees/recommended"
+      },
+      "records": "",
+      "columns": {
+        "read_at": {
+          "type": "timestamp",
+          "value": "{{ now }}",
+          "description": "When the fees were read"
+        },
+        "fastest_fee": {
+          "type": "number",
+          "from": "fastestFee"
+        },
+        "half_hour_fee": {
+          "type": "number",
+          "from": "halfHourFee"
+        },
+        "hour_fee": {
+          "type": "number",
+          "from": "hourFee"
+        },
+        "economy_fee": {
+          "type": "number",
+          "from": "economyFee"
+        },
+        "minimum_fee": {
+          "type": "number",
+          "from": "minimumFee"
+        }
+      }
+    },
+    {
+      "name": "difficulty_adjustment",
+      "primaryKey": "next_retarget_height",
+      "request": {
+        "path": "/v1/difficulty-adjustment"
+      },
+      "records": "",
+      "columns": {
+        "next_retarget_height": {
+          "type": "integer",
+          "from": "nextRetargetHeight"
+        },
+        "progress_percent": {
+          "type": "number",
+          "from": "progressPercent"
+        },
+        "difficulty_change": {
+          "type": "number",
+          "from": "difficultyChange"
+        },
+        "estimated_retarget_date": {
+          "type": "timestamp",
+          "from": "estimatedRetargetDate"
+        },
+        "remaining_blocks": {
+          "type": "integer",
+          "from": "remainingBlocks"
+        },
+        "remaining_time": {
+          "type": "integer",
+          "from": "remainingTime"
+        },
+        "previous_retarget": {
+          "type": "number",
+          "from": "previousRetarget"
+        },
+        "previous_time": {
+          "type": "timestamp",
+          "from": "previousTime"
+        },
+        "time_avg": {
+          "type": "integer",
+          "from": "timeAvg"
+        },
+        "adjusted_time_avg": {
+          "type": "integer",
+          "from": "adjustedTimeAvg"
+        },
+        "time_offset": {
+          "type": "integer",
+          "from": "timeOffset"
+        },
+        "expected_blocks": {
+          "type": "number",
+          "from": "expectedBlocks"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-mempool-space",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Mempool.space",
+  "description": "A Mempool.space source for Rosetta Inlet: reads Bitcoin blocks with their fees and mining pool, mining pool shares, recommended fees and the next difficulty adjustment from the mempool.space API.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
