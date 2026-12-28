@@ -1,0 +1,19 @@
+{
+  "id": "stripe",
+  "name": "Stripe",
+  "description": "Look up customers, payments and invoices in Stripe, and create or change them. Before a change it asks you in the chat, unless the chat is on Autopilot.",
+  "upstream": {
+    "name": "Stripe's official MCP server, hosted by Stripe",
+    "repository": "https://docs.stripe.com/mcp",
+    "license": "Stripe's terms"
+  },
+  "signIn": true,
+  "server": {
+    "url": "https://mcp.stripe.com",
+    "headers": {
+      "Authorization": "Bearer {token}"
+    }
+  },
+  "target": "{single_call}",
+  "settings": []
+}
