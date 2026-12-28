@@ -1,0 +1,210 @@
+{
+  "inlet": 1,
+  "type": "source-norges-bank",
+  "displayName": "Norges Bank",
+  "description": "Reads the dataflows, the NOK exchange rates of chosen currencies and chosen interest rate series from the open Norges Bank SDMX API.",
+  "icon": {
+    "badge": "NB",
+    "color": "#0E2841"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-norges-bank",
+  "spec": {
+    "type": "object",
+    "title": "Norges Bank",
+    "required": [
+      "currencies"
+    ],
+    "properties": {
+      "currencies": {
+        "type": "string",
+        "title": "Currencies",
+        "default": "USD,EUR,SEK",
+        "description": "Currency codes separated by commas, like USD, EUR or GBP, to read against the Norwegian krone.",
+        "order": 0
+      },
+      "frequency": {
+        "type": "string",
+        "title": "Frequency",
+        "default": "B",
+        "enum": [
+          "B",
+          "M",
+          "Q",
+          "A"
+        ],
+        "description": "Banking days (B), monthly (M), quarterly (Q) or yearly (A) averages, for exchange rates and interest rates.",
+        "order": 1
+      },
+      "interest_rates": {
+        "type": "string",
+        "title": "Interest rate series",
+        "default": "KPRA.SD.R",
+        "description": "Interest rate series keys without the frequency, separated by commas, like KPRA.SD.R (the policy rate) or NOWA.ON.R (NOWA). Empty leaves interest rates out.",
+        "order": 2
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "The first day to read. Empty starts on Jan 1 2020.",
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "frequency": "{{ config.frequency or 'B' }}",
+    "currencies": "{{ (config.currencies ?? '') | replace(' ', '') | upper | split(',') | compact }}",
+    "rates": "{{ (config.interest_rates ?? '') | replace(' ', '') | upper | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.currencies | length) }}",
+      "message": "Name at least one currency, like USD."
+    }
+  ],
+  "requester": {
+    "base": "https://data.norges-bank.no/api",
+    "error": [
+      "{{ response.errors[0].message }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/data/EXR/{{ vars.frequency }}.{{ vars.currencies | join('+') }}.NOK.SP",
+      "query": {
+        "format": "sdmx-json",
+        "locale": "en",
+        "lastNObservations": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          400,
+          404
+        ],
+        "message": "Norges Bank found no exchange rates for those currencies: {{ error }}"
+      }
+    ],
+    "success": "Connected to Norges Bank."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "dataflows",
+      "primaryKey": "id",
+      "request": {
+        "path": "/dataflow/all/all/latest",
+        "query": {
+          "format": "sdmx-json",
+          "locale": "en"
+        }
+      },
+      "records": "data.dataflows",
+      "columns": {
+        "id": "string",
+        "agency_id": {
+          "type": "string",
+          "from": "agencyID"
+        },
+        "version": "string",
+        "name": "string",
+        "description": "string",
+        "is_final": {
+          "type": "boolean",
+          "from": "isFinal"
+        }
+      }
+    },
+    {
+      "name": "exchange_rates",
+      "primaryKey": [
+        "series_key",
+        "period_start"
+      ],
+      "request": {
+        "path": "/data/EXR/{{ vars.frequency }}.{{ vars.currencies | join('+') }}.NOK.SP",
+        "query": {
+          "format": "sdmx-json",
+          "locale": "en",
+          "startPeriod": "{{ start | date }}"
+        }
+      },
+      "records": {
+        "hook": "sdmx"
+      },
+      "incremental": {
+        "cursor": "period_start",
+        "start": "{{ config.start_date or '2020-01-01' }}"
+      },
+      "columns": {
+        "period_start": "date",
+        "time_period": "string",
+        "value": "number",
+        "series_key": "string",
+        "dimensions": "json",
+        "attributes": "json",
+        "base_currency": {
+          "type": "string",
+          "value": "{{ record.dimensions.BASE_CUR }}"
+        },
+        "quote_currency": {
+          "type": "string",
+          "value": "{{ record.dimensions.QUOTE_CUR }}"
+        },
+        "unit_mult": {
+          "type": "integer",
+          "value": "{{ record.attributes.UNIT_MULT }}"
+        }
+      }
+    },
+    {
+      "name": "interest_rates",
+      "primaryKey": [
+        "series_key",
+        "period_start"
+      ],
+      "enabled": "{{ vars.rates | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.rates }}"
+      },
+      "request": {
+        "path": "/data/IR/{{ vars.frequency }}.{{ slice.value }}",
+        "query": {
+          "format": "sdmx-json",
+          "locale": "en",
+          "startPeriod": "{{ start | date }}"
+        }
+      },
+      "records": {
+        "hook": "sdmx"
+      },
+      "incremental": {
+        "cursor": "period_start",
+        "start": "{{ config.start_date or '2020-01-01' }}"
+      },
+      "columns": {
+        "period_start": "date",
+        "time_period": "string",
+        "value": "number",
+        "series_key": "string",
+        "dimensions": "json",
+        "attributes": "json",
+        "instrument": {
+          "type": "string",
+          "value": "{{ record.dimensions.INSTRUMENT_TYPE }}"
+        },
+        "tenor": {
+          "type": "string",
+          "value": "{{ record.dimensions.TENOR }}"
+        }
+      }
+    }
+  ]
+}
