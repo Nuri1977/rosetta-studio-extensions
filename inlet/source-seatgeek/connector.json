@@ -1,0 +1,290 @@
+{
+  "inlet": 1,
+  "type": "source-seatgeek",
+  "displayName": "SeatGeek",
+  "description": "Reads upcoming events with their ticket price stats, venues, chosen performers and the event categories from the SeatGeek Platform API.",
+  "icon": {
+    "badge": "SG",
+    "color": "#FF5B49"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-seatgeek",
+  "spec": {
+    "type": "object",
+    "title": "SeatGeek",
+    "required": [
+      "client_id"
+    ],
+    "properties": {
+      "client_id": {
+        "type": "string",
+        "title": "Client id",
+        "secret": true,
+        "description": "The client id of a SeatGeek Platform app (seatgeek.com/account/develop).",
+        "order": 0
+      },
+      "client_secret": {
+        "type": "string",
+        "title": "Client secret",
+        "secret": true,
+        "description": "Optional. The app's secret, sent with the id where the app has one.",
+        "order": 1
+      },
+      "city": {
+        "type": "string",
+        "title": "City",
+        "description": "Optional. Read only events and venues in this city, such as Chicago. Empty reads every city (a very large read).",
+        "order": 2
+      },
+      "performers": {
+        "type": "string",
+        "title": "Performers",
+        "description": "Optional. Performer slugs, separated by commas, such as taylor-swift or chicago-cubs, to read the events of (and the performers themselves). Empty reads every performer's events in the city.",
+        "order": 3
+      },
+      "query": {
+        "type": "string",
+        "title": "Search",
+        "description": "Optional. Words to search events for, such as jazz.",
+        "order": 4
+      }
+    }
+  },
+  "vars": {
+    "performers": "{{ (config.performers or '') | replace(' ', '') | lower | split(',') | compact }}",
+    "city": "{{ (config.city or '') | trim or null }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.performers | join(',') | matches('[^a-z0-9,-]') }}",
+      "message": "Performer slugs are lowercase words joined by -, such as taylor-swift."
+    }
+  ],
+  "requester": {
+    "base": "https://api.seatgeek.com/2",
+    "auth": {
+      "type": "query",
+      "name": "client_id",
+      "value": "{{ config.client_id }}"
+    },
+    "headers": {},
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/taxonomies",
+      "query": {
+        "client_secret": "{{ config.client_secret or null }}"
+      }
+    },
+    "errors": [
+      {
+        "status": 403,
+        "message": "SeatGeek refused the client id: {{ error ?? 'check it' }}."
+      }
+    ],
+    "success": "Connected to SeatGeek."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "events",
+      "dedupe": true,
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "stop": "{{ response.meta.page * response.meta.per_page >= response.meta.total }}"
+      },
+      "slices": {
+        "type": "list",
+        "values": "{{ if(vars.performers | length > 0, vars.performers, ['']) }}"
+      },
+      "request": {
+        "path": "/events",
+        "query": {
+          "client_secret": "{{ config.client_secret or null }}",
+          "performers.slug": "{{ slice.value or null }}",
+          "venue.city": "{{ vars.city }}",
+          "q": "{{ config.query or null }}",
+          "datetime_utc.gte": "{{ now | date }}",
+          "sort": "datetime_utc.asc",
+          "per_page": 100,
+          "page": "{{ page.number }}"
+        }
+      },
+      "records": "events",
+      "columns": {
+        "id": "integer",
+        "title": "string",
+        "short_title": "string",
+        "type": "string",
+        "status": "string",
+        "datetime_utc": {
+          "type": "timestamp",
+          "value": "{{ if(record.datetime_utc, concat(record.datetime_utc | replace(' ', 'T'), 'Z')) }}",
+          "description": "When the event starts, in UTC (sent without a zone)"
+        },
+        "datetime_local": {
+          "type": "string",
+          "from": "datetime_local",
+          "description": "When the event starts, in the venue's local time (as text)"
+        },
+        "datetime_tbd": "boolean",
+        "announce_date": {
+          "type": "timestamp",
+          "value": "{{ if(record.announce_date, concat(record.announce_date | replace(' ', 'T'), 'Z')) }}",
+          "description": "When it was announced (sent without a zone; kept as if it were UTC)"
+        },
+        "visible_until_utc": {
+          "type": "timestamp",
+          "value": "{{ if(record.visible_until_utc, concat(record.visible_until_utc | replace(' ', 'T'), 'Z')) }}",
+          "description": "Until when it is listed, in UTC"
+        },
+        "venue_id": {
+          "type": "integer",
+          "from": "venue.id"
+        },
+        "venue_name": {
+          "type": "string",
+          "from": "venue.name"
+        },
+        "city": {
+          "type": "string",
+          "from": "venue.city"
+        },
+        "performers": {
+          "type": "json",
+          "value": "{{ record.performers | map('slug') }}",
+          "description": "The slugs of its performers"
+        },
+        "listing_count": {
+          "type": "integer",
+          "from": "stats.listing_count"
+        },
+        "lowest_price": {
+          "type": "number",
+          "from": "stats.lowest_price",
+          "description": "The lowest ticket price listed, in US dollars"
+        },
+        "average_price": {
+          "type": "number",
+          "from": "stats.average_price"
+        },
+        "median_price": {
+          "type": "number",
+          "from": "stats.median_price"
+        },
+        "highest_price": {
+          "type": "number",
+          "from": "stats.highest_price"
+        },
+        "score": "number",
+        "popularity": "number",
+        "url": "string",
+        "read_at": {
+          "type": "timestamp",
+          "value": "{{ now }}",
+          "description": "When the row was read (the price stats are as of then)"
+        }
+      }
+    },
+    {
+      "name": "venues",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "stop": "{{ response.meta.page * response.meta.per_page >= response.meta.total }}"
+      },
+      "request": {
+        "path": "/venues",
+        "query": {
+          "client_secret": "{{ config.client_secret or null }}",
+          "city": "{{ vars.city }}",
+          "per_page": 100,
+          "page": "{{ page.number }}"
+        }
+      },
+      "records": "venues",
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "slug": "string",
+        "address": "string",
+        "extended_address": "string",
+        "city": "string",
+        "state": "string",
+        "postal_code": "string",
+        "country": "string",
+        "timezone": "string",
+        "capacity": "integer",
+        "score": "number",
+        "latitude": {
+          "type": "number",
+          "from": "location.lat"
+        },
+        "longitude": {
+          "type": "number",
+          "from": "location.lon"
+        },
+        "url": "string"
+      }
+    },
+    {
+      "name": "performers",
+      "enabled": "{{ vars.performers | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.performers }}"
+      },
+      "request": {
+        "path": "/performers",
+        "query": {
+          "client_secret": "{{ config.client_secret or null }}",
+          "slug": "{{ slice.value }}"
+        }
+      },
+      "records": "performers",
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "slug": "string",
+        "type": "string",
+        "score": "number",
+        "popularity": "number",
+        "has_upcoming_events": "boolean",
+        "upcoming_events": {
+          "type": "integer",
+          "from": "num_upcoming_events"
+        },
+        "genres": {
+          "type": "json",
+          "value": "{{ (record.genres or []) | map('name') }}"
+        },
+        "url": "string"
+      }
+    },
+    {
+      "name": "taxonomies",
+      "request": {
+        "path": "/taxonomies",
+        "query": {
+          "client_secret": "{{ config.client_secret or null }}"
+        }
+      },
+      "records": "taxonomies",
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "parent_id": "integer",
+        "rank": "integer"
+      }
+    }
+  ]
+}
