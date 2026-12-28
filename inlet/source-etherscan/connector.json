@@ -1,0 +1,350 @@
+{
+  "inlet": 1,
+  "type": "source-etherscan",
+  "displayName": "Etherscan",
+  "description": "Reads the transactions, internal transactions, token transfers and balance of one address on Ethereum or another chain Etherscan covers.",
+  "icon": {
+    "badge": "ES",
+    "color": "#21325b"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-etherscan",
+  "spec": {
+    "type": "object",
+    "title": "Etherscan",
+    "required": [
+      "api_key",
+      "address"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "An API key from etherscan.io (My Account, API Keys). Sent as the apikey query parameter.",
+        "secret": true,
+        "order": 0
+      },
+      "address": {
+        "type": "string",
+        "title": "Address",
+        "description": "The address to read: 0x followed by 40 hex digits. Add one connection per address.",
+        "order": 1
+      },
+      "chain_id": {
+        "type": "integer",
+        "title": "Chain ID",
+        "description": "The chain to read, by its ID: 1 is Ethereum mainnet, 8453 Base, 42161 Arbitrum One, 137 Polygon and so on (Etherscan API V2 supported chains).",
+        "default": 1,
+        "order": 2
+      },
+      "start_block": {
+        "type": "integer",
+        "title": "Start block",
+        "description": "Read from this block on. Empty reads each address from its first transaction.",
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "address": "{{ (config.address ?? '') | trim | lower }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Fill in the API key (etherscan.io, My Account, API Keys)."
+    },
+    {
+      "when": "{{ not (vars.address | matches('^0x[0-9a-f]{40}$')) }}",
+      "message": "Fill in the address as 0x followed by 40 hex digits."
+    }
+  ],
+  "requester": {
+    "base": "https://api.etherscan.io",
+    "auth": {
+      "type": "hook",
+      "name": "pace"
+    },
+    "error": [
+      "{{ response.result }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/v2/api",
+      "query": {
+        "chainid": "{{ config.chain_id ?? 1 }}",
+        "module": "account",
+        "action": "balance",
+        "address": "{{ vars.address }}",
+        "tag": "latest"
+      }
+    },
+    "fail": [
+      {
+        "when": "{{ response.status != '1' }}",
+        "message": "Etherscan refused the request ({{ response.result ?? response.message }})."
+      }
+    ],
+    "success": "Connected to Etherscan (chain {{ config.chain_id ?? 1 }}); the address holds {{ response.result }} wei."
+  },
+  "defaults": {
+    "records": {
+      "hook": "records"
+    },
+    "dedupe": true
+  },
+  "templates": {
+    "tx": {
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.result[-1].blockNumber }}",
+        "stop": "{{ (response.result | length) < 1000 }}"
+      },
+      "incremental": {
+        "cursor": "block_number",
+        "start": "{{ config.start_block ?? 0 }}"
+      }
+    }
+  },
+  "streams": [
+    {
+      "name": "transactions",
+      "use": "tx",
+      "primaryKey": [
+        "address",
+        "hash"
+      ],
+      "request": {
+        "path": "/v2/api",
+        "query": {
+          "chainid": "{{ config.chain_id ?? 1 }}",
+          "module": "account",
+          "action": "txlist",
+          "address": "{{ vars.address }}",
+          "startblock": "{{ page.token ?? start }}",
+          "endblock": 99999999,
+          "page": 1,
+          "offset": 1000,
+          "sort": "asc"
+        }
+      },
+      "columns": {
+        "address": {
+          "type": "string",
+          "value": "{{ vars.address }}"
+        },
+        "block_number": {
+          "type": "integer",
+          "from": "blockNumber"
+        },
+        "time_stamp": {
+          "type": "timestamp",
+          "value": "{{ record.timeStamp | number }}"
+        },
+        "hash": "string",
+        "nonce": "integer",
+        "block_hash": {
+          "type": "string",
+          "from": "blockHash"
+        },
+        "transaction_index": {
+          "type": "integer",
+          "from": "transactionIndex"
+        },
+        "from": "string",
+        "to": "string",
+        "value": "string",
+        "gas": "integer",
+        "gas_price": {
+          "type": "string",
+          "from": "gasPrice"
+        },
+        "gas_used": {
+          "type": "integer",
+          "from": "gasUsed"
+        },
+        "cumulative_gas_used": {
+          "type": "integer",
+          "from": "cumulativeGasUsed"
+        },
+        "is_error": {
+          "type": "string",
+          "from": "isError"
+        },
+        "txreceipt_status": "string",
+        "contract_address": {
+          "type": "string",
+          "from": "contractAddress"
+        },
+        "method_id": {
+          "type": "string",
+          "from": "methodId"
+        },
+        "function_name": {
+          "type": "string",
+          "from": "functionName"
+        }
+      }
+    },
+    {
+      "name": "internal_transactions",
+      "use": "tx",
+      "primaryKey": [
+        "address",
+        "hash",
+        "trace_id"
+      ],
+      "request": {
+        "path": "/v2/api",
+        "query": {
+          "chainid": "{{ config.chain_id ?? 1 }}",
+          "module": "account",
+          "action": "txlistinternal",
+          "address": "{{ vars.address }}",
+          "startblock": "{{ page.token ?? start }}",
+          "endblock": 99999999,
+          "page": 1,
+          "offset": 1000,
+          "sort": "asc"
+        }
+      },
+      "columns": {
+        "address": {
+          "type": "string",
+          "value": "{{ vars.address }}"
+        },
+        "block_number": {
+          "type": "integer",
+          "from": "blockNumber"
+        },
+        "time_stamp": {
+          "type": "timestamp",
+          "value": "{{ record.timeStamp | number }}"
+        },
+        "hash": "string",
+        "trace_id": {
+          "type": "string",
+          "from": "traceId"
+        },
+        "from": "string",
+        "to": "string",
+        "value": "string",
+        "contract_address": {
+          "type": "string",
+          "from": "contractAddress"
+        },
+        "type": "string",
+        "gas": "integer",
+        "gas_used": {
+          "type": "integer",
+          "from": "gasUsed"
+        },
+        "is_error": {
+          "type": "string",
+          "from": "isError"
+        },
+        "err_code": {
+          "type": "string",
+          "from": "errCode"
+        }
+      }
+    },
+    {
+      "name": "token_transfers",
+      "use": "tx",
+      "primaryKey": [
+        "address",
+        "hash",
+        "contract_address",
+        "from",
+        "to",
+        "value"
+      ],
+      "request": {
+        "path": "/v2/api",
+        "query": {
+          "chainid": "{{ config.chain_id ?? 1 }}",
+          "module": "account",
+          "action": "tokentx",
+          "address": "{{ vars.address }}",
+          "startblock": "{{ page.token ?? start }}",
+          "endblock": 99999999,
+          "page": 1,
+          "offset": 1000,
+          "sort": "asc"
+        }
+      },
+      "columns": {
+        "address": {
+          "type": "string",
+          "value": "{{ vars.address }}"
+        },
+        "block_number": {
+          "type": "integer",
+          "from": "blockNumber"
+        },
+        "time_stamp": {
+          "type": "timestamp",
+          "value": "{{ record.timeStamp | number }}"
+        },
+        "hash": "string",
+        "from": "string",
+        "to": "string",
+        "value": "string",
+        "contract_address": {
+          "type": "string",
+          "from": "contractAddress"
+        },
+        "token_name": {
+          "type": "string",
+          "from": "tokenName"
+        },
+        "token_symbol": {
+          "type": "string",
+          "from": "tokenSymbol"
+        },
+        "token_decimal": {
+          "type": "integer",
+          "from": "tokenDecimal"
+        },
+        "transaction_index": {
+          "type": "integer",
+          "from": "transactionIndex"
+        },
+        "gas_used": {
+          "type": "integer",
+          "from": "gasUsed"
+        }
+      }
+    },
+    {
+      "name": "balances",
+      "primaryKey": "account",
+      "paginate": {
+        "type": "none"
+      },
+      "request": {
+        "path": "/v2/api",
+        "query": {
+          "chainid": "{{ config.chain_id ?? 1 }}",
+          "module": "account",
+          "action": "balancemulti",
+          "address": "{{ vars.address }}",
+          "tag": "latest"
+        }
+      },
+      "columns": {
+        "account": "string",
+        "balance_wei": {
+          "type": "string",
+          "from": "balance"
+        },
+        "chain_id": {
+          "type": "integer",
+          "value": "{{ config.chain_id ?? 1 }}"
+        }
+      }
+    }
+  ]
+}
