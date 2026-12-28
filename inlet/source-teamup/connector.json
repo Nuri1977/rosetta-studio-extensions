@@ -1,0 +1,160 @@
+{
+  "inlet": 1,
+  "type": "source-teamup",
+  "displayName": "Teamup",
+  "description": "Reads the sub-calendars and events of a Teamup calendar.",
+  "icon": {
+    "badge": "TU",
+    "color": "#2f7d32"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-teamup",
+  "spec": {
+    "type": "object",
+    "title": "Teamup",
+    "required": [
+      "api_key",
+      "calendar_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "A Teamup API key, requested at teamup.com/api-keys/request. It is sent in the Teamup-Token header.",
+        "secret": true,
+        "order": 0
+      },
+      "calendar_key": {
+        "type": "string",
+        "title": "Calendar key",
+        "description": "The calendar key: the part after teamup.com/ in a calendar link (a read-only key is enough).",
+        "secret": true,
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read events from this day (YYYY-MM-DD). Empty for one year back.",
+        "format": "date",
+        "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$",
+        "order": 2
+      },
+      "days_ahead": {
+        "type": "integer",
+        "title": "Days ahead",
+        "description": "How many days of upcoming events to read.",
+        "default": 365,
+        "minimum": 0,
+        "maximum": 3650,
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "cal": "{{ (config.calendar_key ?? '') | trim | replace('https://teamup.com/', '') | before('?') }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Teamup API key."
+    },
+    {
+      "when": "{{ not vars.cal }}",
+      "message": "Paste the calendar key (the part after teamup.com/)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.teamup.com/{{ vars.cal }}",
+    "headers": {
+      "Teamup-Token": "{{ vars.key }}"
+    },
+    "auth": {
+      "type": "none"
+    },
+    "error": [
+      "{{ response.error.message }}",
+      "{{ response.error.title }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/subcalendars"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403,
+          404
+        ],
+        "message": "Teamup refused the API key or calendar key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Teamup: {{ response.subcalendars | length }} sub-calendars."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "subcalendars",
+      "records": "subcalendars",
+      "request": {
+        "path": "/subcalendars"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "active": "boolean",
+        "color": "integer",
+        "overlap": "boolean",
+        "type": "integer",
+        "readonly": "boolean",
+        "attributes": "json",
+        "creation_dt": "timestamp",
+        "update_dt": "timestamp"
+      }
+    },
+    {
+      "name": "events",
+      "records": "events",
+      "slices": {
+        "type": "time_windows",
+        "from": "{{ config.start_date or (now | minus_days(365) | date) }}",
+        "to": "{{ now | plus_days(config.days_ahead ?? 365) }}",
+        "step": "90d"
+      },
+      "request": {
+        "path": "/events",
+        "query": {
+          "startDate": "{{ slice.start | date }}",
+          "endDate": "{{ slice.end | date }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "series_id": "integer",
+        "remote_id": "string",
+        "subcalendar_id": "integer",
+        "subcalendar_ids": "json",
+        "title": "string",
+        "who": "string",
+        "location": "string",
+        "notes": "string",
+        "all_day": "boolean",
+        "rrule": "string",
+        "tz": "string",
+        "start_dt": "timestamp",
+        "end_dt": "timestamp",
+        "ristart_dt": "timestamp",
+        "readonly": "boolean",
+        "version": "string",
+        "custom": "json",
+        "creation_dt": "timestamp",
+        "update_dt": "timestamp",
+        "delete_dt": "timestamp"
+      }
+    }
+  ]
+}

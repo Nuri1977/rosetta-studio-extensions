@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-openphone",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: OpenPhone",
+  "description": "An OpenPhone source for Rosetta Inlet: reads the phone numbers, contacts and conversations of an OpenPhone (Quo) workspace.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

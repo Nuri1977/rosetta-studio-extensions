@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-userback",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Userback",
+  "description": "A Userback source for Rosetta Inlet: reads the feedback and projects of a Userback workspace.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

@@ -1,0 +1,417 @@
+{
+  "inlet": 1,
+  "type": "source-phorest",
+  "displayName": "Phorest",
+  "description": "Reads the branches, clients, staff, services and appointments of a Phorest salon business.",
+  "icon": {
+    "badge": "PH",
+    "color": "#00a19a"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-phorest",
+  "spec": {
+    "type": "object",
+    "title": "Phorest",
+    "required": [
+      "business_id",
+      "branch_id",
+      "username",
+      "password"
+    ],
+    "properties": {
+      "region": {
+        "type": "string",
+        "title": "Region",
+        "description": "eu (api-gateway-eu.phorest.com) or us (api-gateway-us.phorest.com), as Phorest told you.",
+        "enum": [
+          "eu",
+          "us"
+        ],
+        "default": "eu",
+        "order": 0
+      },
+      "business_id": {
+        "type": "string",
+        "title": "Business ID",
+        "description": "Your business ID, from Phorest when they set up API access.",
+        "order": 1
+      },
+      "branch_id": {
+        "type": "string",
+        "title": "Branch ID",
+        "description": "The branch to read staff, services and appointments from (the branches stream lists them).",
+        "order": 2
+      },
+      "username": {
+        "type": "string",
+        "title": "API username",
+        "description": "The API username from Phorest; global/ is added in front when it is missing.",
+        "order": 3
+      },
+      "password": {
+        "type": "string",
+        "title": "API password",
+        "description": "The API password from Phorest.",
+        "secret": true,
+        "order": 4
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read appointments from this day, and clients changed since it (YYYY-MM-DD). Empty for one year back.",
+        "format": "date",
+        "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$",
+        "order": 5
+      }
+    }
+  },
+  "vars": {
+    "business": "{{ (config.business_id ?? '') | trim }}",
+    "branch": "{{ (config.branch_id ?? '') | trim }}",
+    "raw_user": "{{ (config.username ?? '') | trim }}",
+    "user": "{{ if(vars.raw_user | matches('^global/'), vars.raw_user, 'global/' + vars.raw_user) }}",
+    "host": "{{ if(config.region == 'us', 'api-gateway-us.phorest.com', 'api-gateway-eu.phorest.com') }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.business or not vars.branch }}",
+      "message": "Type the business ID and branch ID that Phorest gave you."
+    },
+    {
+      "when": "{{ not vars.raw_user or not config.password }}",
+      "message": "Type the API username and password from Phorest."
+    }
+  ],
+  "requester": {
+    "base": "https://{{ vars.host }}/third-party-api-server/api/business/{{ vars.business }}",
+    "auth": {
+      "type": "basic",
+      "username": "{{ vars.user }}",
+      "password": "{{ config.password }}"
+    },
+    "error": [
+      "{{ response.detail }}",
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/branch",
+      "query": {
+        "page": 0,
+        "size": 100
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Phorest refused the API username or password ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "fail": [
+      {
+        "when": "{{ not (vars.branch in ((response._embedded.branches ?? []) | map('branchId'))) }}",
+        "message": "Phorest has no branch {{ vars.branch }} in this business."
+      }
+    ],
+    "success": "Connected to Phorest: {{ response._embedded.branches | length }} branches."
+  },
+  "defaults": {
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "branches",
+      "primaryKey": "branch_id",
+      "records": "_embedded.branches",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "startAt": 0,
+        "stop": "{{ page.number + 1 >= (response.page.totalPages ?? 0) }}"
+      },
+      "request": {
+        "path": "/branch",
+        "query": {
+          "page": "{{ page.number }}",
+          "size": 100
+        }
+      },
+      "columns": {
+        "branch_id": {
+          "type": "string",
+          "from": "branchId"
+        },
+        "name": "string",
+        "time_zone": {
+          "type": "string",
+          "from": "timeZone"
+        },
+        "account_id": {
+          "type": "integer",
+          "from": "accountId"
+        },
+        "street_address1": {
+          "type": "string",
+          "from": "streetAddress1"
+        },
+        "city": "string",
+        "country": "string",
+        "latitude": "number",
+        "longitude": "number"
+      }
+    },
+    {
+      "name": "clients",
+      "primaryKey": "client_id",
+      "records": "_embedded.clients",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "startAt": 0,
+        "stop": "{{ page.number + 1 >= (response.page.totalPages ?? 0) }}"
+      },
+      "request": {
+        "path": "/client",
+        "query": {
+          "page": "{{ page.number }}",
+          "size": 100,
+          "updated_after": "{{ start | iso }}"
+        }
+      },
+      "incremental": {
+        "cursor": "updated_at",
+        "start": "{{ config.start_date or (now | minus_days(365) | date) }}",
+        "filter": true
+      },
+      "columns": {
+        "client_id": {
+          "type": "string",
+          "from": "clientId"
+        },
+        "first_name": {
+          "type": "string",
+          "from": "firstName"
+        },
+        "last_name": {
+          "type": "string",
+          "from": "lastName"
+        },
+        "email": "string",
+        "mobile": "string",
+        "gender": "string",
+        "birth_date": {
+          "type": "date",
+          "from": "birthDate"
+        },
+        "client_since": {
+          "type": "timestamp",
+          "from": "clientSince"
+        },
+        "creating_branch_id": {
+          "type": "string",
+          "from": "creatingBranchId"
+        },
+        "archived": "boolean",
+        "deleted": "boolean",
+        "banned": "boolean",
+        "sms_marketing_consent": {
+          "type": "boolean",
+          "from": "smsMarketingConsent"
+        },
+        "email_marketing_consent": {
+          "type": "boolean",
+          "from": "emailMarketingConsent"
+        },
+        "client_category_ids": {
+          "type": "json",
+          "from": "clientCategoryIds"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "staff",
+      "primaryKey": "staff_id",
+      "records": "_embedded.staffs",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "startAt": 0,
+        "stop": "{{ page.number + 1 >= (response.page.totalPages ?? 0) }}"
+      },
+      "request": {
+        "path": "/branch/{{ vars.branch }}/staff",
+        "query": {
+          "page": "{{ page.number }}",
+          "size": 100
+        }
+      },
+      "columns": {
+        "staff_id": {
+          "type": "string",
+          "from": "staffId"
+        },
+        "branch_id": {
+          "type": "string",
+          "from": "branchId"
+        },
+        "first_name": {
+          "type": "string",
+          "from": "firstName"
+        },
+        "last_name": {
+          "type": "string",
+          "from": "lastName"
+        },
+        "staff_category_id": {
+          "type": "string",
+          "from": "staffCategoryId"
+        },
+        "staff_category_name": {
+          "type": "string",
+          "from": "staffCategoryName"
+        },
+        "email": "string",
+        "archived": "boolean",
+        "hide_from_online_bookings": {
+          "type": "boolean",
+          "from": "hideFromOnlineBookings"
+        },
+        "start_date": {
+          "type": "date",
+          "from": "startDate"
+        }
+      }
+    },
+    {
+      "name": "services",
+      "primaryKey": "service_id",
+      "records": "_embedded.services",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "startAt": 0,
+        "stop": "{{ page.number + 1 >= (response.page.totalPages ?? 0) }}"
+      },
+      "request": {
+        "path": "/branch/{{ vars.branch }}/service",
+        "query": {
+          "page": "{{ page.number }}",
+          "size": 100
+        }
+      },
+      "columns": {
+        "service_id": {
+          "type": "string",
+          "from": "serviceId"
+        },
+        "name": "string",
+        "category_id": {
+          "type": "string",
+          "from": "categoryId"
+        },
+        "price": "number",
+        "duration": "integer",
+        "archived": "boolean",
+        "online_booking_enabled": {
+          "type": "boolean",
+          "from": "onlineBookingEnabled"
+        }
+      }
+    },
+    {
+      "name": "appointments",
+      "primaryKey": "appointment_id",
+      "records": "_embedded.appointments",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "startAt": 0,
+        "stop": "{{ page.number + 1 >= (response.page.totalPages ?? 0) }}"
+      },
+      "slices": {
+        "type": "time_windows",
+        "from": "{{ config.start_date or (now | minus_days(365) | date) }}",
+        "to": "{{ now | plus_days(30) }}",
+        "step": "30d"
+      },
+      "request": {
+        "path": "/branch/{{ vars.branch }}/appointment",
+        "query": {
+          "page": "{{ page.number }}",
+          "size": 100,
+          "from_date": "{{ slice.start | date }}",
+          "to_date": "{{ slice.end | date }}"
+        }
+      },
+      "columns": {
+        "appointment_id": {
+          "type": "string",
+          "from": "appointmentId"
+        },
+        "branch_id": {
+          "type": "string",
+          "from": "branchId"
+        },
+        "client_id": {
+          "type": "string",
+          "from": "clientId"
+        },
+        "staff_id": {
+          "type": "string",
+          "from": "staffId"
+        },
+        "service_id": {
+          "type": "string",
+          "from": "serviceId"
+        },
+        "service_name": {
+          "type": "string",
+          "from": "serviceName"
+        },
+        "appointment_date": {
+          "type": "date",
+          "from": "appointmentDate"
+        },
+        "start_time": {
+          "type": "string",
+          "from": "startTime"
+        },
+        "end_time": {
+          "type": "string",
+          "from": "endTime"
+        },
+        "price": "number",
+        "state": "string",
+        "activation_state": {
+          "type": "string",
+          "from": "activationState"
+        },
+        "confirmed": "boolean",
+        "booking_id": {
+          "type": "string",
+          "from": "bookingId"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    }
+  ]
+}
