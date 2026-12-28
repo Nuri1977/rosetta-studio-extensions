@@ -1,0 +1,201 @@
+{
+  "inlet": 1,
+  "type": "source-wikimedia-pageviews",
+  "displayName": "Wikimedia Pageviews",
+  "description": "Reads daily page views of chosen articles, daily views of a whole wiki and its daily unique devices from the Wikimedia Analytics API.",
+  "icon": {
+    "badge": "WV",
+    "color": "#3366CC"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-wikimedia-pageviews",
+  "spec": {
+    "type": "object",
+    "title": "Wikimedia Pageviews",
+    "required": [
+      "project"
+    ],
+    "properties": {
+      "project": {
+        "type": "string",
+        "title": "Wiki",
+        "default": "en.wikipedia.org",
+        "description": "The wiki to count, by its address, such as en.wikipedia.org, de.wikipedia.org or commons.wikimedia.org.",
+        "order": 0
+      },
+      "articles": {
+        "type": "string",
+        "title": "Articles",
+        "description": "Article titles separated by commas, as in their address (spaces or underscores both work), such as Albert_Einstein,Python (programming language). Empty reads no article views.",
+        "order": 1
+      },
+      "access": {
+        "type": "string",
+        "title": "Access",
+        "default": "all-access",
+        "enum": [
+          "all-access",
+          "desktop",
+          "mobile-web",
+          "mobile-app"
+        ],
+        "description": "Which views to count, by how they were made.",
+        "order": 2
+      },
+      "agent": {
+        "type": "string",
+        "title": "Agent",
+        "default": "user",
+        "enum": [
+          "user",
+          "all-agents",
+          "spider",
+          "automated"
+        ],
+        "description": "Whose views to count: people (user), every agent, or only crawlers or other automated agents.",
+        "order": 3
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "The first day to read. Empty starts 30 days ago; the data goes back to July 2015.",
+        "order": 4
+      },
+      "contact": {
+        "type": "string",
+        "title": "Contact",
+        "description": "An email address or web page added to the user agent of every call, as Wikimedia asks of API users. Empty sends no contact.",
+        "order": 5
+      }
+    }
+  },
+  "vars": {
+    "project": "{{ (config.project ?? '') | trim | lower | host }}",
+    "access": "{{ config.access or 'all-access' }}",
+    "agent": "{{ config.agent or 'user' }}",
+    "articles": "{{ (config.articles ?? '') | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.project | matches('^[a-z0-9.-]+\\\\.[a-z]+$')) }}",
+      "message": "The wiki is its address, such as en.wikipedia.org."
+    }
+  ],
+  "requester": {
+    "base": "https://wikimedia.org/api/rest_v1/metrics",
+    "headers": {
+      "user-agent": "{{ concat('RosettaInlet/0.1 (Rosetta Studio Inlet source', if(config.contact, concat('; ', config.contact), ''), ')') }}"
+    },
+    "error": "{{ response.detail ?? response.title }}"
+  },
+  "check": {
+    "request": {
+      "path": "/pageviews/aggregate/{{ vars.project }}/{{ vars.access }}/{{ vars.agent }}/daily/{{ now | minus('7d') | date | replace('-', '') }}00/{{ now | date | replace('-', '') }}00"
+    },
+    "errors": [
+      {
+        "status": 404,
+        "message": "Wikimedia has no views of {{ vars.project }}: {{ error }}"
+      },
+      {
+        "status": 400,
+        "message": "Wikimedia refused the settings: {{ error }}"
+      }
+    ],
+    "success": "Connected to Wikimedia ({{ response.items | length }} days of views of {{ vars.project }})."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "records": "items",
+    "incremental": {
+      "cursor": "day",
+      "start": "{{ config.start_date or (now | minus('30d') | date) }}",
+      "lookback": "2d"
+    }
+  },
+  "streams": [
+    {
+      "name": "article_views_daily",
+      "primaryKey": [
+        "project",
+        "article",
+        "access",
+        "agent",
+        "day"
+      ],
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.articles }}"
+      },
+      "request": {
+        "path": "/pageviews/per-article/{{ vars.project }}/{{ vars.access }}/{{ vars.agent }}/{{ slice.value | trim | replace(' ', '_') | urlencode }}/daily/{{ start | date | replace('-', '') }}00/{{ now | date | replace('-', '') }}00"
+      },
+      "columns": {
+        "project": "string",
+        "article": "string",
+        "access": "string",
+        "agent": "string",
+        "day": {
+          "type": "date",
+          "value": "{{ day(record.timestamp) }}",
+          "description": "The day (UTC) the counts are for"
+        },
+        "views": "integer"
+      }
+    },
+    {
+      "name": "project_views_daily",
+      "primaryKey": [
+        "project",
+        "access",
+        "agent",
+        "day"
+      ],
+      "request": {
+        "path": "/pageviews/aggregate/{{ vars.project }}/{{ vars.access }}/{{ vars.agent }}/daily/{{ start | date | replace('-', '') }}00/{{ now | date | replace('-', '') }}00"
+      },
+      "columns": {
+        "project": "string",
+        "access": "string",
+        "agent": "string",
+        "day": {
+          "type": "date",
+          "value": "{{ day(record.timestamp) }}",
+          "description": "The day (UTC) the counts are for"
+        },
+        "views": "integer"
+      }
+    },
+    {
+      "name": "unique_devices_daily",
+      "primaryKey": [
+        "project",
+        "access_site",
+        "day"
+      ],
+      "request": {
+        "path": "/unique-devices/{{ vars.project }}/all-sites/daily/{{ start | date | replace('-', '') }}00/{{ now | date | replace('-', '') }}00"
+      },
+      "columns": {
+        "project": "string",
+        "access_site": {
+          "type": "string",
+          "from": "access-site"
+        },
+        "day": {
+          "type": "date",
+          "value": "{{ day(record.timestamp) }}",
+          "description": "The day (UTC) the counts are for"
+        },
+        "devices": {
+          "type": "integer",
+          "description": "Estimated unique devices that visited"
+        },
+        "offset": "integer",
+        "underestimate": "integer"
+      }
+    }
+  ]
+}

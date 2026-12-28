@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-crates-io",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: crates.io",
+  "description": "A crates.io source for Rosetta Inlet: reads crate details, every published version and daily downloads per version of chosen Rust crates from the crates.io API.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

@@ -1,0 +1,174 @@
+{
+  "inlet": 1,
+  "type": "source-tfl",
+  "displayName": "Transport for London",
+  "description": "Reads lines, their current service status and the cycle hire docking stations with bikes and free docks from the Transport for London Unified API.",
+  "icon": {
+    "badge": "TfL",
+    "color": "#0019A8"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-tfl",
+  "spec": {
+    "type": "object",
+    "title": "Transport for London",
+    "required": [
+      "modes"
+    ],
+    "properties": {
+      "modes": {
+        "type": "string",
+        "title": "Modes",
+        "default": "tube,elizabeth-line,dlr,overground",
+        "description": "TfL transport modes separated by commas, such as tube, bus, dlr, overground, elizabeth-line, tram or river-bus. They pick the lines and statuses to read.",
+        "order": 0
+      },
+      "app_key": {
+        "type": "string",
+        "title": "App key",
+        "secret": true,
+        "description": "A primary key from the TfL API portal (api-portal.tfl.gov.uk), for higher rate limits. Empty reads without a key, at TfL's lower anonymous limit.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "modes": "{{ (config.modes ?? '') | replace(' ', '') | lower | split(',') | compact | join(',') }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.modes }}",
+      "message": "Name at least one mode, such as tube."
+    }
+  ],
+  "requester": {
+    "base": "https://api.tfl.gov.uk",
+    "auth": {
+      "type": "query",
+      "name": "app_key",
+      "value": "{{ config.app_key or null }}"
+    },
+    "error": "{{ response.message }}"
+  },
+  "check": {
+    "request": {
+      "path": "/Line/Mode/{{ vars.modes }}"
+    },
+    "errors": [
+      {
+        "status": 400,
+        "message": "TfL refused the modes: {{ error }}"
+      },
+      {
+        "status": 404,
+        "message": "TfL refused the modes: {{ error }}"
+      },
+      {
+        "status": 401,
+        "message": "TfL refused the app key: {{ error ?? 'check it' }}"
+      },
+      {
+        "status": 403,
+        "message": "TfL refused the app key: {{ error ?? 'check it' }}"
+      }
+    ],
+    "success": "Connected to TfL ({{ response | length }} lines)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "lines",
+      "primaryKey": "id",
+      "request": {
+        "path": "/Line/Mode/{{ vars.modes }}"
+      },
+      "records": "",
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "mode_name": {
+          "type": "string",
+          "from": "modeName"
+        },
+        "created": "timestamp",
+        "modified": "timestamp",
+        "service_types": {
+          "type": "json",
+          "value": "{{ record.serviceTypes | map('name') }}",
+          "description": "Such as Regular or Night"
+        }
+      }
+    },
+    {
+      "name": "line_statuses",
+      "primaryKey": [
+        "line_id",
+        "position"
+      ],
+      "request": {
+        "path": "/Line/Mode/{{ vars.modes }}/Status"
+      },
+      "records": {
+        "hook": "statuses"
+      },
+      "columns": {
+        "read_at": {
+          "type": "timestamp",
+          "value": "{{ now }}",
+          "description": "When the status was read"
+        },
+        "line_id": "string",
+        "line_name": "string",
+        "mode_name": "string",
+        "position": {
+          "type": "integer",
+          "description": "The order of the status among the line's statuses, from 0"
+        },
+        "status_severity": "integer",
+        "status_severity_description": "string",
+        "reason": "string",
+        "valid_from": "timestamp",
+        "valid_to": "timestamp",
+        "disruption_category": "string",
+        "disruption_description": "string",
+        "closure_text": "string"
+      }
+    },
+    {
+      "name": "bike_points",
+      "primaryKey": "id",
+      "request": {
+        "path": "/BikePoint"
+      },
+      "records": {
+        "hook": "bikePoints"
+      },
+      "columns": {
+        "read_at": {
+          "type": "timestamp",
+          "value": "{{ now }}",
+          "description": "When the counts were read"
+        },
+        "id": "string",
+        "name": "string",
+        "terminal_name": "string",
+        "lat": "number",
+        "lon": "number",
+        "installed": "boolean",
+        "locked": "boolean",
+        "temporary": "boolean",
+        "bikes": {
+          "type": "integer",
+          "description": "Bikes ready to hire, of every kind"
+        },
+        "standard_bikes": "integer",
+        "e_bikes": "integer",
+        "empty_docks": "integer",
+        "docks": "integer"
+      }
+    }
+  ]
+}

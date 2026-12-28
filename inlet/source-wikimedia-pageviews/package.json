@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-wikimedia-pageviews",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Wikimedia Pageviews",
+  "description": "A Wikimedia Pageviews source for Rosetta Inlet: reads daily page views of chosen articles, daily views of a whole wiki and its daily unique devices from the Wikimedia Analytics API.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

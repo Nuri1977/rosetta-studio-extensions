@@ -1,0 +1,258 @@
+{
+  "inlet": 1,
+  "type": "source-deribit",
+  "displayName": "Deribit",
+  "description": "Reads currencies, instruments, book summaries and the daily price candles of chosen instruments from the public Deribit crypto derivatives API.",
+  "icon": {
+    "badge": "DB",
+    "color": "#0EA982"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-deribit",
+  "spec": {
+    "type": "object",
+    "title": "Deribit",
+    "required": [
+      "currencies"
+    ],
+    "properties": {
+      "currencies": {
+        "type": "string",
+        "title": "Currencies",
+        "default": "BTC,ETH",
+        "description": "Deribit currency codes separated by commas, such as BTC, ETH or USDC. They pick the instruments and book summaries to read.",
+        "order": 0
+      },
+      "kind": {
+        "type": "string",
+        "title": "Instrument kind",
+        "default": "future",
+        "enum": [
+          "future",
+          "option",
+          "spot",
+          "future_combo",
+          "option_combo",
+          "any"
+        ],
+        "description": "The kind of instruments and book summaries to read; any reads every kind (options can be many thousands of rows).",
+        "order": 1
+      },
+      "instruments": {
+        "type": "string",
+        "title": "Candle instruments",
+        "default": "BTC-PERPETUAL,ETH-PERPETUAL",
+        "description": "Instrument names separated by commas whose daily candles to read, such as BTC-PERPETUAL. Empty reads no candles.",
+        "order": 2
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "The first day of candles to read. Empty starts on Jan 1 2024.",
+        "order": 3
+      },
+      "base_url": {
+        "type": "string",
+        "title": "API address",
+        "default": "https://www.deribit.com",
+        "enum": [
+          "https://www.deribit.com",
+          "https://test.deribit.com"
+        ],
+        "description": "Where to read from: the live exchange or Deribit's test exchange.",
+        "order": 4
+      }
+    }
+  },
+  "vars": {
+    "currencies": "{{ (config.currencies ?? '') | replace(' ', '') | upper | split(',') | compact }}",
+    "instruments": "{{ (config.instruments ?? '') | replace(' ', '') | upper | split(',') | compact }}",
+    "kind": "{{ if((config.kind or 'future') == 'any', null, config.kind or 'future') }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.currencies | length) }}",
+      "message": "Name at least one currency, such as BTC."
+    }
+  ],
+  "requester": {
+    "base": "{{ config.base_url or 'https://www.deribit.com' }}/api/v2/public",
+    "error": "{{ if(response.error, concat(response.error.message, if(response.error.data.reason, concat(' (', response.error.data.param, ': ', response.error.data.reason, ')'), '')), null) }}"
+  },
+  "check": {
+    "request": {
+      "path": "/get_instruments",
+      "query": {
+        "currency": "{{ vars.currencies | first }}",
+        "kind": "{{ vars.kind }}"
+      }
+    },
+    "errors": [
+      {
+        "status": 400,
+        "message": "Deribit refused the settings: {{ error }}"
+      }
+    ],
+    "success": "Connected to Deribit ({{ response.result | length }} {{ vars.currencies | first }} instruments)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "currencies",
+      "primaryKey": "currency",
+      "request": {
+        "path": "/get_currencies"
+      },
+      "records": "result",
+      "columns": {
+        "currency": "string",
+        "currency_long": "string",
+        "coin_type": "string",
+        "fee_precision": "integer",
+        "min_confirmations": "integer",
+        "min_withdrawal_fee": "number",
+        "withdrawal_fee": "number",
+        "withdrawal_priorities": "json"
+      }
+    },
+    {
+      "name": "instruments",
+      "primaryKey": "instrument_name",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.currencies }}"
+      },
+      "request": {
+        "path": "/get_instruments",
+        "query": {
+          "currency": "{{ slice.value }}",
+          "kind": "{{ vars.kind }}"
+        }
+      },
+      "records": "result",
+      "columns": {
+        "instrument_name": "string",
+        "instrument_id": "integer",
+        "kind": "string",
+        "base_currency": "string",
+        "quote_currency": "string",
+        "counter_currency": "string",
+        "settlement_currency": "string",
+        "settlement_period": "string",
+        "price_index": "string",
+        "is_active": "boolean",
+        "tick_size": "number",
+        "contract_size": "number",
+        "min_trade_amount": "number",
+        "maker_commission": "number",
+        "taker_commission": "number",
+        "max_leverage": "number",
+        "strike": "number",
+        "option_type": "string",
+        "creation_timestamp": {
+          "type": "timestamp",
+          "from": "creation_timestamp"
+        },
+        "expiration_timestamp": {
+          "type": "timestamp",
+          "from": "expiration_timestamp",
+          "description": "Far in the future for a perpetual"
+        }
+      }
+    },
+    {
+      "name": "book_summaries",
+      "primaryKey": "instrument_name",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.currencies }}"
+      },
+      "request": {
+        "path": "/get_book_summary_by_currency",
+        "query": {
+          "currency": "{{ slice.value }}",
+          "kind": "{{ vars.kind }}"
+        }
+      },
+      "records": "result",
+      "columns": {
+        "instrument_name": "string",
+        "base_currency": "string",
+        "quote_currency": "string",
+        "volume": "number",
+        "volume_usd": "number",
+        "open_interest": "number",
+        "last": "number",
+        "mark_price": "number",
+        "mid_price": "number",
+        "bid_price": "number",
+        "ask_price": "number",
+        "high": "number",
+        "low": "number",
+        "price_change": "number",
+        "estimated_delivery_price": "number",
+        "current_funding": "number",
+        "funding_8h": "number",
+        "creation_timestamp": {
+          "type": "timestamp",
+          "from": "creation_timestamp",
+          "description": "When Deribit made the summary"
+        }
+      }
+    },
+    {
+      "name": "candles_daily",
+      "primaryKey": [
+        "instrument_name",
+        "time"
+      ],
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.instruments }}"
+      },
+      "request": {
+        "path": "/get_tradingview_chart_data",
+        "query": {
+          "instrument_name": "{{ slice.value }}",
+          "resolution": "1D",
+          "start_timestamp": "{{ start | unix_ms }}",
+          "end_timestamp": "{{ now | unix_ms }}"
+        }
+      },
+      "records": {
+        "hook": "candles"
+      },
+      "incremental": {
+        "cursor": "time",
+        "start": "{{ config.start_date or '2024-01-01' }}",
+        "lookback": "1d"
+      },
+      "columns": {
+        "instrument_name": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "time": {
+          "type": "timestamp",
+          "description": "When the day starts"
+        },
+        "open": "number",
+        "high": "number",
+        "low": "number",
+        "close": "number",
+        "volume": {
+          "type": "number",
+          "description": "Traded, in the base currency"
+        },
+        "cost": {
+          "type": "number",
+          "description": "Traded, in the quote currency"
+        }
+      }
+    }
+  ]
+}
