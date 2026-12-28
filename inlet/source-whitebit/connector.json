@@ -1,0 +1,210 @@
+{
+  "inlet": 1,
+  "type": "source-whitebit",
+  "displayName": "WhiteBIT",
+  "description": "Reads WhiteBIT's markets, assets and tickers, and the recent trades of chosen markets, from the public WhiteBIT API v4.",
+  "icon": {
+    "badge": "WB",
+    "color": "#1B1D29"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-whitebit",
+  "spec": {
+    "type": "object",
+    "title": "WhiteBIT",
+    "required": [],
+    "properties": {
+      "markets": {
+        "type": "string",
+        "title": "Markets",
+        "default": "BTC_USDT,ETH_USDT",
+        "description": "Markets, separated by commas, such as BTC_USDT or ETH_EUR, to read recent trades of. Empty leaves that stream out.",
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "markets": "{{ (config.markets or '') | replace(' ', '') | upper | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.markets | join(',') | matches('[^A-Z0-9_,]') }}",
+      "message": "Markets are written like BTC_USDT, separated by commas."
+    }
+  ],
+  "requester": {
+    "base": "https://whitebit.com/api/v4/public",
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/time"
+    },
+    "success": "Connected to WhiteBIT."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "records": ""
+  },
+  "streams": [
+    {
+      "name": "markets",
+      "primaryKey": "name",
+      "request": {
+        "path": "/markets"
+      },
+      "columns": {
+        "name": {
+          "type": "string",
+          "from": "name",
+          "description": "The market, such as BTC_USDT"
+        },
+        "stock": "string",
+        "money": "string",
+        "stock_prec": {
+          "type": "integer",
+          "from": "stockPrec"
+        },
+        "money_prec": {
+          "type": "integer",
+          "from": "moneyPrec"
+        },
+        "fee_prec": {
+          "type": "integer",
+          "from": "feePrec"
+        },
+        "maker_fee": {
+          "type": "number",
+          "from": "makerFee"
+        },
+        "taker_fee": {
+          "type": "number",
+          "from": "takerFee"
+        },
+        "min_amount": {
+          "type": "number",
+          "from": "minAmount"
+        },
+        "min_total": {
+          "type": "number",
+          "from": "minTotal"
+        },
+        "max_total": {
+          "type": "number",
+          "from": "maxTotal"
+        },
+        "trades_enabled": {
+          "type": "boolean",
+          "from": "tradesEnabled"
+        },
+        "is_collateral": {
+          "type": "boolean",
+          "from": "isCollateral"
+        },
+        "type": "string"
+      }
+    },
+    {
+      "name": "assets",
+      "primaryKey": "asset",
+      "request": {
+        "path": "/assets"
+      },
+      "records": {
+        "hook": "byKey"
+      },
+      "columns": {
+        "asset": {
+          "type": "string",
+          "from": "key",
+          "description": "The asset ticker, such as BTC"
+        },
+        "name": "string",
+        "unified_cryptoasset_id": "integer",
+        "can_withdraw": "boolean",
+        "can_deposit": "boolean",
+        "min_withdraw": "number",
+        "max_withdraw": "number",
+        "min_deposit": "number",
+        "max_deposit": "number",
+        "maker_fee": "number",
+        "taker_fee": "number",
+        "networks": "json"
+      }
+    },
+    {
+      "name": "tickers",
+      "primaryKey": "market",
+      "request": {
+        "path": "/ticker"
+      },
+      "records": {
+        "hook": "byKey"
+      },
+      "columns": {
+        "market": {
+          "type": "string",
+          "from": "key",
+          "description": "The market, such as BTC_USDT"
+        },
+        "base_id": "integer",
+        "quote_id": "integer",
+        "last_price": "number",
+        "quote_volume": "number",
+        "base_volume": "number",
+        "is_frozen": {
+          "type": "boolean",
+          "from": "isFrozen"
+        },
+        "change": "number"
+      }
+    },
+    {
+      "name": "trades",
+      "primaryKey": [
+        "market",
+        "trade_id"
+      ],
+      "enabled": "{{ vars.markets | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.markets }}"
+      },
+      "request": {
+        "path": "/trades/{{ slice.value }}"
+      },
+      "incremental": {
+        "cursor": "trade_timestamp",
+        "start": "{{ null }}",
+        "filter": true
+      },
+      "columns": {
+        "market": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "trade_id": {
+          "type": "integer",
+          "from": "tradeID"
+        },
+        "price": "number",
+        "quote_volume": "number",
+        "base_volume": "number",
+        "trade_timestamp": {
+          "type": "timestamp",
+          "from": "trade_timestamp",
+          "description": "Sent as Unix seconds"
+        },
+        "type": {
+          "type": "string",
+          "from": "type",
+          "description": "buy or sell"
+        }
+      }
+    }
+  ]
+}
