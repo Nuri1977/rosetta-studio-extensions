@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-steam",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Steam Web API",
+  "description": "A Steam Web API source for Rosetta Inlet: reads the store's app list, and news, current player counts and achievement rates of chosen apps.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
