@@ -1,0 +1,489 @@
+{
+  "inlet": 1,
+  "type": "source-shopware",
+  "displayName": "Shopware",
+  "description": "Reads the products, orders, customers and categories of a Shopware 6 shop.",
+  "icon": {
+    "badge": "SW",
+    "color": "#189eff"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-shopware",
+  "spec": {
+    "type": "object",
+    "title": "Shopware",
+    "required": [
+      "shop_url",
+      "client_id",
+      "client_secret"
+    ],
+    "properties": {
+      "shop_url": {
+        "type": "string",
+        "title": "Shop address",
+        "description": "The address of the Shopware 6 shop, such as https://shop.example.com (the Admin API is under /api).",
+        "order": 0
+      },
+      "client_id": {
+        "type": "string",
+        "title": "Access key ID",
+        "description": "Settings, System, Integrations, Add integration: the access key ID of an integration (read access is enough).",
+        "order": 1
+      },
+      "client_secret": {
+        "type": "string",
+        "title": "Secret access key",
+        "description": "The secret access key shown once when the integration is made.",
+        "secret": true,
+        "order": 2
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read products, orders and customers made or changed on or after this day (YYYY-MM-DD). Empty for all of them.",
+        "format": "date",
+        "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$",
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.shop_url ?? '') | trim | replace('/admin', '') | replace('/api', '') | match('^(https?://[^?#]*[^/?#])/*$', 1) }}",
+    "id": "{{ (config.client_id ?? '') | trim }}",
+    "secret": "{{ (config.client_secret ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "The shop address is a web address such as https://shop.example.com."
+    },
+    {
+      "when": "{{ not vars.id or not vars.secret }}",
+      "message": "Fill in the access key ID and the secret access key of an integration (Settings, System, Integrations)."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/api",
+    "auth": {
+      "type": "client_credentials",
+      "tokenUrl": "{{ vars.url }}/api/oauth/token",
+      "clientId": "{{ vars.id }}",
+      "clientSecret": "{{ vars.secret }}"
+    },
+    "error": [
+      "{{ response.errors[0].detail }}",
+      "{{ response.errors[0].title }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/_info/version"
+    },
+    "errors": [
+      {
+        "status": [
+          400,
+          401,
+          403
+        ],
+        "message": "Shopware ({{ vars.url | host }}) refused the integration's keys ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 404,
+        "message": "No Shopware Admin API at {{ vars.url }}/api ({{ error ?? \"not found\" }})."
+      }
+    ],
+    "success": "Connected to Shopware {{ response.version ?? \"\" }} at {{ vars.url | host }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "data",
+    "paginate": {
+      "type": "page_number",
+      "size": 100,
+      "startAt": 1
+    },
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "products",
+      "request": {
+        "method": "POST",
+        "path": "/search/product",
+        "json": {
+          "limit": 100,
+          "page": "{{ page.number }}",
+          "total-count-mode": 0,
+          "sort": [
+            {
+              "field": "createdAt",
+              "order": "ASC"
+            },
+            {
+              "field": "id",
+              "order": "ASC"
+            }
+          ],
+          "filter": [
+            {
+              "type": "multi",
+              "operator": "or",
+              "queries": [
+                {
+                  "type": "range",
+                  "field": "updatedAt",
+                  "parameters": {
+                    "gte": "{{ start | iso }}"
+                  }
+                },
+                {
+                  "type": "range",
+                  "field": "createdAt",
+                  "parameters": {
+                    "gte": "{{ start | iso }}"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "incremental": {
+        "cursor": "changed_at",
+        "start": "{{ config.start_date or '2015-01-01' }}",
+        "lookback": "1h"
+      },
+      "columns": {
+        "id": "string",
+        "parent_id": {
+          "type": "string",
+          "from": "parentId"
+        },
+        "product_number": {
+          "type": "string",
+          "from": "productNumber"
+        },
+        "name": {
+          "type": "string",
+          "value": "{{ record.translated.name ?? record.name }}"
+        },
+        "active": "boolean",
+        "stock": "integer",
+        "available_stock": {
+          "type": "integer",
+          "from": "availableStock"
+        },
+        "price": "json",
+        "manufacturer_id": {
+          "type": "string",
+          "from": "manufacturerId"
+        },
+        "tax_id": {
+          "type": "string",
+          "from": "taxId"
+        },
+        "ean": "string",
+        "is_closeout": {
+          "type": "boolean",
+          "from": "isCloseout"
+        },
+        "mark_as_topseller": {
+          "type": "boolean",
+          "from": "markAsTopseller"
+        },
+        "sales": "integer",
+        "rating_average": {
+          "type": "number",
+          "from": "ratingAverage"
+        },
+        "release_date": {
+          "type": "timestamp",
+          "from": "releaseDate"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        },
+        "changed_at": {
+          "type": "timestamp",
+          "value": "{{ record.updatedAt ?? record.createdAt }}"
+        }
+      }
+    },
+    {
+      "name": "orders",
+      "request": {
+        "method": "POST",
+        "path": "/search/order",
+        "json": {
+          "limit": 100,
+          "page": "{{ page.number }}",
+          "total-count-mode": 0,
+          "sort": [
+            {
+              "field": "createdAt",
+              "order": "ASC"
+            },
+            {
+              "field": "id",
+              "order": "ASC"
+            }
+          ],
+          "filter": [
+            {
+              "type": "multi",
+              "operator": "or",
+              "queries": [
+                {
+                  "type": "range",
+                  "field": "updatedAt",
+                  "parameters": {
+                    "gte": "{{ start | iso }}"
+                  }
+                },
+                {
+                  "type": "range",
+                  "field": "createdAt",
+                  "parameters": {
+                    "gte": "{{ start | iso }}"
+                  }
+                }
+              ]
+            }
+          ],
+          "associations": {
+            "orderCustomer": {},
+            "stateMachineState": {}
+          }
+        }
+      },
+      "incremental": {
+        "cursor": "changed_at",
+        "start": "{{ config.start_date or '2015-01-01' }}",
+        "lookback": "1h"
+      },
+      "columns": {
+        "id": "string",
+        "order_number": {
+          "type": "string",
+          "from": "orderNumber"
+        },
+        "order_date_time": {
+          "type": "timestamp",
+          "from": "orderDateTime"
+        },
+        "state": {
+          "type": "string",
+          "from": "stateMachineState.technicalName"
+        },
+        "amount_total": {
+          "type": "number",
+          "from": "amountTotal"
+        },
+        "amount_net": {
+          "type": "number",
+          "from": "amountNet"
+        },
+        "position_price": {
+          "type": "number",
+          "from": "positionPrice"
+        },
+        "shipping_total": {
+          "type": "number",
+          "from": "shippingTotal"
+        },
+        "tax_status": {
+          "type": "string",
+          "from": "taxStatus"
+        },
+        "currency_id": {
+          "type": "string",
+          "from": "currencyId"
+        },
+        "currency_factor": {
+          "type": "number",
+          "from": "currencyFactor"
+        },
+        "sales_channel_id": {
+          "type": "string",
+          "from": "salesChannelId"
+        },
+        "customer_id": {
+          "type": "string",
+          "from": "orderCustomer.customerId"
+        },
+        "customer_email": {
+          "type": "string",
+          "from": "orderCustomer.email"
+        },
+        "customer_comment": {
+          "type": "string",
+          "from": "customerComment"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        },
+        "changed_at": {
+          "type": "timestamp",
+          "value": "{{ record.updatedAt ?? record.createdAt }}"
+        }
+      }
+    },
+    {
+      "name": "customers",
+      "request": {
+        "method": "POST",
+        "path": "/search/customer",
+        "json": {
+          "limit": 100,
+          "page": "{{ page.number }}",
+          "total-count-mode": 0,
+          "sort": [
+            {
+              "field": "createdAt",
+              "order": "ASC"
+            },
+            {
+              "field": "id",
+              "order": "ASC"
+            }
+          ],
+          "filter": [
+            {
+              "type": "multi",
+              "operator": "or",
+              "queries": [
+                {
+                  "type": "range",
+                  "field": "updatedAt",
+                  "parameters": {
+                    "gte": "{{ start | iso }}"
+                  }
+                },
+                {
+                  "type": "range",
+                  "field": "createdAt",
+                  "parameters": {
+                    "gte": "{{ start | iso }}"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "incremental": {
+        "cursor": "changed_at",
+        "start": "{{ config.start_date or '2015-01-01' }}",
+        "lookback": "1h"
+      },
+      "columns": {
+        "id": "string",
+        "customer_number": {
+          "type": "string",
+          "from": "customerNumber"
+        },
+        "email": "string",
+        "first_name": {
+          "type": "string",
+          "from": "firstName"
+        },
+        "last_name": {
+          "type": "string",
+          "from": "lastName"
+        },
+        "company": "string",
+        "active": "boolean",
+        "guest": "boolean",
+        "group_id": {
+          "type": "string",
+          "from": "groupId"
+        },
+        "sales_channel_id": {
+          "type": "string",
+          "from": "salesChannelId"
+        },
+        "order_count": {
+          "type": "integer",
+          "from": "orderCount"
+        },
+        "order_total_amount": {
+          "type": "number",
+          "from": "orderTotalAmount"
+        },
+        "last_order_date": {
+          "type": "timestamp",
+          "from": "lastOrderDate"
+        },
+        "first_login": {
+          "type": "timestamp",
+          "from": "firstLogin"
+        },
+        "last_login": {
+          "type": "timestamp",
+          "from": "lastLogin"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        },
+        "changed_at": {
+          "type": "timestamp",
+          "value": "{{ record.updatedAt ?? record.createdAt }}"
+        }
+      }
+    },
+    {
+      "name": "categories",
+      "request": {
+        "path": "/category",
+        "query": {
+          "limit": 100,
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "parent_id": {
+          "type": "string",
+          "from": "parentId"
+        },
+        "name": {
+          "type": "string",
+          "value": "{{ record.translated.name ?? record.name }}"
+        },
+        "active": "boolean",
+        "visible": "boolean",
+        "level": "integer",
+        "path": "string",
+        "type": "string",
+        "child_count": {
+          "type": "integer",
+          "from": "childCount"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    }
+  ]
+}

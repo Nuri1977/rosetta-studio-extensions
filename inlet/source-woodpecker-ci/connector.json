@@ -1,0 +1,188 @@
+{
+  "inlet": 1,
+  "type": "source-woodpecker-ci",
+  "displayName": "Woodpecker CI",
+  "description": "Reads the repositories and pipelines of a Woodpecker CI server.",
+  "icon": {
+    "badge": "WP",
+    "color": "#4caf50"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-woodpecker-ci",
+  "spec": {
+    "type": "object",
+    "title": "Woodpecker CI",
+    "required": [
+      "server_url",
+      "token"
+    ],
+    "properties": {
+      "server_url": {
+        "type": "string",
+        "title": "Server address",
+        "description": "The address of the Woodpecker server, such as https://ci.example.com (version 2 or later).",
+        "order": 0
+      },
+      "token": {
+        "type": "string",
+        "title": "Personal token",
+        "description": "Your user menu, Personal Access Token: copy the token. Sent as a bearer token; pipelines of the repositories you can see are read.",
+        "secret": true,
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read pipelines made on or after this day (YYYY-MM-DD). Empty for the last year.",
+        "format": "date",
+        "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.server_url ?? '') | trim | replace('/api', '') | match('^(https?://[^?#]*[^/?#])/*$', 1) }}",
+    "token": "{{ (config.token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "The server address is a web address such as https://ci.example.com."
+    },
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a personal token (user menu, Personal Access Token)."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/api",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/user"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Woodpecker ({{ vars.url | host }}) refused the token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Signed in to Woodpecker at {{ vars.url | host }} as {{ response.login }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "",
+    "paginate": {
+      "type": "page_number",
+      "size": 50,
+      "startAt": 1
+    },
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "repos",
+      "request": {
+        "path": "/user/repos",
+        "query": {
+          "all": "true",
+          "page": "{{ page.number }}",
+          "perPage": 50
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "forge_remote_id": "string",
+        "owner": "string",
+        "name": "string",
+        "full_name": "string",
+        "forge_url": "string",
+        "clone_url": "string",
+        "default_branch": "string",
+        "scm": "string",
+        "visibility": "string",
+        "private": "boolean",
+        "trusted": "json",
+        "require_approval": "string",
+        "active": "boolean",
+        "allow_pr": "boolean",
+        "config_file": "string",
+        "timeout": "integer"
+      }
+    },
+    {
+      "name": "pipelines",
+      "slices": {
+        "type": "parent",
+        "stream": "repos",
+        "where": "{{ record.active }}"
+      },
+      "request": {
+        "path": "/repos/{{ slice.parent.id }}/pipelines",
+        "query": {
+          "page": "{{ page.number }}",
+          "perPage": 50,
+          "after": "{{ start | iso }}"
+        }
+      },
+      "incremental": {
+        "cursor": "created_at",
+        "start": "{{ config.start_date or (now | minus_days(365) | date) }}",
+        "lookback": "1d",
+        "filter": true
+      },
+      "columns": {
+        "id": "integer",
+        "repo_id": {
+          "type": "integer",
+          "value": "{{ slice.parent.id }}"
+        },
+        "number": "integer",
+        "parent": "integer",
+        "event": "string",
+        "status": "string",
+        "branch": "string",
+        "ref": "string",
+        "commit": "string",
+        "title": "string",
+        "message": "string",
+        "author": "string",
+        "author_email": "string",
+        "sender": "string",
+        "deploy_to": "string",
+        "forge_url": "string",
+        "errors": "json",
+        "created_at": {
+          "type": "timestamp",
+          "from": "created"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "value": "{{ if(record.updated, record.updated) }}"
+        },
+        "started_at": {
+          "type": "timestamp",
+          "value": "{{ if(record.started, record.started) }}"
+        },
+        "finished_at": {
+          "type": "timestamp",
+          "value": "{{ if(record.finished, record.finished) }}"
+        },
+        "duration_seconds": {
+          "type": "integer",
+          "value": "{{ if(record.finished and record.started, record.finished - record.started) }}"
+        }
+      }
+    }
+  ]
+}

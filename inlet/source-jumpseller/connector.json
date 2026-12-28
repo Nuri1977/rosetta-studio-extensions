@@ -1,0 +1,339 @@
+{
+  "inlet": 1,
+  "type": "source-jumpseller",
+  "displayName": "Jumpseller",
+  "description": "Reads the products, orders, customers and categories of a Jumpseller store.",
+  "icon": {
+    "badge": "JS",
+    "color": "#1f8ceb"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-jumpseller",
+  "spec": {
+    "type": "object",
+    "title": "Jumpseller",
+    "required": [
+      "login",
+      "auth_token"
+    ],
+    "properties": {
+      "login": {
+        "type": "string",
+        "title": "Login",
+        "description": "The store login from Jumpseller (Account, API), sent as the login parameter.",
+        "order": 0
+      },
+      "auth_token": {
+        "type": "string",
+        "title": "Auth token",
+        "description": "The auth token shown next to the login (Account, API), sent as the authtoken parameter.",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "login": "{{ (config.login ?? '') | trim }}",
+    "token": "{{ (config.auth_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.login or not vars.token }}",
+      "message": "Fill in the login and the auth token (Jumpseller, Account, API)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.jumpseller.com/v1",
+    "auth": {
+      "type": "query",
+      "name": "authtoken",
+      "value": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}",
+      "{{ response.errors }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/store/info.json",
+      "query": {
+        "login": "{{ vars.login }}"
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Jumpseller refused the login and token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to the Jumpseller store {{ response.store.name ?? vars.login }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "",
+    "paginate": {
+      "type": "page_number",
+      "size": 100,
+      "startAt": 1
+    },
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "products",
+      "request": {
+        "path": "/products.json",
+        "query": {
+          "login": "{{ vars.login }}",
+          "limit": 100,
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "product.id"
+        },
+        "name": {
+          "type": "string",
+          "from": "product.name"
+        },
+        "page_title": {
+          "type": "string",
+          "from": "product.page_title"
+        },
+        "description": {
+          "type": "string",
+          "from": "product.description"
+        },
+        "type": {
+          "type": "string",
+          "from": "product.type"
+        },
+        "status": {
+          "type": "string",
+          "from": "product.status"
+        },
+        "price": {
+          "type": "number",
+          "from": "product.price"
+        },
+        "discount": {
+          "type": "number",
+          "from": "product.discount"
+        },
+        "weight": {
+          "type": "number",
+          "from": "product.weight"
+        },
+        "stock": {
+          "type": "integer",
+          "from": "product.stock"
+        },
+        "stock_unlimited": {
+          "type": "boolean",
+          "from": "product.stock_unlimited"
+        },
+        "sku": {
+          "type": "string",
+          "from": "product.sku"
+        },
+        "brand": {
+          "type": "string",
+          "from": "product.brand"
+        },
+        "barcode": {
+          "type": "string",
+          "from": "product.barcode"
+        },
+        "featured": {
+          "type": "boolean",
+          "from": "product.featured"
+        },
+        "permalink": {
+          "type": "string",
+          "from": "product.permalink"
+        },
+        "categories": {
+          "type": "json",
+          "from": "product.categories"
+        },
+        "images": {
+          "type": "json",
+          "from": "product.images"
+        },
+        "variants": {
+          "type": "json",
+          "from": "product.variants"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "product.created_at"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "product.updated_at"
+        }
+      }
+    },
+    {
+      "name": "orders",
+      "request": {
+        "path": "/orders.json",
+        "query": {
+          "login": "{{ vars.login }}",
+          "limit": 100,
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "order.id"
+        },
+        "status": {
+          "type": "string",
+          "from": "order.status"
+        },
+        "currency": {
+          "type": "string",
+          "from": "order.currency"
+        },
+        "subtotal": {
+          "type": "number",
+          "from": "order.subtotal"
+        },
+        "tax": {
+          "type": "number",
+          "from": "order.tax"
+        },
+        "shipping": {
+          "type": "number",
+          "from": "order.shipping"
+        },
+        "discount": {
+          "type": "number",
+          "from": "order.discount"
+        },
+        "total": {
+          "type": "number",
+          "from": "order.total"
+        },
+        "payment_method_name": {
+          "type": "string",
+          "from": "order.payment_method_name"
+        },
+        "shipping_method_name": {
+          "type": "string",
+          "from": "order.shipping_method_name"
+        },
+        "customer_id": {
+          "type": "integer",
+          "from": "order.customer.id"
+        },
+        "customer_email": {
+          "type": "string",
+          "from": "order.customer.email"
+        },
+        "products": {
+          "type": "json",
+          "from": "order.products"
+        },
+        "shipping_address": {
+          "type": "json",
+          "from": "order.shipping_address"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "order.created_at"
+        },
+        "completed_at": {
+          "type": "timestamp",
+          "from": "order.completed_at"
+        }
+      }
+    },
+    {
+      "name": "customers",
+      "request": {
+        "path": "/customers.json",
+        "query": {
+          "login": "{{ vars.login }}",
+          "limit": 100,
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "customer.id"
+        },
+        "email": {
+          "type": "string",
+          "from": "customer.email"
+        },
+        "fullname": {
+          "type": "string",
+          "from": "customer.fullname"
+        },
+        "phone": {
+          "type": "string",
+          "from": "customer.phone"
+        },
+        "status": {
+          "type": "string",
+          "from": "customer.status"
+        },
+        "accepts_marketing": {
+          "type": "boolean",
+          "from": "customer.accepts_marketing"
+        },
+        "customer_category": {
+          "type": "json",
+          "from": "customer.customer_category"
+        },
+        "shipping_address": {
+          "type": "json",
+          "from": "customer.shipping_address"
+        },
+        "billing_address": {
+          "type": "json",
+          "from": "customer.billing_address"
+        }
+      }
+    },
+    {
+      "name": "categories",
+      "request": {
+        "path": "/categories.json",
+        "query": {
+          "login": "{{ vars.login }}",
+          "limit": 100,
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "category.id"
+        },
+        "name": {
+          "type": "string",
+          "from": "category.name"
+        },
+        "parent_id": {
+          "type": "integer",
+          "from": "category.parent_id"
+        },
+        "permalink": {
+          "type": "string",
+          "from": "category.permalink"
+        }
+      }
+    }
+  ]
+}

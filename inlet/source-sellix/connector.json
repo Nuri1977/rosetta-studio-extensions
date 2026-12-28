@@ -1,0 +1,201 @@
+{
+  "inlet": 1,
+  "type": "source-sellix",
+  "displayName": "Sellix",
+  "description": "Reads the orders, products, customers and coupons of a Sellix store.",
+  "icon": {
+    "badge": "SX",
+    "color": "#6c3ff5"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-sellix",
+  "spec": {
+    "type": "object",
+    "title": "Sellix",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "An API key from Sellix (Settings, Security, API key). Sent as a bearer token.",
+        "secret": true,
+        "order": 0
+      },
+      "merchant": {
+        "type": "string",
+        "title": "Store name",
+        "description": "For an account with more than one store: the name of the store to read, sent in the X-Sellix-Merchant header. Empty for the main store.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "merchant": "{{ (config.merchant ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Sellix API key (Settings, Security)."
+    }
+  ],
+  "requester": {
+    "base": "https://dev.sellix.io/v1",
+    "headers": {
+      "X-Sellix-Merchant": "{{ vars.merchant or null }}"
+    },
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.error }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/products",
+      "query": {
+        "limit": 1,
+        "page": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Sellix refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Sellix."
+  },
+  "defaults": {
+    "primaryKey": "uniqid",
+    "paginate": {
+      "type": "page_number",
+      "size": 100,
+      "startAt": 1
+    },
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "orders",
+      "records": "data.orders",
+      "request": {
+        "path": "/orders",
+        "query": {
+          "limit": 100,
+          "page": "{{ page.number }}",
+          "sort": "created_at:ASC"
+        }
+      },
+      "columns": {
+        "uniqid": "string",
+        "id": "integer",
+        "type": "string",
+        "subtype": "string",
+        "status": "string",
+        "total": "number",
+        "total_display": "number",
+        "currency": "string",
+        "exchange_rate": "number",
+        "gateway": "string",
+        "quantity": "integer",
+        "product_id": "string",
+        "product_title": "string",
+        "product_type": "string",
+        "customer_email": "string",
+        "customer_id": "string",
+        "coupon_id": "string",
+        "country": "string",
+        "shop_id": "integer",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "products",
+      "records": "data.products",
+      "request": {
+        "path": "/products",
+        "query": {
+          "limit": 100,
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "uniqid": "string",
+        "id": "integer",
+        "title": "string",
+        "type": "string",
+        "subtype": "string",
+        "price": "number",
+        "price_display": "number",
+        "currency": "string",
+        "stock": "integer",
+        "unlisted": "boolean",
+        "private": "boolean",
+        "on_hold": "boolean",
+        "gateways": "json",
+        "shop_id": "integer",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "customers",
+      "primaryKey": "id",
+      "records": "data.customers",
+      "request": {
+        "path": "/customers",
+        "query": {
+          "limit": 100,
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "email": "string",
+        "name": "string",
+        "surname": "string",
+        "phone": "string",
+        "country": "string",
+        "city": "string",
+        "state": "string",
+        "postal_code": "string",
+        "street_address": "string",
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "name": "coupons",
+      "records": "data.coupons",
+      "request": {
+        "path": "/coupons",
+        "query": {
+          "limit": 100,
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "uniqid": "string",
+        "id": "integer",
+        "code": "string",
+        "type": "string",
+        "use_type": "string",
+        "discount": "number",
+        "used": "integer",
+        "max_uses": "integer",
+        "expire_at": "timestamp",
+        "shop_id": "integer",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    }
+  ]
+}
