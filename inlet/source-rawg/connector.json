@@ -1,0 +1,225 @@
+{
+  "inlet": 1,
+  "type": "source-rawg",
+  "displayName": "RAWG",
+  "description": "Reads video games with their ratings, genres and platforms, and the genres, platforms and stores lists, from the RAWG video games database API.",
+  "icon": {
+    "badge": "RG",
+    "color": "#202020"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-rawg",
+  "spec": {
+    "type": "object",
+    "title": "RAWG",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "A RAWG API key (rawg.io/apidocs). Sent as the key parameter.",
+        "secret": true,
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read games updated on or after this day (YYYY-MM-DD). Empty reads the last 30 days.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Fill in the API key (rawg.io/apidocs)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.rawg.io/api",
+    "auth": {
+      "type": "query",
+      "name": "key",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.error }}",
+      "{{ response.detail }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/genres",
+      "query": {
+        "page_size": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "RAWG refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to RAWG; it lists {{ response.count ?? 0 }} genres."
+  },
+  "streams": [
+    {
+      "name": "games",
+      "primaryKey": "id",
+      "records": "results",
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response.next }}"
+      },
+      "request": {
+        "path": "/games",
+        "query": {
+          "updated": "{{ start | date }},{{ now | date }}",
+          "ordering": "-updated",
+          "page_size": 40
+        }
+      },
+      "incremental": {
+        "cursor": "updated",
+        "start": "{{ config.start_date or (now | minus('30d') | date) }}",
+        "lookback": "1d",
+        "filter": true
+      },
+      "columns": {
+        "id": "integer",
+        "slug": "string",
+        "name": "string",
+        "released": "date",
+        "tba": "boolean",
+        "rating": "number",
+        "rating_top": "integer",
+        "ratings_count": "integer",
+        "reviews_count": "integer",
+        "added": "integer",
+        "metacritic": "integer",
+        "playtime": "integer",
+        "suggestions_count": "integer",
+        "updated": "timestamp",
+        "esrb_rating": {
+          "type": "string",
+          "from": "esrb_rating.name"
+        },
+        "genres": {
+          "type": "json",
+          "value": "{{ record.genres | map('name') }}"
+        },
+        "platforms": {
+          "type": "json",
+          "value": "{{ record.platforms | map('platform') | map('name') }}"
+        },
+        "stores": {
+          "type": "json",
+          "value": "{{ record.stores | map('store') | map('name') }}"
+        },
+        "tags": {
+          "type": "json",
+          "value": "{{ record.tags | map('slug') }}"
+        },
+        "background_image": "string"
+      }
+    },
+    {
+      "name": "genres",
+      "primaryKey": "id",
+      "records": "results",
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response.next }}"
+      },
+      "request": {
+        "path": "/genres",
+        "query": {
+          "page_size": 40
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "slug": "string",
+        "games_count": "integer",
+        "image_background": "string"
+      }
+    },
+    {
+      "name": "platforms",
+      "primaryKey": "id",
+      "records": "results",
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response.next }}"
+      },
+      "request": {
+        "path": "/platforms",
+        "query": {
+          "page_size": 40
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "slug": "string",
+        "games_count": "integer",
+        "year_start": "integer",
+        "year_end": "integer"
+      }
+    },
+    {
+      "name": "parent_platforms",
+      "primaryKey": "id",
+      "records": "results",
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response.next }}"
+      },
+      "request": {
+        "path": "/platforms/lists/parents",
+        "query": {
+          "page_size": 40
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "slug": "string",
+        "platforms": {
+          "type": "json",
+          "value": "{{ record.platforms | map('slug') }}"
+        }
+      }
+    },
+    {
+      "name": "stores",
+      "primaryKey": "id",
+      "records": "results",
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response.next }}"
+      },
+      "request": {
+        "path": "/stores",
+        "query": {
+          "page_size": 40
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "slug": "string",
+        "domain": "string",
+        "games_count": "integer"
+      }
+    }
+  ]
+}
