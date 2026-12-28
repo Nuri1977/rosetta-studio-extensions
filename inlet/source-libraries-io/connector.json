@@ -43,7 +43,7 @@
       "max_results": {
         "type": "integer",
         "title": "Most search results",
-        "description": "Stop the search after this many packages, best match first.",
+        "description": "Stop the search once this many packages are read, best match first; it reads 100 a page, so it can read up to 99 more.",
         "default": 500,
         "order": 4
       }

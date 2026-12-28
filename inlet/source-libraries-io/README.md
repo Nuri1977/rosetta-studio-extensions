@@ -26,7 +26,7 @@ Libraries.io needs a free **API key**: sign in to Libraries.io and copy the key 
 | Packages | none | Packages to read, as platform/name separated by commas, like npm/react, pypi/requests, npm/@babel/core. |
 | Search words | none | Also read the packages that match these words, like dataframe. Empty leaves the search stream out. |
 | Search platforms | none | Only search these package managers, separated by commas, like NPM,Pypi. |
-| Most search results | `500` | Stop the search after this many packages, best match first. |
+| Most search results | `500` | Stop the search once this many packages are read, best match first; it reads 100 a page, so it can read up to 99 more. |
 
 ## Streams
 
@@ -35,7 +35,7 @@ Libraries.io needs a free **API key**: sign in to Libraries.io and copy the key 
 | `projects` | `platform`, `name` |  | One row per package you list: description, links, language, licenses, latest release, stars, forks, rank and how many packages and repositories depend on it |
 | `project_versions` | `platform`, `name`, `number` |  | Every version of each package and when it was published |
 | `dependencies` | `platform`, `name`, `dependency_platform`, `dependency_name`, `kind` |  | The dependencies of the latest version of each package: requirement, latest version, kind and whether it is outdated or deprecated |
-| `search_results` | `platform`, `name` |  | The packages that match the search, best match first, up to Most search results |
+| `search_results` | `platform`, `name` |  | The packages that match the search, best match first, until Most search results are read |
 
 Every stream is read whole on each sync. Libraries.io allows 60 requests a minute; the core waits and tries again when it says to slow down.
 
