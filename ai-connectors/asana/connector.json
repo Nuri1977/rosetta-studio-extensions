@@ -1,0 +1,45 @@
+{
+  "id": "asana",
+  "name": "Asana",
+  "description": "Search, read, create and update tasks and projects in Asana. Before a change it asks you in the chat, unless the chat is on Autopilot.",
+  "upstream": {
+    "name": "Asana's official MCP server, hosted by Asana",
+    "repository": "https://developers.asana.com/docs/using-asanas-mcp-server",
+    "license": "Asana's terms"
+  },
+  "signIn": {
+    "clientId": "{clientId}",
+    "clientSecret": "{clientSecret}",
+    "scopes": [
+      "default"
+    ],
+    "issuer": "https://app.asana.com",
+    "authorizeUrl": "https://app.asana.com/-/oauth_authorize",
+    "tokenUrl": "https://app.asana.com/-/oauth_token",
+    "port": 47813
+  },
+  "server": {
+    "url": "https://mcp.asana.com/v2/mcp",
+    "headers": {
+      "Authorization": "Bearer {token}"
+    }
+  },
+  "target": "{single_call}",
+  "settings": [
+    {
+      "key": "clientId",
+      "label": "Client ID",
+      "type": "text",
+      "required": true,
+      "help": "Of an MCP app of your own, with the redirect URL http://localhost:47813/callback. The README has the steps.",
+      "link": "https://app.asana.com/0/my-apps"
+    },
+    {
+      "key": "clientSecret",
+      "label": "Client secret",
+      "type": "secret",
+      "required": true,
+      "help": "Of the same app. It is kept in the system's keystore."
+    }
+  ]
+}
