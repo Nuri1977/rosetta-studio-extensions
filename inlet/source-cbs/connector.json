@@ -1,0 +1,263 @@
+{
+  "inlet": 1,
+  "type": "source-cbs",
+  "displayName": "CBS Statistics Netherlands",
+  "description": "Reads the table catalog, and the data properties and rows of chosen tables, from the open CBS StatLine OData API.",
+  "icon": {
+    "badge": "CBS",
+    "color": "#00A1CD"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-cbs",
+  "spec": {
+    "type": "object",
+    "title": "CBS Statistics Netherlands",
+    "required": [
+      "tables"
+    ],
+    "properties": {
+      "tables": {
+        "type": "string",
+        "title": "Tables",
+        "default": "83625NED,82235ENG",
+        "description": "StatLine table ids separated by commas, like 83625NED or 82235ENG, as the table's page on opendata.cbs.nl shows them. They pick the data properties and rows to read.",
+        "order": 0
+      },
+      "language": {
+        "type": "string",
+        "title": "Catalog language",
+        "default": "all",
+        "enum": [
+          "all",
+          "nl",
+          "en"
+        ],
+        "description": "Which tables the catalog lists: all of them, only the Dutch ones or only the English ones.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "tables": "{{ (config.tables ?? '') | replace(' ', '') | upper | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.tables | length) }}",
+      "message": "Name at least one table, like 83625NED."
+    }
+  ],
+  "requester": {
+    "base": "https://opendata.cbs.nl",
+    "error": [
+      "{{ response['odata.error'].message.value }}",
+      "{{ response.error.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/ODataApi/odata/{{ vars.tables | first }}/TableInfos",
+      "query": {
+        "$format": "json"
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          400,
+          404
+        ],
+        "message": "CBS does not know the table {{ vars.tables | first }}: {{ error }}"
+      }
+    ],
+    "success": "Connected to CBS ({{ response.value[0].Title }})."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "next_url",
+      "url": "{{ response['odata.nextLink'] }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "tables",
+      "primaryKey": "identifier",
+      "request": {
+        "path": "/ODataCatalog/Tables",
+        "query": {
+          "$format": "json",
+          "$filter": "{{ if(config.language and config.language != 'all', \"Language eq '\" + config.language + \"'\", null) }}"
+        }
+      },
+      "records": "value",
+      "columns": {
+        "identifier": {
+          "type": "string",
+          "from": "Identifier"
+        },
+        "title": {
+          "type": "string",
+          "from": "Title"
+        },
+        "short_title": {
+          "type": "string",
+          "from": "ShortTitle"
+        },
+        "short_description": {
+          "type": "string",
+          "from": "ShortDescription"
+        },
+        "summary": {
+          "type": "string",
+          "from": "Summary"
+        },
+        "modified": {
+          "type": "string",
+          "from": "Modified"
+        },
+        "meta_data_modified": {
+          "type": "string",
+          "from": "MetaDataModified"
+        },
+        "reason_delivery": {
+          "type": "string",
+          "from": "ReasonDelivery"
+        },
+        "language": {
+          "type": "string",
+          "from": "Language"
+        },
+        "catalog": {
+          "type": "string",
+          "from": "Catalog"
+        },
+        "frequency": {
+          "type": "string",
+          "from": "Frequency"
+        },
+        "period": {
+          "type": "string",
+          "from": "Period"
+        },
+        "output_status": {
+          "type": "string",
+          "from": "OutputStatus"
+        },
+        "source": {
+          "type": "string",
+          "from": "Source"
+        },
+        "record_count": {
+          "type": "integer",
+          "from": "RecordCount"
+        },
+        "column_count": {
+          "type": "integer",
+          "from": "ColumnCount"
+        },
+        "api_url": {
+          "type": "string",
+          "from": "ApiUrl"
+        }
+      }
+    },
+    {
+      "name": "data_properties",
+      "primaryKey": [
+        "table_id",
+        "key"
+      ],
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.tables }}"
+      },
+      "request": {
+        "path": "/ODataApi/odata/{{ slice.value }}/DataProperties",
+        "query": {
+          "$format": "json"
+        }
+      },
+      "records": "value",
+      "columns": {
+        "table_id": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "key": {
+          "type": "string",
+          "from": "Key"
+        },
+        "id": {
+          "type": "integer",
+          "from": "ID"
+        },
+        "position": {
+          "type": "integer",
+          "from": "Position"
+        },
+        "parent_id": {
+          "type": "integer",
+          "from": "ParentID"
+        },
+        "type": {
+          "type": "string",
+          "from": "Type"
+        },
+        "title": {
+          "type": "string",
+          "from": "Title"
+        },
+        "description": {
+          "type": "string",
+          "from": "Description"
+        },
+        "datatype": {
+          "type": "string",
+          "from": "Datatype"
+        },
+        "unit": {
+          "type": "string",
+          "from": "Unit"
+        },
+        "decimals": {
+          "type": "integer",
+          "from": "Decimals"
+        }
+      }
+    },
+    {
+      "name": "observations",
+      "primaryKey": [
+        "table_id",
+        "id"
+      ],
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.tables }}"
+      },
+      "request": {
+        "path": "/ODataApi/odata/{{ slice.value }}/TypedDataSet",
+        "query": {
+          "$format": "json"
+        }
+      },
+      "records": "value",
+      "columns": {
+        "table_id": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "id": {
+          "type": "integer",
+          "from": "ID"
+        },
+        "period": {
+          "type": "string",
+          "value": "{{ record.Perioden ?? null }}"
+        },
+        "values": {
+          "type": "json",
+          "value": "{{ record }}"
+        }
+      }
+    }
+  ]
+}
