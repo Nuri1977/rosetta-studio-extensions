@@ -1,0 +1,258 @@
+{
+  "inlet": 1,
+  "type": "source-huggingface",
+  "displayName": "Hugging Face Hub",
+  "description": "Reads the models, datasets and Spaces of chosen users and organizations on the Hugging Face Hub, with downloads, likes, tags and dates, from the Hub API.",
+  "icon": {
+    "badge": "HF",
+    "color": "#ff9d00"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-huggingface",
+  "spec": {
+    "type": "object",
+    "title": "Hugging Face Hub",
+    "required": [
+      "authors"
+    ],
+    "properties": {
+      "authors": {
+        "type": "string",
+        "title": "Users and organizations",
+        "default": "google,meta-llama",
+        "description": "Hub user or organization names separated by commas, like google, mistralai or your own user name. Their models, datasets and Spaces are read.",
+        "order": 0
+      },
+      "search": {
+        "type": "string",
+        "title": "Search words",
+        "description": "Optional. Keep only repositories whose name has these words, like bert.",
+        "order": 1
+      },
+      "token": {
+        "type": "string",
+        "title": "Access token",
+        "secret": true,
+        "description": "Optional. A read token (huggingface.co/settings/tokens) to see private and gated repositories you can open, with higher rate limits. Empty reads public repositories.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "authors": "{{ (config.authors ?? '') | replace(' ', '') | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.authors | length) }}",
+      "message": "Name at least one user or organization, like google."
+    }
+  ],
+  "requester": {
+    "base": "https://huggingface.co",
+    "headers": {
+      "authorization": "{{ if(config.token, 'Bearer ' + (config.token | trim), null) }}"
+    },
+    "error": [
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/api/models",
+      "query": {
+        "author": "{{ vars.authors | first }}",
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "The Hub refused the access token: {{ error ?? \"check it\" }}"
+      }
+    ],
+    "success": "Connected to the Hugging Face Hub."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "link_header"
+    },
+    "slices": {
+      "type": "list",
+      "values": "{{ vars.authors }}"
+    },
+    "records": "",
+    "primaryKey": "id"
+  },
+  "streams": [
+    {
+      "name": "models",
+      "request": {
+        "path": "/api/models",
+        "query": {
+          "author": "{{ slice.value }}",
+          "search": "{{ config.search | default('') | trim or null }}",
+          "limit": 100,
+          "sort": "lastModified",
+          "direction": -1,
+          "expand": [
+            "author",
+            "sha",
+            "lastModified",
+            "createdAt",
+            "private",
+            "likes",
+            "tags",
+            "trendingScore",
+            "downloads",
+            "gated",
+            "disabled",
+            "library_name",
+            "pipeline_tag"
+          ]
+        }
+      },
+      "columns": {
+        "object_id": {
+          "type": "string",
+          "from": "_id"
+        },
+        "id": "string",
+        "author": "string",
+        "sha": "string",
+        "last_modified": {
+          "type": "timestamp",
+          "from": "lastModified"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "private": "boolean",
+        "likes": "integer",
+        "trending_score": {
+          "type": "number",
+          "from": "trendingScore"
+        },
+        "tags": "json",
+        "downloads": "integer",
+        "gated": {
+          "type": "string",
+          "value": "{{ record.gated | string }}"
+        },
+        "disabled": "boolean",
+        "library_name": "string",
+        "pipeline_tag": "string"
+      }
+    },
+    {
+      "name": "datasets",
+      "request": {
+        "path": "/api/datasets",
+        "query": {
+          "author": "{{ slice.value }}",
+          "search": "{{ config.search | default('') | trim or null }}",
+          "limit": 100,
+          "sort": "lastModified",
+          "direction": -1,
+          "expand": [
+            "author",
+            "sha",
+            "lastModified",
+            "createdAt",
+            "private",
+            "likes",
+            "tags",
+            "trendingScore",
+            "downloads",
+            "gated",
+            "disabled",
+            "description",
+            "paperswithcode_id"
+          ]
+        }
+      },
+      "columns": {
+        "object_id": {
+          "type": "string",
+          "from": "_id"
+        },
+        "id": "string",
+        "author": "string",
+        "sha": "string",
+        "last_modified": {
+          "type": "timestamp",
+          "from": "lastModified"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "private": "boolean",
+        "likes": "integer",
+        "trending_score": {
+          "type": "number",
+          "from": "trendingScore"
+        },
+        "tags": "json",
+        "downloads": "integer",
+        "gated": {
+          "type": "string",
+          "value": "{{ record.gated | string }}"
+        },
+        "disabled": "boolean",
+        "description": "string",
+        "paperswithcode_id": "string"
+      }
+    },
+    {
+      "name": "spaces",
+      "request": {
+        "path": "/api/spaces",
+        "query": {
+          "author": "{{ slice.value }}",
+          "search": "{{ config.search | default('') | trim or null }}",
+          "limit": 100,
+          "sort": "lastModified",
+          "direction": -1,
+          "expand": [
+            "author",
+            "sha",
+            "lastModified",
+            "createdAt",
+            "private",
+            "likes",
+            "tags",
+            "trendingScore",
+            "sdk",
+            "subdomain"
+          ]
+        }
+      },
+      "columns": {
+        "object_id": {
+          "type": "string",
+          "from": "_id"
+        },
+        "id": "string",
+        "author": "string",
+        "sha": "string",
+        "last_modified": {
+          "type": "timestamp",
+          "from": "lastModified"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "private": "boolean",
+        "likes": "integer",
+        "trending_score": {
+          "type": "number",
+          "from": "trendingScore"
+        },
+        "tags": "json",
+        "sdk": "string",
+        "subdomain": "string"
+      }
+    }
+  ]
+}

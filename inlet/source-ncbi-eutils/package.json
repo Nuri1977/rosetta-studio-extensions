@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-ncbi-eutils",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: NCBI E-utilities",
+  "description": "An NCBI E-utilities source for Rosetta Inlet: reads the records of a PubMed (or other Entrez database) search by the day they entered the database, with authors, journal, dates and IDs, plus the database's description and search fields.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

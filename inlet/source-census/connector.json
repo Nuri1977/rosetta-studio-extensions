@@ -1,0 +1,212 @@
+{
+  "inlet": 1,
+  "type": "source-census",
+  "displayName": "US Census Bureau",
+  "description": "Reads chosen variables of a Census Bureau dataset (like the American Community Survey) for chosen geographies and years, with the variables' labels and the list of datasets, from the Census Data API.",
+  "icon": {
+    "badge": "CEN",
+    "color": "#112e51"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-census",
+  "spec": {
+    "type": "object",
+    "title": "US Census Bureau",
+    "required": [
+      "dataset",
+      "years",
+      "variables",
+      "for_geography"
+    ],
+    "properties": {
+      "dataset": {
+        "type": "string",
+        "title": "Dataset",
+        "default": "acs/acs5",
+        "description": "The dataset path as the Census Data API writes it, like acs/acs5 (5-year American Community Survey), acs/acs1 or dec/pl.",
+        "order": 0
+      },
+      "years": {
+        "type": "string",
+        "title": "Years",
+        "default": "2022,2023",
+        "description": "The vintages to read, separated by commas, like 2022,2023.",
+        "order": 1
+      },
+      "variables": {
+        "type": "string",
+        "title": "Variables",
+        "default": "B01001_001E,B19013_001E",
+        "description": "Variable names separated by commas, at most 49, like B01001_001E (total population) or B19013_001E (median household income). The dataset's variables page on api.census.gov lists them.",
+        "order": 2
+      },
+      "for_geography": {
+        "type": "string",
+        "title": "Geography",
+        "default": "state:*",
+        "description": "The geography to read, as the API's for clause, like state:*, county:* or us:1.",
+        "order": 3
+      },
+      "in_geography": {
+        "type": "string",
+        "title": "Within",
+        "description": "Optional. The API's in clause, like state:06 to read only California's counties.",
+        "order": 4
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "secret": true,
+        "description": "Optional. A free key from api.census.gov/data/key_signup.html; without one the API allows about 500 requests a day.",
+        "order": 5
+      }
+    }
+  },
+  "vars": {
+    "dataset": "{{ config.dataset | default('') | trim | lower | replace(' ', '') }}",
+    "years": "{{ (config.years ?? '') | replace(' ', '') | split(',') | compact }}",
+    "variables": "{{ (config.variables ?? '') | replace(' ', '') | upper | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.dataset | matches('^[a-z0-9]+(/[a-z0-9_]+)*$')) }}",
+      "message": "Write the dataset as a path, like acs/acs5."
+    },
+    {
+      "when": "{{ not (vars.years | join(',') | matches('^[0-9]{4}(,[0-9]{4})*$')) }}",
+      "message": "Write the years as four digits, like 2022,2023."
+    },
+    {
+      "when": "{{ not (vars.variables | length) or (vars.variables | length) > 49 }}",
+      "message": "Name between 1 and 49 variables, like B01001_001E."
+    }
+  ],
+  "requester": {
+    "base": "https://api.census.gov/data",
+    "error": "{{ response.text }}"
+  },
+  "check": {
+    "request": {
+      "path": "/{{ vars.years | first }}/{{ vars.dataset }}/variables/{{ vars.variables | first }}.json"
+    },
+    "errors": [
+      {
+        "status": [
+          400,
+          404
+        ],
+        "message": "The Census Data API has no {{ vars.variables | first }} in {{ vars.years | first }} {{ vars.dataset }}: {{ error ?? \"check the dataset, year and variable\" }}"
+      }
+    ],
+    "success": "Connected to the Census Data API ({{ response.name }}: {{ response.label }})."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "estimates",
+      "primaryKey": [
+        "year",
+        "geo_id",
+        "variable"
+      ],
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.years }}"
+      },
+      "request": {
+        "path": "/{{ slice.value }}/{{ vars.dataset }}",
+        "query": {
+          "get": "NAME,{{ vars.variables | join(',') }}",
+          "for": "{{ config.for_geography | trim }}",
+          "in": "{{ config.in_geography | default('') | trim or null }}",
+          "key": "{{ config.api_key | default('') | trim or null }}"
+        }
+      },
+      "records": {
+        "hook": "censusRows"
+      },
+      "columns": {
+        "year": "integer",
+        "dataset": "string",
+        "geo_id": "string",
+        "geography": "json",
+        "name": "string",
+        "variable": "string",
+        "value": "number",
+        "value_text": "string"
+      }
+    },
+    {
+      "name": "variables",
+      "primaryKey": [
+        "year",
+        "name"
+      ],
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.years }}"
+      },
+      "read": "censusVariables",
+      "columns": {
+        "year": "integer",
+        "dataset": "string",
+        "name": "string",
+        "label": "string",
+        "concept": "string",
+        "predicate_type": {
+          "type": "string",
+          "from": "predicateType"
+        },
+        "group": "string",
+        "attributes": "string"
+      }
+    },
+    {
+      "name": "datasets",
+      "primaryKey": [
+        "year",
+        "dataset"
+      ],
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.years }}"
+      },
+      "request": {
+        "path": "/{{ slice.value }}.json",
+        "query": {
+          "key": "{{ config.api_key | default('') | trim or null }}"
+        }
+      },
+      "records": "dataset",
+      "columns": {
+        "year": {
+          "type": "integer",
+          "value": "{{ slice.value | int }}"
+        },
+        "dataset": {
+          "type": "string",
+          "value": "{{ record.c_dataset | join('/') }}"
+        },
+        "title": "string",
+        "description": "string",
+        "identifier": "string",
+        "modified": "string",
+        "is_aggregate": {
+          "type": "boolean",
+          "from": "c_isAggregate"
+        },
+        "is_timeseries": {
+          "type": "boolean",
+          "from": "c_isTimeseries"
+        },
+        "api_url": {
+          "type": "string",
+          "value": "{{ record.distribution[0].accessURL }}"
+        }
+      }
+    }
+  ]
+}

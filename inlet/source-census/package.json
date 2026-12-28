@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-census",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: US Census Bureau",
+  "description": "A US Census Bureau source for Rosetta Inlet: reads chosen variables of a Census dataset (like the American Community Survey) for chosen geographies and years, with the variables' labels and the list of datasets, from the Census Data API.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

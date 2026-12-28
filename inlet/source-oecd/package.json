@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-oecd",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: OECD Data Explorer",
+  "description": "An OECD Data Explorer source for Rosetta Inlet: reads observations of chosen OECD datasets with their dimensions and code labels, and the list of OECD dataflows, from the OECD SDMX API.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

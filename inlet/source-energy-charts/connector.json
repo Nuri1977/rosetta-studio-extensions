@@ -1,0 +1,181 @@
+{
+  "inlet": 1,
+  "type": "source-energy-charts",
+  "displayName": "Energy-Charts",
+  "description": "Reads public net electricity generation by source, day-ahead prices of chosen bidding zones and installed capacity from the Energy-Charts API of Fraunhofer ISE.",
+  "icon": {
+    "badge": "EC",
+    "color": "#179c7d"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-energy-charts",
+  "spec": {
+    "type": "object",
+    "title": "Energy-Charts",
+    "required": [
+      "country"
+    ],
+    "properties": {
+      "country": {
+        "type": "string",
+        "title": "Country",
+        "default": "de",
+        "description": "The country code for generation and capacity, like de, fr, at, ch or es (lowercase, as Energy-Charts writes it).",
+        "order": 0
+      },
+      "bidding_zones": {
+        "type": "string",
+        "title": "Bidding zones",
+        "default": "DE-LU",
+        "description": "Day-ahead price zones separated by commas, like DE-LU, FR, AT or NL. Empty reads no prices.",
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "The first day of generation and prices to read. Empty starts 30 days ago; data comes every 15 minutes, so a long history is many rows.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "country": "{{ config.country | default('') | trim | lower }}",
+    "zones": "{{ (config.bidding_zones ?? '') | replace(' ', '') | upper | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.country | matches('^[a-z]{2}([-_][a-z0-9]+)?$')) }}",
+      "message": "Write the country as a code, like de or fr."
+    }
+  ],
+  "requester": {
+    "base": "https://api.energy-charts.info",
+    "error": [
+      "{{ response.detail }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/installed_power",
+      "query": {
+        "country": "{{ vars.country }}",
+        "time_step": "yearly"
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          400,
+          404,
+          422
+        ],
+        "message": "Energy-Charts has no data for {{ vars.country }}: {{ error ?? \"check the country\" }}"
+      }
+    ],
+    "success": "Connected to Energy-Charts ({{ response.production_types | length }} kinds of capacity for {{ vars.country }})."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "public_power",
+      "primaryKey": [
+        "country",
+        "time",
+        "production_type"
+      ],
+      "request": {
+        "path": "/public_power",
+        "query": {
+          "country": "{{ vars.country }}",
+          "start": "{{ slice.start | iso }}",
+          "end": "{{ slice.end | iso }}"
+        }
+      },
+      "records": {
+        "hook": "energyPower"
+      },
+      "slices": {
+        "type": "time_windows",
+        "from": "{{ start }}",
+        "to": "{{ now }}",
+        "step": "7d"
+      },
+      "incremental": {
+        "cursor": "time",
+        "start": "{{ config.start_date or (now | minus_days(30) | date) }}",
+        "lookback": "1d"
+      },
+      "columns": {
+        "country": "string",
+        "time": "timestamp",
+        "production_type": "string",
+        "power_mw": "number"
+      }
+    },
+    {
+      "name": "day_ahead_prices",
+      "primaryKey": [
+        "bidding_zone",
+        "time"
+      ],
+      "enabled": "{{ vars.zones | length > 0 }}",
+      "request": {
+        "path": "/price",
+        "query": {
+          "bzn": "{{ slice.value }}",
+          "start": "{{ start | iso }}",
+          "end": "{{ now | iso }}"
+        }
+      },
+      "records": {
+        "hook": "energyPrices"
+      },
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.zones }}"
+      },
+      "incremental": {
+        "cursor": "time",
+        "start": "{{ config.start_date or (now | minus_days(30) | date) }}",
+        "lookback": "1d"
+      },
+      "columns": {
+        "bidding_zone": "string",
+        "time": "timestamp",
+        "price": "number",
+        "unit": "string"
+      }
+    },
+    {
+      "name": "installed_power",
+      "primaryKey": [
+        "country",
+        "year",
+        "production_type"
+      ],
+      "request": {
+        "path": "/installed_power",
+        "query": {
+          "country": "{{ vars.country }}",
+          "time_step": "yearly",
+          "installation_decommission": "false"
+        }
+      },
+      "records": {
+        "hook": "energyInstalled"
+      },
+      "columns": {
+        "country": "string",
+        "year": "string",
+        "production_type": "string",
+        "installed_gw": "number",
+        "last_update": "timestamp"
+      }
+    }
+  ]
+}

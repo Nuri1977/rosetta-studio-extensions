@@ -1,0 +1,245 @@
+{
+  "inlet": 1,
+  "type": "source-poloniex",
+  "displayName": "Poloniex",
+  "description": "Reads spot markets with their trading limits, 24-hour tickers and the daily price candles of chosen markets from the public Poloniex API.",
+  "icon": {
+    "badge": "PX",
+    "color": "#0f8e6c"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-poloniex",
+  "spec": {
+    "type": "object",
+    "title": "Poloniex",
+    "required": [
+      "symbols"
+    ],
+    "properties": {
+      "symbols": {
+        "type": "string",
+        "title": "Markets",
+        "default": "BTC_USDT,ETH_USDT",
+        "description": "Poloniex spot markets separated by commas, like BTC_USDT or TRX_USDT. They pick the markets, tickers and candles to read.",
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "The first day of candles to read. Empty starts on Jan 1 2024.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "symbols": "{{ (config.symbols ?? '') | replace(' ', '') | replace('/', '_') | replace('-', '_') | upper | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.symbols | length) }}",
+      "message": "Name at least one market, like BTC_USDT."
+    }
+  ],
+  "requester": {
+    "base": "https://api.poloniex.com",
+    "error": [
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/markets/{{ vars.symbols | first }}/ticker24h"
+    },
+    "errors": [
+      {
+        "status": [
+          400,
+          404
+        ],
+        "message": "Poloniex refused the market: {{ error }}"
+      }
+    ],
+    "success": "Connected to Poloniex ({{ response.symbol }} at {{ response.close }})."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "slices": {
+      "type": "list",
+      "values": "{{ vars.symbols }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "markets",
+      "primaryKey": "symbol",
+      "request": {
+        "path": "/markets/{{ slice.value }}"
+      },
+      "records": "",
+      "columns": {
+        "symbol": "string",
+        "base_currency_name": {
+          "type": "string",
+          "from": "baseCurrencyName"
+        },
+        "quote_currency_name": {
+          "type": "string",
+          "from": "quoteCurrencyName"
+        },
+        "display_name": {
+          "type": "string",
+          "from": "displayName"
+        },
+        "state": "string",
+        "visible_start_time": {
+          "type": "timestamp",
+          "from": "visibleStartTime"
+        },
+        "tradable_start_time": {
+          "type": "timestamp",
+          "from": "tradableStartTime"
+        },
+        "price_scale": {
+          "type": "integer",
+          "from": "symbolTradeLimit.priceScale"
+        },
+        "quantity_scale": {
+          "type": "integer",
+          "from": "symbolTradeLimit.quantityScale"
+        },
+        "amount_scale": {
+          "type": "integer",
+          "from": "symbolTradeLimit.amountScale"
+        },
+        "cross_margin_supported": {
+          "type": "boolean",
+          "from": "crossMargin.supportCrossMargin"
+        },
+        "max_leverage": {
+          "type": "number",
+          "from": "crossMargin.maxLeverage"
+        },
+        "min_quantity": {
+          "type": "number",
+          "value": "{{ record.symbolTradeLimit.minQuantity | number }}"
+        },
+        "min_amount": {
+          "type": "number",
+          "value": "{{ record.symbolTradeLimit.minAmount | number }}"
+        }
+      }
+    },
+    {
+      "name": "tickers",
+      "primaryKey": "symbol",
+      "request": {
+        "path": "/markets/{{ slice.value }}/ticker24h"
+      },
+      "records": "",
+      "columns": {
+        "symbol": "string",
+        "open": {
+          "type": "number",
+          "value": "{{ record.open | number }}"
+        },
+        "high": {
+          "type": "number",
+          "value": "{{ record.high | number }}"
+        },
+        "low": {
+          "type": "number",
+          "value": "{{ record.low | number }}"
+        },
+        "close": {
+          "type": "number",
+          "value": "{{ record.close | number }}"
+        },
+        "quantity": {
+          "type": "number",
+          "value": "{{ record.quantity | number }}"
+        },
+        "amount": {
+          "type": "number",
+          "value": "{{ record.amount | number }}"
+        },
+        "trade_count": {
+          "type": "integer",
+          "from": "tradeCount"
+        },
+        "daily_change": {
+          "type": "number",
+          "value": "{{ record.dailyChange | number }}"
+        },
+        "bid": {
+          "type": "number",
+          "value": "{{ record.bid | number }}"
+        },
+        "ask": {
+          "type": "number",
+          "value": "{{ record.ask | number }}"
+        },
+        "mark_price": {
+          "type": "number",
+          "value": "{{ record.markPrice | number }}"
+        },
+        "start_time": {
+          "type": "timestamp",
+          "from": "startTime"
+        },
+        "close_time": {
+          "type": "timestamp",
+          "from": "closeTime"
+        },
+        "ts": "timestamp"
+      }
+    },
+    {
+      "name": "candles_daily",
+      "primaryKey": [
+        "symbol",
+        "start_time"
+      ],
+      "request": {
+        "path": "/markets/{{ slice.value }}/candles",
+        "query": {
+          "interval": "DAY_1",
+          "limit": 500,
+          "startTime": "{{ page.token ?? (start | unix_ms) }}",
+          "endTime": "{{ min(now | unix_ms, (page.token ?? (start | unix_ms)) + 499 * 86400000) }}"
+        }
+      },
+      "records": {
+        "hook": "poloniexCandles"
+      },
+      "paginate": {
+        "type": "token",
+        "token": "{{ if((response | length) == 500, ((response | last)[12] | number) + 86400000, null) }}"
+      },
+      "incremental": {
+        "cursor": "start_time",
+        "start": "{{ config.start_date or '2024-01-01' }}",
+        "lookback": "1d"
+      },
+      "columns": {
+        "symbol": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "start_time": "timestamp",
+        "close_time": "timestamp",
+        "open": "number",
+        "high": "number",
+        "low": "number",
+        "close": "number",
+        "amount": "number",
+        "quantity": "number",
+        "buy_taker_amount": "number",
+        "buy_taker_quantity": "number",
+        "trade_count": "integer",
+        "weighted_average": "number"
+      }
+    }
+  ]
+}
