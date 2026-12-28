@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-regulations-gov",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Regulations.gov",
+  "description": "A Regulations.gov source for Rosetta Inlet: reads US federal rulemaking documents, public comments and dockets, by when they last changed.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
