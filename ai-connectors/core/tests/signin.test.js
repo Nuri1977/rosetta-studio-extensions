@@ -29,7 +29,7 @@ const signInServer = async (t, change = {}) => {
       const { origin } = state;
       const json = (status, value, headers = {}) => response.writeHead(status, { 'Content-Type': 'application/json', ...headers }).end(JSON.stringify(value));
       const url = new URL(request.url, origin);
-      if (url.pathname === '/.well-known/oauth-protected-resource/mcp') return json(200, { resource: `${origin}/mcp`, authorization_servers: [origin] });
+      if (url.pathname === '/.well-known/oauth-protected-resource/mcp') return json(200, { resource: state.resource ?? `${origin}/mcp`, authorization_servers: [origin] });
       if (url.pathname === '/.well-known/oauth-authorization-server') {
         return json(200, {
           issuer: origin, authorization_endpoint: `${origin}/authorize`, token_endpoint: `${origin}/token`, registration_endpoint: `${origin}/register`,
@@ -43,7 +43,7 @@ const signInServer = async (t, change = {}) => {
       if (url.pathname === '/token') {
         const fields = Object.fromEntries(new URLSearchParams(body));
         assert.equal(fields.client_id, 'client-1');
-        assert.equal(fields.resource, `${origin}/mcp`);
+        assert.equal(fields.resource, state.resource ?? `${origin}/mcp`);
         if (fields.grant_type === 'authorization_code') {
           assert.equal(fields.code, 'the-code');
           assert.equal(crypto.createHash('sha256').update(fields.code_verifier).digest('base64url'), state.challenge);
@@ -105,6 +105,16 @@ test('an answer with the wrong state changes nothing, and the wait can end', asy
   const started = await startSignIn({ url, openBrowser: async () => {} });
   started.cancel();
   await assert.rejects(started.done, /was cancelled/);
+});
+
+test('a server may name its whole site, but not another place', async (t) => {
+  const server = await signInServer(t);
+  server.resource = server.origin;
+  assert.equal((await signInWith(server)).resource, server.origin);
+  for (const other of ['https://evil.example/mcp', `${server.origin}/mc`, `${server.origin}/mcp/more`]) {
+    server.resource = other;
+    await assert.rejects(signInWith(server), /for another server/); // eslint-disable-line no-await-in-loop
+  }
 });
 
 test('does not sign in where the server is not safe or not the right one', async (t) => {

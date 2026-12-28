@@ -65,7 +65,11 @@ const discover = async (serverUrl) => {
   const named = /resource_metadata="([^"]+)"/.exec(challenge);
   const server = new URL(serverUrl);
   const resource = await getJson(named ? named[1] : `${server.origin}/.well-known/oauth-protected-resource${server.pathname}`);
-  if (resource.resource !== serverUrl) throw new Error(`The sign-in at ${server.hostname} is for another server`);
+  // Its name for itself may be the whole address or a part of it, such as
+  // the site, as long as this server lies within it.
+  const within = new URL(resource.resource || 'about:blank');
+  const folder = (path) => (path.endsWith('/') ? path : `${path}/`);
+  if (within.origin !== server.origin || !folder(server.pathname).startsWith(folder(within.pathname))) throw new Error(`The sign-in at ${server.hostname} is for another server`);
   const issuer = (resource.authorization_servers || [])[0] || server.origin;
   const at = new URL(issuer);
   const meta = await getJson(`${at.origin}/.well-known/oauth-authorization-server${at.pathname.replace(/\/$/, '')}`);
@@ -75,7 +79,7 @@ const discover = async (serverUrl) => {
   [meta.authorization_endpoint, meta.token_endpoint, meta.registration_endpoint].forEach(secureUrl);
   // What the server says it needs, in the order of the MCP specification.
   const asked = /(?:^|[\s,])scope="([^"]*)"/.exec(challenge);
-  return { ...meta, scope: asked ? asked[1] : (resource.scopes_supported || []).join(' ') };
+  return { ...meta, resource: resource.resource, scope: asked ? asked[1] : (resource.scopes_supported || []).join(' ') };
 };
 
 // The same from the connector's own definition, for `clientId`.
@@ -222,7 +226,7 @@ const startSignIn = async ({ url, own = null, openBrowser, waitMs = WAIT_MS, ste
   };
   const run = async () => {
     const clientId = own ? own.clientId : await register();
-    const resource = own ? '' : url;
+    const resource = own ? '' : meta.resource;
     const target = new URL(meta.authorization_endpoint);
     Object.entries(given({
       ...(own ? { ...own.params, scope: own.scopes.join(' ') } : { scope: meta.scope }),
