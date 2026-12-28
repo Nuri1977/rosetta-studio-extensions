@@ -1,0 +1,219 @@
+{
+  "inlet": 1,
+  "type": "source-gemini-exchange",
+  "displayName": "Gemini Exchange",
+  "description": "Reads the trading pairs, pair details, tickers and daily price candles of chosen pairs from the public market data API of the Gemini crypto exchange.",
+  "icon": {
+    "badge": "GX",
+    "color": "#00DCFA"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-gemini-exchange",
+  "spec": {
+    "type": "object",
+    "title": "Gemini Exchange",
+    "required": [
+      "symbols"
+    ],
+    "properties": {
+      "symbols": {
+        "type": "string",
+        "title": "Symbols",
+        "default": "btcusd,ethusd",
+        "description": "Gemini symbols separated by commas, such as btcusd or ethusd. They pick the pair details, tickers and candles to read.",
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "The first day of candles to keep. Empty keeps every candle Gemini returns.",
+        "order": 1
+      },
+      "base_url": {
+        "type": "string",
+        "title": "API address",
+        "default": "https://api.gemini.com",
+        "enum": [
+          "https://api.gemini.com",
+          "https://api.sandbox.gemini.com"
+        ],
+        "description": "Where to read from: the live exchange or Gemini's sandbox.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "symbols": "{{ (config.symbols ?? '') | replace(' ', '') | lower | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.symbols | length) }}",
+      "message": "Name at least one symbol, such as btcusd."
+    }
+  ],
+  "requester": {
+    "base": "{{ config.base_url or 'https://api.gemini.com' }}",
+    "error": "{{ response.message ?? response.reason }}"
+  },
+  "check": {
+    "request": {
+      "path": "/v2/ticker/{{ vars.symbols | first }}"
+    },
+    "errors": [
+      {
+        "status": 400,
+        "message": "Gemini refused the symbol: {{ error }}"
+      },
+      {
+        "status": 404,
+        "message": "Gemini refused the symbol: {{ error }}"
+      }
+    ],
+    "success": "Connected to Gemini ({{ response.symbol }} last closed at {{ response.close }})."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "symbols",
+      "primaryKey": "symbol",
+      "request": {
+        "path": "/v1/symbols"
+      },
+      "records": "",
+      "columns": {
+        "symbol": {
+          "type": "string",
+          "value": "{{ record | upper }}",
+          "description": "Every symbol Gemini trades, in capitals"
+        },
+        "api_symbol": {
+          "type": "string",
+          "value": "{{ record }}",
+          "description": "The symbol as Gemini lists it, the form the other calls take"
+        }
+      }
+    },
+    {
+      "name": "symbol_details",
+      "primaryKey": "symbol",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.symbols }}"
+      },
+      "request": {
+        "path": "/v1/symbols/details/{{ slice.value }}"
+      },
+      "records": "",
+      "columns": {
+        "symbol": "string",
+        "base_currency": "string",
+        "quote_currency": "string",
+        "status": "string",
+        "wrap_enabled": "boolean",
+        "product_type": "string",
+        "contract_type": "string",
+        "contract_price_currency": "string",
+        "tick_size": {
+          "type": "number",
+          "value": "{{ record.tick_size | number }}"
+        },
+        "quote_increment": {
+          "type": "number",
+          "value": "{{ record.quote_increment | number }}"
+        },
+        "min_order_size": {
+          "type": "number",
+          "value": "{{ record.min_order_size | number }}"
+        }
+      }
+    },
+    {
+      "name": "tickers",
+      "primaryKey": "symbol",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.symbols }}"
+      },
+      "request": {
+        "path": "/v2/ticker/{{ slice.value }}"
+      },
+      "records": "",
+      "columns": {
+        "symbol": "string",
+        "open": {
+          "type": "number",
+          "value": "{{ record.open | number }}"
+        },
+        "high": {
+          "type": "number",
+          "value": "{{ record.high | number }}"
+        },
+        "low": {
+          "type": "number",
+          "value": "{{ record.low | number }}"
+        },
+        "close": {
+          "type": "number",
+          "value": "{{ record.close | number }}"
+        },
+        "bid": {
+          "type": "number",
+          "value": "{{ record.bid | number }}"
+        },
+        "ask": {
+          "type": "number",
+          "value": "{{ record.ask | number }}"
+        },
+        "changes": {
+          "type": "json",
+          "description": "The hourly prices of the last 24 hours, newest first"
+        }
+      }
+    },
+    {
+      "name": "candles_daily",
+      "primaryKey": [
+        "symbol",
+        "time"
+      ],
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.symbols }}"
+      },
+      "request": {
+        "path": "/v2/candles/{{ slice.value }}/1day"
+      },
+      "records": {
+        "hook": "candles"
+      },
+      "incremental": {
+        "cursor": "time",
+        "start": "{{ config.start_date or '2015-10-01' }}",
+        "lookback": "1d",
+        "filter": true
+      },
+      "columns": {
+        "symbol": {
+          "type": "string",
+          "value": "{{ slice.value | upper }}"
+        },
+        "time": {
+          "type": "timestamp",
+          "description": "When the day starts"
+        },
+        "open": "number",
+        "high": "number",
+        "low": "number",
+        "close": "number",
+        "volume": {
+          "type": "number",
+          "description": "Traded, in the base currency"
+        }
+      }
+    }
+  ]
+}
