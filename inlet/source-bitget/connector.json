@@ -1,0 +1,263 @@
+{
+  "inlet": 1,
+  "type": "source-bitget",
+  "displayName": "Bitget",
+  "description": "Reads public spot market data from the Bitget exchange: trading pairs, coins with their chains, 24-hour tickers of every pair and candles of chosen pairs.",
+  "icon": {
+    "badge": "BG",
+    "color": "#00A3B4"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-bitget",
+  "spec": {
+    "type": "object",
+    "title": "Bitget",
+    "required": [],
+    "properties": {
+      "symbols": {
+        "type": "string",
+        "title": "Pairs for candles",
+        "default": "BTCUSDT,ETHUSDT",
+        "description": "Spot trading pairs, separated by commas, such as BTCUSDT. Empty leaves the candles stream out.",
+        "order": 0
+      },
+      "granularity": {
+        "type": "string",
+        "title": "Candle length",
+        "default": "1h",
+        "enum": [
+          "1min",
+          "5min",
+          "15min",
+          "30min",
+          "1h",
+          "4h",
+          "6h",
+          "12h",
+          "1day",
+          "1week"
+        ],
+        "description": "How long each candle is.",
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "The first day of candles to read. Empty starts 30 days ago. Bitget keeps only recent candles for short lengths (about a month of 1min candles).",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "symbols": "{{ (config.symbols or '') | replace(' ', '') | upper | split(',') | compact }}",
+    "granularity": "{{ config.granularity or '1h' }}",
+    "step": "{{ if(vars.granularity == '1min', '16h', if(vars.granularity == '5min', '3d', if(vars.granularity == '15min', '10d', if(vars.granularity == '30min', '20d', if(vars.granularity == '1h', '41d', if(vars.granularity == '4h', '166d', if(vars.granularity == '6h', '250d', if(vars.granularity == '12h', '500d', if(vars.granularity == '1day', '1000d', if(vars.granularity == '1week', '7000d', '41d')))))))))) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.symbols | join(',') | matches('[^A-Z0-9,]') }}",
+      "message": "Pairs are letters and digits, separated by commas, such as BTCUSDT."
+    }
+  ],
+  "requester": {
+    "base": "https://api.bitget.com",
+    "error": "{{ response.msg }}"
+  },
+  "check": {
+    "request": {
+      "path": "/api/v2/public/time"
+    },
+    "success": "Connected to the Bitget market API."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "records": "data"
+  },
+  "streams": [
+    {
+      "name": "symbols",
+      "primaryKey": "symbol",
+      "request": {
+        "path": "/api/v2/spot/public/symbols"
+      },
+      "columns": {
+        "symbol": "string",
+        "base_coin": {
+          "type": "string",
+          "from": "baseCoin"
+        },
+        "quote_coin": {
+          "type": "string",
+          "from": "quoteCoin"
+        },
+        "status": "string",
+        "min_trade_amount": {
+          "type": "number",
+          "from": "minTradeAmount"
+        },
+        "max_trade_amount": {
+          "type": "number",
+          "from": "maxTradeAmount"
+        },
+        "min_trade_usdt": {
+          "type": "number",
+          "from": "minTradeUSDT"
+        },
+        "taker_fee_rate": {
+          "type": "number",
+          "from": "takerFeeRate"
+        },
+        "maker_fee_rate": {
+          "type": "number",
+          "from": "makerFeeRate"
+        },
+        "price_precision": {
+          "type": "integer",
+          "from": "pricePrecision"
+        },
+        "quantity_precision": {
+          "type": "integer",
+          "from": "quantityPrecision"
+        },
+        "quote_precision": {
+          "type": "integer",
+          "from": "quotePrecision"
+        },
+        "buy_limit_price_ratio": {
+          "type": "number",
+          "from": "buyLimitPriceRatio"
+        },
+        "sell_limit_price_ratio": {
+          "type": "number",
+          "from": "sellLimitPriceRatio"
+        },
+        "area_symbol": {
+          "type": "string",
+          "from": "areaSymbol"
+        },
+        "open_time": {
+          "type": "timestamp",
+          "from": "openTime"
+        },
+        "off_time": {
+          "type": "timestamp",
+          "from": "offTime"
+        }
+      }
+    },
+    {
+      "name": "coins",
+      "primaryKey": "coin_id",
+      "request": {
+        "path": "/api/v2/spot/public/coins"
+      },
+      "columns": {
+        "coin_id": {
+          "type": "integer",
+          "from": "coinId"
+        },
+        "coin": "string",
+        "transfer": "boolean",
+        "chains": "json"
+      }
+    },
+    {
+      "name": "tickers",
+      "primaryKey": [
+        "symbol",
+        "ts"
+      ],
+      "request": {
+        "path": "/api/v2/spot/market/tickers"
+      },
+      "columns": {
+        "symbol": "string",
+        "ts": {
+          "type": "timestamp",
+          "from": "ts",
+          "description": "When Bitget made the ticker"
+        },
+        "open": "number",
+        "high24h": "number",
+        "low24h": "number",
+        "last_pr": {
+          "type": "number",
+          "from": "lastPr",
+          "description": "The last price"
+        },
+        "base_volume": {
+          "type": "number",
+          "from": "baseVolume"
+        },
+        "quote_volume": {
+          "type": "number",
+          "from": "quoteVolume"
+        },
+        "usdt_volume": {
+          "type": "number",
+          "from": "usdtVolume"
+        },
+        "bid_pr": {
+          "type": "number",
+          "from": "bidPr"
+        },
+        "bid_sz": {
+          "type": "number",
+          "from": "bidSz"
+        },
+        "ask_pr": {
+          "type": "number",
+          "from": "askPr"
+        },
+        "ask_sz": {
+          "type": "number",
+          "from": "askSz"
+        },
+        "open_utc": {
+          "type": "number",
+          "from": "openUtc"
+        },
+        "change24h": "number",
+        "change_utc24h": {
+          "type": "number",
+          "from": "changeUtc24h"
+        }
+      }
+    },
+    {
+      "name": "candles",
+      "primaryKey": [
+        "symbol",
+        "open_time"
+      ],
+      "enabled": "{{ vars.symbols | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.symbols }}"
+      },
+      "dedupe": true,
+      "read": "candles",
+      "incremental": {
+        "cursor": "open_time",
+        "start": "{{ config.start_date or (now | minus('30d') | date) }}"
+      },
+      "columns": {
+        "symbol": "string",
+        "granularity": "string",
+        "open_time": {
+          "type": "timestamp",
+          "description": "When the candle opened (sent as Unix milliseconds)"
+        },
+        "open": "number",
+        "high": "number",
+        "low": "number",
+        "close": "number",
+        "base_volume": "number",
+        "usdt_volume": "number",
+        "quote_volume": "number"
+      }
+    }
+  ]
+}

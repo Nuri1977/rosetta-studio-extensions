@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-bitget",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Bitget",
+  "description": "A Bitget source for Rosetta Inlet: reads spot trading pairs, coins, tickers and candles from the public market API.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
