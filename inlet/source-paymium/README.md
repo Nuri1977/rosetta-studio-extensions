@@ -30,7 +30,7 @@ Nothing: the public data API needs no key.
 | Stream | Key | Cursor | Notes |
 |---|---|---|---|
 | `ticker` | `at` |  | One row each time it is read: last price, bid, ask, midpoint, VWAP, open, high, low and 24 hour volume |
-| `order_book` | `side`, `price` |  | One row per price level: side, price, amount and when it last changed (a level that has gone stays until a full refresh) |
+| `order_book` | `side`, `price` |  | One row per price level: side, price, amount and when it last changed |
 | `trades` | `uuid` | `created_at` | One row per public trade: side, price, Bitcoin and currency amounts and time |
 
 trades asks with since set to the saved trade time. Account data (balances, orders) is not read.

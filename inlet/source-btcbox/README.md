@@ -29,7 +29,7 @@ Nothing: the public API needs no key.
 | Stream | Key | Cursor | Notes |
 |---|---|---|---|
 | `tickers` | `coin` |  | One row per coin: last price, best bid and ask, 24 hour high, low and volume (replaced on each sync) |
-| `order_book` | `coin`, `side`, `price` |  | One row per price level per coin: side, price and amount (a level that has gone stays until a full refresh) |
+| `order_book` | `coin`, `side`, `price` |  | One row per price level per coin: side, price and amount |
 | `trades` | `coin`, `tid` | `traded_at` | One row per recent public trade of the chosen coins: price, amount, side and time |
 
 trades reads the recent trades BtcBox lists for each coin and keeps the ones newer than the last sync, so a gap longer than that list is not filled. Account data (balances, orders) is not read.
