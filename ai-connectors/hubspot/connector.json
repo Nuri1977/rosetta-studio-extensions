@@ -1,0 +1,43 @@
+{
+  "id": "hubspot",
+  "name": "HubSpot",
+  "description": "Search and read contacts, companies, deals and other records in HubSpot, and create or change them. Before a change it asks you in the chat, unless the chat is on Autopilot.",
+  "upstream": {
+    "name": "HubSpot's official MCP server, hosted by HubSpot",
+    "repository": "https://developers.hubspot.com/mcp",
+    "license": "HubSpot's terms"
+  },
+  "signIn": {
+    "clientId": "{clientId}",
+    "clientSecret": "{clientSecret}",
+    "scopes": [],
+    "issuer": "https://mcp.hubspot.com",
+    "authorizeUrl": "https://mcp.hubspot.com/oauth/authorize/user",
+    "tokenUrl": "https://mcp.hubspot.com/oauth/v3/token",
+    "port": 47813
+  },
+  "server": {
+    "url": "https://mcp.hubspot.com/",
+    "headers": {
+      "Authorization": "Bearer {token}"
+    }
+  },
+  "target": "{single_call}",
+  "settings": [
+    {
+      "key": "clientId",
+      "label": "Client ID",
+      "type": "text",
+      "required": true,
+      "help": "Of an MCP auth app of your own, with the redirect URL http://localhost:47813/callback. The README has the steps.",
+      "link": "https://developers.hubspot.com/mcp"
+    },
+    {
+      "key": "clientSecret",
+      "label": "Client secret",
+      "type": "secret",
+      "required": true,
+      "help": "Of the same app. It is kept in the system's keystore."
+    }
+  ]
+}
