@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-rubygems",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: RubyGems",
+  "description": "A RubyGems source for Rosetta Inlet: reads gem details, every version and dependencies of chosen gems from the RubyGems.org API.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
