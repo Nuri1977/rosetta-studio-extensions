@@ -1,0 +1,11 @@
+{
+  "readme": "HTX (Huobi) trading pairs, currencies and 24-hour tickers, and candles of chosen pairs (incremental on the open time); tested on recorded API responses, not yet on a real account",
+  "inletReadme": "HTX (Huobi) trading pairs, currencies and 24-hour tickers, and candles of chosen pairs (incremental on the open time) (a config file, with hooks)",
+  "testing": {
+    "how": "Unit tests; sample data in the API's documented shape (not yet in the desktop app)",
+    "realAccount": "not yet",
+    "tester": "",
+    "evidence": "",
+    "notes": "Never run against the real service yet; a config file run by the core engine, with hooks"
+  }
+}
