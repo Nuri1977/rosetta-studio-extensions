@@ -1,0 +1,304 @@
+{
+  "inlet": 1,
+  "type": "source-nytimes",
+  "displayName": "New York Times",
+  "description": "Reads archive articles that match a search, top stories of chosen sections, the most viewed articles and the best seller lists from the New York Times APIs.",
+  "icon": {
+    "badge": "NY",
+    "color": "#121212"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-nytimes",
+  "spec": {
+    "type": "object",
+    "title": "New York Times",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "The API key of an app on developer.nytimes.com with the Article Search, Top Stories, Most Popular and Books APIs switched on.",
+        "secret": true,
+        "order": 0
+      },
+      "search_query": {
+        "type": "string",
+        "title": "Article search",
+        "description": "Words to search articles for, such as climate. Empty reads every article of each day, which uses many calls.",
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Articles start date",
+        "format": "date",
+        "description": "The first publication day of articles to read. Empty starts 30 days ago.",
+        "order": 2
+      },
+      "window_days": {
+        "type": "integer",
+        "title": "Days per search",
+        "default": 7,
+        "minimum": 1,
+        "description": "Days covered by one search. The Article Search API gives at most 1,000 articles (100 pages) per search, so use fewer days for a broad search.",
+        "order": 3
+      },
+      "sections": {
+        "type": "string",
+        "title": "Top story sections",
+        "default": "home",
+        "description": "Sections separated by commas, such as home, world, business or technology. Empty reads no top stories.",
+        "order": 4
+      },
+      "popular_days": {
+        "type": "string",
+        "title": "Most viewed period",
+        "default": "1",
+        "enum": [
+          "1",
+          "7",
+          "30"
+        ],
+        "description": "The most viewed articles of the last 1, 7 or 30 days.",
+        "order": 5
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "sections": "{{ (config.sections ?? '') | replace(' ', '') | lower | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Fill in the New York Times API key."
+    }
+  ],
+  "requester": {
+    "base": "https://api.nytimes.com/svc",
+    "auth": {
+      "type": "query",
+      "name": "api-key",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.fault.faultstring }}",
+      "{{ response.errors | join('; ') }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/mostpopular/v2/viewed/1.json"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "The New York Times refused the API key ({{ error ?? 'check it' }})."
+      }
+    ],
+    "success": "Connected to the New York Times APIs (top article today: {{ response.results[0].title ?? \"none\" }})."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "articles",
+      "primaryKey": "id",
+      "slices": {
+        "type": "time_windows",
+        "from": "{{ start | date }}",
+        "step": "{{ config.window_days ?? 7 }}d"
+      },
+      "request": {
+        "path": "/search/v2/articlesearch.json",
+        "query": {
+          "q": "{{ (config.search_query ?? '') | trim or null }}",
+          "begin_date": "{{ slice.start | date | replace('-', '') }}",
+          "end_date": "{{ slice.end | date | replace('-', '') }}",
+          "sort": "oldest",
+          "page": "{{ page.number }}"
+        }
+      },
+      "records": "response.docs",
+      "paginate": {
+        "type": "page_number",
+        "size": 10,
+        "startAt": 0,
+        "maxPages": 100
+      },
+      "dedupe": true,
+      "incremental": {
+        "cursor": "pub_date",
+        "start": "{{ config.start_date or (now | minus('30d') | date) }}",
+        "filter": true
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "_id"
+        },
+        "uri": "string",
+        "web_url": "string",
+        "headline": {
+          "type": "string",
+          "from": "headline.main"
+        },
+        "abstract": "string",
+        "snippet": "string",
+        "lead_paragraph": "string",
+        "source": "string",
+        "pub_date": {
+          "type": "timestamp",
+          "value": "{{ if(record.pub_date, record.pub_date | replace('+0000', 'Z')) }}"
+        },
+        "document_type": "string",
+        "news_desk": "string",
+        "section_name": "string",
+        "subsection_name": "string",
+        "type_of_material": "string",
+        "byline": {
+          "type": "string",
+          "from": "byline.original"
+        },
+        "word_count": "integer",
+        "keywords": "json"
+      }
+    },
+    {
+      "name": "top_stories",
+      "primaryKey": [
+        "section_name",
+        "uri"
+      ],
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.sections }}"
+      },
+      "request": {
+        "path": "/topstories/v2/{{ slice.value }}.json"
+      },
+      "records": "results",
+      "columns": {
+        "section_name": {
+          "type": "string",
+          "value": "{{ slice.value }}",
+          "description": "The section asked for"
+        },
+        "uri": "string",
+        "url": "string",
+        "section": "string",
+        "subsection": "string",
+        "title": "string",
+        "abstract": "string",
+        "byline": "string",
+        "item_type": "string",
+        "kicker": "string",
+        "des_facet": "json",
+        "org_facet": "json",
+        "per_facet": "json",
+        "geo_facet": "json",
+        "published_date": "timestamp",
+        "updated_date": "timestamp",
+        "created_date": "timestamp",
+        "read_at": {
+          "type": "timestamp",
+          "value": "{{ now }}",
+          "description": "When the list was read"
+        }
+      }
+    },
+    {
+      "name": "most_viewed",
+      "primaryKey": "id",
+      "request": {
+        "path": "/mostpopular/v2/viewed/{{ config.popular_days ?? '1' }}.json"
+      },
+      "records": "results",
+      "columns": {
+        "id": "integer",
+        "asset_id": "integer",
+        "uri": "string",
+        "url": "string",
+        "source": "string",
+        "published_date": "date",
+        "updated": {
+          "type": "timestamp",
+          "value": "{{ if(record.updated, concat(record.updated | replace(' ', 'T'), 'Z')) }}",
+          "description": "Given without a time zone; kept as if it were UTC"
+        },
+        "section": "string",
+        "subsection": "string",
+        "nytdsection": "string",
+        "byline": "string",
+        "type": "string",
+        "title": "string",
+        "abstract": "string",
+        "des_facet": "json",
+        "org_facet": "json",
+        "per_facet": "json",
+        "geo_facet": "json",
+        "read_at": {
+          "type": "timestamp",
+          "value": "{{ now }}",
+          "description": "When the list was read"
+        }
+      }
+    },
+    {
+      "name": "best_sellers",
+      "primaryKey": [
+        "list_id",
+        "primary_isbn13"
+      ],
+      "request": {
+        "path": "/books/v3/lists/overview.json"
+      },
+      "records": {
+        "path": "results.lists",
+        "each": "books"
+      },
+      "columns": {
+        "list_id": {
+          "type": "integer",
+          "value": "{{ parent.list_id }}"
+        },
+        "list_name": {
+          "type": "string",
+          "value": "{{ parent.list_name }}"
+        },
+        "list_name_encoded": {
+          "type": "string",
+          "value": "{{ parent.list_name_encoded }}"
+        },
+        "published_date": {
+          "type": "date",
+          "value": "{{ response.results.published_date }}"
+        },
+        "rank": "integer",
+        "rank_last_week": "integer",
+        "weeks_on_list": "integer",
+        "primary_isbn13": {
+          "type": "string",
+          "value": "{{ record.primary_isbn13 or record.primary_isbn10 or record.title }}"
+        },
+        "primary_isbn10": "string",
+        "title": "string",
+        "author": "string",
+        "publisher": "string",
+        "description": "string",
+        "price": {
+          "type": "number",
+          "value": "{{ record.price | number }}"
+        },
+        "amazon_product_url": "string"
+      }
+    }
+  ]
+}

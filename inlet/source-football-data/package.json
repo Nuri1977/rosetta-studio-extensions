@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-football-data",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: football-data.org",
+  "description": "A football-data.org source for Rosetta Inlet: reads football (soccer) competitions, teams, matches, standings and top scorers.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

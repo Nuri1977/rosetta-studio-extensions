@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-nps",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: National Park Service",
+  "description": "A National Park Service source for Rosetta Inlet: reads parks, alerts, campgrounds, visitor centers, news releases and activities from the NPS API.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

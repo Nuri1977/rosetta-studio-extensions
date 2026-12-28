@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-bitstamp",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Bitstamp",
+  "description": "A Bitstamp source for Rosetta Inlet: reads trading pairs, currencies, tickers and the daily price candles of chosen pairs from the public Bitstamp API.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

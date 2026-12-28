@@ -1,0 +1,325 @@
+{
+  "inlet": 1,
+  "type": "source-nps",
+  "displayName": "National Park Service",
+  "description": "Reads parks, alerts, campgrounds, visitor centers, news releases and activities from the US National Park Service API.",
+  "icon": {
+    "badge": "NP",
+    "color": "#3B5E2B"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-nps",
+  "spec": {
+    "type": "object",
+    "title": "National Park Service",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "Your key from the NPS developer site (developer.nps.gov), sent as X-Api-Key.",
+        "secret": true,
+        "order": 0
+      },
+      "park_codes": {
+        "type": "string",
+        "title": "Parks",
+        "description": "Park codes separated by commas, such as yell or grca (the park_code column of the parks stream). Empty reads every park.",
+        "order": 1
+      },
+      "state_codes": {
+        "type": "string",
+        "title": "States",
+        "description": "Two-letter state codes separated by commas, such as CA or WY. Empty reads every state.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "parks": "{{ (config.park_codes ?? '') | replace(' ', '') | lower | split(',') | compact }}",
+    "states": "{{ (config.state_codes ?? '') | replace(' ', '') | upper | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Fill in the NPS API key."
+    }
+  ],
+  "requester": {
+    "base": "https://developer.nps.gov/api/v1",
+    "auth": {
+      "type": "header",
+      "name": "X-Api-Key",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.error.message }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/parks",
+      "query": {
+        "parkCode": "{{ vars.parks | join(',') or null }}",
+        "stateCode": "{{ vars.states | join(',') or null }}",
+        "limit": 1,
+        "start": 0
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "The NPS API refused the key ({{ error ?? 'check it' }})."
+      }
+    ],
+    "success": "Connected to the NPS API ({{ response.total }} parks match)."
+  },
+  "defaults": {
+    "records": "data",
+    "paginate": {
+      "type": "offset",
+      "size": 50
+    }
+  },
+  "streams": [
+    {
+      "name": "parks",
+      "primaryKey": "id",
+      "request": {
+        "path": "/parks",
+        "query": {
+          "parkCode": "{{ vars.parks | join(',') or null }}",
+          "stateCode": "{{ vars.states | join(',') or null }}",
+          "limit": 50,
+          "start": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "park_code": {
+          "type": "string",
+          "from": "parkCode"
+        },
+        "name": "string",
+        "full_name": {
+          "type": "string",
+          "from": "fullName"
+        },
+        "designation": "string",
+        "states": "string",
+        "description": "string",
+        "latitude": {
+          "type": "number",
+          "value": "{{ record.latitude | number }}"
+        },
+        "longitude": {
+          "type": "number",
+          "value": "{{ record.longitude | number }}"
+        },
+        "url": "string",
+        "directions_info": {
+          "type": "string",
+          "from": "directionsInfo"
+        },
+        "weather_info": {
+          "type": "string",
+          "from": "weatherInfo"
+        },
+        "activities": {
+          "type": "json",
+          "value": "{{ record.activities | map('name') }}"
+        },
+        "topics": {
+          "type": "json",
+          "value": "{{ record.topics | map('name') }}"
+        },
+        "entrance_fees": {
+          "type": "json",
+          "from": "entranceFees"
+        },
+        "operating_hours": {
+          "type": "json",
+          "from": "operatingHours"
+        },
+        "addresses": "json",
+        "contacts": "json"
+      }
+    },
+    {
+      "name": "alerts",
+      "primaryKey": "id",
+      "request": {
+        "path": "/alerts",
+        "query": {
+          "parkCode": "{{ vars.parks | join(',') or null }}",
+          "stateCode": "{{ vars.states | join(',') or null }}",
+          "limit": 50,
+          "start": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "park_code": {
+          "type": "string",
+          "from": "parkCode"
+        },
+        "title": "string",
+        "category": "string",
+        "description": "string",
+        "url": "string",
+        "last_indexed_date": {
+          "type": "timestamp",
+          "value": "{{ if(record.lastIndexedDate, concat(record.lastIndexedDate | replace(' ', 'T') | before('.'), 'Z')) }}",
+          "description": "Given without a time zone; kept as if it were UTC"
+        }
+      }
+    },
+    {
+      "name": "campgrounds",
+      "primaryKey": "id",
+      "request": {
+        "path": "/campgrounds",
+        "query": {
+          "parkCode": "{{ vars.parks | join(',') or null }}",
+          "stateCode": "{{ vars.states | join(',') or null }}",
+          "limit": 50,
+          "start": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "park_code": {
+          "type": "string",
+          "from": "parkCode"
+        },
+        "name": "string",
+        "description": "string",
+        "latitude": {
+          "type": "number",
+          "value": "{{ record.latitude | number }}"
+        },
+        "longitude": {
+          "type": "number",
+          "value": "{{ record.longitude | number }}"
+        },
+        "url": "string",
+        "reservation_url": {
+          "type": "string",
+          "from": "reservationUrl"
+        },
+        "reservation_info": {
+          "type": "string",
+          "from": "reservationInfo"
+        },
+        "sites_reservable": {
+          "type": "integer",
+          "value": "{{ record.numberOfSitesReservable | int }}"
+        },
+        "sites_first_come": {
+          "type": "integer",
+          "value": "{{ record.numberOfSitesFirstComeFirstServe | int }}"
+        },
+        "total_sites": {
+          "type": "integer",
+          "value": "{{ record.campsites.totalSites | int }}"
+        },
+        "fees": "json",
+        "amenities": "json",
+        "operating_hours": {
+          "type": "json",
+          "from": "operatingHours"
+        }
+      }
+    },
+    {
+      "name": "visitor_centers",
+      "primaryKey": "id",
+      "request": {
+        "path": "/visitorcenters",
+        "query": {
+          "parkCode": "{{ vars.parks | join(',') or null }}",
+          "stateCode": "{{ vars.states | join(',') or null }}",
+          "limit": 50,
+          "start": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "park_code": {
+          "type": "string",
+          "from": "parkCode"
+        },
+        "name": "string",
+        "description": "string",
+        "latitude": {
+          "type": "number",
+          "value": "{{ record.latitude | number }}"
+        },
+        "longitude": {
+          "type": "number",
+          "value": "{{ record.longitude | number }}"
+        },
+        "url": "string",
+        "directions_info": {
+          "type": "string",
+          "from": "directionsInfo"
+        },
+        "operating_hours": {
+          "type": "json",
+          "from": "operatingHours"
+        },
+        "addresses": "json",
+        "contacts": "json"
+      }
+    },
+    {
+      "name": "news_releases",
+      "primaryKey": "id",
+      "request": {
+        "path": "/newsreleases",
+        "query": {
+          "parkCode": "{{ vars.parks | join(',') or null }}",
+          "stateCode": "{{ vars.states | join(',') or null }}",
+          "limit": 50,
+          "start": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "park_code": {
+          "type": "string",
+          "from": "parkCode"
+        },
+        "title": "string",
+        "abstract": "string",
+        "url": "string",
+        "release_date": {
+          "type": "timestamp",
+          "value": "{{ if(record.releaseDate, concat(record.releaseDate | replace(' ', 'T') | before('.'), 'Z')) }}",
+          "description": "Given without a time zone; kept as if it were UTC"
+        }
+      }
+    },
+    {
+      "name": "activities",
+      "primaryKey": "id",
+      "request": {
+        "path": "/activities",
+        "query": {
+          "limit": 50,
+          "start": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string"
+      }
+    }
+  ]
+}

@@ -1,0 +1,266 @@
+{
+  "inlet": 1,
+  "type": "source-kraken",
+  "displayName": "Kraken",
+  "description": "Reads assets, trading pairs, tickers and the daily price candles of chosen pairs from the public Kraken REST API.",
+  "icon": {
+    "badge": "KR",
+    "color": "#5741D9"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-kraken",
+  "spec": {
+    "type": "object",
+    "title": "Kraken",
+    "required": [],
+    "properties": {
+      "pairs": {
+        "type": "string",
+        "title": "Pairs",
+        "default": "XBTUSD,ETHUSD",
+        "description": "Kraken pair names separated by commas, such as XBTUSD or ETHEUR (the altname column of the asset_pairs stream). They pick the tickers and the price candles to read. Empty reads every ticker and no candles.",
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "The first day of candles to read. Kraken gives at most the last 720 days. Empty starts 720 days ago.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "pairs": "{{ (config.pairs ?? '') | replace(' ', '') | upper | split(',') | compact }}"
+  },
+  "requester": {
+    "base": "https://api.kraken.com/0/public",
+    "error": "{{ response.error | join('; ') }}"
+  },
+  "check": {
+    "request": {
+      "path": "/Ticker",
+      "query": {
+        "pair": "{{ vars.pairs | join(',') or null }}"
+      }
+    },
+    "fail": [
+      {
+        "when": "{{ response.error | length }}",
+        "message": "Kraken refused the request: {{ response.error | join('; ') }}"
+      }
+    ],
+    "success": "Connected to Kraken ({{ response.result | keys | length }} tickers read)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "assets",
+      "primaryKey": "asset",
+      "request": {
+        "path": "/Assets"
+      },
+      "records": {
+        "hook": "entries"
+      },
+      "columns": {
+        "asset": {
+          "type": "string",
+          "from": "key"
+        },
+        "altname": "string",
+        "aclass": "string",
+        "decimals": "integer",
+        "display_decimals": "integer",
+        "collateral_value": "number",
+        "status": "string"
+      }
+    },
+    {
+      "name": "asset_pairs",
+      "primaryKey": "pair",
+      "request": {
+        "path": "/AssetPairs"
+      },
+      "records": {
+        "hook": "entries"
+      },
+      "columns": {
+        "pair": {
+          "type": "string",
+          "from": "key"
+        },
+        "altname": "string",
+        "wsname": "string",
+        "aclass_base": "string",
+        "base": "string",
+        "aclass_quote": "string",
+        "quote": "string",
+        "pair_decimals": "integer",
+        "cost_decimals": "integer",
+        "lot_decimals": "integer",
+        "lot_multiplier": "integer",
+        "ordermin": {
+          "type": "number",
+          "value": "{{ record.ordermin | number }}"
+        },
+        "costmin": {
+          "type": "number",
+          "value": "{{ record.costmin | number }}"
+        },
+        "tick_size": {
+          "type": "number",
+          "value": "{{ record.tick_size | number }}"
+        },
+        "status": "string",
+        "fees": "json",
+        "fees_maker": "json",
+        "leverage_buy": "json",
+        "leverage_sell": "json",
+        "margin_call": "integer",
+        "margin_stop": "integer"
+      }
+    },
+    {
+      "name": "ticker",
+      "primaryKey": "pair",
+      "request": {
+        "path": "/Ticker",
+        "query": {
+          "pair": "{{ vars.pairs | join(',') or null }}"
+        }
+      },
+      "records": {
+        "hook": "entries"
+      },
+      "columns": {
+        "pair": {
+          "type": "string",
+          "from": "key"
+        },
+        "ask": {
+          "type": "number",
+          "value": "{{ record.a | first | number }}"
+        },
+        "bid": {
+          "type": "number",
+          "value": "{{ record.b | first | number }}"
+        },
+        "last_price": {
+          "type": "number",
+          "value": "{{ record.c | first | number }}"
+        },
+        "last_volume": {
+          "type": "number",
+          "value": "{{ record.c | last | number }}"
+        },
+        "volume_today": {
+          "type": "number",
+          "value": "{{ record.v | first | number }}"
+        },
+        "volume_24h": {
+          "type": "number",
+          "value": "{{ record.v | last | number }}"
+        },
+        "vwap_today": {
+          "type": "number",
+          "value": "{{ record.p | first | number }}"
+        },
+        "vwap_24h": {
+          "type": "number",
+          "value": "{{ record.p | last | number }}"
+        },
+        "trades_today": {
+          "type": "integer",
+          "value": "{{ record.t | first | int }}"
+        },
+        "trades_24h": {
+          "type": "integer",
+          "value": "{{ record.t | last | int }}"
+        },
+        "low_24h": {
+          "type": "number",
+          "value": "{{ record.l | last | number }}"
+        },
+        "high_24h": {
+          "type": "number",
+          "value": "{{ record.h | last | number }}"
+        },
+        "open_today": {
+          "type": "number",
+          "value": "{{ record.o | number }}"
+        },
+        "read_at": {
+          "type": "timestamp",
+          "value": "{{ now }}",
+          "description": "When the ticker was read"
+        }
+      }
+    },
+    {
+      "name": "ohlc_daily",
+      "primaryKey": [
+        "pair",
+        "time"
+      ],
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.pairs }}"
+      },
+      "request": {
+        "path": "/OHLC",
+        "query": {
+          "pair": "{{ slice.value }}",
+          "interval": 1440,
+          "since": "{{ start | unix }}"
+        }
+      },
+      "records": {
+        "hook": "ohlc"
+      },
+      "incremental": {
+        "cursor": "time",
+        "start": "{{ config.start_date or (now | minus('720d') | date) }}",
+        "lookback": "1d"
+      },
+      "columns": {
+        "pair": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "time": "timestamp",
+        "open": {
+          "type": "number",
+          "value": "{{ record.open | number }}"
+        },
+        "high": {
+          "type": "number",
+          "value": "{{ record.high | number }}"
+        },
+        "low": {
+          "type": "number",
+          "value": "{{ record.low | number }}"
+        },
+        "close": {
+          "type": "number",
+          "value": "{{ record.close | number }}"
+        },
+        "vwap": {
+          "type": "number",
+          "value": "{{ record.vwap | number }}"
+        },
+        "volume": {
+          "type": "number",
+          "value": "{{ record.volume | number }}"
+        },
+        "trades": {
+          "type": "integer",
+          "from": "count"
+        }
+      }
+    }
+  ]
+}
