@@ -1,0 +1,292 @@
+{
+  "inlet": 1,
+  "type": "source-bitmart",
+  "displayName": "BitMart",
+  "description": "Reads BitMart's spot symbols, currencies and tickers, and the recent trades and daily candles of chosen symbols, from its public API.",
+  "icon": {
+    "badge": "BM",
+    "color": "#20C3A0"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-bitmart",
+  "spec": {
+    "type": "object",
+    "title": "BitMart",
+    "required": [],
+    "properties": {
+      "symbols": {
+        "type": "string",
+        "title": "Symbols",
+        "default": "BTC_USDT,ETH_USDT",
+        "description": "Spot symbols, separated by commas, such as BTC_USDT, to read trades and candles of. Empty leaves those streams out.",
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "The first day of daily candles to read. Empty starts 30 days ago.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "symbols": "{{ (config.symbols or '') | replace(' ', '') | upper | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.symbols | join(',') | matches('[^A-Z0-9_,]') }}",
+      "message": "Symbols are names such as BTC_USDT, separated by commas."
+    }
+  ],
+  "requester": {
+    "base": "https://api-cloud.bitmart.com",
+    "error": [
+      "{{ if(response.code != 1000, response.message) }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/spot/v1/symbols/details"
+    },
+    "success": "Connected to BitMart ({{ response.data.symbols | length }} symbols)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "records": "data"
+  },
+  "streams": [
+    {
+      "name": "symbols",
+      "primaryKey": "symbol",
+      "request": {
+        "path": "/spot/v1/symbols/details"
+      },
+      "records": "data.symbols",
+      "columns": {
+        "symbol": "string",
+        "symbol_id": {
+          "type": "integer",
+          "from": "symbolId"
+        },
+        "base_currency": {
+          "type": "string",
+          "from": "baseCurrency"
+        },
+        "quote_currency": {
+          "type": "string",
+          "from": "quoteCurrency"
+        },
+        "quote_increment": {
+          "type": "number",
+          "from": "quoteIncrement"
+        },
+        "base_min_size": {
+          "type": "number",
+          "from": "baseMinSize"
+        },
+        "price_min_precision": {
+          "type": "integer",
+          "from": "priceMinPrecision"
+        },
+        "price_max_precision": {
+          "type": "integer",
+          "from": "priceMaxPrecision"
+        },
+        "min_buy_amount": {
+          "type": "number",
+          "from": "minBuyAmount"
+        },
+        "min_sell_amount": {
+          "type": "number",
+          "from": "minSellAmount"
+        },
+        "trade_status": {
+          "type": "string",
+          "from": "tradeStatus"
+        },
+        "expiration": "string"
+      }
+    },
+    {
+      "name": "currencies",
+      "primaryKey": "currency",
+      "request": {
+        "path": "/spot/v1/currencies"
+      },
+      "records": "data.currencies",
+      "columns": {
+        "currency": "string",
+        "name": "string",
+        "network": "string",
+        "contract_address": {
+          "type": "string",
+          "from": "contractAddress"
+        },
+        "withdraw_enabled": {
+          "type": "boolean",
+          "from": "withdrawEnabled"
+        },
+        "deposit_enabled": {
+          "type": "boolean",
+          "from": "depositEnabled"
+        },
+        "withdraw_minsize": {
+          "type": "number",
+          "from": "withdrawMinsize"
+        },
+        "withdraw_minfee": {
+          "type": "number",
+          "from": "withdrawMinfee"
+        }
+      }
+    },
+    {
+      "name": "tickers",
+      "primaryKey": [
+        "symbol",
+        "ts"
+      ],
+      "request": {
+        "path": "/spot/quotation/v3/tickers"
+      },
+      "records": {
+        "hook": "tickers"
+      },
+      "columns": {
+        "symbol": "string",
+        "last": "number",
+        "v_24h": "number",
+        "qv_24h": "number",
+        "open_24h": "number",
+        "high_24h": "number",
+        "low_24h": "number",
+        "fluctuation": "number",
+        "bid_px": "number",
+        "bid_sz": "number",
+        "ask_px": "number",
+        "ask_sz": "number",
+        "ts": {
+          "type": "timestamp",
+          "from": "ts",
+          "description": "When the ticker was made"
+        }
+      }
+    },
+    {
+      "name": "trades",
+      "primaryKey": [
+        "symbol",
+        "ts",
+        "price",
+        "size",
+        "side"
+      ],
+      "enabled": "{{ vars.symbols | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.symbols }}"
+      },
+      "request": {
+        "path": "/spot/quotation/v3/trades",
+        "query": {
+          "symbol": "{{ slice.value }}",
+          "limit": 50
+        }
+      },
+      "records": {
+        "hook": "trades"
+      },
+      "incremental": {
+        "cursor": "ts",
+        "start": "{{ null }}",
+        "filter": true
+      },
+      "columns": {
+        "symbol": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "ts": {
+          "type": "timestamp",
+          "from": "ts",
+          "description": "When the trade was made"
+        },
+        "price": "number",
+        "size": "number",
+        "side": {
+          "type": "string",
+          "from": "side",
+          "description": "buy or sell (the taker side)"
+        }
+      }
+    },
+    {
+      "name": "candles",
+      "primaryKey": [
+        "symbol",
+        "time"
+      ],
+      "enabled": "{{ vars.symbols | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.symbols }}"
+      },
+      "request": {
+        "path": "/spot/quotation/v3/lite-klines",
+        "query": {
+          "symbol": "{{ slice.value }}",
+          "step": 1440,
+          "after": "{{ start | unix }}",
+          "limit": 200
+        }
+      },
+      "records": {
+        "hook": "klines"
+      },
+      "incremental": {
+        "cursor": "time",
+        "start": "{{ config.start_date or (now | minus('30d') | date) }}",
+        "filter": true
+      },
+      "columns": {
+        "symbol": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "time": {
+          "type": "timestamp",
+          "from": "t",
+          "description": "The start of the day"
+        },
+        "open": {
+          "type": "number",
+          "from": "o"
+        },
+        "high": {
+          "type": "number",
+          "from": "h"
+        },
+        "low": {
+          "type": "number",
+          "from": "l"
+        },
+        "close": {
+          "type": "number",
+          "from": "c"
+        },
+        "volume": {
+          "type": "number",
+          "from": "v",
+          "description": "Volume in the base currency"
+        },
+        "quote_volume": {
+          "type": "number",
+          "from": "qv",
+          "description": "Volume in the quote currency"
+        }
+      }
+    }
+  ]
+}
