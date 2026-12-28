@@ -1,0 +1,243 @@
+{
+  "inlet": 1,
+  "type": "source-textlocal",
+  "displayName": "Textlocal",
+  "description": "Reads the sent messages, inboxes and their messages, contact groups, contacts and templates of a Textlocal account.",
+  "icon": {
+    "badge": "TL",
+    "color": "#e4006d"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-textlocal",
+  "spec": {
+    "type": "object",
+    "title": "Textlocal",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "An API key from Settings > API Keys in Textlocal.",
+        "secret": true,
+        "order": 0
+      },
+      "region": {
+        "type": "string",
+        "title": "Region",
+        "enum": [
+          "uk",
+          "india"
+        ],
+        "default": "uk",
+        "description": "uk for api.txtlocal.com, india for api.textlocal.in.",
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date-time",
+        "description": "Sent messages before this time are not read. Empty reads the whole history.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "host": "{{ if(config.region == 'india', 'api.textlocal.in', 'api.txtlocal.com') }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Fill in a Textlocal API key."
+    }
+  ],
+  "requester": {
+    "base": "https://{{ vars.host }}",
+    "auth": {
+      "type": "query",
+      "name": "apikey",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.errors[0].message }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/get_groups/"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Textlocal refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "fail": [
+      {
+        "when": "{{ response.status == 'failure' }}",
+        "message": "Textlocal refused the API key ({{ response.errors[0].message ?? 'failure' }})."
+      }
+    ],
+    "success": "Connected to Textlocal."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "messages",
+      "records": "messages",
+      "request": {
+        "path": "/get_history_api/",
+        "query": {
+          "start": "{{ page.offset }}",
+          "limit": 1000,
+          "min_time": "{{ if(start, start | unix) }}",
+          "sort_order": "asc"
+        }
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 1000
+      },
+      "incremental": {
+        "cursor": "datetime",
+        "start": "{{ config.start_date }}",
+        "sorted": true
+      },
+      "columns": {
+        "id": "string",
+        "number": "string",
+        "content": "string",
+        "datetime": {
+          "type": "timestamp",
+          "value": "{{ if(record.datetime, concat(record.datetime | replace(' ', 'T'), 'Z')) }}",
+          "description": "Textlocal gives it without a time zone (UK time); kept as if it were UTC"
+        },
+        "status": "string",
+        "sender": "string",
+        "batch_id": "string"
+      }
+    },
+    {
+      "name": "groups",
+      "records": "groups",
+      "request": {
+        "path": "/get_groups/"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "size": "integer"
+      }
+    },
+    {
+      "name": "contacts",
+      "records": "contacts",
+      "primaryKey": [
+        "group_id",
+        "number"
+      ],
+      "request": {
+        "path": "/get_contacts/",
+        "query": {
+          "group_id": "{{ slice.parent.id }}",
+          "start": "{{ page.offset }}",
+          "limit": 1000
+        }
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 1000
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "groups"
+      },
+      "columns": {
+        "group_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "number": "string",
+        "first_name": "string",
+        "last_name": "string",
+        "custom1": "string",
+        "custom2": "string",
+        "custom3": "string"
+      }
+    },
+    {
+      "name": "inboxes",
+      "records": "inboxes",
+      "request": {
+        "path": "/get_inboxes/"
+      },
+      "columns": {
+        "id": "string",
+        "number": "string",
+        "keyword": "string",
+        "num_messages": "integer",
+        "num_new": "integer"
+      }
+    },
+    {
+      "name": "inbox_messages",
+      "records": "messages",
+      "request": {
+        "path": "/get_messages/",
+        "query": {
+          "inbox_id": "{{ slice.parent.id }}",
+          "start": "{{ page.offset }}",
+          "limit": 1000
+        }
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 1000
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "inboxes"
+      },
+      "columns": {
+        "id": "string",
+        "inbox_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "number": "string",
+        "message": "string",
+        "date": {
+          "type": "timestamp",
+          "value": "{{ if(record.date, concat(record.date | replace(' ', 'T'), 'Z')) }}",
+          "description": "Textlocal gives it without a time zone (UK time); kept as if it were UTC"
+        },
+        "is_new": {
+          "type": "boolean",
+          "from": "isNew"
+        }
+      }
+    },
+    {
+      "name": "templates",
+      "records": "templates",
+      "request": {
+        "path": "/get_templates/"
+      },
+      "columns": {
+        "id": "string",
+        "title": "string",
+        "body": "string"
+      }
+    }
+  ]
+}
