@@ -1,0 +1,249 @@
+{
+  "inlet": 1,
+  "type": "source-who-gho",
+  "displayName": "WHO Global Health Observatory",
+  "description": "Reads the World Health Organization's health statistics (indicator values by country, year, sex and other dimensions), the list of indicators and the countries from the Global Health Observatory OData API.",
+  "icon": {
+    "badge": "WHO",
+    "color": "#0093d5"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-who-gho",
+  "spec": {
+    "type": "object",
+    "title": "WHO Global Health Observatory",
+    "properties": {
+      "indicators": {
+        "type": "string",
+        "title": "Indicators",
+        "description": "Indicator codes to read values for, separated by commas, like WHOSIS_000001 (life expectancy at birth) or NCD_BMI_30A. The indicators stream lists every code.",
+        "default": "WHOSIS_000001",
+        "order": 0
+      },
+      "countries": {
+        "type": "string",
+        "title": "Countries",
+        "description": "Only these countries: three-letter ISO codes separated by commas, like MKD,ALB. Empty reads every country and region.",
+        "order": 1
+      },
+      "from_year": {
+        "type": "integer",
+        "title": "From year",
+        "description": "Only values from this year on. Empty reads every year.",
+        "order": 2
+      }
+    }
+  },
+  "assert": [
+    {
+      "when": "{{ not (config.indicators | default('WHOSIS_000001') | replace(' ', '') | matches('^[A-Za-z0-9_]+(,[A-Za-z0-9_]+)*$')) }}",
+      "message": "Write the indicators as GHO indicator codes separated by commas, like WHOSIS_000001."
+    },
+    {
+      "when": "{{ config.countries and not (config.countries | replace(' ', '') | matches('^[A-Za-z]{3}(,[A-Za-z]{3})*$')) }}",
+      "message": "Write the countries as three-letter codes separated by commas, like MKD,ALB."
+    }
+  ],
+  "requester": {
+    "base": "https://ghoapi.azureedge.net/api",
+    "error": [
+      "{{ response.error.message }}",
+      "{{ response.message }}",
+      "{{ response }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/{{ config.indicators | default('WHOSIS_000001') | replace(' ', '') | split(',') | first }}",
+      "query": {
+        "$filter": "{{ ghoFilter(config) }}",
+        "$top": 1
+      }
+    },
+    "errors": [
+      {
+        "status": 404,
+        "message": "The Global Health Observatory does not know one of the indicators ({{ error ?? \"not found\" }})."
+      }
+    ],
+    "success": "Connected to the Global Health Observatory."
+  },
+  "streams": [
+    {
+      "name": "observations",
+      "primaryKey": "id",
+      "records": "value",
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response['@odata.nextLink'] }}"
+      },
+      "slices": {
+        "type": "list",
+        "values": "{{ config.indicators | default('WHOSIS_000001') | replace(' ', '') | upper | split(',') | compact }}"
+      },
+      "request": {
+        "path": "/{{ slice.value }}",
+        "query": {
+          "$filter": "{{ ghoFilter(config) }}"
+        }
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "Id"
+        },
+        "indicator_code": {
+          "type": "string",
+          "from": "IndicatorCode"
+        },
+        "spatial_dim_type": {
+          "type": "string",
+          "from": "SpatialDimType"
+        },
+        "spatial_dim": {
+          "type": "string",
+          "from": "SpatialDim"
+        },
+        "parent_location_code": {
+          "type": "string",
+          "from": "ParentLocationCode"
+        },
+        "parent_location": {
+          "type": "string",
+          "from": "ParentLocation"
+        },
+        "time_dim_type": {
+          "type": "string",
+          "from": "TimeDimType"
+        },
+        "time_dim": {
+          "type": "integer",
+          "from": "TimeDim"
+        },
+        "dim1_type": {
+          "type": "string",
+          "from": "Dim1Type"
+        },
+        "dim1": {
+          "type": "string",
+          "from": "Dim1"
+        },
+        "dim2_type": {
+          "type": "string",
+          "from": "Dim2Type"
+        },
+        "dim2": {
+          "type": "string",
+          "from": "Dim2"
+        },
+        "dim3_type": {
+          "type": "string",
+          "from": "Dim3Type"
+        },
+        "dim3": {
+          "type": "string",
+          "from": "Dim3"
+        },
+        "data_source_dim_type": {
+          "type": "string",
+          "from": "DataSourceDimType"
+        },
+        "data_source_dim": {
+          "type": "string",
+          "from": "DataSourceDim"
+        },
+        "value": {
+          "type": "string",
+          "from": "Value"
+        },
+        "numeric_value": {
+          "type": "number",
+          "from": "NumericValue"
+        },
+        "low": {
+          "type": "number",
+          "from": "Low"
+        },
+        "high": {
+          "type": "number",
+          "from": "High"
+        },
+        "comments": {
+          "type": "string",
+          "from": "Comments"
+        },
+        "date": {
+          "type": "timestamp",
+          "from": "Date"
+        },
+        "time_dimension_begin": {
+          "type": "timestamp",
+          "from": "TimeDimensionBegin"
+        },
+        "time_dimension_end": {
+          "type": "timestamp",
+          "from": "TimeDimensionEnd"
+        }
+      }
+    },
+    {
+      "name": "indicators",
+      "primaryKey": "indicator_code",
+      "records": "value",
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response['@odata.nextLink'] }}"
+      },
+      "request": {
+        "path": "/Indicator"
+      },
+      "columns": {
+        "indicator_code": {
+          "type": "string",
+          "from": "IndicatorCode"
+        },
+        "indicator_name": {
+          "type": "string",
+          "from": "IndicatorName"
+        },
+        "language": {
+          "type": "string",
+          "from": "Language"
+        }
+      }
+    },
+    {
+      "name": "countries",
+      "primaryKey": "code",
+      "records": "value",
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response['@odata.nextLink'] }}"
+      },
+      "request": {
+        "path": "/DIMENSION/COUNTRY/DimensionValues"
+      },
+      "columns": {
+        "code": {
+          "type": "string",
+          "from": "Code"
+        },
+        "title": {
+          "type": "string",
+          "from": "Title"
+        },
+        "parent_dimension": {
+          "type": "string",
+          "from": "ParentDimension"
+        },
+        "parent_code": {
+          "type": "string",
+          "from": "ParentCode"
+        },
+        "parent_title": {
+          "type": "string",
+          "from": "ParentTitle"
+        }
+      }
+    }
+  ]
+}
