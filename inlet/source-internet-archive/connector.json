@@ -1,0 +1,182 @@
+{
+  "inlet": 1,
+  "type": "source-internet-archive",
+  "displayName": "Internet Archive",
+  "description": "Reads the items of an Internet Archive search, such as a collection, with their titles, creators, dates and download counts, and optionally each item's files, from the Internet Archive scrape and metadata APIs.",
+  "icon": {
+    "badge": "IA",
+    "color": "#2c2c2c"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-internet-archive",
+  "spec": {
+    "type": "object",
+    "title": "Internet Archive",
+    "required": [
+      "query"
+    ],
+    "properties": {
+      "query": {
+        "type": "string",
+        "title": "Search",
+        "description": "Which items to read, in the Archive's search syntax, like collection:nasa or creator:\"Sample Name\" AND mediatype:texts.",
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Added since",
+        "description": "Read items added to the Archive from this day on (YYYY-MM-DD). Empty reads every match.",
+        "order": 1
+      },
+      "lookback_days": {
+        "type": "integer",
+        "title": "Days read again",
+        "description": "Each sync reads items added this many days before the last one read again.",
+        "default": 2,
+        "order": 2
+      },
+      "include_files": {
+        "type": "boolean",
+        "title": "Read files",
+        "description": "Also read the list of files of every item (one more request per item).",
+        "default": false,
+        "order": 3
+      }
+    }
+  },
+  "assert": [
+    {
+      "when": "{{ not (config.query | default('') | trim) }}",
+      "message": "Fill in a search, like collection:nasa."
+    },
+    {
+      "when": "{{ config.start_date and not (config.start_date | trim | matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')) }}",
+      "message": "Write the added-since day as YYYY-MM-DD."
+    }
+  ],
+  "requester": {
+    "base": "https://archive.org",
+    "error": [
+      "{{ response.error }}",
+      "{{ response }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/services/search/v1/scrape",
+      "query": {
+        "q": "{{ config.query | trim }}",
+        "fields": "identifier",
+        "count": 100,
+        "total_only": true
+      }
+    },
+    "errors": [
+      {
+        "status": 400,
+        "message": "The Internet Archive did not take the search ({{ error ?? \"check its syntax\" }})."
+      }
+    ],
+    "success": "Connected to the Internet Archive; {{ response.total ?? 0 }} items match."
+  },
+  "streams": [
+    {
+      "name": "items",
+      "primaryKey": "identifier",
+      "records": "items",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.cursor }}"
+      },
+      "request": {
+        "path": "/services/search/v1/scrape",
+        "query": {
+          "q": "({{ config.query | trim }}){{ if(start, ' AND addeddate:[' + (start | date) + ' TO null]', '') }}",
+          "fields": "identifier,title,mediatype,collection,creator,subject,date,year,language,description,downloads,item_size,publicdate,addeddate",
+          "count": 1000,
+          "cursor": "{{ page.token }}"
+        }
+      },
+      "incremental": {
+        "cursor": "addeddate",
+        "start": "{{ config.start_date or null }}",
+        "lookback": "{{ config.lookback_days ?? 2 }}d",
+        "filter": true
+      },
+      "columns": {
+        "identifier": "string",
+        "title": {
+          "type": "string",
+          "value": "{{ iaOne(record.title) }}"
+        },
+        "mediatype": "string",
+        "date": {
+          "type": "string",
+          "value": "{{ iaOne(record.date) }}"
+        },
+        "year": {
+          "type": "integer",
+          "value": "{{ iaOne(record.year) | int }}"
+        },
+        "description": {
+          "type": "string",
+          "value": "{{ iaOne(record.description) }}"
+        },
+        "downloads": "integer",
+        "item_size": "integer",
+        "publicdate": "timestamp",
+        "addeddate": "timestamp",
+        "collection": {
+          "type": "json",
+          "value": "{{ iaList(record.collection) }}"
+        },
+        "creator": {
+          "type": "json",
+          "value": "{{ iaList(record.creator) }}"
+        },
+        "subject": {
+          "type": "json",
+          "value": "{{ iaList(record.subject) }}"
+        },
+        "language": {
+          "type": "json",
+          "value": "{{ iaList(record.language) }}"
+        }
+      }
+    },
+    {
+      "name": "item_files",
+      "primaryKey": [
+        "identifier",
+        "name"
+      ],
+      "records": "result",
+      "enabled": "{{ config.include_files == true }}",
+      "slices": {
+        "type": "parent",
+        "stream": "items"
+      },
+      "request": {
+        "path": "/metadata/{{ slice.parent.identifier | urlencode }}/files"
+      },
+      "columns": {
+        "identifier": {
+          "type": "string",
+          "value": "{{ slice.parent.identifier }}"
+        },
+        "name": "string",
+        "source": "string",
+        "format": "string",
+        "size": {
+          "type": "integer",
+          "value": "{{ record.size | int }}"
+        },
+        "md5": "string",
+        "sha1": "string",
+        "mtime": {
+          "type": "timestamp",
+          "value": "{{ record.mtime | int }}"
+        }
+      }
+    }
+  ]
+}

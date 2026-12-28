@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-noaa-cdo",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: NOAA Climate Data Online",
+  "description": "A NOAA Climate Data Online source for Rosetta Inlet: reads daily weather observations of chosen stations, the stations of an area and the datasets.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

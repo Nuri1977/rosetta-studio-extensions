@@ -1,0 +1,211 @@
+{
+  "inlet": 1,
+  "type": "source-coinpaprika",
+  "displayName": "CoinPaprika",
+  "description": "Reads crypto coins, their latest prices and market caps in US dollars, the global market and daily price candles of chosen coins from the CoinPaprika API.",
+  "icon": {
+    "badge": "CP",
+    "color": "#3a7bd5"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-coinpaprika",
+  "spec": {
+    "type": "object",
+    "title": "CoinPaprika",
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "A CoinPaprika API key for a paid plan; it uses api-pro.coinpaprika.com. Empty uses the free API.",
+        "secret": true,
+        "order": 0
+      },
+      "coin_ids": {
+        "type": "string",
+        "title": "Coins for candles",
+        "description": "CoinPaprika coin ids to read daily candles for, separated by commas, like btc-bitcoin,eth-ethereum (the id is the last part of the coin page address).",
+        "default": "btc-bitcoin,eth-ethereum",
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read daily candles from this day on (YYYY-MM-DD). Empty reads the last 360 days; the free plan only keeps about a year.",
+        "order": 2
+      },
+      "lookback_days": {
+        "type": "integer",
+        "title": "Days read again",
+        "description": "Each sync reads this many days before the last candle again, as the last day changes until it closes.",
+        "default": 2,
+        "order": 3
+      }
+    }
+  },
+  "assert": [
+    {
+      "when": "{{ config.coin_ids and not (config.coin_ids | replace(' ', '') | lower | matches('^[a-z0-9]+(-[a-z0-9.]+)+(,[a-z0-9]+(-[a-z0-9.]+)+)*$')) }}",
+      "message": "Write the coins as CoinPaprika coin ids separated by commas, like btc-bitcoin,eth-ethereum."
+    },
+    {
+      "when": "{{ config.start_date and not (config.start_date | trim | matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')) }}",
+      "message": "Write the start date as YYYY-MM-DD."
+    }
+  ],
+  "requester": {
+    "base": "{{ if(config.api_key, 'https://api-pro.coinpaprika.com/v1', 'https://api.coinpaprika.com/v1') }}",
+    "headers": {
+      "authorization": "{{ config.api_key or null }}"
+    },
+    "error": [
+      "{{ response.error }}",
+      "{{ response }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/global"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          402,
+          403
+        ],
+        "message": "CoinPaprika refused the API key ({{ error ?? \"check it\" }})."
+      }
+    ],
+    "success": "Connected to CoinPaprika; it tracks {{ response.cryptocurrencies_number ?? 0 }} coins."
+  },
+  "streams": [
+    {
+      "name": "coins",
+      "primaryKey": "id",
+      "records": "",
+      "request": {
+        "path": "/coins"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "symbol": "string",
+        "rank": "integer",
+        "is_new": "boolean",
+        "is_active": "boolean",
+        "type": "string"
+      }
+    },
+    {
+      "name": "tickers",
+      "primaryKey": "id",
+      "records": "",
+      "request": {
+        "path": "/tickers",
+        "query": {
+          "quotes": "USD"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "symbol": "string",
+        "rank": "integer",
+        "total_supply": "number",
+        "max_supply": "number",
+        "beta_value": "number",
+        "first_data_at": "timestamp",
+        "last_updated": "timestamp",
+        "price_usd": {
+          "type": "number",
+          "from": "quotes.USD.price"
+        },
+        "volume_24h_usd": {
+          "type": "number",
+          "from": "quotes.USD.volume_24h"
+        },
+        "market_cap_usd": {
+          "type": "number",
+          "from": "quotes.USD.market_cap"
+        },
+        "percent_change_24h": {
+          "type": "number",
+          "from": "quotes.USD.percent_change_24h"
+        },
+        "percent_change_7d": {
+          "type": "number",
+          "from": "quotes.USD.percent_change_7d"
+        },
+        "ath_price_usd": {
+          "type": "number",
+          "from": "quotes.USD.ath_price"
+        },
+        "ath_date": {
+          "type": "timestamp",
+          "from": "quotes.USD.ath_date"
+        }
+      }
+    },
+    {
+      "name": "global_market",
+      "primaryKey": "last_updated",
+      "records": "",
+      "request": {
+        "path": "/global"
+      },
+      "columns": {
+        "market_cap_usd": "number",
+        "volume_24h_usd": "number",
+        "bitcoin_dominance_percentage": "number",
+        "cryptocurrencies_number": "integer",
+        "market_cap_ath_value": "number",
+        "market_cap_ath_date": "timestamp",
+        "last_updated": {
+          "type": "timestamp",
+          "from": "last_updated"
+        }
+      }
+    },
+    {
+      "name": "coin_ohlcv_daily",
+      "primaryKey": [
+        "coin_id",
+        "time_open"
+      ],
+      "records": "",
+      "slices": {
+        "type": "list",
+        "values": "{{ (config.coin_ids ?? 'btc-bitcoin,eth-ethereum') | replace(' ', '') | lower | split(',') | compact }}"
+      },
+      "request": {
+        "path": "/coins/{{ slice.value }}/ohlcv/historical",
+        "query": {
+          "start": "{{ start | date }}",
+          "end": "{{ now | date }}",
+          "quote": "usd",
+          "interval": "1d",
+          "limit": 366
+        }
+      },
+      "incremental": {
+        "cursor": "time_open",
+        "start": "{{ config.start_date or (now | minus('360d') | date) }}",
+        "lookback": "{{ config.lookback_days ?? 2 }}d",
+        "filter": true
+      },
+      "columns": {
+        "coin_id": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "time_open": "timestamp",
+        "time_close": "timestamp",
+        "open": "number",
+        "high": "number",
+        "low": "number",
+        "close": "number",
+        "volume": "number",
+        "market_cap": "number"
+      }
+    }
+  ]
+}

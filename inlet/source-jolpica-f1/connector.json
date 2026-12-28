@@ -1,0 +1,336 @@
+{
+  "inlet": 1,
+  "type": "source-jolpica-f1",
+  "displayName": "Jolpica F1",
+  "description": "Reads Formula One seasons, circuits, drivers, constructors, races and race results from the Jolpica F1 API, the community successor of the Ergast API.",
+  "icon": {
+    "badge": "F1",
+    "color": "#c8102e"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-jolpica-f1",
+  "spec": {
+    "type": "object",
+    "title": "Jolpica F1",
+    "properties": {
+      "from_season": {
+        "type": "integer",
+        "title": "From season",
+        "description": "Read races and results from this season on (the data starts in 1950). Every sync reads these seasons again, so an early season means many requests.",
+        "default": 2020,
+        "order": 0
+      },
+      "base_url": {
+        "type": "string",
+        "title": "API address",
+        "description": "For a mirror of the API, its address up to /ergast/f1. Empty uses api.jolpi.ca.",
+        "order": 1
+      }
+    }
+  },
+  "assert": [
+    {
+      "when": "{{ config.from_season and (config.from_season < 1950 or config.from_season > (now | date | before('-') | int) + 1) }}",
+      "message": "Formula One seasons start in 1950; pick a season from 1950 to next year."
+    }
+  ],
+  "requester": {
+    "base": "{{ config.base_url | default('https://api.jolpi.ca/ergast/f1') | replace(' ', '') }}",
+    "error": [
+      "{{ response.detail }}",
+      "{{ response.message }}",
+      "{{ response }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/seasons.json",
+      "query": {
+        "limit": 1
+      }
+    },
+    "success": "Connected to Jolpica F1; it has {{ response.MRData.total ?? 0 }} seasons."
+  },
+  "streams": [
+    {
+      "name": "seasons",
+      "primaryKey": "season",
+      "records": "MRData.SeasonTable.Seasons",
+      "paginate": {
+        "type": "page_number",
+        "startAt": 0,
+        "size": 100,
+        "stop": "{{ (response.MRData.offset | int) + (response.MRData.limit | int) >= (response.MRData.total | int) }}"
+      },
+      "request": {
+        "path": "/seasons.json",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.number * 100 }}"
+        }
+      },
+      "columns": {
+        "season": {
+          "type": "integer",
+          "value": "{{ record.season | int }}"
+        },
+        "url": "string"
+      }
+    },
+    {
+      "name": "circuits",
+      "primaryKey": "circuit_id",
+      "records": "MRData.CircuitTable.Circuits",
+      "paginate": {
+        "type": "page_number",
+        "startAt": 0,
+        "size": 100,
+        "stop": "{{ (response.MRData.offset | int) + (response.MRData.limit | int) >= (response.MRData.total | int) }}"
+      },
+      "request": {
+        "path": "/circuits.json",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.number * 100 }}"
+        }
+      },
+      "columns": {
+        "circuit_id": {
+          "type": "string",
+          "from": "circuitId"
+        },
+        "circuit_name": {
+          "type": "string",
+          "from": "circuitName"
+        },
+        "locality": {
+          "type": "string",
+          "from": "Location.locality"
+        },
+        "country": {
+          "type": "string",
+          "from": "Location.country"
+        },
+        "lat": {
+          "type": "number",
+          "from": "Location.lat"
+        },
+        "lng": {
+          "type": "number",
+          "from": "Location.long"
+        },
+        "url": "string"
+      }
+    },
+    {
+      "name": "drivers",
+      "primaryKey": "driver_id",
+      "records": "MRData.DriverTable.Drivers",
+      "paginate": {
+        "type": "page_number",
+        "startAt": 0,
+        "size": 100,
+        "stop": "{{ (response.MRData.offset | int) + (response.MRData.limit | int) >= (response.MRData.total | int) }}"
+      },
+      "request": {
+        "path": "/drivers.json",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.number * 100 }}"
+        }
+      },
+      "columns": {
+        "driver_id": {
+          "type": "string",
+          "from": "driverId"
+        },
+        "permanent_number": {
+          "type": "string",
+          "from": "permanentNumber"
+        },
+        "code": "string",
+        "given_name": {
+          "type": "string",
+          "from": "givenName"
+        },
+        "family_name": {
+          "type": "string",
+          "from": "familyName"
+        },
+        "date_of_birth": {
+          "type": "date",
+          "from": "dateOfBirth"
+        },
+        "nationality": "string",
+        "url": "string"
+      }
+    },
+    {
+      "name": "constructors",
+      "primaryKey": "constructor_id",
+      "records": "MRData.ConstructorTable.Constructors",
+      "paginate": {
+        "type": "page_number",
+        "startAt": 0,
+        "size": 100,
+        "stop": "{{ (response.MRData.offset | int) + (response.MRData.limit | int) >= (response.MRData.total | int) }}"
+      },
+      "request": {
+        "path": "/constructors.json",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.number * 100 }}"
+        }
+      },
+      "columns": {
+        "constructor_id": {
+          "type": "string",
+          "from": "constructorId"
+        },
+        "name": "string",
+        "nationality": "string",
+        "url": "string"
+      }
+    },
+    {
+      "name": "races",
+      "primaryKey": [
+        "season",
+        "round"
+      ],
+      "records": "MRData.RaceTable.Races",
+      "paginate": {
+        "type": "page_number",
+        "startAt": 0,
+        "size": 100,
+        "stop": "{{ (response.MRData.offset | int) + (response.MRData.limit | int) >= (response.MRData.total | int) }}"
+      },
+      "request": {
+        "path": "/{{ slice.parent.season }}/races.json",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.number * 100 }}"
+        }
+      },
+      "columns": {
+        "season": {
+          "type": "integer",
+          "value": "{{ record.season | int }}"
+        },
+        "round": {
+          "type": "integer",
+          "value": "{{ record.round | int }}"
+        },
+        "race_name": {
+          "type": "string",
+          "from": "raceName"
+        },
+        "circuit_id": {
+          "type": "string",
+          "from": "Circuit.circuitId"
+        },
+        "date": "date",
+        "time": "string",
+        "url": "string",
+        "sprint_date": {
+          "type": "date",
+          "from": "Sprint.date"
+        },
+        "qualifying_date": {
+          "type": "date",
+          "from": "Qualifying.date"
+        }
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "seasons",
+        "where": "{{ record.season >= (config.from_season ?? 2020) }}"
+      }
+    },
+    {
+      "name": "race_results",
+      "primaryKey": [
+        "season",
+        "round",
+        "driver_id"
+      ],
+      "records": {
+        "path": "MRData.RaceTable.Races",
+        "each": "Results"
+      },
+      "paginate": {
+        "type": "page_number",
+        "startAt": 0,
+        "size": 100,
+        "stop": "{{ (response.MRData.offset | int) + (response.MRData.limit | int) >= (response.MRData.total | int) }}"
+      },
+      "request": {
+        "path": "/{{ slice.parent.season }}/results.json",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.number * 100 }}"
+        }
+      },
+      "columns": {
+        "season": {
+          "type": "integer",
+          "value": "{{ parent.season | int }}"
+        },
+        "round": {
+          "type": "integer",
+          "value": "{{ parent.round | int }}"
+        },
+        "driver_id": {
+          "type": "string",
+          "from": "Driver.driverId"
+        },
+        "constructor_id": {
+          "type": "string",
+          "from": "Constructor.constructorId"
+        },
+        "number": "string",
+        "position": {
+          "type": "integer",
+          "value": "{{ record.position | int }}"
+        },
+        "position_text": {
+          "type": "string",
+          "from": "positionText"
+        },
+        "points": {
+          "type": "number",
+          "value": "{{ record.points | number }}"
+        },
+        "grid": {
+          "type": "integer",
+          "value": "{{ record.grid | int }}"
+        },
+        "laps": {
+          "type": "integer",
+          "value": "{{ record.laps | int }}"
+        },
+        "status": "string",
+        "time_millis": {
+          "type": "integer",
+          "value": "{{ record.Time.millis | int }}"
+        },
+        "time": {
+          "type": "string",
+          "from": "Time.time"
+        },
+        "fastest_lap_rank": {
+          "type": "integer",
+          "value": "{{ record.FastestLap.rank | int }}"
+        },
+        "fastest_lap_time": {
+          "type": "string",
+          "from": "FastestLap.Time.time"
+        }
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "seasons",
+        "where": "{{ record.season >= (config.from_season ?? 2020) }}"
+      }
+    }
+  ]
+}

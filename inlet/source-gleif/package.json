@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-gleif",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: GLEIF",
+  "description": "A GLEIF source for Rosetta Inlet: reads Legal Entity Identifier (LEI) records of chosen countries, LEI issuers and entity legal forms.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-who-gho",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: WHO Global Health Observatory",
+  "description": "A WHO Global Health Observatory source for Rosetta Inlet: reads health indicator values by country, year and other dimensions, the list of indicators and the countries.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

@@ -1,0 +1,228 @@
+{
+  "inlet": 1,
+  "type": "source-noaa-cdo",
+  "displayName": "NOAA Climate Data Online",
+  "description": "Reads daily weather observations (temperatures, rain, snow and more) of chosen weather stations, the stations of an area and the datasets from NOAA Climate Data Online (CDO) web services v2.",
+  "icon": {
+    "badge": "CDO",
+    "color": "#005a9c"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-noaa-cdo",
+  "spec": {
+    "type": "object",
+    "title": "NOAA Climate Data Online",
+    "required": [
+      "token",
+      "station_ids"
+    ],
+    "properties": {
+      "token": {
+        "type": "string",
+        "title": "Token",
+        "description": "Your CDO web services token; NOAA mails one to you when you ask for it on the CDO token page.",
+        "secret": true,
+        "order": 0
+      },
+      "station_ids": {
+        "type": "string",
+        "title": "Stations",
+        "description": "GHCN daily stations to read, separated by commas, like GHCND:USW00094728 (New York Central Park). The stations stream lists them for an area.",
+        "order": 1
+      },
+      "datatypes": {
+        "type": "string",
+        "title": "Data types",
+        "description": "Which values to read, separated by commas, like TMAX,TMIN,PRCP,SNOW. Empty reads every value the stations have.",
+        "default": "TMAX,TMIN,PRCP",
+        "order": 2
+      },
+      "units": {
+        "type": "string",
+        "title": "Units",
+        "description": "Metric (degrees Celsius, millimetres) or standard (degrees Fahrenheit, inches).",
+        "enum": [
+          "metric",
+          "standard"
+        ],
+        "default": "metric",
+        "order": 3
+      },
+      "location_id": {
+        "type": "string",
+        "title": "Area for stations",
+        "description": "Also list the GHCN daily stations of this area, like FIPS:MK (a country) or FIPS:36 (New York State). Empty leaves the stations stream out.",
+        "order": 4
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read observations from this day on (YYYY-MM-DD). Empty reads the last year.",
+        "order": 5
+      },
+      "lookback_days": {
+        "type": "integer",
+        "title": "Days read again",
+        "description": "Each sync reads this many days before the last observation again, as stations report late.",
+        "default": 7,
+        "order": 6
+      }
+    }
+  },
+  "assert": [
+    {
+      "when": "{{ not (config.station_ids | default('') | replace(' ', '') | upper | matches('^GHCND:[A-Z0-9]{11}(,GHCND:[A-Z0-9]{11})*$')) }}",
+      "message": "Write the stations as GHCN daily station ids separated by commas, like GHCND:USW00094728."
+    },
+    {
+      "when": "{{ config.start_date and not (config.start_date | trim | matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')) }}",
+      "message": "Write the start date as YYYY-MM-DD."
+    }
+  ],
+  "requester": {
+    "base": "https://www.ncei.noaa.gov/cdo-web/api/v2",
+    "auth": {
+      "type": "header",
+      "name": "token",
+      "value": "{{ config.token | trim }}"
+    },
+    "retry": {
+      "when": "{{ status == 503 or (response.message ?? '') | matches('[Rr]ate') }}",
+      "max": 5
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/stations",
+      "query": {
+        "datasetid": "GHCND",
+        "stationid": "{{ config.station_ids | default('') | replace(' ', '') | upper | split(',') | compact }}",
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          400,
+          401,
+          403
+        ],
+        "message": "NOAA refused the request ({{ error ?? \"check the token\" }})."
+      }
+    ],
+    "success": "Connected to NOAA Climate Data Online."
+  },
+  "streams": [
+    {
+      "name": "daily_observations",
+      "primaryKey": [
+        "station",
+        "date",
+        "datatype"
+      ],
+      "records": "results",
+      "paginate": {
+        "type": "page_number",
+        "startAt": 0,
+        "size": 1000,
+        "stop": "{{ (response.metadata.resultset.offset ?? 0) + (response.metadata.resultset.limit ?? 0) > (response.metadata.resultset.count ?? 0) }}"
+      },
+      "request": {
+        "path": "/data",
+        "query": {
+          "datasetid": "GHCND",
+          "stationid": "{{ config.station_ids | default('') | replace(' ', '') | upper | split(',') | compact }}",
+          "datatypeid": "{{ config.datatypes | default('') | replace(' ', '') | upper | split(',') | compact or null }}",
+          "units": "{{ config.units | default('metric') }}",
+          "startdate": "{{ slice.start | date }}",
+          "enddate": "{{ slice.end | minus('1d') | date }}",
+          "limit": 1000,
+          "offset": "{{ page.number * 1000 + 1 }}"
+        }
+      },
+      "slices": {
+        "type": "time_windows",
+        "from": "{{ start }}",
+        "to": "{{ now | plus('1d') | date }}",
+        "step": "360d"
+      },
+      "incremental": {
+        "cursor": "date",
+        "start": "{{ config.start_date or (now | minus('365d') | date) }}",
+        "lookback": "{{ config.lookback_days ?? 7 }}d",
+        "filter": true
+      },
+      "columns": {
+        "station": "string",
+        "date": "date",
+        "datatype": "string",
+        "value": "number",
+        "attributes": "string"
+      }
+    },
+    {
+      "name": "stations",
+      "primaryKey": "id",
+      "records": "results",
+      "paginate": {
+        "type": "page_number",
+        "startAt": 0,
+        "size": 1000,
+        "stop": "{{ (response.metadata.resultset.offset ?? 0) + (response.metadata.resultset.limit ?? 0) > (response.metadata.resultset.count ?? 0) }}"
+      },
+      "enabled": "{{ config.location_id != null and config.location_id != \"\" }}",
+      "request": {
+        "path": "/stations",
+        "query": {
+          "datasetid": "GHCND",
+          "locationid": "{{ config.location_id | trim | upper }}",
+          "limit": 1000,
+          "offset": "{{ page.number * 1000 + 1 }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "latitude": "number",
+        "longitude": "number",
+        "elevation": "number",
+        "elevation_unit": {
+          "type": "string",
+          "from": "elevationUnit"
+        },
+        "mindate": "date",
+        "maxdate": "date",
+        "datacoverage": "number"
+      }
+    },
+    {
+      "name": "datasets",
+      "primaryKey": "id",
+      "records": "results",
+      "paginate": {
+        "type": "page_number",
+        "startAt": 0,
+        "size": 1000,
+        "stop": "{{ (response.metadata.resultset.offset ?? 0) + (response.metadata.resultset.limit ?? 0) > (response.metadata.resultset.count ?? 0) }}"
+      },
+      "request": {
+        "path": "/datasets",
+        "query": {
+          "limit": 1000,
+          "offset": "{{ page.number * 1000 + 1 }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "uid": "string",
+        "name": "string",
+        "mindate": "date",
+        "maxdate": "date",
+        "datacoverage": "number"
+      }
+    }
+  ]
+}

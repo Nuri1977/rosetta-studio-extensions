@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-internet-archive",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Internet Archive",
+  "description": "An Internet Archive source for Rosetta Inlet: reads the items of a search or collection, with titles, creators, dates and download counts, and optionally each item's files.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
