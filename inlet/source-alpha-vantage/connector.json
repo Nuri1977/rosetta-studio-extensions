@@ -1,0 +1,349 @@
+{
+  "inlet": 1,
+  "type": "source-alpha-vantage",
+  "displayName": "Alpha Vantage",
+  "description": "Reads daily stock prices, company overviews, earnings and dividends for chosen symbols from the Alpha Vantage API.",
+  "icon": {
+    "badge": "AV",
+    "color": "#1f6feb"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-alpha-vantage",
+  "spec": {
+    "type": "object",
+    "title": "Alpha Vantage",
+    "required": [
+      "api_key",
+      "symbols"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "An Alpha Vantage API key (alphavantage.co/support/#api-key). Sent as the apikey parameter.",
+        "secret": true,
+        "order": 0
+      },
+      "symbols": {
+        "type": "string",
+        "title": "Symbols",
+        "description": "Stock symbols, separated by commas, like IBM,MSFT.",
+        "order": 1
+      },
+      "outputsize": {
+        "type": "string",
+        "title": "Price history",
+        "description": "compact reads the last 100 trading days; full reads the whole history (a premium feature for daily prices).",
+        "default": "compact",
+        "enum": [
+          "compact",
+          "full"
+        ],
+        "order": 2
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Keep daily prices from this day on (YYYY-MM-DD). Empty keeps all that are read.",
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "symbols": "{{ (config.symbols ?? '') | replace(' ', '') | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Fill in the API key (alphavantage.co/support/#api-key)."
+    },
+    {
+      "when": "{{ not (vars.symbols | length) }}",
+      "message": "Fill in at least one symbol, like IBM."
+    }
+  ],
+  "requester": {
+    "base": "https://www.alphavantage.co",
+    "auth": {
+      "type": "query",
+      "name": "apikey",
+      "value": "{{ vars.key }}"
+    },
+    "retry": {
+      "when": "{{ response.Note }}",
+      "max": 3
+    }
+  },
+  "check": {
+    "request": {
+      "path": "/query",
+      "query": {
+        "function": "GLOBAL_QUOTE",
+        "symbol": "{{ vars.symbols | first | upper }}"
+      }
+    },
+    "fail": [
+      {
+        "when": "{{ response['Error Message'] or response.Information }}",
+        "message": "Alpha Vantage refused the request ({{ response['Error Message'] ?? response.Information }})."
+      }
+    ],
+    "success": "Connected to Alpha Vantage; {{ vars.symbols | first | upper }} last traded at {{ response['Global Quote']['05. price'] ?? 'an unknown price' }}."
+  },
+  "streams": [
+    {
+      "name": "daily_prices",
+      "primaryKey": [
+        "symbol",
+        "date"
+      ],
+      "records": {
+        "hook": "series"
+      },
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.symbols }}"
+      },
+      "request": {
+        "path": "/query",
+        "query": {
+          "function": "TIME_SERIES_DAILY",
+          "symbol": "{{ slice.value | trim | upper }}",
+          "outputsize": "{{ config.outputsize or 'compact' }}"
+        }
+      },
+      "columns": {
+        "symbol": {
+          "type": "string",
+          "value": "{{ slice.value | trim | upper }}"
+        },
+        "date": "date",
+        "open": "number",
+        "high": "number",
+        "low": "number",
+        "close": "number",
+        "volume": "integer"
+      },
+      "incremental": {
+        "cursor": "date",
+        "start": "{{ config.start_date or '1990-01-01' }}",
+        "filter": true
+      }
+    },
+    {
+      "name": "company_overview",
+      "primaryKey": "symbol",
+      "records": {
+        "hook": "overview"
+      },
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.symbols }}"
+      },
+      "request": {
+        "path": "/query",
+        "query": {
+          "function": "OVERVIEW",
+          "symbol": "{{ slice.value | trim | upper }}"
+        }
+      },
+      "columns": {
+        "symbol": {
+          "type": "string",
+          "from": "Symbol"
+        },
+        "name": {
+          "type": "string",
+          "from": "Name"
+        },
+        "asset_type": {
+          "type": "string",
+          "from": "AssetType"
+        },
+        "exchange": {
+          "type": "string",
+          "from": "Exchange"
+        },
+        "currency": {
+          "type": "string",
+          "from": "Currency"
+        },
+        "country": {
+          "type": "string",
+          "from": "Country"
+        },
+        "sector": {
+          "type": "string",
+          "from": "Sector"
+        },
+        "industry": {
+          "type": "string",
+          "from": "Industry"
+        },
+        "fiscal_year_end": {
+          "type": "string",
+          "from": "FiscalYearEnd"
+        },
+        "latest_quarter": {
+          "type": "date",
+          "from": "LatestQuarter"
+        },
+        "market_capitalization": {
+          "type": "integer",
+          "from": "MarketCapitalization"
+        },
+        "pe_ratio": {
+          "type": "number",
+          "from": "PERatio"
+        },
+        "eps": {
+          "type": "number",
+          "from": "EPS"
+        },
+        "dividend_yield": {
+          "type": "number",
+          "from": "DividendYield"
+        },
+        "beta": {
+          "type": "number",
+          "from": "Beta"
+        },
+        "week_52_high": {
+          "type": "number",
+          "from": "52WeekHigh"
+        },
+        "week_52_low": {
+          "type": "number",
+          "from": "52WeekLow"
+        },
+        "shares_outstanding": {
+          "type": "integer",
+          "from": "SharesOutstanding"
+        },
+        "description": {
+          "type": "string",
+          "from": "Description"
+        }
+      }
+    },
+    {
+      "name": "quarterly_earnings",
+      "primaryKey": [
+        "symbol",
+        "fiscal_date_ending"
+      ],
+      "records": {
+        "hook": "quarterlyEarnings"
+      },
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.symbols }}"
+      },
+      "request": {
+        "path": "/query",
+        "query": {
+          "function": "EARNINGS",
+          "symbol": "{{ slice.value | trim | upper }}"
+        }
+      },
+      "columns": {
+        "symbol": {
+          "type": "string",
+          "value": "{{ slice.value | trim | upper }}"
+        },
+        "fiscal_date_ending": {
+          "type": "date",
+          "from": "fiscalDateEnding"
+        },
+        "reported_date": {
+          "type": "date",
+          "from": "reportedDate"
+        },
+        "reported_eps": {
+          "type": "number",
+          "from": "reportedEPS"
+        },
+        "estimated_eps": {
+          "type": "number",
+          "from": "estimatedEPS"
+        },
+        "surprise": "number",
+        "surprise_percentage": {
+          "type": "number",
+          "from": "surprisePercentage"
+        },
+        "report_time": {
+          "type": "string",
+          "from": "reportTime"
+        }
+      }
+    },
+    {
+      "name": "annual_earnings",
+      "primaryKey": [
+        "symbol",
+        "fiscal_date_ending"
+      ],
+      "records": {
+        "hook": "annualEarnings"
+      },
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.symbols }}"
+      },
+      "request": {
+        "path": "/query",
+        "query": {
+          "function": "EARNINGS",
+          "symbol": "{{ slice.value | trim | upper }}"
+        }
+      },
+      "columns": {
+        "symbol": {
+          "type": "string",
+          "value": "{{ slice.value | trim | upper }}"
+        },
+        "fiscal_date_ending": {
+          "type": "date",
+          "from": "fiscalDateEnding"
+        },
+        "reported_eps": {
+          "type": "number",
+          "from": "reportedEPS"
+        }
+      }
+    },
+    {
+      "name": "dividends",
+      "primaryKey": [
+        "symbol",
+        "ex_dividend_date"
+      ],
+      "records": {
+        "hook": "dividends"
+      },
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.symbols }}"
+      },
+      "request": {
+        "path": "/query",
+        "query": {
+          "function": "DIVIDENDS",
+          "symbol": "{{ slice.value | trim | upper }}"
+        }
+      },
+      "columns": {
+        "symbol": {
+          "type": "string",
+          "value": "{{ slice.value | trim | upper }}"
+        },
+        "ex_dividend_date": "date",
+        "declaration_date": "date",
+        "record_date": "date",
+        "payment_date": "date",
+        "amount": "number"
+      }
+    }
+  ]
+}

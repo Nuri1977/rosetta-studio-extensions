@@ -1,0 +1,299 @@
+{
+  "inlet": 1,
+  "type": "source-tvmaze",
+  "displayName": "TVmaze",
+  "description": "Reads chosen TV shows with their seasons, episodes and cast, and a country's daily TV schedule, from the TVmaze API.",
+  "icon": {
+    "badge": "TV",
+    "color": "#3c948b"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-tvmaze",
+  "spec": {
+    "type": "object",
+    "title": "TVmaze",
+    "required": [
+      "show_ids"
+    ],
+    "properties": {
+      "show_ids": {
+        "type": "string",
+        "title": "Show IDs",
+        "description": "TVmaze show IDs, separated by commas, like 82,169 (the number in a show's tvmaze.com address).",
+        "order": 0
+      },
+      "country": {
+        "type": "string",
+        "title": "Schedule country",
+        "description": "Two-letter country code for the daily schedule, like US or GB.",
+        "default": "US",
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Schedule start date",
+        "description": "Read the schedule from this day on (YYYY-MM-DD). Empty reads the last 7 days.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "ids": "{{ (config.show_ids ?? '') | replace(' ', '') | split(',') | compact }}",
+    "country": "{{ (config.country ?? 'US') | trim | upper }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.ids | length) }}",
+      "message": "Fill in at least one TVmaze show ID, like 82."
+    },
+    {
+      "when": "{{ not (vars.country | matches('^[A-Z]{2}$')) }}",
+      "message": "The schedule country is a two-letter code, like US."
+    }
+  ],
+  "requester": {
+    "base": "https://api.tvmaze.com",
+    "error": [
+      "{{ response.message }}",
+      "{{ response.name }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/shows/{{ vars.ids | first }}"
+    },
+    "errors": [
+      {
+        "status": 404,
+        "message": "TVmaze has no show {{ vars.ids | first }}."
+      }
+    ],
+    "success": "Connected to TVmaze; the first show is {{ response.name }}."
+  },
+  "streams": [
+    {
+      "name": "shows",
+      "primaryKey": "id",
+      "records": "",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.ids }}"
+      },
+      "request": {
+        "path": "/shows/{{ slice.value | trim }}"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "type": "string",
+        "language": "string",
+        "genres": "json",
+        "status": "string",
+        "runtime": "integer",
+        "average_runtime": {
+          "type": "integer",
+          "from": "averageRuntime"
+        },
+        "premiered": "date",
+        "ended": "date",
+        "official_site": {
+          "type": "string",
+          "from": "officialSite"
+        },
+        "rating": {
+          "type": "number",
+          "from": "rating.average"
+        },
+        "weight": "integer",
+        "network_name": {
+          "type": "string",
+          "from": "network.name"
+        },
+        "network_country": {
+          "type": "string",
+          "from": "network.country.code"
+        },
+        "web_channel_name": {
+          "type": "string",
+          "from": "webChannel.name"
+        },
+        "imdb_id": {
+          "type": "string",
+          "from": "externals.imdb"
+        },
+        "tvdb_id": {
+          "type": "integer",
+          "from": "externals.thetvdb"
+        },
+        "summary": "string",
+        "updated": "timestamp"
+      }
+    },
+    {
+      "name": "seasons",
+      "primaryKey": "id",
+      "records": "",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.ids }}"
+      },
+      "request": {
+        "path": "/shows/{{ slice.value | trim }}/seasons"
+      },
+      "columns": {
+        "id": "integer",
+        "show_id": {
+          "type": "integer",
+          "value": "{{ slice.value | trim | int }}"
+        },
+        "number": "integer",
+        "name": "string",
+        "episode_order": {
+          "type": "integer",
+          "from": "episodeOrder"
+        },
+        "premiere_date": {
+          "type": "date",
+          "from": "premiereDate"
+        },
+        "end_date": {
+          "type": "date",
+          "from": "endDate"
+        },
+        "network_name": {
+          "type": "string",
+          "from": "network.name"
+        },
+        "summary": "string"
+      }
+    },
+    {
+      "name": "episodes",
+      "primaryKey": "id",
+      "records": "",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.ids }}"
+      },
+      "request": {
+        "path": "/shows/{{ slice.value | trim }}/episodes"
+      },
+      "columns": {
+        "id": "integer",
+        "show_id": {
+          "type": "integer",
+          "value": "{{ slice.value | trim | int }}"
+        },
+        "name": "string",
+        "season": "integer",
+        "number": "integer",
+        "type": "string",
+        "airdate": "date",
+        "airtime": "string",
+        "airstamp": "timestamp",
+        "runtime": "integer",
+        "rating": {
+          "type": "number",
+          "from": "rating.average"
+        },
+        "summary": "string"
+      }
+    },
+    {
+      "name": "cast",
+      "primaryKey": [
+        "show_id",
+        "person_id",
+        "character_id"
+      ],
+      "records": "",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.ids }}"
+      },
+      "request": {
+        "path": "/shows/{{ slice.value | trim }}/cast"
+      },
+      "columns": {
+        "show_id": {
+          "type": "integer",
+          "value": "{{ slice.value | trim | int }}"
+        },
+        "person_id": {
+          "type": "integer",
+          "from": "person.id"
+        },
+        "person_name": {
+          "type": "string",
+          "from": "person.name"
+        },
+        "person_country": {
+          "type": "string",
+          "from": "person.country.code"
+        },
+        "person_birthday": {
+          "type": "date",
+          "from": "person.birthday"
+        },
+        "character_id": {
+          "type": "integer",
+          "from": "character.id"
+        },
+        "character_name": {
+          "type": "string",
+          "from": "character.name"
+        },
+        "self": "boolean",
+        "voice": "boolean"
+      }
+    },
+    {
+      "name": "schedule",
+      "primaryKey": "id",
+      "records": "",
+      "request": {
+        "path": "/schedule",
+        "query": {
+          "country": "{{ vars.country }}",
+          "date": "{{ slice.start | date }}"
+        }
+      },
+      "slices": {
+        "type": "time_windows",
+        "from": "{{ start }}",
+        "to": "{{ now }}",
+        "step": "1d"
+      },
+      "incremental": {
+        "cursor": "airstamp",
+        "start": "{{ config.start_date or (now | minus('7d') | date) }}"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "season": "integer",
+        "number": "integer",
+        "type": "string",
+        "airdate": "date",
+        "airtime": "string",
+        "airstamp": "timestamp",
+        "runtime": "integer",
+        "show_id": {
+          "type": "integer",
+          "from": "show.id"
+        },
+        "show_name": {
+          "type": "string",
+          "from": "show.name"
+        },
+        "network_name": {
+          "type": "string",
+          "from": "show.network.name"
+        },
+        "country": {
+          "type": "string",
+          "value": "{{ vars.country }}"
+        }
+      }
+    }
+  ]
+}

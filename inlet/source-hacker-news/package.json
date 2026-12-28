@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-hacker-news",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Hacker News",
+  "description": "A Hacker News source for Rosetta Inlet: reads stories, comments, job posts and polls, optionally only those matching search words, through the Hacker News search API by Algolia.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

@@ -1,0 +1,239 @@
+{
+  "inlet": 1,
+  "type": "source-hacker-news",
+  "displayName": "Hacker News",
+  "description": "Reads Hacker News stories, comments, job posts and polls, optionally only those matching search words, through the Hacker News search API by Algolia.",
+  "icon": {
+    "badge": "Y",
+    "color": "#ff6600"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-hacker-news",
+  "spec": {
+    "type": "object",
+    "title": "Hacker News",
+    "properties": {
+      "query": {
+        "type": "string",
+        "title": "Search words",
+        "description": "Optional. Read only items that match these words, like duckdb. Empty reads everything.",
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read items posted from this day on (YYYY-MM-DD). Empty reads the last 7 days.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "q": "{{ (config.query ?? '') | trim or null }}",
+    "sd": "{{ (config.start_date ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.sd and not (vars.sd | matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')) }}",
+      "message": "The start date is a day written YYYY-MM-DD, like 2026-01-31."
+    }
+  ],
+  "requester": {
+    "base": "https://hn.algolia.com",
+    "error": "{{ response.message }}"
+  },
+  "check": {
+    "request": {
+      "path": "/api/v1/search_by_date",
+      "query": {
+        "tags": "story",
+        "query": "{{ vars.q }}",
+        "hitsPerPage": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          400,
+          403
+        ],
+        "message": "The Hacker News search refused the request ({{ error ?? 'bad request' }})."
+      }
+    ],
+    "success": "Connected to the Hacker News search; it finds {{ response.nbHits ?? 0 }} stories."
+  },
+  "templates": {
+    "search": {
+      "primaryKey": "id",
+      "records": "hits",
+      "incremental": {
+        "cursor": "created_at",
+        "start": "{{ vars.sd or (now | minus('7d')) }}"
+      }
+    }
+  },
+  "streams": [
+    {
+      "name": "stories",
+      "use": "search",
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "objectID"
+        },
+        "title": "string",
+        "url": "string",
+        "author": "string",
+        "points": "integer",
+        "num_comments": "integer",
+        "story_text": "string",
+        "comment_text": "string",
+        "story_id": "integer",
+        "story_title": "string",
+        "parent_id": "integer",
+        "created_at": "timestamp",
+        "created_at_i": "integer",
+        "tags": {
+          "type": "json",
+          "from": "_tags"
+        }
+      },
+      "slices": {
+        "type": "time_windows",
+        "from": "{{ start }}",
+        "to": "{{ now }}",
+        "step": "6h"
+      },
+      "request": {
+        "path": "/api/v1/search_by_date",
+        "query": {
+          "tags": "story",
+          "query": "{{ vars.q }}",
+          "numericFilters": "created_at_i>={{ slice.start | unix }},created_at_i<{{ slice.end | unix }}",
+          "hitsPerPage": 1000
+        }
+      }
+    },
+    {
+      "name": "comments",
+      "use": "search",
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "objectID"
+        },
+        "title": "string",
+        "url": "string",
+        "author": "string",
+        "points": "integer",
+        "num_comments": "integer",
+        "story_text": "string",
+        "comment_text": "string",
+        "story_id": "integer",
+        "story_title": "string",
+        "parent_id": "integer",
+        "created_at": "timestamp",
+        "created_at_i": "integer",
+        "tags": {
+          "type": "json",
+          "from": "_tags"
+        }
+      },
+      "slices": {
+        "type": "time_windows",
+        "from": "{{ start }}",
+        "to": "{{ now }}",
+        "step": "1h"
+      },
+      "request": {
+        "path": "/api/v1/search_by_date",
+        "query": {
+          "tags": "comment",
+          "query": "{{ vars.q }}",
+          "numericFilters": "created_at_i>={{ slice.start | unix }},created_at_i<{{ slice.end | unix }}",
+          "hitsPerPage": 1000
+        }
+      }
+    },
+    {
+      "name": "jobs",
+      "use": "search",
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "objectID"
+        },
+        "title": "string",
+        "url": "string",
+        "author": "string",
+        "points": "integer",
+        "num_comments": "integer",
+        "story_text": "string",
+        "comment_text": "string",
+        "story_id": "integer",
+        "story_title": "string",
+        "parent_id": "integer",
+        "created_at": "timestamp",
+        "created_at_i": "integer",
+        "tags": {
+          "type": "json",
+          "from": "_tags"
+        }
+      },
+      "slices": {
+        "type": "time_windows",
+        "from": "{{ start }}",
+        "to": "{{ now }}",
+        "step": "1d"
+      },
+      "request": {
+        "path": "/api/v1/search_by_date",
+        "query": {
+          "tags": "job",
+          "query": "{{ vars.q }}",
+          "numericFilters": "created_at_i>={{ slice.start | unix }},created_at_i<{{ slice.end | unix }}",
+          "hitsPerPage": 1000
+        }
+      }
+    },
+    {
+      "name": "polls",
+      "use": "search",
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "objectID"
+        },
+        "title": "string",
+        "url": "string",
+        "author": "string",
+        "points": "integer",
+        "num_comments": "integer",
+        "story_text": "string",
+        "comment_text": "string",
+        "story_id": "integer",
+        "story_title": "string",
+        "parent_id": "integer",
+        "created_at": "timestamp",
+        "created_at_i": "integer",
+        "tags": {
+          "type": "json",
+          "from": "_tags"
+        }
+      },
+      "slices": {
+        "type": "time_windows",
+        "from": "{{ start }}",
+        "to": "{{ now }}",
+        "step": "1d"
+      },
+      "request": {
+        "path": "/api/v1/search_by_date",
+        "query": {
+          "tags": "poll",
+          "query": "{{ vars.q }}",
+          "numericFilters": "created_at_i>={{ slice.start | unix }},created_at_i<{{ slice.end | unix }}",
+          "hitsPerPage": 1000
+        }
+      }
+    }
+  ]
+}

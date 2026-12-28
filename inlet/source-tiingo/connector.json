@@ -1,0 +1,279 @@
+{
+  "inlet": 1,
+  "type": "source-tiingo",
+  "displayName": "Tiingo",
+  "description": "Reads end-of-day stock prices and ticker details, and daily crypto and forex prices, from the Tiingo API.",
+  "icon": {
+    "badge": "Ti",
+    "color": "#7a3cff"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-tiingo",
+  "spec": {
+    "type": "object",
+    "title": "Tiingo",
+    "required": [
+      "api_key",
+      "tickers"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API token",
+        "description": "Your Tiingo API token (tiingo.com, Account, API, Token). Sent as Authorization: Token ....",
+        "secret": true,
+        "order": 0
+      },
+      "tickers": {
+        "type": "string",
+        "title": "Stock tickers",
+        "description": "Stock or fund tickers, separated by commas, like AAPL,VTI.",
+        "order": 1
+      },
+      "crypto_tickers": {
+        "type": "string",
+        "title": "Crypto tickers",
+        "description": "Optional. Crypto pairs, separated by commas, like btcusd,ethusd. Empty leaves crypto_prices out.",
+        "order": 2
+      },
+      "fx_tickers": {
+        "type": "string",
+        "title": "Forex tickers",
+        "description": "Optional. Currency pairs, separated by commas, like eurusd,gbpusd. Empty leaves fx_prices out.",
+        "order": 3
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read prices from this day on (YYYY-MM-DD). Empty reads the last year.",
+        "order": 4
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "tickers": "{{ (config.tickers ?? '') | replace(' ', '') | split(',') | compact }}",
+    "crypto": "{{ (config.crypto_tickers ?? '') | replace(' ', '') | lower }}",
+    "fx": "{{ (config.fx_tickers ?? '') | replace(' ', '') | lower }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Fill in the API token (tiingo.com, Account, API, Token)."
+    },
+    {
+      "when": "{{ not (vars.tickers | length) }}",
+      "message": "Fill in at least one stock ticker, like AAPL."
+    }
+  ],
+  "requester": {
+    "base": "https://api.tiingo.com",
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "Token {{ vars.key }}"
+    },
+    "error": "{{ response.detail }}"
+  },
+  "check": {
+    "request": {
+      "path": "/api/test"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Tiingo refused the API token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Tiingo."
+  },
+  "streams": [
+    {
+      "name": "daily_prices",
+      "primaryKey": [
+        "ticker",
+        "date"
+      ],
+      "records": "",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.tickers }}"
+      },
+      "request": {
+        "path": "/tiingo/daily/{{ slice.value | trim | lower }}/prices",
+        "query": {
+          "startDate": "{{ start | date }}",
+          "resampleFreq": "daily"
+        }
+      },
+      "incremental": {
+        "cursor": "date",
+        "start": "{{ config.start_date or (now | minus('365d') | date) }}"
+      },
+      "columns": {
+        "ticker": {
+          "type": "string",
+          "value": "{{ slice.value | trim | upper }}"
+        },
+        "date": {
+          "type": "date",
+          "value": "{{ record.date | date }}"
+        },
+        "open": "number",
+        "high": "number",
+        "low": "number",
+        "close": "number",
+        "volume": "integer",
+        "adj_open": {
+          "type": "number",
+          "from": "adjOpen"
+        },
+        "adj_high": {
+          "type": "number",
+          "from": "adjHigh"
+        },
+        "adj_low": {
+          "type": "number",
+          "from": "adjLow"
+        },
+        "adj_close": {
+          "type": "number",
+          "from": "adjClose"
+        },
+        "adj_volume": {
+          "type": "integer",
+          "from": "adjVolume"
+        },
+        "div_cash": {
+          "type": "number",
+          "from": "divCash"
+        },
+        "split_factor": {
+          "type": "number",
+          "from": "splitFactor"
+        }
+      }
+    },
+    {
+      "name": "tickers",
+      "primaryKey": "ticker",
+      "records": "",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.tickers }}"
+      },
+      "request": {
+        "path": "/tiingo/daily/{{ slice.value | trim | lower }}"
+      },
+      "columns": {
+        "ticker": {
+          "type": "string",
+          "value": "{{ record.ticker | upper }}"
+        },
+        "name": "string",
+        "exchange_code": {
+          "type": "string",
+          "from": "exchangeCode"
+        },
+        "start_date": {
+          "type": "date",
+          "from": "startDate"
+        },
+        "end_date": {
+          "type": "date",
+          "from": "endDate"
+        },
+        "description": "string"
+      }
+    },
+    {
+      "name": "crypto_prices",
+      "enabled": "{{ vars.crypto }}",
+      "primaryKey": [
+        "ticker",
+        "date"
+      ],
+      "records": {
+        "path": "",
+        "each": "priceData"
+      },
+      "incremental": {
+        "cursor": "date",
+        "start": "{{ config.start_date or (now | minus('365d') | date) }}"
+      },
+      "request": {
+        "path": "/tiingo/crypto/prices",
+        "query": {
+          "tickers": "{{ vars.crypto }}",
+          "startDate": "{{ start | date }}",
+          "resampleFreq": "1day"
+        }
+      },
+      "columns": {
+        "ticker": {
+          "type": "string",
+          "value": "{{ parent.ticker }}"
+        },
+        "base_currency": {
+          "type": "string",
+          "value": "{{ parent.baseCurrency }}"
+        },
+        "quote_currency": {
+          "type": "string",
+          "value": "{{ parent.quoteCurrency }}"
+        },
+        "date": {
+          "type": "date",
+          "value": "{{ record.date | date }}"
+        },
+        "open": "number",
+        "high": "number",
+        "low": "number",
+        "close": "number",
+        "volume": "number",
+        "volume_notional": {
+          "type": "number",
+          "from": "volumeNotional"
+        },
+        "trades_done": {
+          "type": "integer",
+          "from": "tradesDone"
+        }
+      }
+    },
+    {
+      "name": "fx_prices",
+      "enabled": "{{ vars.fx }}",
+      "primaryKey": [
+        "ticker",
+        "date"
+      ],
+      "records": "",
+      "incremental": {
+        "cursor": "date",
+        "start": "{{ config.start_date or (now | minus('365d') | date) }}"
+      },
+      "request": {
+        "path": "/tiingo/fx/prices",
+        "query": {
+          "tickers": "{{ vars.fx }}",
+          "startDate": "{{ start | date }}",
+          "resampleFreq": "1day"
+        }
+      },
+      "columns": {
+        "ticker": "string",
+        "date": {
+          "type": "date",
+          "value": "{{ record.date | date }}"
+        },
+        "open": "number",
+        "high": "number",
+        "low": "number",
+        "close": "number"
+      }
+    }
+  ]
+}

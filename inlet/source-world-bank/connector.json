@@ -1,0 +1,328 @@
+{
+  "inlet": 1,
+  "type": "source-world-bank",
+  "displayName": "World Bank",
+  "description": "Reads World Bank development indicators (GDP, population and any other) by country and year, with countries, regions, income levels and data sources, from the World Bank Indicators API.",
+  "icon": {
+    "badge": "WB",
+    "color": "#002244"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-world-bank",
+  "spec": {
+    "type": "object",
+    "title": "World Bank",
+    "required": [
+      "indicators"
+    ],
+    "properties": {
+      "indicators": {
+        "type": "string",
+        "title": "Indicators",
+        "description": "Indicator codes, separated by commas, like NY.GDP.MKTP.CD,SP.POP.TOTL (find them at data.worldbank.org/indicator).",
+        "default": "NY.GDP.MKTP.CD,SP.POP.TOTL",
+        "order": 0
+      },
+      "countries": {
+        "type": "string",
+        "title": "Countries",
+        "description": "Country codes (ISO 2 or 3 letters), separated by commas, like MK,DE. Empty reads all countries and regions.",
+        "order": 1
+      },
+      "start_year": {
+        "type": "integer",
+        "title": "Start year",
+        "description": "Read indicator values from this year on.",
+        "default": 2000,
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "ids": "{{ (config.indicators ?? '') | replace(' ', '') | split(',') | compact }}",
+    "countries": "{{ (config.countries ?? '') | replace(' ', '') | replace(',', ';') | lower or 'all' }}",
+    "from": "{{ config.start_year ?? 2000 }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.ids | length) }}",
+      "message": "Fill in at least one indicator code, like SP.POP.TOTL."
+    },
+    {
+      "when": "{{ not (vars.countries | matches('^[a-z0-9;]+$')) }}",
+      "message": "Country codes are letters, separated by commas, like MK,DE."
+    }
+  ],
+  "requester": {
+    "base": "https://api.worldbank.org",
+    "error": "{{ response[0].message[0].value }}"
+  },
+  "check": {
+    "request": {
+      "path": "/v2/indicator/{{ vars.ids | first }}",
+      "query": {
+        "format": "json"
+      }
+    },
+    "fail": [
+      {
+        "when": "{{ response[0].message or not response[1] }}",
+        "message": "The World Bank has no indicator {{ vars.ids | first }} ({{ response[0].message[0].value ?? 'not found' }})."
+      }
+    ],
+    "success": "Connected to the World Bank; the first indicator is {{ response[1][0].name }}."
+  },
+  "streams": [
+    {
+      "name": "indicator_values",
+      "primaryKey": [
+        "indicator_id",
+        "country_id",
+        "date"
+      ],
+      "records": "1",
+      "paginate": {
+        "type": "page_number",
+        "size": 1000,
+        "startAt": 1,
+        "stop": "{{ (response[0].page ?? 0) >= (response[0].pages ?? 0) }}"
+      },
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.ids }}"
+      },
+      "request": {
+        "path": "/v2/country/{{ vars.countries }}/indicator/{{ slice.value | trim }}",
+        "query": {
+          "format": "json",
+          "per_page": 1000,
+          "page": "{{ page.number }}",
+          "date": "{{ vars.from }}:{{ now | date | before('-') }}"
+        }
+      },
+      "columns": {
+        "indicator_id": {
+          "type": "string",
+          "from": "indicator.id"
+        },
+        "indicator_name": {
+          "type": "string",
+          "from": "indicator.value"
+        },
+        "country_id": {
+          "type": "string",
+          "from": "country.id"
+        },
+        "country_name": {
+          "type": "string",
+          "from": "country.value"
+        },
+        "country_iso3": {
+          "type": "string",
+          "from": "countryiso3code"
+        },
+        "date": "string",
+        "year": {
+          "type": "integer",
+          "value": "{{ record.date | int }}"
+        },
+        "value": "number",
+        "unit": "string",
+        "obs_status": "string",
+        "decimal": "integer"
+      }
+    },
+    {
+      "name": "indicators",
+      "primaryKey": "id",
+      "records": "1",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.ids }}"
+      },
+      "request": {
+        "path": "/v2/indicator/{{ slice.value | trim }}",
+        "query": {
+          "format": "json"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "unit": "string",
+        "source_id": {
+          "type": "string",
+          "from": "source.id"
+        },
+        "source_name": {
+          "type": "string",
+          "from": "source.value"
+        },
+        "source_note": {
+          "type": "string",
+          "from": "sourceNote"
+        },
+        "source_organization": {
+          "type": "string",
+          "from": "sourceOrganization"
+        },
+        "topics": "json"
+      }
+    },
+    {
+      "name": "countries",
+      "primaryKey": "id",
+      "records": "1",
+      "paginate": {
+        "type": "page_number",
+        "size": 1000,
+        "startAt": 1,
+        "stop": "{{ (response[0].page ?? 0) >= (response[0].pages ?? 0) }}"
+      },
+      "request": {
+        "path": "/v2/country",
+        "query": {
+          "format": "json",
+          "per_page": 1000,
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "iso2_code": {
+          "type": "string",
+          "from": "iso2Code"
+        },
+        "name": "string",
+        "region_id": {
+          "type": "string",
+          "from": "region.id"
+        },
+        "region": {
+          "type": "string",
+          "from": "region.value"
+        },
+        "admin_region": {
+          "type": "string",
+          "from": "adminregion.value"
+        },
+        "income_level_id": {
+          "type": "string",
+          "from": "incomeLevel.id"
+        },
+        "income_level": {
+          "type": "string",
+          "from": "incomeLevel.value"
+        },
+        "lending_type": {
+          "type": "string",
+          "from": "lendingType.value"
+        },
+        "capital_city": {
+          "type": "string",
+          "from": "capitalCity"
+        },
+        "longitude": {
+          "type": "number",
+          "value": "{{ record.longitude | number }}"
+        },
+        "latitude": {
+          "type": "number",
+          "value": "{{ record.latitude | number }}"
+        }
+      }
+    },
+    {
+      "name": "regions",
+      "primaryKey": "code",
+      "records": "1",
+      "paginate": {
+        "type": "page_number",
+        "size": 1000,
+        "startAt": 1,
+        "stop": "{{ (response[0].page ?? 0) >= (response[0].pages ?? 0) }}"
+      },
+      "request": {
+        "path": "/v2/region",
+        "query": {
+          "format": "json",
+          "per_page": 1000,
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "code": "string",
+        "id": "string",
+        "iso2_code": {
+          "type": "string",
+          "from": "iso2code"
+        },
+        "name": "string"
+      }
+    },
+    {
+      "name": "income_levels",
+      "primaryKey": "id",
+      "records": "1",
+      "paginate": {
+        "type": "page_number",
+        "size": 1000,
+        "startAt": 1,
+        "stop": "{{ (response[0].page ?? 0) >= (response[0].pages ?? 0) }}"
+      },
+      "request": {
+        "path": "/v2/incomelevel",
+        "query": {
+          "format": "json",
+          "per_page": 1000,
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "iso2_code": {
+          "type": "string",
+          "from": "iso2code"
+        },
+        "name": {
+          "type": "string",
+          "from": "value"
+        }
+      }
+    },
+    {
+      "name": "sources",
+      "primaryKey": "id",
+      "records": "1",
+      "paginate": {
+        "type": "page_number",
+        "size": 1000,
+        "startAt": 1,
+        "stop": "{{ (response[0].page ?? 0) >= (response[0].pages ?? 0) }}"
+      },
+      "request": {
+        "path": "/v2/source",
+        "query": {
+          "format": "json",
+          "per_page": 1000,
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "code": "string",
+        "name": "string",
+        "description": "string",
+        "url": "string",
+        "last_updated": {
+          "type": "date",
+          "from": "lastupdated"
+        },
+        "data_availability": {
+          "type": "string",
+          "from": "dataavailability"
+        },
+        "concepts": "string"
+      }
+    }
+  ]
+}
