@@ -1,0 +1,265 @@
+{
+  "inlet": 1,
+  "type": "source-blockfrost",
+  "displayName": "Blockfrost (Cardano)",
+  "description": "Reads Cardano network supply and stake, epochs, stake pools and chosen addresses through the Blockfrost API.",
+  "icon": {
+    "badge": "BF",
+    "color": "#0033ad"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-blockfrost",
+  "spec": {
+    "type": "object",
+    "title": "Blockfrost (Cardano)",
+    "required": [
+      "project_id"
+    ],
+    "properties": {
+      "project_id": {
+        "type": "string",
+        "title": "Project ID",
+        "description": "The project ID (API key) of a Blockfrost project, from the Blockfrost dashboard. It must be for the network chosen below.",
+        "secret": true,
+        "order": 0
+      },
+      "network": {
+        "type": "string",
+        "title": "Network",
+        "enum": [
+          "mainnet",
+          "preprod",
+          "preview"
+        ],
+        "default": "mainnet",
+        "description": "The Cardano network of the project.",
+        "order": 1
+      },
+      "addresses": {
+        "type": "string",
+        "title": "Addresses",
+        "description": "Cardano addresses to read the balance of, separated by commas. Empty leaves the addresses stream out.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.project_id ?? '') | trim }}",
+    "net": "{{ config.network or 'mainnet' }}",
+    "addresses": "{{ (config.addresses ?? '') | replace(' ', '') | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Fill in the Blockfrost project ID."
+    }
+  ],
+  "requester": {
+    "base": "https://cardano-{{ vars.net }}.blockfrost.io/api/v0",
+    "auth": {
+      "type": "header",
+      "name": "project_id",
+      "value": "{{ vars.key }}"
+    },
+    "error": "{{ response.message }}"
+  },
+  "check": {
+    "request": {
+      "path": "/network"
+    },
+    "errors": [
+      {
+        "status": [
+          400,
+          403
+        ],
+        "message": "Blockfrost refused the project ID ({{ error ?? 'forbidden' }}). Check that it is for the {{ vars.net }} network."
+      },
+      {
+        "status": 402,
+        "message": "The Blockfrost project has used its daily requests ({{ error }})."
+      }
+    ],
+    "success": "Connected to Blockfrost (Cardano {{ vars.net }})."
+  },
+  "defaults": {
+    "records": "",
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "network",
+      "primaryKey": "network",
+      "request": {
+        "path": "/network"
+      },
+      "columns": {
+        "network": {
+          "type": "string",
+          "value": "{{ vars.net }}"
+        },
+        "supply_max": {
+          "type": "string",
+          "from": "supply.max",
+          "description": "In lovelace (1 ADA = 1,000,000), kept as text so no digit is lost"
+        },
+        "supply_total": {
+          "type": "string",
+          "from": "supply.total",
+          "description": "In lovelace (1 ADA = 1,000,000), kept as text so no digit is lost"
+        },
+        "supply_circulating": {
+          "type": "string",
+          "from": "supply.circulating",
+          "description": "In lovelace (1 ADA = 1,000,000), kept as text so no digit is lost"
+        },
+        "supply_locked": {
+          "type": "string",
+          "from": "supply.locked",
+          "description": "In lovelace (1 ADA = 1,000,000), kept as text so no digit is lost"
+        },
+        "supply_treasury": {
+          "type": "string",
+          "from": "supply.treasury",
+          "description": "In lovelace (1 ADA = 1,000,000), kept as text so no digit is lost"
+        },
+        "supply_reserves": {
+          "type": "string",
+          "from": "supply.reserves",
+          "description": "In lovelace (1 ADA = 1,000,000), kept as text so no digit is lost"
+        },
+        "stake_live": {
+          "type": "string",
+          "from": "stake.live",
+          "description": "In lovelace (1 ADA = 1,000,000), kept as text so no digit is lost"
+        },
+        "stake_active": {
+          "type": "string",
+          "from": "stake.active",
+          "description": "In lovelace (1 ADA = 1,000,000), kept as text so no digit is lost"
+        }
+      }
+    },
+    {
+      "name": "epochs",
+      "primaryKey": "epoch",
+      "request": {
+        "path": "/epochs/0/next",
+        "query": {
+          "count": 100,
+          "page": "{{ page.number }}"
+        }
+      },
+      "paginate": {
+        "type": "page_number",
+        "size": 100
+      },
+      "columns": {
+        "epoch": "integer",
+        "start_time": "timestamp",
+        "end_time": "timestamp",
+        "first_block_time": "timestamp",
+        "last_block_time": "timestamp",
+        "block_count": "integer",
+        "tx_count": "integer",
+        "output": {
+          "type": "string",
+          "from": "output",
+          "description": "In lovelace (1 ADA = 1,000,000), kept as text so no digit is lost"
+        },
+        "fees": {
+          "type": "string",
+          "from": "fees",
+          "description": "In lovelace (1 ADA = 1,000,000), kept as text so no digit is lost"
+        },
+        "active_stake": {
+          "type": "string",
+          "from": "active_stake",
+          "description": "In lovelace (1 ADA = 1,000,000), kept as text so no digit is lost"
+        }
+      }
+    },
+    {
+      "name": "pools",
+      "primaryKey": "pool_id",
+      "request": {
+        "path": "/pools/extended",
+        "query": {
+          "count": 100,
+          "page": "{{ page.number }}"
+        }
+      },
+      "paginate": {
+        "type": "page_number",
+        "size": 100
+      },
+      "columns": {
+        "pool_id": "string",
+        "hex": "string",
+        "ticker": {
+          "type": "string",
+          "from": "metadata.ticker"
+        },
+        "name": {
+          "type": "string",
+          "from": "metadata.name"
+        },
+        "homepage": {
+          "type": "string",
+          "from": "metadata.homepage"
+        },
+        "active_stake": {
+          "type": "string",
+          "from": "active_stake",
+          "description": "In lovelace (1 ADA = 1,000,000), kept as text so no digit is lost"
+        },
+        "live_stake": {
+          "type": "string",
+          "from": "live_stake",
+          "description": "In lovelace (1 ADA = 1,000,000), kept as text so no digit is lost"
+        },
+        "live_saturation": "number",
+        "blocks_minted": "integer",
+        "declared_pledge": {
+          "type": "string",
+          "from": "declared_pledge",
+          "description": "In lovelace (1 ADA = 1,000,000), kept as text so no digit is lost"
+        },
+        "margin_cost": "number",
+        "fixed_cost": {
+          "type": "string",
+          "from": "fixed_cost",
+          "description": "In lovelace (1 ADA = 1,000,000), kept as text so no digit is lost"
+        }
+      }
+    },
+    {
+      "name": "addresses",
+      "primaryKey": "address",
+      "enabled": "{{ (vars.addresses | length) > 0 }}",
+      "request": {
+        "path": "/addresses/{{ slice.value }}"
+      },
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.addresses }}"
+      },
+      "columns": {
+        "address": "string",
+        "stake_address": "string",
+        "type": "string",
+        "script": "boolean",
+        "lovelace": {
+          "type": "string",
+          "value": "{{ (record.amount | first).quantity ?? null }}",
+          "description": "The ADA balance in lovelace, as text"
+        },
+        "amount": {
+          "type": "json",
+          "description": "Every asset the address holds, as unit and quantity"
+        }
+      }
+    }
+  ]
+}
