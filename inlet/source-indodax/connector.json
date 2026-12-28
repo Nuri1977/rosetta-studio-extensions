@@ -1,0 +1,177 @@
+{
+  "inlet": 1,
+  "type": "source-indodax",
+  "displayName": "Indodax",
+  "description": "Reads Indodax's trading pairs, tickers, price steps and the recent trades of chosen pairs from its public API.",
+  "icon": {
+    "badge": "IDX",
+    "color": "#0F3E85"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-indodax",
+  "spec": {
+    "type": "object",
+    "title": "Indodax",
+    "required": [],
+    "properties": {
+      "pairs": {
+        "type": "string",
+        "title": "Pairs",
+        "default": "btc_idr,eth_idr",
+        "description": "Pair ids, separated by commas, such as btc_idr or usdt_idr (the ticker_id of the pairs stream), to read recent trades of. Empty leaves the trades stream out.",
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "pairs": "{{ (config.pairs or '') | replace(' ', '') | lower | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.pairs | join(',') | matches('[^a-z0-9_,]') }}",
+      "message": "Pairs are ids such as btc_idr, separated by commas."
+    }
+  ],
+  "requester": {
+    "base": "https://indodax.com/api",
+    "error": [
+      "{{ response.error_description }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/server_time"
+    },
+    "success": "Connected to Indodax."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "pairs",
+      "primaryKey": "id",
+      "request": {
+        "path": "/pairs"
+      },
+      "records": "",
+      "columns": {
+        "id": "string",
+        "symbol": "string",
+        "ticker_id": "string",
+        "description": "string",
+        "base_currency": "string",
+        "traded_currency": "string",
+        "traded_currency_unit": "string",
+        "price_precision": "number",
+        "volume_precision": "integer",
+        "price_round": "integer",
+        "trade_min_base_currency": "number",
+        "trade_min_traded_currency": "number",
+        "trade_fee_percent": "number",
+        "is_maintenance": "integer",
+        "is_market_suspended": "integer",
+        "url_logo": "string"
+      }
+    },
+    {
+      "name": "tickers",
+      "primaryKey": [
+        "pair",
+        "server_time"
+      ],
+      "request": {
+        "path": "/ticker_all"
+      },
+      "records": {
+        "hook": "tickers"
+      },
+      "columns": {
+        "pair": "string",
+        "server_time": {
+          "type": "timestamp",
+          "from": "server_time",
+          "description": "The server time of the ticker (sent as Unix seconds)"
+        },
+        "last": "number",
+        "buy": "number",
+        "sell": "number",
+        "high": "number",
+        "low": "number",
+        "base_volume": {
+          "type": "number",
+          "from": "base_volume",
+          "description": "The 24-hour volume in the quote currency (vol_idr and the like)"
+        },
+        "traded_volume": {
+          "type": "number",
+          "from": "traded_volume",
+          "description": "The 24-hour volume in the traded coin (vol_btc and the like)"
+        }
+      }
+    },
+    {
+      "name": "price_increments",
+      "primaryKey": "pair",
+      "request": {
+        "path": "/price_increments"
+      },
+      "records": {
+        "hook": "increments"
+      },
+      "columns": {
+        "pair": "string",
+        "increment": {
+          "type": "number",
+          "from": "increment",
+          "description": "The smallest step a price can move by"
+        }
+      }
+    },
+    {
+      "name": "trades",
+      "primaryKey": [
+        "pair",
+        "tid"
+      ],
+      "enabled": "{{ vars.pairs | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.pairs }}"
+      },
+      "request": {
+        "path": "/{{ slice.value }}/trades"
+      },
+      "records": "",
+      "incremental": {
+        "cursor": "tid",
+        "start": "{{ null }}",
+        "filter": true
+      },
+      "columns": {
+        "pair": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "tid": {
+          "type": "integer",
+          "from": "tid"
+        },
+        "date": {
+          "type": "timestamp",
+          "from": "date",
+          "description": "When the trade was made (sent as Unix seconds)"
+        },
+        "price": "number",
+        "amount": "number",
+        "type": {
+          "type": "string",
+          "from": "type",
+          "description": "buy or sell"
+        }
+      }
+    }
+  ]
+}
