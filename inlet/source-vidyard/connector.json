@@ -1,0 +1,122 @@
+{
+  "inlet": 1,
+  "type": "source-vidyard",
+  "displayName": "Vidyard",
+  "description": "Reads the videos and players of a Vidyard account through its Dashboard API.",
+  "icon": {
+    "badge": "VY",
+    "color": "#2a5ce6"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-vidyard",
+  "spec": {
+    "type": "object",
+    "title": "Vidyard",
+    "required": [
+      "auth_token"
+    ],
+    "properties": {
+      "auth_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "A Dashboard API token from Vidyard (Admin, Organization, API Tokens, or from Vidyard support). Sent as the auth_token query parameter.",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.auth_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Fill in the Dashboard API token (Vidyard, Admin, API Tokens)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.vidyard.com/dashboard/v1",
+    "auth": {
+      "type": "query",
+      "name": "auth_token",
+      "value": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.error }}",
+      "{{ response.message }}",
+      "{{ response.errors[0] }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/players",
+      "query": {
+        "per_page": 1,
+        "page": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Vidyard refused the API token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Vidyard."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "paginate": {
+      "type": "page_number",
+      "size": 200
+    },
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "videos",
+      "records": "videos",
+      "request": {
+        "path": "/videos",
+        "query": {
+          "per_page": 200,
+          "page": "{{ page.number }}",
+          "order_by": "id",
+          "direction": "asc"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "uuid": "string",
+        "name": "string",
+        "description": "string",
+        "notes": "string",
+        "status": "string",
+        "error_message": "string",
+        "audio_gain": "number",
+        "sync": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "players",
+      "records": "players",
+      "request": {
+        "path": "/players",
+        "query": {
+          "per_page": 200,
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "uuid": "string",
+        "name": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    }
+  ]
+}
