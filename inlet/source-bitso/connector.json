@@ -1,0 +1,159 @@
+{
+  "inlet": 1,
+  "type": "source-bitso",
+  "displayName": "Bitso",
+  "description": "Reads the order books on offer, the current tickers and the public trades of chosen books from the public Bitso API.",
+  "icon": {
+    "badge": "BI",
+    "color": "#1E2843"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-bitso",
+  "spec": {
+    "type": "object",
+    "title": "Bitso",
+    "required": [
+      "books"
+    ],
+    "properties": {
+      "books": {
+        "type": "string",
+        "title": "Books",
+        "default": "btc_mxn,eth_mxn",
+        "description": "Bitso order books separated by commas, base first, like btc_mxn, eth_mxn or usd_mxn. They pick the tickers and trades to read; the book list always has every book.",
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "The first day of trades to read. Bitso keeps only recent public trades, so an older day reads as far back as it has. Empty starts 7 days ago.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "books": "{{ (config.books ?? '') | replace(' ', '') | replace('-', '_') | replace('/', '_') | lower | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.books | length) }}",
+      "message": "Name at least one book, like btc_mxn."
+    }
+  ],
+  "requester": {
+    "base": "https://api.bitso.com/v3",
+    "error": [
+      "{{ response.error.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/ticker",
+      "query": {
+        "book": "{{ vars.books | first }}"
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          400,
+          404
+        ],
+        "message": "Bitso refused the book: {{ error }}"
+      }
+    ],
+    "success": "Connected to Bitso ({{ response.payload.book }} last at {{ response.payload.last }})."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "books",
+      "primaryKey": "book",
+      "request": {
+        "path": "/available_books"
+      },
+      "records": "payload",
+      "columns": {
+        "book": "string",
+        "minimum_amount": "number",
+        "maximum_amount": "number",
+        "minimum_price": "number",
+        "maximum_price": "number",
+        "minimum_value": "number",
+        "maximum_value": "number",
+        "tick_size": "number",
+        "default_chart": "string",
+        "fees": "json"
+      }
+    },
+    {
+      "name": "tickers",
+      "primaryKey": "book",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.books }}"
+      },
+      "request": {
+        "path": "/ticker",
+        "query": {
+          "book": "{{ slice.value }}"
+        }
+      },
+      "records": "payload",
+      "columns": {
+        "book": "string",
+        "last": "number",
+        "high": "number",
+        "low": "number",
+        "vwap": "number",
+        "volume": "number",
+        "ask": "number",
+        "bid": "number",
+        "change_24": "number",
+        "created_at": "timestamp",
+        "rolling_average_change": "json"
+      }
+    },
+    {
+      "name": "trades",
+      "primaryKey": "tid",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.books }}"
+      },
+      "request": {
+        "path": "/trades",
+        "query": {
+          "book": "{{ slice.value }}",
+          "sort": "desc",
+          "limit": 100,
+          "marker": "{{ page.token }}"
+        }
+      },
+      "records": {
+        "path": "payload",
+        "where": "{{ (record.created_at | unix) >= (start | unix) }}"
+      },
+      "paginate": {
+        "type": "token",
+        "token": "{{ if((response.payload | length) == 100 and (((response.payload | last).created_at | unix) > (start | unix)), (response.payload | last).tid, null) }}"
+      },
+      "incremental": {
+        "cursor": "created_at",
+        "start": "{{ config.start_date or (now | minus_days(7) | date) }}"
+      },
+      "columns": {
+        "tid": "integer",
+        "book": "string",
+        "created_at": "timestamp",
+        "price": "number",
+        "amount": "number",
+        "maker_side": "string"
+      }
+    }
+  ]
+}
