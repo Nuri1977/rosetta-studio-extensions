@@ -1,0 +1,284 @@
+{
+  "inlet": 1,
+  "type": "source-visual-crossing",
+  "displayName": "Visual Crossing Weather",
+  "description": "Reads daily and hourly weather history with recent forecast, and the current conditions, of chosen places from the Visual Crossing Timeline Weather API.",
+  "icon": {
+    "badge": "VC",
+    "color": "#1F6FB2"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-visual-crossing",
+  "spec": {
+    "type": "object",
+    "title": "Visual Crossing Weather",
+    "required": [
+      "api_key",
+      "locations"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "secret": true,
+        "description": "Your key from your Visual Crossing account page.",
+        "order": 0
+      },
+      "locations": {
+        "type": "string",
+        "title": "Places",
+        "default": "Skopje,MK;London,UK",
+        "description": "Places separated by semicolons: a town with its country (Skopje,MK), an address, a postcode or latitude,longitude (41.99,21.43).",
+        "order": 1
+      },
+      "unit_group": {
+        "type": "string",
+        "title": "Units",
+        "default": "metric",
+        "enum": [
+          "metric",
+          "us",
+          "uk",
+          "base"
+        ],
+        "description": "Metric (°C, mm, km/h), US (°F, inches, mph), UK (°C, mm, mph) or base (Kelvin, m/s).",
+        "order": 2
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "The first day of history to read. Each day of each place counts as one record of your plan. Empty starts 7 days ago.",
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "locations": "{{ (config.locations ?? '') | replace('; ', ';') | replace(' ;', ';') | trim | split(';') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.locations | length) }}",
+      "message": "Name at least one place, like Skopje,MK."
+    }
+  ],
+  "requester": {
+    "base": "https://weather.visualcrossing.com/VisualCrossingWebServices/rest/services/timeline",
+    "auth": {
+      "type": "query",
+      "name": "key",
+      "value": "{{ config.api_key }}"
+    }
+  },
+  "check": {
+    "request": {
+      "path": "/{{ vars.locations | first | trim | urlencode }}",
+      "query": {
+        "unitGroup": "{{ config.unit_group or \"metric\" }}",
+        "include": "current",
+        "contentType": "json"
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Visual Crossing refused the API key: {{ error }}"
+      },
+      {
+        "status": 400,
+        "message": "Visual Crossing refused the place: {{ error }}"
+      }
+    ],
+    "success": "Connected to Visual Crossing ({{ response.resolvedAddress }}: {{ response.currentConditions.temp }}°)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "slices": {
+      "type": "list",
+      "values": "{{ vars.locations }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "days",
+      "primaryKey": [
+        "location",
+        "date"
+      ],
+      "request": {
+        "path": "/{{ slice.value | urlencode }}/{{ start | date }}/{{ now | plus_days(1) | date }}",
+        "query": {
+          "unitGroup": "{{ config.unit_group or \"metric\" }}",
+          "include": "days",
+          "contentType": "json"
+        }
+      },
+      "records": "days",
+      "incremental": {
+        "cursor": "date",
+        "start": "{{ config.start_date or (now | minus_days(7) | date) }}",
+        "lookback": "2d"
+      },
+      "columns": {
+        "location": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "date": {
+          "type": "date",
+          "from": "datetime"
+        },
+        "tempmax": "number",
+        "tempmin": "number",
+        "feelslikemax": "number",
+        "feelslikemin": "number",
+        "temp": "number",
+        "feelslike": "number",
+        "dew": "number",
+        "humidity": "number",
+        "precip": "number",
+        "precipprob": "number",
+        "preciptype": "json",
+        "snow": "number",
+        "snowdepth": "number",
+        "windgust": "number",
+        "windspeed": "number",
+        "winddir": "number",
+        "pressure": "number",
+        "cloudcover": "number",
+        "visibility": "number",
+        "solarradiation": "number",
+        "uvindex": "number",
+        "conditions": "string",
+        "icon": "string",
+        "precipcover": "number",
+        "solarenergy": "number",
+        "severerisk": "number",
+        "sunrise": "string",
+        "sunset": "string",
+        "moonphase": "number",
+        "description": "string",
+        "source": "string"
+      }
+    },
+    {
+      "name": "hours",
+      "primaryKey": [
+        "location",
+        "time"
+      ],
+      "request": {
+        "path": "/{{ slice.value | urlencode }}/{{ start | date }}/{{ now | plus_days(1) | date }}",
+        "query": {
+          "unitGroup": "{{ config.unit_group or \"metric\" }}",
+          "include": "hours",
+          "contentType": "json"
+        }
+      },
+      "records": {
+        "path": "days",
+        "each": "hours"
+      },
+      "incremental": {
+        "cursor": "time",
+        "start": "{{ config.start_date or (now | minus_days(7) | date) }}",
+        "lookback": "2d"
+      },
+      "columns": {
+        "location": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "time": {
+          "type": "timestamp",
+          "from": "datetimeEpoch"
+        },
+        "date": {
+          "type": "date",
+          "value": "{{ parent.datetime }}"
+        },
+        "local_time": {
+          "type": "string",
+          "from": "datetime"
+        },
+        "temp": "number",
+        "feelslike": "number",
+        "dew": "number",
+        "humidity": "number",
+        "precip": "number",
+        "precipprob": "number",
+        "preciptype": "json",
+        "snow": "number",
+        "snowdepth": "number",
+        "windgust": "number",
+        "windspeed": "number",
+        "winddir": "number",
+        "pressure": "number",
+        "cloudcover": "number",
+        "visibility": "number",
+        "solarradiation": "number",
+        "uvindex": "number",
+        "conditions": "string",
+        "icon": "string",
+        "source": "string"
+      }
+    },
+    {
+      "name": "current_conditions",
+      "primaryKey": "location",
+      "request": {
+        "path": "/{{ slice.value | urlencode }}",
+        "query": {
+          "unitGroup": "{{ config.unit_group or \"metric\" }}",
+          "include": "current",
+          "contentType": "json"
+        }
+      },
+      "records": {
+        "hook": "current"
+      },
+      "columns": {
+        "location": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "resolved_address": {
+          "type": "string",
+          "from": "resolvedAddress"
+        },
+        "latitude": "number",
+        "longitude": "number",
+        "timezone": "string",
+        "time": {
+          "type": "timestamp",
+          "from": "datetimeEpoch"
+        },
+        "temp": "number",
+        "feelslike": "number",
+        "dew": "number",
+        "humidity": "number",
+        "precip": "number",
+        "precipprob": "number",
+        "preciptype": "json",
+        "snow": "number",
+        "snowdepth": "number",
+        "windgust": "number",
+        "windspeed": "number",
+        "winddir": "number",
+        "pressure": "number",
+        "cloudcover": "number",
+        "visibility": "number",
+        "solarradiation": "number",
+        "uvindex": "number",
+        "conditions": "string",
+        "icon": "string",
+        "sunrise": "string",
+        "sunset": "string"
+      }
+    }
+  ]
+}

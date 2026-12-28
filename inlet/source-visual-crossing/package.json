@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-visual-crossing",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Visual Crossing Weather",
+  "description": "A Visual Crossing Weather source for Rosetta Inlet: reads daily and hourly weather history with recent forecast, and the current conditions, of chosen places from the Visual Crossing Timeline Weather API.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
