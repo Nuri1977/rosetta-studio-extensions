@@ -1,0 +1,278 @@
+{
+  "inlet": 1,
+  "type": "source-learndash",
+  "displayName": "LearnDash",
+  "description": "Reads the courses, lessons, topics, quizzes and groups of a LearnDash site.",
+  "icon": {
+    "badge": "LD",
+    "color": "#235af3"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-learndash",
+  "spec": {
+    "type": "object",
+    "title": "LearnDash",
+    "required": [
+      "site_url",
+      "username",
+      "application_password"
+    ],
+    "properties": {
+      "site_url": {
+        "type": "string",
+        "title": "Site address",
+        "description": "The address of the WordPress site running LearnDash, such as https://academy.example.com (LearnDash 3.0 or later, with REST API v2 on).",
+        "order": 0
+      },
+      "username": {
+        "type": "string",
+        "title": "User name",
+        "description": "A WordPress administrator user name that the application password belongs to.",
+        "order": 1
+      },
+      "application_password": {
+        "type": "string",
+        "title": "Application password",
+        "description": "Users → Profile → Application Passwords → Add New. The spaces in it can stay.",
+        "secret": true,
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "url": "{{ (config.site_url ?? '') | trim | replace('/wp-json', '') | replace('/wp-admin', '') | match('^(https?://[^?#]*[^/?#])/*$', 1) }}",
+    "user": "{{ (config.username ?? '') | trim }}",
+    "password": "{{ (config.application_password ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.url }}",
+      "message": "The site address is a web address such as https://academy.example.com."
+    },
+    {
+      "when": "{{ not vars.user or not vars.password }}",
+      "message": "Fill in the user name and an application password (Users → Profile → Application Passwords)."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.url }}/wp-json/ldlms/v2",
+    "auth": {
+      "type": "basic",
+      "username": "{{ vars.user }}",
+      "password": "{{ vars.password }}"
+    },
+    "error": "{{ response.message }}"
+  },
+  "check": {
+    "request": {
+      "path": "/sfwd-courses",
+      "query": {
+        "per_page": 1,
+        "status": "any"
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "LearnDash ({{ vars.url | host }}) refused the sign-in ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 404,
+        "message": "No LearnDash REST API v2 at {{ vars.url }} ({{ error ?? 'not found' }}). Check the address, and turn on LearnDash LMS → Settings → Advanced → REST API v2."
+      }
+    ],
+    "success": "Connected to LearnDash on {{ vars.url | host }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "dedupe": true,
+    "records": "",
+    "paginate": {
+      "type": "link_header"
+    }
+  },
+  "streams": [
+    {
+      "name": "courses",
+      "request": {
+        "path": "/sfwd-courses",
+        "query": {
+          "per_page": 100,
+          "page": "{{ page.number }}",
+          "status": "any",
+          "orderby": "id",
+          "order": "asc"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "slug": "string",
+        "status": "string",
+        "link": "string",
+        "title": {
+          "type": "string",
+          "from": "title.rendered"
+        },
+        "author": "integer",
+        "menu_order": "integer",
+        "created_at": {
+          "type": "timestamp",
+          "value": "{{ if(record.date_gmt, concat(record.date_gmt, 'Z')) }}"
+        },
+        "modified_at": {
+          "type": "timestamp",
+          "value": "{{ if(record.modified_gmt, concat(record.modified_gmt, 'Z')) }}"
+        },
+        "price_type": "string",
+        "price_type_paynow_price": "string",
+        "price_type_subscribe_price": "string",
+        "certificate": "integer",
+        "course_prerequisite_enabled": "boolean",
+        "course_points_enabled": "boolean",
+        "materials_enabled": "boolean"
+      }
+    },
+    {
+      "name": "lessons",
+      "request": {
+        "path": "/sfwd-lessons",
+        "query": {
+          "per_page": 100,
+          "page": "{{ page.number }}",
+          "status": "any",
+          "orderby": "id",
+          "order": "asc"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "slug": "string",
+        "status": "string",
+        "link": "string",
+        "title": {
+          "type": "string",
+          "from": "title.rendered"
+        },
+        "author": "integer",
+        "menu_order": "integer",
+        "created_at": {
+          "type": "timestamp",
+          "value": "{{ if(record.date_gmt, concat(record.date_gmt, 'Z')) }}"
+        },
+        "modified_at": {
+          "type": "timestamp",
+          "value": "{{ if(record.modified_gmt, concat(record.modified_gmt, 'Z')) }}"
+        },
+        "course": "integer",
+        "is_sample": "boolean"
+      }
+    },
+    {
+      "name": "topics",
+      "request": {
+        "path": "/sfwd-topic",
+        "query": {
+          "per_page": 100,
+          "page": "{{ page.number }}",
+          "status": "any",
+          "orderby": "id",
+          "order": "asc"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "slug": "string",
+        "status": "string",
+        "link": "string",
+        "title": {
+          "type": "string",
+          "from": "title.rendered"
+        },
+        "author": "integer",
+        "menu_order": "integer",
+        "created_at": {
+          "type": "timestamp",
+          "value": "{{ if(record.date_gmt, concat(record.date_gmt, 'Z')) }}"
+        },
+        "modified_at": {
+          "type": "timestamp",
+          "value": "{{ if(record.modified_gmt, concat(record.modified_gmt, 'Z')) }}"
+        },
+        "course": "integer",
+        "lesson": "integer"
+      }
+    },
+    {
+      "name": "quizzes",
+      "request": {
+        "path": "/sfwd-quiz",
+        "query": {
+          "per_page": 100,
+          "page": "{{ page.number }}",
+          "status": "any",
+          "orderby": "id",
+          "order": "asc"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "slug": "string",
+        "status": "string",
+        "link": "string",
+        "title": {
+          "type": "string",
+          "from": "title.rendered"
+        },
+        "author": "integer",
+        "menu_order": "integer",
+        "created_at": {
+          "type": "timestamp",
+          "value": "{{ if(record.date_gmt, concat(record.date_gmt, 'Z')) }}"
+        },
+        "modified_at": {
+          "type": "timestamp",
+          "value": "{{ if(record.modified_gmt, concat(record.modified_gmt, 'Z')) }}"
+        },
+        "course": "integer",
+        "lesson": "integer"
+      }
+    },
+    {
+      "name": "groups",
+      "request": {
+        "path": "/groups",
+        "query": {
+          "per_page": 100,
+          "page": "{{ page.number }}",
+          "status": "any",
+          "orderby": "id",
+          "order": "asc"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "slug": "string",
+        "status": "string",
+        "link": "string",
+        "title": {
+          "type": "string",
+          "from": "title.rendered"
+        },
+        "author": "integer",
+        "menu_order": "integer",
+        "created_at": {
+          "type": "timestamp",
+          "value": "{{ if(record.date_gmt, concat(record.date_gmt, 'Z')) }}"
+        },
+        "modified_at": {
+          "type": "timestamp",
+          "value": "{{ if(record.modified_gmt, concat(record.modified_gmt, 'Z')) }}"
+        },
+        "price_type": "string",
+        "certificate": "integer"
+      }
+    }
+  ]
+}

@@ -1,0 +1,210 @@
+{
+  "inlet": 1,
+  "type": "source-housecall-pro",
+  "displayName": "Housecall Pro",
+  "description": "Reads the customers, jobs, estimates and employees of a Housecall Pro company.",
+  "icon": {
+    "badge": "HP",
+    "color": "#0071e3"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-housecall-pro",
+  "spec": {
+    "type": "object",
+    "title": "Housecall Pro",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "A Housecall Pro API key: App Store → API → Generate API key (on plans that include the API).",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Housecall Pro API key (App Store → API)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.housecallpro.com",
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "Token {{ vars.key }}"
+    },
+    "error": [
+      "{{ response.error.message }}",
+      "{{ response.error }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/customers",
+      "query": {
+        "page_size": 1,
+        "page": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Housecall Pro refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Housecall Pro."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "dedupe": true,
+    "paginate": {
+      "type": "page_number",
+      "startAt": 1,
+      "stop": "{{ not response.total_pages or response.page >= response.total_pages }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "customers",
+      "records": "customers",
+      "request": {
+        "path": "/customers",
+        "query": {
+          "page_size": 100,
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "first_name": "string",
+        "last_name": "string",
+        "email": "string",
+        "mobile_number": "string",
+        "home_number": "string",
+        "work_number": "string",
+        "company": "string",
+        "notifications_enabled": "boolean",
+        "lead_source": "string",
+        "notes": "string",
+        "tags": "json",
+        "addresses": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "jobs",
+      "records": "jobs",
+      "request": {
+        "path": "/jobs",
+        "query": {
+          "page_size": 100,
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "invoice_number": "string",
+        "description": "string",
+        "customer_id": {
+          "type": "string",
+          "from": "customer.id"
+        },
+        "address_id": {
+          "type": "string",
+          "from": "address.id"
+        },
+        "work_status": "string",
+        "scheduled_start": {
+          "type": "timestamp",
+          "from": "schedule.scheduled_start"
+        },
+        "scheduled_end": {
+          "type": "timestamp",
+          "from": "schedule.scheduled_end"
+        },
+        "started_at": {
+          "type": "timestamp",
+          "from": "work_timestamps.started_at"
+        },
+        "completed_at": {
+          "type": "timestamp",
+          "from": "work_timestamps.completed_at"
+        },
+        "total_amount": "integer",
+        "outstanding_balance": "integer",
+        "assigned_employees": "json",
+        "tags": "json",
+        "lead_source": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "estimates",
+      "records": "estimates",
+      "request": {
+        "path": "/estimates",
+        "query": {
+          "page_size": 100,
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "estimate_number": "string",
+        "work_status": "string",
+        "customer_id": {
+          "type": "string",
+          "from": "customer.id"
+        },
+        "address_id": {
+          "type": "string",
+          "from": "address.id"
+        },
+        "scheduled_start": {
+          "type": "timestamp",
+          "from": "schedule.scheduled_start"
+        },
+        "options": "json",
+        "assigned_employees": "json",
+        "lead_source": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "employees",
+      "records": "employees",
+      "request": {
+        "path": "/employees",
+        "query": {
+          "page_size": 100,
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "first_name": "string",
+        "last_name": "string",
+        "email": "string",
+        "mobile_number": "string",
+        "role": "string",
+        "color_hex": "string",
+        "avatar_url": "string",
+        "permissions": "json"
+      }
+    }
+  ]
+}

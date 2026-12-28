@@ -1,0 +1,205 @@
+{
+  "inlet": 1,
+  "type": "source-companycam",
+  "displayName": "CompanyCam",
+  "description": "Reads the projects, photos, users and tags of a CompanyCam company.",
+  "icon": {
+    "badge": "CC",
+    "color": "#0967d2"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-companycam",
+  "spec": {
+    "type": "object",
+    "title": "CompanyCam",
+    "required": [
+      "access_token"
+    ],
+    "properties": {
+      "access_token": {
+        "type": "string",
+        "title": "Access token",
+        "description": "A CompanyCam access token: Settings → Access Tokens (developer portal) → Create token, made by an admin.",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.access_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a CompanyCam access token."
+    }
+  ],
+  "requester": {
+    "base": "https://api.companycam.com/v2",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.errors[0] }}",
+      "{{ response.error }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/company"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "CompanyCam refused the access token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to CompanyCam ({{ response.name }})."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "dedupe": true,
+    "records": "",
+    "paginate": {
+      "type": "page_number",
+      "startAt": 1,
+      "size": 50
+    }
+  },
+  "streams": [
+    {
+      "name": "projects",
+      "request": {
+        "path": "/projects",
+        "query": {
+          "per_page": 50,
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "company_id": "string",
+        "creator_id": "string",
+        "creator_type": "string",
+        "creator_name": "string",
+        "name": "string",
+        "status": "string",
+        "archived": "boolean",
+        "public": "boolean",
+        "slug": "string",
+        "street_address": {
+          "type": "string",
+          "from": "address.street_address_1"
+        },
+        "city": {
+          "type": "string",
+          "from": "address.city"
+        },
+        "state": {
+          "type": "string",
+          "from": "address.state"
+        },
+        "postal_code": {
+          "type": "string",
+          "from": "address.postal_code"
+        },
+        "country": {
+          "type": "string",
+          "from": "address.country"
+        },
+        "latitude": {
+          "type": "number",
+          "from": "coordinates.lat"
+        },
+        "longitude": {
+          "type": "number",
+          "from": "coordinates.lon"
+        },
+        "project_url": "string",
+        "integrations": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "photos",
+      "request": {
+        "path": "/photos",
+        "query": {
+          "per_page": 50,
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "company_id": "string",
+        "project_id": "string",
+        "creator_id": "string",
+        "creator_type": "string",
+        "creator_name": "string",
+        "processing_status": "string",
+        "description": "string",
+        "internal": "boolean",
+        "hash": "string",
+        "photo_url": "string",
+        "latitude": {
+          "type": "number",
+          "from": "coordinates.lat"
+        },
+        "longitude": {
+          "type": "number",
+          "from": "coordinates.lon"
+        },
+        "uris": "json",
+        "captured_at": "timestamp",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "users",
+      "request": {
+        "path": "/users",
+        "query": {
+          "per_page": 50,
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "company_id": "string",
+        "email_address": "string",
+        "first_name": "string",
+        "last_name": "string",
+        "status": "string",
+        "user_role": "string",
+        "phone_number": "string",
+        "user_url": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "tags",
+      "request": {
+        "path": "/tags",
+        "query": {
+          "per_page": 50,
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "company_id": "string",
+        "display_value": "string",
+        "value": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    }
+  ]
+}

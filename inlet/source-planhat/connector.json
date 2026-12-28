@@ -1,0 +1,305 @@
+{
+  "inlet": 1,
+  "type": "source-planhat",
+  "displayName": "Planhat",
+  "description": "Reads the companies, end users, licenses and team members of a Planhat tenant.",
+  "icon": {
+    "badge": "PH",
+    "color": "#1d1d3f"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-planhat",
+  "spec": {
+    "type": "object",
+    "title": "Planhat",
+    "required": [
+      "api_token"
+    ],
+    "properties": {
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "A Planhat private app token: Settings → Service Accounts → Add service account → Generate token, with read access.",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Planhat API token (Settings → Service Accounts)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.planhat.com",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/companies",
+      "query": {
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Planhat refused the API token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Planhat."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "dedupe": true,
+    "paginate": {
+      "type": "offset",
+      "size": 1000
+    }
+  },
+  "streams": [
+    {
+      "name": "companies",
+      "records": "",
+      "request": {
+        "path": "/companies",
+        "query": {
+          "limit": 1000,
+          "offset": "{{ page.offset }}",
+          "sort": "_id"
+        }
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "_id"
+        },
+        "name": "string",
+        "external_id": {
+          "type": "string",
+          "from": "externalId"
+        },
+        "source_id": {
+          "type": "string",
+          "from": "sourceId"
+        },
+        "status": "string",
+        "phase": "string",
+        "owner": "string",
+        "co_owner": {
+          "type": "string",
+          "from": "coOwner"
+        },
+        "domains": "json",
+        "tags": "json",
+        "country": "string",
+        "city": "string",
+        "web": "string",
+        "health": {
+          "type": "number",
+          "from": "h"
+        },
+        "csm_score": {
+          "type": "number",
+          "from": "csmScore"
+        },
+        "mrr": "number",
+        "arr": "number",
+        "mrr_total": {
+          "type": "number",
+          "from": "mrrTotal"
+        },
+        "nrr_total": {
+          "type": "number",
+          "from": "nrrTotal"
+        },
+        "renewal_date": {
+          "type": "timestamp",
+          "from": "renewalDate"
+        },
+        "custom": "json",
+        "create_date": {
+          "type": "timestamp",
+          "from": "createDate"
+        },
+        "last_updated": {
+          "type": "timestamp",
+          "from": "lastUpdated"
+        }
+      }
+    },
+    {
+      "name": "endusers",
+      "records": "",
+      "request": {
+        "path": "/endusers",
+        "query": {
+          "limit": 1000,
+          "offset": "{{ page.offset }}",
+          "sort": "_id"
+        }
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "_id"
+        },
+        "company_id": {
+          "type": "string",
+          "from": "companyId"
+        },
+        "company_name": {
+          "type": "string",
+          "from": "companyName"
+        },
+        "email": "string",
+        "first_name": {
+          "type": "string",
+          "from": "firstName"
+        },
+        "last_name": {
+          "type": "string",
+          "from": "lastName"
+        },
+        "name": "string",
+        "external_id": {
+          "type": "string",
+          "from": "externalId"
+        },
+        "source_id": {
+          "type": "string",
+          "from": "sourceId"
+        },
+        "position": "string",
+        "phone": "string",
+        "primary": "boolean",
+        "archived": "boolean",
+        "tags": "json",
+        "custom": "json",
+        "last_active": {
+          "type": "timestamp",
+          "from": "lastActive"
+        },
+        "create_date": {
+          "type": "timestamp",
+          "from": "createDate"
+        }
+      }
+    },
+    {
+      "name": "licenses",
+      "records": "",
+      "request": {
+        "path": "/licenses",
+        "query": {
+          "limit": 1000,
+          "offset": "{{ page.offset }}",
+          "sort": "_id"
+        }
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "_id"
+        },
+        "company_id": {
+          "type": "string",
+          "from": "companyId"
+        },
+        "company_name": {
+          "type": "string",
+          "from": "companyName"
+        },
+        "external_id": {
+          "type": "string",
+          "from": "externalId"
+        },
+        "source_id": {
+          "type": "string",
+          "from": "sourceId"
+        },
+        "product": "string",
+        "value": "number",
+        "mrr": "number",
+        "arr": "number",
+        "currency": "string",
+        "status": "string",
+        "renewal_status": {
+          "type": "string",
+          "from": "renewalStatus"
+        },
+        "auto_renews": {
+          "type": "boolean",
+          "from": "autoRenews"
+        },
+        "notice_period": {
+          "type": "json",
+          "from": "noticePeriod"
+        },
+        "from_date": {
+          "type": "timestamp",
+          "from": "fromDate"
+        },
+        "to_date": {
+          "type": "timestamp",
+          "from": "toDate"
+        },
+        "custom": "json"
+      }
+    },
+    {
+      "name": "users",
+      "records": "",
+      "request": {
+        "path": "/users",
+        "query": {
+          "limit": 1000,
+          "offset": "{{ page.offset }}",
+          "sort": "_id"
+        }
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "_id"
+        },
+        "first_name": {
+          "type": "string",
+          "from": "firstName"
+        },
+        "last_name": {
+          "type": "string",
+          "from": "lastName"
+        },
+        "nick_name": {
+          "type": "string",
+          "from": "nickName"
+        },
+        "email": "string",
+        "is_hidden": {
+          "type": "boolean",
+          "from": "isHidden"
+        },
+        "removed": "boolean",
+        "roles": "json",
+        "create_date": {
+          "type": "timestamp",
+          "from": "createDate"
+        }
+      }
+    }
+  ]
+}

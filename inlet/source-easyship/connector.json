@@ -1,0 +1,182 @@
+{
+  "inlet": 1,
+  "type": "source-easyship",
+  "displayName": "Easyship",
+  "description": "Reads the shipments, addresses and products of an Easyship account.",
+  "icon": {
+    "badge": "ES",
+    "color": "#3f2e8f"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-easyship",
+  "spec": {
+    "type": "object",
+    "title": "Easyship",
+    "required": [
+      "api_token"
+    ],
+    "properties": {
+      "api_token": {
+        "type": "string",
+        "title": "API access token",
+        "description": "An Easyship production access token: Connect → Add new → API Integration, then copy the production token (prod_…).",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste an Easyship API access token (Connect → API Integration)."
+    }
+  ],
+  "requester": {
+    "base": "https://public-api.easyship.com/2024-09",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.error.message }}",
+      "{{ response.error }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/shipments",
+      "query": {
+        "per_page": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Easyship refused the access token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Easyship."
+  },
+  "defaults": {
+    "dedupe": true,
+    "paginate": {
+      "type": "page_number",
+      "startAt": 1,
+      "stop": "{{ not response.meta.pagination.next }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "shipments",
+      "records": "shipments",
+      "primaryKey": "easyship_shipment_id",
+      "request": {
+        "path": "/shipments",
+        "query": {
+          "per_page": 100,
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "easyship_shipment_id": "string",
+        "platform_order_number": "string",
+        "platform_name": "string",
+        "shipment_state": "string",
+        "label_state": "string",
+        "pickup_state": "string",
+        "delivery_state": "string",
+        "warehouse_state": "string",
+        "return": "boolean",
+        "currency": "string",
+        "total_customs_value": "number",
+        "courier_name": {
+          "type": "string",
+          "from": "selected_courier.name"
+        },
+        "courier_id": {
+          "type": "string",
+          "from": "selected_courier.id"
+        },
+        "total_charge": {
+          "type": "number",
+          "value": "{{ record.rates[0].total_charge }}"
+        },
+        "tracking_page_url": "string",
+        "trackings": "json",
+        "destination_address": "json",
+        "origin_address": "json",
+        "parcels": "json",
+        "order_created_at": "timestamp",
+        "label_paid_at": "timestamp",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "addresses",
+      "records": "addresses",
+      "primaryKey": "id",
+      "request": {
+        "path": "/addresses",
+        "query": {
+          "per_page": 100,
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "company_name": "string",
+        "contact_name": "string",
+        "contact_email": "string",
+        "contact_phone": "string",
+        "line_1": "string",
+        "line_2": "string",
+        "city": "string",
+        "state": "string",
+        "postal_code": "string",
+        "country_alpha2": "string",
+        "default_for": "json",
+        "status": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "products",
+      "records": "products",
+      "primaryKey": "id",
+      "request": {
+        "path": "/products",
+        "query": {
+          "per_page": 100,
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "identifier": "string",
+        "name": "string",
+        "sku": "string",
+        "category": "string",
+        "hs_code": "string",
+        "origin_country_alpha2": "string",
+        "contains_battery_pi966": "boolean",
+        "contains_liquids": "boolean",
+        "weight": "number",
+        "height": "number",
+        "length": "number",
+        "width": "number",
+        "declared_customs_value": "number",
+        "declared_currency": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    }
+  ]
+}

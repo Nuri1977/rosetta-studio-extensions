@@ -1,0 +1,237 @@
+{
+  "inlet": 1,
+  "type": "source-onfleet",
+  "displayName": "Onfleet",
+  "description": "Reads the tasks, workers, teams and hubs of an Onfleet organization.",
+  "icon": {
+    "badge": "ON",
+    "color": "#5f3dc4"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-onfleet",
+  "spec": {
+    "type": "object",
+    "title": "Onfleet",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "An Onfleet API key: Settings → API & Webhooks → API keys → Create.",
+        "secret": true,
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Tasks from",
+        "description": "The first day of tasks to read (YYYY-MM-DD), by when they were created or completed. Empty reads from 2020-01-01.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "from": "{{ ((config.start_date or '') | trim or '2020-01-01') | unix_ms }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste an Onfleet API key (Settings → API & Webhooks)."
+    },
+    {
+      "when": "{{ not vars.from }}",
+      "message": "Write the tasks start day as YYYY-MM-DD."
+    }
+  ],
+  "requester": {
+    "base": "https://onfleet.com/api/v2",
+    "auth": {
+      "type": "basic",
+      "username": "{{ vars.key }}",
+      "password": ""
+    },
+    "error": [
+      "{{ response.message.message }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/organization"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Onfleet refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Onfleet ({{ response.name }})."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "tasks",
+      "records": "tasks",
+      "request": {
+        "path": "/tasks/all",
+        "query": {
+          "from": "{{ vars.from }}",
+          "lastId": "{{ page.token }}"
+        }
+      },
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.lastId }}",
+        "stop": "{{ not response.lastId }}"
+      },
+      "columns": {
+        "id": "string",
+        "short_id": {
+          "type": "string",
+          "from": "shortId"
+        },
+        "organization": "string",
+        "merchant": "string",
+        "executor": "string",
+        "creator": "string",
+        "worker": "string",
+        "state": "integer",
+        "pickup_task": {
+          "type": "boolean",
+          "from": "pickupTask"
+        },
+        "notes": "string",
+        "tracking_url": {
+          "type": "string",
+          "from": "trackingURL"
+        },
+        "complete_after": {
+          "type": "timestamp",
+          "from": "completeAfter"
+        },
+        "complete_before": {
+          "type": "timestamp",
+          "from": "completeBefore"
+        },
+        "completion_success": {
+          "type": "boolean",
+          "from": "completionDetails.success"
+        },
+        "completion_time": {
+          "type": "timestamp",
+          "from": "completionDetails.time"
+        },
+        "destination_id": {
+          "type": "string",
+          "from": "destination.id"
+        },
+        "destination_address": {
+          "type": "json",
+          "from": "destination.address"
+        },
+        "recipients": "json",
+        "dependencies": "json",
+        "time_created": {
+          "type": "timestamp",
+          "from": "timeCreated"
+        },
+        "time_last_modified": {
+          "type": "timestamp",
+          "from": "timeLastModified"
+        }
+      }
+    },
+    {
+      "name": "workers",
+      "records": "",
+      "request": {
+        "path": "/workers"
+      },
+      "paginate": {
+        "type": "none"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "phone": "string",
+        "on_duty": {
+          "type": "boolean",
+          "from": "onDuty"
+        },
+        "active_task": {
+          "type": "string",
+          "from": "activeTask"
+        },
+        "account_status": {
+          "type": "string",
+          "from": "accountStatus"
+        },
+        "capacity": "number",
+        "teams": "json",
+        "tasks": "json",
+        "vehicle": "json",
+        "time_created": {
+          "type": "timestamp",
+          "from": "timeCreated"
+        },
+        "time_last_modified": {
+          "type": "timestamp",
+          "from": "timeLastModified"
+        }
+      }
+    },
+    {
+      "name": "teams",
+      "records": "",
+      "request": {
+        "path": "/teams"
+      },
+      "paginate": {
+        "type": "none"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "hub": "string",
+        "workers": "json",
+        "managers": "json",
+        "enable_self_assignment": {
+          "type": "boolean",
+          "from": "enableSelfAssignment"
+        },
+        "time_created": {
+          "type": "timestamp",
+          "from": "timeCreated"
+        },
+        "time_last_modified": {
+          "type": "timestamp",
+          "from": "timeLastModified"
+        }
+      }
+    },
+    {
+      "name": "hubs",
+      "records": "",
+      "request": {
+        "path": "/hubs"
+      },
+      "paginate": {
+        "type": "none"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "address": "json",
+        "location": "json",
+        "teams": "json"
+      }
+    }
+  ]
+}

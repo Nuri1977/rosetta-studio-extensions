@@ -1,0 +1,179 @@
+{
+  "inlet": 1,
+  "type": "source-moodle",
+  "displayName": "Moodle",
+  "description": "Reads the courses, course categories and users of a Moodle site.",
+  "icon": {
+    "badge": "MD",
+    "color": "#f98012"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-moodle",
+  "spec": {
+    "type": "object",
+    "title": "Moodle",
+    "required": [
+      "site_url",
+      "token"
+    ],
+    "properties": {
+      "site_url": {
+        "type": "string",
+        "title": "Site address",
+        "description": "The address of the Moodle site, such as https://learn.example.edu (no /login or /course at the end).",
+        "order": 0
+      },
+      "token": {
+        "type": "string",
+        "title": "Web service token",
+        "description": "A REST web service token: Site administration → Server → Web services → Manage tokens → Create token, for a service that allows core_webservice_get_site_info, core_course_get_courses, core_course_get_categories and core_user_get_users.",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "site": "{{ ((config.site_url ?? '') | trim) | match('^(https?://[^?#]+?)/*$', 1) }}",
+    "token": "{{ (config.token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.site }}",
+      "message": "Write the Moodle site address, starting with https://."
+    },
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a Moodle web service token (Site administration → Server → Web services → Manage tokens)."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.site }}",
+    "auth": {
+      "type": "query",
+      "name": "wstoken",
+      "value": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.errorcode }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/webservice/rest/server.php",
+      "query": {
+        "wsfunction": "core_webservice_get_site_info",
+        "moodlewsrestformat": "json"
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Moodle refused the token ({{ error ?? 'forbidden' }})."
+      }
+    ],
+    "fail": [
+      {
+        "when": "{{ response.exception }}",
+        "message": "Moodle refused the request: {{ response.message ?? response.errorcode }}"
+      }
+    ],
+    "success": "Connected to {{ response.sitename }} as {{ response.username }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "paginate": {
+      "type": "none"
+    },
+    "request": {
+      "path": "/webservice/rest/server.php",
+      "query": {
+        "moodlewsrestformat": "json"
+      }
+    }
+  },
+  "streams": [
+    {
+      "name": "courses",
+      "records": "",
+      "request": {
+        "query": {
+          "wsfunction": "core_course_get_courses"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "shortname": "string",
+        "fullname": "string",
+        "displayname": "string",
+        "idnumber": "string",
+        "categoryid": "integer",
+        "format": "string",
+        "summary": "string",
+        "visible": "integer",
+        "lang": "string",
+        "showgrades": "integer",
+        "enablecompletion": "integer",
+        "startdate": "timestamp",
+        "enddate": "timestamp",
+        "timecreated": "timestamp",
+        "timemodified": "timestamp"
+      }
+    },
+    {
+      "name": "categories",
+      "records": "",
+      "request": {
+        "query": {
+          "wsfunction": "core_course_get_categories"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "idnumber": "string",
+        "description": "string",
+        "parent": "integer",
+        "sortorder": "integer",
+        "coursecount": "integer",
+        "visible": "integer",
+        "depth": "integer",
+        "path": "string",
+        "timemodified": "timestamp"
+      }
+    },
+    {
+      "name": "users",
+      "records": "users",
+      "request": {
+        "query": {
+          "wsfunction": "core_user_get_users",
+          "criteria[0][key]": "email",
+          "criteria[0][value]": "%"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "username": "string",
+        "firstname": "string",
+        "lastname": "string",
+        "fullname": "string",
+        "email": "string",
+        "idnumber": "string",
+        "department": "string",
+        "institution": "string",
+        "city": "string",
+        "country": "string",
+        "auth": "string",
+        "suspended": "boolean",
+        "confirmed": "boolean",
+        "lang": "string",
+        "timezone": "string",
+        "firstaccess": "timestamp",
+        "lastaccess": "timestamp"
+      }
+    }
+  ]
+}

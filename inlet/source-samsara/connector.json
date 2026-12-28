@@ -1,0 +1,268 @@
+{
+  "inlet": 1,
+  "type": "source-samsara",
+  "displayName": "Samsara",
+  "description": "Reads the vehicles, drivers, addresses and tags of a Samsara organization.",
+  "icon": {
+    "badge": "SA",
+    "color": "#0384fc"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-samsara",
+  "spec": {
+    "type": "object",
+    "title": "Samsara",
+    "required": [
+      "api_token"
+    ],
+    "properties": {
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "A Samsara API token: Settings → Organization → API Tokens → Add an API token, with read access to vehicles, drivers, addresses and tags.",
+        "secret": true,
+        "order": 0
+      },
+      "region": {
+        "type": "string",
+        "title": "Region",
+        "description": "Where the organization lives: us (api.samsara.com) or eu (api.eu.samsara.com).",
+        "default": "us",
+        "enum": [
+          "us",
+          "eu"
+        ],
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_token ?? '') | trim }}",
+    "region": "{{ (config.region ?? 'us') | trim | lower }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Samsara API token (Settings → Organization → API Tokens)."
+    }
+  ],
+  "requester": {
+    "base": "{{ (vars.region == 'eu' and 'https://api.eu.samsara.com') or 'https://api.samsara.com' }}",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/fleet/vehicles",
+      "query": {
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Samsara refused the API token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Samsara."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "dedupe": true,
+    "paginate": {
+      "type": "token",
+      "token": "{{ response.pagination.endCursor }}",
+      "stop": "{{ not response.pagination.hasNextPage }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "vehicles",
+      "records": "data",
+      "request": {
+        "path": "/fleet/vehicles",
+        "query": {
+          "limit": 512,
+          "after": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "vin": "string",
+        "serial": "string",
+        "make": "string",
+        "model": "string",
+        "year": "string",
+        "license_plate": {
+          "type": "string",
+          "from": "licensePlate"
+        },
+        "notes": "string",
+        "vehicle_regulation_mode": {
+          "type": "string",
+          "from": "vehicleRegulationMode"
+        },
+        "harsh_acceleration_setting_type": {
+          "type": "string",
+          "from": "harshAccelerationSettingType"
+        },
+        "gateway_serial": {
+          "type": "string",
+          "from": "gateway.serial"
+        },
+        "gateway_model": {
+          "type": "string",
+          "from": "gateway.model"
+        },
+        "static_assigned_driver_id": {
+          "type": "string",
+          "from": "staticAssignedDriver.id"
+        },
+        "tags": "json",
+        "external_ids": {
+          "type": "json",
+          "from": "externalIds"
+        },
+        "created_at_time": {
+          "type": "timestamp",
+          "from": "createdAtTime"
+        },
+        "updated_at_time": {
+          "type": "timestamp",
+          "from": "updatedAtTime"
+        }
+      }
+    },
+    {
+      "name": "drivers",
+      "records": "data",
+      "request": {
+        "path": "/fleet/drivers",
+        "query": {
+          "limit": 512,
+          "after": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "username": "string",
+        "phone": "string",
+        "license_number": {
+          "type": "string",
+          "from": "licenseNumber"
+        },
+        "license_state": {
+          "type": "string",
+          "from": "licenseState"
+        },
+        "driver_activation_status": {
+          "type": "string",
+          "from": "driverActivationStatus"
+        },
+        "eld_exempt": {
+          "type": "boolean",
+          "from": "eldExempt"
+        },
+        "eld_exempt_reason": {
+          "type": "string",
+          "from": "eldExemptReason"
+        },
+        "timezone": "string",
+        "notes": "string",
+        "static_assigned_vehicle_id": {
+          "type": "string",
+          "from": "staticAssignedVehicle.id"
+        },
+        "tags": "json",
+        "external_ids": {
+          "type": "json",
+          "from": "externalIds"
+        },
+        "created_at_time": {
+          "type": "timestamp",
+          "from": "createdAtTime"
+        },
+        "updated_at_time": {
+          "type": "timestamp",
+          "from": "updatedAtTime"
+        }
+      }
+    },
+    {
+      "name": "addresses",
+      "records": "data",
+      "request": {
+        "path": "/addresses",
+        "query": {
+          "limit": 512,
+          "after": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "formatted_address": {
+          "type": "string",
+          "from": "formattedAddress"
+        },
+        "latitude": "number",
+        "longitude": "number",
+        "notes": "string",
+        "address_types": {
+          "type": "json",
+          "from": "addressTypes"
+        },
+        "geofence": "json",
+        "tags": "json",
+        "external_ids": {
+          "type": "json",
+          "from": "externalIds"
+        },
+        "created_at_time": {
+          "type": "timestamp",
+          "from": "createdAtTime"
+        }
+      }
+    },
+    {
+      "name": "tags",
+      "records": "data",
+      "request": {
+        "path": "/tags",
+        "query": {
+          "limit": 512,
+          "after": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "parent_tag_id": {
+          "type": "string",
+          "from": "parentTagId"
+        },
+        "parent_tag_name": {
+          "type": "string",
+          "from": "parentTag.name"
+        },
+        "vehicles": "json",
+        "drivers": "json",
+        "addresses": "json",
+        "assets": "json",
+        "external_ids": {
+          "type": "json",
+          "from": "externalIds"
+        }
+      }
+    }
+  ]
+}

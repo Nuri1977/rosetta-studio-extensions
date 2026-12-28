@@ -1,0 +1,234 @@
+{
+  "inlet": 1,
+  "type": "source-fleetio",
+  "displayName": "Fleetio",
+  "description": "Reads the vehicles, contacts, issues, fuel entries and service entries of a Fleetio account.",
+  "icon": {
+    "badge": "FL",
+    "color": "#3ba55c"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-fleetio",
+  "spec": {
+    "type": "object",
+    "title": "Fleetio",
+    "required": [
+      "api_key",
+      "account_token"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "A Fleetio API key: Account menu → Integrations → API Keys → Add API Key.",
+        "secret": true,
+        "order": 0
+      },
+      "account_token": {
+        "type": "string",
+        "title": "Account token",
+        "description": "The account token shown on the same API Keys page; it says which Fleetio account to read.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "account": "{{ (config.account_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Fleetio API key (Integrations → API Keys)."
+    },
+    {
+      "when": "{{ not vars.account }}",
+      "message": "Paste the Fleetio account token from the API Keys page."
+    }
+  ],
+  "requester": {
+    "base": "https://secure.fleetio.com/api",
+    "headers": {
+      "Account-Token": "{{ vars.account }}"
+    },
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "Token {{ vars.key }}"
+    },
+    "error": [
+      "{{ response.error }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/v1/vehicles",
+      "query": {
+        "per_page": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Fleetio refused the API key or account token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Fleetio."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "dedupe": true,
+    "paginate": {
+      "type": "token",
+      "token": "{{ response.next_cursor }}",
+      "stop": "{{ not response.next_cursor }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "vehicles",
+      "records": "records",
+      "request": {
+        "path": "/v1/vehicles",
+        "query": {
+          "per_page": 100,
+          "start_cursor": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "account_id": "integer",
+        "name": "string",
+        "vin": "string",
+        "license_plate": "string",
+        "make": "string",
+        "model": "string",
+        "year": "integer",
+        "color": "string",
+        "ownership": "string",
+        "vehicle_status_name": "string",
+        "vehicle_type_name": "string",
+        "group_name": "string",
+        "fuel_type_name": "string",
+        "current_meter_value": "number",
+        "current_meter_date": "date",
+        "primary_meter_unit": "string",
+        "archived_at": "timestamp",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "contacts",
+      "records": "records",
+      "request": {
+        "path": "/v1/contacts",
+        "query": {
+          "per_page": 100,
+          "start_cursor": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "account_id": "integer",
+        "first_name": "string",
+        "last_name": "string",
+        "email": "string",
+        "employee": "boolean",
+        "technician": "boolean",
+        "vehicle_operator": "boolean",
+        "employee_number": "string",
+        "job_title": "string",
+        "group_name": "string",
+        "archived_at": "timestamp",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "issues",
+      "records": "records",
+      "request": {
+        "path": "/v1/issues",
+        "query": {
+          "per_page": 100,
+          "start_cursor": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "number": "integer",
+        "name": "string",
+        "description": "string",
+        "state": "string",
+        "priority": "string",
+        "vehicle_id": "integer",
+        "reported_by_id": "integer",
+        "assigned_contacts": "json",
+        "labels": "json",
+        "reported_at": "timestamp",
+        "resolved_at": "timestamp",
+        "due_date": "date",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "fuel_entries",
+      "records": "records",
+      "request": {
+        "path": "/v1/fuel_entries",
+        "query": {
+          "per_page": 100,
+          "start_cursor": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "vehicle_id": "integer",
+        "vendor_id": "integer",
+        "date": "timestamp",
+        "fuel_type_name": "string",
+        "us_gallons": "number",
+        "liters": "number",
+        "price_per_volume_unit": "number",
+        "total_amount": "number",
+        "meter_value": "number",
+        "partial": "boolean",
+        "reset": "boolean",
+        "reference": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "service_entries",
+      "records": "records",
+      "request": {
+        "path": "/v1/service_entries",
+        "query": {
+          "per_page": 100,
+          "start_cursor": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "vehicle_id": "integer",
+        "vendor_id": "integer",
+        "completed_at": "timestamp",
+        "started_at": "timestamp",
+        "meter_value": "number",
+        "reference": "string",
+        "labor_subtotal": "number",
+        "parts_subtotal": "number",
+        "total_amount": "number",
+        "is_sample": "boolean",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    }
+  ]
+}

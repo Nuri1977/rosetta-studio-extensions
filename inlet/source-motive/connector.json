@@ -1,0 +1,326 @@
+{
+  "inlet": 1,
+  "type": "source-motive",
+  "displayName": "Motive",
+  "description": "Reads the users, vehicles, assets and groups of a Motive (formerly KeepTruckin) fleet.",
+  "icon": {
+    "badge": "MO",
+    "color": "#1a1a1a"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-motive",
+  "spec": {
+    "type": "object",
+    "title": "Motive",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "A Motive API key: Admin → Developer → API Keys → Create API Key (fleet admins only).",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Motive API key (Admin → Developer → API Keys)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.gomotive.com",
+    "auth": {
+      "type": "header",
+      "name": "X-Api-Key",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.error_message }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/v1/users",
+      "query": {
+        "per_page": 1,
+        "page_no": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Motive refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Motive."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "dedupe": true,
+    "paginate": {
+      "type": "page_number",
+      "startAt": 1,
+      "stop": "{{ not response.pagination or response.pagination.page_no * response.pagination.per_page >= response.pagination.total }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "users",
+      "records": "users",
+      "request": {
+        "path": "/v1/users",
+        "query": {
+          "per_page": 100,
+          "page_no": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "user.id"
+        },
+        "email": {
+          "type": "string",
+          "from": "user.email"
+        },
+        "first_name": {
+          "type": "string",
+          "from": "user.first_name"
+        },
+        "last_name": {
+          "type": "string",
+          "from": "user.last_name"
+        },
+        "username": {
+          "type": "string",
+          "from": "user.username"
+        },
+        "phone": {
+          "type": "string",
+          "from": "user.phone"
+        },
+        "role": {
+          "type": "string",
+          "from": "user.role"
+        },
+        "status": {
+          "type": "string",
+          "from": "user.status"
+        },
+        "driver_company_id": {
+          "type": "string",
+          "from": "user.driver_company_id"
+        },
+        "time_zone": {
+          "type": "string",
+          "from": "user.time_zone"
+        },
+        "duty_status": {
+          "type": "string",
+          "from": "user.duty_status"
+        },
+        "eld_mode": {
+          "type": "string",
+          "from": "user.eld_mode"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "user.created_at"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "user.updated_at"
+        }
+      }
+    },
+    {
+      "name": "vehicles",
+      "records": "vehicles",
+      "request": {
+        "path": "/v1/vehicles",
+        "query": {
+          "per_page": 100,
+          "page_no": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "vehicle.id"
+        },
+        "company_id": {
+          "type": "integer",
+          "from": "vehicle.company_id"
+        },
+        "number": {
+          "type": "string",
+          "from": "vehicle.number"
+        },
+        "status": {
+          "type": "string",
+          "from": "vehicle.status"
+        },
+        "vin": {
+          "type": "string",
+          "from": "vehicle.vin"
+        },
+        "make": {
+          "type": "string",
+          "from": "vehicle.make"
+        },
+        "model": {
+          "type": "string",
+          "from": "vehicle.model"
+        },
+        "year": {
+          "type": "string",
+          "from": "vehicle.year"
+        },
+        "license_plate_state": {
+          "type": "string",
+          "from": "vehicle.license_plate_state"
+        },
+        "license_plate_number": {
+          "type": "string",
+          "from": "vehicle.license_plate_number"
+        },
+        "fuel_type": {
+          "type": "string",
+          "from": "vehicle.fuel_type"
+        },
+        "ifta": {
+          "type": "boolean",
+          "from": "vehicle.ifta"
+        },
+        "metric_units": {
+          "type": "boolean",
+          "from": "vehicle.metric_units"
+        },
+        "current_driver_id": {
+          "type": "integer",
+          "from": "vehicle.current_driver.id"
+        },
+        "eld_device_identifier": {
+          "type": "string",
+          "from": "vehicle.eld_device.identifier"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "vehicle.created_at"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "vehicle.updated_at"
+        }
+      }
+    },
+    {
+      "name": "assets",
+      "records": "assets",
+      "request": {
+        "path": "/v1/assets",
+        "query": {
+          "per_page": 100,
+          "page_no": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "asset.id"
+        },
+        "name": {
+          "type": "string",
+          "from": "asset.name"
+        },
+        "status": {
+          "type": "string",
+          "from": "asset.status"
+        },
+        "type": {
+          "type": "string",
+          "from": "asset.type"
+        },
+        "vin": {
+          "type": "string",
+          "from": "asset.vin"
+        },
+        "make": {
+          "type": "string",
+          "from": "asset.make"
+        },
+        "model": {
+          "type": "string",
+          "from": "asset.model"
+        },
+        "year": {
+          "type": "string",
+          "from": "asset.year"
+        },
+        "license_plate_state": {
+          "type": "string",
+          "from": "asset.license_plate_state"
+        },
+        "license_plate_number": {
+          "type": "string",
+          "from": "asset.license_plate_number"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "asset.created_at"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "asset.updated_at"
+        }
+      }
+    },
+    {
+      "name": "groups",
+      "records": "groups",
+      "request": {
+        "path": "/v1/groups",
+        "query": {
+          "per_page": 100,
+          "page_no": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "group.id"
+        },
+        "name": {
+          "type": "string",
+          "from": "group.name"
+        },
+        "company_id": {
+          "type": "integer",
+          "from": "group.company_id"
+        },
+        "parent_id": {
+          "type": "integer",
+          "from": "group.parent_id"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "group.created_at"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "group.updated_at"
+        }
+      }
+    }
+  ]
+}
