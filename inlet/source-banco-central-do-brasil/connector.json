@@ -1,0 +1,203 @@
+{
+  "inlet": 1,
+  "type": "source-banco-central-do-brasil",
+  "displayName": "Banco Central do Brasil",
+  "description": "Reads values of chosen time series (SGS, such as the Selic rate or IPCA inflation), the PTAX exchange rate quotes of chosen currencies and the list of currencies from the Banco Central do Brasil's open data APIs.",
+  "icon": {
+    "badge": "BCB",
+    "color": "#1B3A6B"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-banco-central-do-brasil",
+  "spec": {
+    "type": "object",
+    "title": "Banco Central do Brasil",
+    "required": [],
+    "properties": {
+      "series_codes": {
+        "type": "string",
+        "title": "SGS series",
+        "default": "432,433",
+        "description": "SGS series codes, separated by commas, such as 432 (the Selic target rate) or 433 (IPCA monthly inflation). Empty leaves the series_values stream out.",
+        "order": 0
+      },
+      "currencies": {
+        "type": "string",
+        "title": "PTAX currencies",
+        "default": "USD,EUR",
+        "description": "Currency symbols, separated by commas, for the PTAX quotes against the real. Empty leaves the exchange_rates stream out.",
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "The first day to read. Empty starts 30 days ago. Daily series take at most ten years in one request, so start no more than ten years back.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "codes": "{{ (config.series_codes or '') | replace(' ', '') | split(',') | compact }}",
+    "currencies": "{{ (config.currencies or '') | replace(' ', '') | upper | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.codes | join(',') | matches('[^0-9,]') }}",
+      "message": "SGS series codes are numbers, separated by commas, such as 432."
+    },
+    {
+      "when": "{{ vars.currencies | join(',') | matches('[^A-Z,]') }}",
+      "message": "Currency symbols are three letters, separated by commas, such as USD."
+    }
+  ],
+  "requester": {
+    "base": "https://api.bcb.gov.br",
+    "error": [
+      "{{ response.error.message }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "url": "https://olinda.bcb.gov.br/olinda/servico/PTAX/versao/v1/odata/Moedas",
+      "query": {
+        "$format": "json",
+        "$top": 1
+      }
+    },
+    "success": "Connected to the Banco Central do Brasil open data APIs."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "series_values",
+      "primaryKey": [
+        "series_code",
+        "date"
+      ],
+      "enabled": "{{ vars.codes | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.codes }}"
+      },
+      "request": {
+        "path": "/dados/serie/bcdata.sgs.{{ slice.value }}/dados",
+        "query": {
+          "formato": "json",
+          "dataInicial": "{{ concat(start | date | match('-(\\\\d\\\\d)$', 1), '/', start | date | match('-(\\\\d\\\\d)-', 1), '/', start | date | match('^(\\\\d{4})', 1)) }}",
+          "dataFinal": "{{ concat(now | date | match('-(\\\\d\\\\d)$', 1), '/', now | date | match('-(\\\\d\\\\d)-', 1), '/', now | date | match('^(\\\\d{4})', 1)) }}"
+        }
+      },
+      "records": "",
+      "incremental": {
+        "cursor": "date",
+        "start": "{{ config.start_date or (now | minus('30d') | date) }}"
+      },
+      "columns": {
+        "series_code": {
+          "type": "integer",
+          "value": "{{ slice.value }}"
+        },
+        "date": {
+          "type": "date",
+          "value": "{{ concat(record.data | match('/(\\\\d{4})$', 1), '-', record.data | match('/(\\\\d\\\\d)/', 1), '-', record.data | match('^(\\\\d\\\\d)', 1)) }}",
+          "description": "The day, sent as dd/mm/yyyy"
+        },
+        "value": {
+          "type": "number",
+          "from": "valor",
+          "description": "The value, sent as text and read as a number"
+        }
+      }
+    },
+    {
+      "name": "exchange_rates",
+      "primaryKey": [
+        "currency",
+        "quoted_at",
+        "bulletin"
+      ],
+      "enabled": "{{ vars.currencies | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.currencies }}"
+      },
+      "request": {
+        "url": "https://olinda.bcb.gov.br/olinda/servico/PTAX/versao/v1/odata/CotacaoMoedaPeriodo(moeda=@moeda,dataInicial=@dataInicial,dataFinalCotacao=@dataFinalCotacao)",
+        "query": {
+          "@moeda": "{{ concat('\\'', slice.value, '\\'') }}",
+          "@dataInicial": "{{ concat('\\'', start | date | match('-(\\\\d\\\\d)-', 1), '-', start | date | match('-(\\\\d\\\\d)$', 1), '-', start | date | match('^(\\\\d{4})', 1), '\\'') }}",
+          "@dataFinalCotacao": "{{ concat('\\'', now | date | match('-(\\\\d\\\\d)-', 1), '-', now | date | match('-(\\\\d\\\\d)$', 1), '-', now | date | match('^(\\\\d{4})', 1), '\\'') }}",
+          "$format": "json"
+        }
+      },
+      "records": "value",
+      "incremental": {
+        "cursor": "quoted_at",
+        "start": "{{ config.start_date or (now | minus('30d') | date) }}"
+      },
+      "columns": {
+        "currency": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "quoted_at": {
+          "type": "timestamp",
+          "value": "{{ if(record.dataHoraCotacao, concat(record.dataHoraCotacao | replace(' ', 'T'), '-03:00')) }}",
+          "description": "When the quote was made; given in Brasília time with no zone, read as UTC-3"
+        },
+        "bulletin": {
+          "type": "string",
+          "from": "tipoBoletim",
+          "description": "Abertura, Intermediário or Fechamento (the closing PTAX)"
+        },
+        "buy_rate": {
+          "type": "number",
+          "from": "cotacaoCompra"
+        },
+        "sell_rate": {
+          "type": "number",
+          "from": "cotacaoVenda"
+        },
+        "buy_parity": {
+          "type": "number",
+          "from": "paridadeCompra"
+        },
+        "sell_parity": {
+          "type": "number",
+          "from": "paridadeVenda"
+        }
+      }
+    },
+    {
+      "name": "currencies",
+      "primaryKey": "symbol",
+      "request": {
+        "url": "https://olinda.bcb.gov.br/olinda/servico/PTAX/versao/v1/odata/Moedas",
+        "query": {
+          "$format": "json"
+        }
+      },
+      "records": "value",
+      "columns": {
+        "symbol": {
+          "type": "string",
+          "from": "simbolo"
+        },
+        "name": {
+          "type": "string",
+          "from": "nomeFormatado"
+        },
+        "currency_type": {
+          "type": "string",
+          "from": "tipoMoeda",
+          "description": "A or B, how the parity is quoted"
+        }
+      }
+    }
+  ]
+}

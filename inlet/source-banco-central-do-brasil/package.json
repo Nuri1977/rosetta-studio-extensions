@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-banco-central-do-brasil",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Banco Central do Brasil",
+  "description": "A Banco Central do Brasil source for Rosetta Inlet: reads SGS time series values, PTAX exchange rate quotes and the list of currencies.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
