@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-nvd",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: NVD (CVE API)",
+  "description": "An NVD source for Rosetta Inlet: reads CVE records and their change history from the National Vulnerability Database CVE API 2.0.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
