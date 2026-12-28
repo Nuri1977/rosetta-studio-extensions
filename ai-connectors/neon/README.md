@@ -4,7 +4,7 @@ Lets Studio's AI assistant work in Neon in every chat: manage Neon Postgres proj
 
 ## Install
 
-1. **Settings → Extensions → Install from file**: first `rosetta-studio.ai-connectors-<version>.zip` (the [core](../core), 0.3.0 or newer), then `rosetta-studio.neon-<version>.zip`, both from this repository's `dist/` folder. Switch both on.
+1. **Settings → Extensions → Install from file**: first `rosetta-studio.ai-connectors-<version>.zip` (the [core](../core), 0.3.0 or newer), then `rosetta-studio.neon-assistant-<version>.zip`, both from this repository's `dist/` folder. Switch both on.
 2. **Settings → AI connectors**: under Neon, press **Sign in with Neon**. Your browser opens; check what is asked for and allow it. Neon is then switched on.
 
    Or paste a [Neon API key](https://console.neon.tech/app/settings?modal=create_api_key) instead, press **Save** and switch Neon on. An organization's key limits the assistant to the projects of that organization.

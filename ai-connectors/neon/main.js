@@ -9,7 +9,7 @@ exports.activate = (api) => {
     throw new Error('Rosetta AI connectors (rosetta-studio.ai-connectors) is not running. Install it and switch it on, then switch this extension on again.');
   }
   if (!(connectors.apiVersion >= 3)) throw new Error('Neon needs Rosetta AI connectors 0.3.0 or newer. Update it, then switch this extension on again.');
-  api.subscriptions.push(connectors.registerConnector(require('./connector.json'), { baseDir: __dirname, extensionId: 'rosetta-studio.neon' }));
+  api.subscriptions.push(connectors.registerConnector(require('./connector.json'), { baseDir: __dirname, extensionId: 'rosetta-studio.neon-assistant' }));
 };
 
 exports.deactivate = () => {};
