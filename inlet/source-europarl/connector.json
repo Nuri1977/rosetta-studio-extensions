@@ -1,0 +1,187 @@
+{
+  "inlet": 1,
+  "type": "source-europarl",
+  "displayName": "European Parliament Open Data",
+  "description": "Reads the current Members of the European Parliament, the meetings and the plenary documents of chosen years from the European Parliament Open Data API.",
+  "icon": {
+    "badge": "EP",
+    "color": "#003399"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-europarl",
+  "spec": {
+    "type": "object",
+    "title": "European Parliament Open Data",
+    "properties": {
+      "years": {
+        "type": "string",
+        "title": "Years",
+        "description": "Years of meetings and plenary documents separated by commas, like 2025,2026. Empty reads this year.",
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "years": "{{ if(config.years, (config.years | replace(' ', '') | split(',') | compact), [now | before('-')]) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not ((vars.years | join(',')) | matches('^[0-9]{4}(,[0-9]{4})*$')) }}",
+      "message": "Write the years as four digits separated by commas, like 2025,2026."
+    }
+  ],
+  "requester": {
+    "base": "https://data.europarl.europa.eu/api/v2",
+    "headers": {
+      "accept": "application/ld+json"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}",
+      "{{ response.title }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/meetings",
+      "query": {
+        "year": "{{ vars.years | first }}",
+        "format": "application/ld+json",
+        "offset": 0,
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          400,
+          404
+        ],
+        "message": "The European Parliament API refused the year: {{ error }}"
+      }
+    ],
+    "success": "Connected to the European Parliament Open Data API."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "offset",
+      "size": 50
+    },
+    "records": "data"
+  },
+  "streams": [
+    {
+      "name": "meps",
+      "primaryKey": "id",
+      "request": {
+        "path": "/meps/show-current",
+        "query": {
+          "format": "application/ld+json",
+          "offset": "{{ page.offset }}",
+          "limit": 50
+        }
+      },
+      "columns": {
+        "id": "string",
+        "identifier": "string",
+        "label": "string",
+        "family_name": {
+          "type": "string",
+          "from": "familyName"
+        },
+        "given_name": {
+          "type": "string",
+          "from": "givenName"
+        },
+        "sort_label": {
+          "type": "string",
+          "from": "sortLabel"
+        },
+        "country": {
+          "type": "string",
+          "value": "{{ record['api:country-of-representation'] ?? null }}"
+        },
+        "political_group": {
+          "type": "string",
+          "value": "{{ record['api:political-group'] ?? null }}"
+        }
+      }
+    },
+    {
+      "name": "meetings",
+      "primaryKey": "id",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.years }}"
+      },
+      "request": {
+        "path": "/meetings",
+        "query": {
+          "format": "application/ld+json",
+          "offset": "{{ page.offset }}",
+          "limit": 50,
+          "year": "{{ slice.value }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "activity_id": "string",
+        "activity_type": {
+          "type": "string",
+          "from": "had_activity_type"
+        },
+        "label": {
+          "type": "string",
+          "value": "{{ record.activity_label.en ?? record.activity_label.fr ?? null }}"
+        },
+        "activity_date": "date",
+        "start_time": {
+          "type": "timestamp",
+          "from": "activity_start_date"
+        },
+        "end_time": {
+          "type": "timestamp",
+          "from": "activity_end_date"
+        },
+        "year": {
+          "type": "integer",
+          "value": "{{ slice.value }}"
+        }
+      }
+    },
+    {
+      "name": "plenary_documents",
+      "primaryKey": "id",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.years }}"
+      },
+      "request": {
+        "path": "/plenary-documents",
+        "query": {
+          "format": "application/ld+json",
+          "offset": "{{ page.offset }}",
+          "limit": 50,
+          "year": "{{ slice.value }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "identifier": "string",
+        "label": "string",
+        "work_type": "string",
+        "title": {
+          "type": "string",
+          "value": "{{ record.title_dcterms.en ?? record.title_dcterms.fr ?? null }}"
+        },
+        "document_date": {
+          "type": "date",
+          "from": "document_date"
+        },
+        "year": {
+          "type": "integer",
+          "value": "{{ slice.value }}"
+        }
+      }
+    }
+  ]
+}
