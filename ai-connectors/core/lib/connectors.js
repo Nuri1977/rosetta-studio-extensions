@@ -72,7 +72,7 @@ const SIGN_IN = 'the sign-in';
 
 // The settings that still need a value before the connector can start.
 const missingSettings = (def, values) => (def.settings || []).filter((f) => f.required && !isFilled(f, values[f.key])).map((f) => f.label || f.key)
-  .concat(def.signIn && !values.token && !(def.settings || []).some((f) => f.key === 'token') ? [SIGN_IN] : []);
+  .concat(def.signIn && !values.token ? [SIGN_IN] : []);
 
 const toDo = (missing) => (missing.includes(SIGN_IN) ? `Sign in${missing.length > 1 ? ` and fill in ${missing.filter((label) => label !== SIGN_IN).join(', ')}` : ''}` : `Fill in ${missing.join(', ')}`);
 
@@ -283,7 +283,8 @@ const createConnectors = ({ storagePath, mcp, secrets, execPath, approvals = asy
         // Secrets never leave the main process: the screen only learns
         // whether one is saved.
         value: field.type === 'secret' ? undefined : values[field.key] == null ? (field.type === 'folders' ? [] : '') : values[field.key],
-        isSet: field.type === 'secret' ? !!values[field.key] : undefined,
+        // The token of a sign-in is not one the user pasted.
+        isSet: field.type === 'secret' ? !!values[field.key] && !(record.signIn && field.key === 'token') : undefined,
       })),
     };
   };

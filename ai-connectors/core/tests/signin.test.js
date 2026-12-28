@@ -113,7 +113,7 @@ test('does not sign in where the server is not safe or not the right one', async
 });
 
 // The core with a connector that signs in to `server`.
-const setup = async (t, server, answer) => {
+const setup = async (t, server, answer, settings = []) => {
   const storagePath = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-signin-'));
   const store = new Map();
   const secrets = { get: async (id, key) => store.get(`${id}-${key}`) || null, set: async (id, key, value) => { assert.ok(value); store.set(`${id}-${key}`, value); }, remove: async (id, key) => store.delete(`${id}-${key}`) };
@@ -128,7 +128,7 @@ const setup = async (t, server, answer) => {
   });
   listener = await listen(async () => true, (id) => core.renewedHeaders(id));
   t.after(() => listener.dispose());
-  const definition = { id: 'demo', name: 'Demo', signIn: true, server: { url: 'https://mcp.example.com/mcp', headers: { Authorization: 'Bearer {token}' } } };
+  const definition = { id: 'demo', name: 'Demo', signIn: true, settings, server: { url: 'https://mcp.example.com/mcp', headers: { Authorization: 'Bearer {token}' } } };
   assert.deepEqual(validateDefinition(definition), []);
   const { ready } = core.registerConnector(definition, { baseDir: '/x' });
   await ready;
@@ -191,4 +191,19 @@ test('when the sign-in is over, it says to sign in again and forgets the tokens'
   assert.equal(sent[0].error.message, 'Sign in to Demo again under Settings > AI connectors');
   assert.equal(store.size, 0);
   assert.equal((await core.list())[0].signIn.signedIn, false);
+});
+
+test('a pasted token works instead of a sign-in, and each takes the place of the other', async (t) => {
+  const server = await signInServer(t);
+  const { core, connect, store } = await setup(t, server, {}, [{ key: 'token', label: 'Demo token', type: 'secret' }]);
+  const state = ({ running, signIn, settings }) => [running, signIn.signedIn, settings[0].isSet];
+  assert.equal((await core.save('demo', { enabled: true })).error, 'Sign in first');
+  assert.deepEqual(state(await core.signIn('demo')), [true, true, false]);
+  await assert.rejects(core.save('demo', { values: { token: 'wrong' } }));
+  assert.deepEqual(state((await core.list())[0]), [true, true, false]); // a refused token changes nothing
+  server.access = 'pasted';
+  assert.deepEqual(state(await core.save('demo', { values: { token: 'pasted' } })), [true, false, true]);
+  const given = await connect();
+  assert.deepEqual([given.headers.Authorization, given.renews, store.has('demo-tokenRefresh')], ['Bearer pasted', false, false]);
+  assert.deepEqual(state(await core.signIn('demo')), [true, true, false]);
 });
