@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-infobip",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Infobip",
+  "description": "An Infobip source for Rosetta Inlet: reads the balance, phone numbers and the SMS and email logs of an Infobip account.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

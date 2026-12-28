@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-46elks",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: 46elks",
+  "description": "A 46elks source for Rosetta Inlet: reads the account, phone numbers, SMS, MMS and calls of a 46elks account.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

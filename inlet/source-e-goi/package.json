@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-e-goi",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: E-goi",
+  "description": "An E-goi source for Rosetta Inlet: reads the lists, contacts, campaigns and tags of an E-goi account.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

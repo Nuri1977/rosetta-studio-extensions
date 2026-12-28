@@ -1,0 +1,197 @@
+{
+  "inlet": 1,
+  "type": "source-bulksms",
+  "displayName": "BulkSMS",
+  "description": "Reads the profile, blocked numbers and sent and received messages of a BulkSMS account.",
+  "icon": {
+    "badge": "BS",
+    "color": "#2c6db5"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-bulksms",
+  "spec": {
+    "type": "object",
+    "title": "BulkSMS",
+    "required": [
+      "token_id",
+      "token_secret"
+    ],
+    "properties": {
+      "token_id": {
+        "type": "string",
+        "title": "Token ID",
+        "description": "The ID of an API token: Settings → Advanced → API Tokens in BulkSMS.",
+        "order": 0
+      },
+      "token_secret": {
+        "type": "string",
+        "title": "Token secret",
+        "description": "That token's secret, shown once when it is made.",
+        "secret": true,
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date-time",
+        "description": "Messages submitted before this time are not read. Empty reads the whole history.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "id": "{{ (config.token_id ?? '') | trim }}",
+    "secret": "{{ (config.token_secret ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.id or not vars.secret }}",
+      "message": "Fill in the ID and secret of a BulkSMS API token."
+    }
+  ],
+  "requester": {
+    "base": "https://api.bulksms.com/v1",
+    "auth": {
+      "type": "basic",
+      "username": "{{ vars.id }}",
+      "password": "{{ vars.secret }}"
+    },
+    "error": [
+      "{{ response.detail }}",
+      "{{ response.title }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/profile"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "BulkSMS refused the API token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to BulkSMS as {{ response.username }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "",
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "profile",
+      "request": {
+        "path": "/profile"
+      },
+      "columns": {
+        "id": "string",
+        "username": "string",
+        "first_name": {
+          "type": "string",
+          "from": "firstName"
+        },
+        "last_name": {
+          "type": "string",
+          "from": "lastName"
+        },
+        "company_name": {
+          "type": "string",
+          "from": "company.name"
+        },
+        "credits_balance": {
+          "type": "number",
+          "from": "credits.balance"
+        },
+        "quota_size": {
+          "type": "integer",
+          "from": "quota.size"
+        },
+        "quota_remaining": {
+          "type": "integer",
+          "from": "quota.remaining"
+        }
+      }
+    },
+    {
+      "name": "blocked_numbers",
+      "request": {
+        "path": "/blocked-numbers"
+      },
+      "columns": {
+        "id": "string",
+        "phone_number": {
+          "type": "string",
+          "from": "phoneNumber"
+        }
+      }
+    },
+    {
+      "name": "messages",
+      "request": {
+        "path": "/messages",
+        "query": {
+          "limit": 1000,
+          "filter": "{{ concat('submission.date>', start | iso, if(page.token, concat(' and submission.date<', page.token), '')) }}"
+        }
+      },
+      "paginate": {
+        "type": "token",
+        "token": "{{ page.lastRecord.submission.date }}",
+        "stop": "{{ (response | length) < 1000 }}"
+      },
+      "incremental": {
+        "cursor": "submission_date",
+        "start": "{{ config.start_date or '2000-01-01T00:00:00Z' }}"
+      },
+      "columns": {
+        "id": "string",
+        "type": "string",
+        "from": "string",
+        "to": "string",
+        "body": "string",
+        "encoding": "string",
+        "number_of_parts": {
+          "type": "integer",
+          "from": "numberOfParts"
+        },
+        "credit_cost": {
+          "type": "number",
+          "from": "creditCost"
+        },
+        "submission_date": {
+          "type": "timestamp",
+          "from": "submission.date"
+        },
+        "submission_id": {
+          "type": "string",
+          "from": "submission.id"
+        },
+        "status_type": {
+          "type": "string",
+          "from": "status.type"
+        },
+        "status_subtype": {
+          "type": "string",
+          "from": "status.subtype"
+        },
+        "status_id": {
+          "type": "string",
+          "from": "status.id"
+        },
+        "related_sent_message_id": {
+          "type": "string",
+          "from": "relatedSentMessageId"
+        },
+        "user_supplied_id": {
+          "type": "string",
+          "from": "userSuppliedId"
+        }
+      }
+    }
+  ]
+}

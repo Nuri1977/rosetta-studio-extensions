@@ -1,0 +1,367 @@
+{
+  "inlet": 1,
+  "type": "source-uptrends",
+  "displayName": "Uptrends",
+  "description": "Reads the monitors, monitor groups, operators, checkpoints and monitor check results of an Uptrends account.",
+  "icon": {
+    "badge": "UT",
+    "color": "#0a7cc2"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-uptrends",
+  "spec": {
+    "type": "object",
+    "title": "Uptrends",
+    "required": [
+      "username",
+      "password"
+    ],
+    "properties": {
+      "username": {
+        "type": "string",
+        "title": "API username",
+        "description": "The user name of an Uptrends API account (made once with POST /Register on the API, signed in as an Uptrends operator).",
+        "order": 0
+      },
+      "password": {
+        "type": "string",
+        "title": "API password",
+        "description": "The password of that API account.",
+        "secret": true,
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date-time",
+        "description": "Monitor checks before this time are not read. Empty reads the last 7 days on the first sync.",
+        "order": 2
+      },
+      "lookback_minutes": {
+        "type": "integer",
+        "title": "Look back (minutes)",
+        "default": 15,
+        "description": "Each sync reads this many minutes again before the newest check it saw.",
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "user": "{{ (config.username ?? '') | trim }}",
+    "pass": "{{ config.password ?? '' }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.user or not vars.pass }}",
+      "message": "Fill in the user name and password of an Uptrends API account."
+    }
+  ],
+  "requester": {
+    "base": "https://api.uptrends.com/v4",
+    "auth": {
+      "type": "basic",
+      "username": "{{ vars.user }}",
+      "password": "{{ vars.pass }}"
+    },
+    "error": [
+      "{{ response.Message }}",
+      "{{ response.Errors[0].Message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/MonitorGroup"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Uptrends refused the API account ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Uptrends."
+  },
+  "defaults": {
+    "records": "",
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "monitors",
+      "primaryKey": "monitor_guid",
+      "request": {
+        "path": "/Monitor"
+      },
+      "columns": {
+        "monitor_guid": {
+          "type": "string",
+          "from": "MonitorGuid"
+        },
+        "name": {
+          "type": "string",
+          "from": "Name"
+        },
+        "monitor_type": {
+          "type": "string",
+          "from": "MonitorType"
+        },
+        "is_active": {
+          "type": "boolean",
+          "from": "IsActive"
+        },
+        "generate_alert": {
+          "type": "boolean",
+          "from": "GenerateAlert"
+        },
+        "check_interval": {
+          "type": "integer",
+          "from": "CheckInterval"
+        },
+        "monitor_mode": {
+          "type": "string",
+          "from": "MonitorMode"
+        },
+        "url": {
+          "type": "string",
+          "from": "Url"
+        },
+        "notes": {
+          "type": "string",
+          "from": "Notes"
+        },
+        "created_date": {
+          "type": "timestamp",
+          "value": "{{ if(record.CreatedDate, concat(record.CreatedDate, 'Z')) }}",
+          "description": "Uptrends gives it without a time zone (the account's own); kept as if it were UTC"
+        },
+        "selected_checkpoints": {
+          "type": "json",
+          "from": "SelectedCheckpoints"
+        },
+        "use_primary_checkpoints_only": {
+          "type": "boolean",
+          "from": "UsePrimaryCheckpointsOnly"
+        },
+        "assertions": {
+          "type": "json",
+          "from": "Assertions"
+        }
+      }
+    },
+    {
+      "name": "monitor_groups",
+      "primaryKey": "monitor_group_guid",
+      "request": {
+        "path": "/MonitorGroup"
+      },
+      "columns": {
+        "monitor_group_guid": {
+          "type": "string",
+          "from": "MonitorGroupGuid"
+        },
+        "description": {
+          "type": "string",
+          "from": "Description"
+        },
+        "is_all": {
+          "type": "boolean",
+          "from": "IsAll"
+        },
+        "is_quota_unlimited": {
+          "type": "boolean",
+          "from": "IsQuotaUnlimited"
+        }
+      }
+    },
+    {
+      "name": "operators",
+      "primaryKey": "operator_guid",
+      "request": {
+        "path": "/Operator"
+      },
+      "columns": {
+        "operator_guid": {
+          "type": "string",
+          "from": "OperatorGuid"
+        },
+        "full_name": {
+          "type": "string",
+          "from": "FullName"
+        },
+        "email": {
+          "type": "string",
+          "from": "Email"
+        },
+        "mobile_phone": {
+          "type": "string",
+          "from": "MobilePhone"
+        },
+        "is_on_duty": {
+          "type": "boolean",
+          "from": "IsOnDuty"
+        },
+        "culture_name": {
+          "type": "string",
+          "from": "CultureName"
+        },
+        "time_zone_id": {
+          "type": "integer",
+          "from": "TimeZoneId"
+        },
+        "operator_role": {
+          "type": "string",
+          "from": "OperatorRole"
+        },
+        "is_account_administrator": {
+          "type": "boolean",
+          "from": "IsAccountAdministrator"
+        }
+      }
+    },
+    {
+      "name": "checkpoints",
+      "primaryKey": "id",
+      "records": "Data",
+      "request": {
+        "path": "/Checkpoint"
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "Id"
+        },
+        "checkpoint_name": {
+          "type": "string",
+          "from": "Attributes.CheckpointName"
+        },
+        "code": {
+          "type": "string",
+          "from": "Attributes.Code"
+        },
+        "ipv4_server": {
+          "type": "json",
+          "from": "Attributes.Ipv4Server"
+        },
+        "ipv6_server": {
+          "type": "json",
+          "from": "Attributes.IpV6Server"
+        },
+        "is_primary_checkpoint": {
+          "type": "boolean",
+          "from": "Attributes.IsPrimaryCheckpoint"
+        },
+        "supports_ipv6": {
+          "type": "boolean",
+          "from": "Attributes.SupportsIpv6"
+        },
+        "has_high_availability": {
+          "type": "boolean",
+          "from": "Attributes.HasHighAvailability"
+        }
+      }
+    },
+    {
+      "name": "monitor_checks",
+      "primaryKey": "id",
+      "records": "Data",
+      "request": {
+        "path": "/MonitorCheck",
+        "query": {
+          "Start": "{{ start | iso | before('.') }}",
+          "End": "{{ now | iso | before('.') }}",
+          "Sorting": "Ascending",
+          "Take": 100,
+          "Cursor": "{{ page.token }}"
+        }
+      },
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.Cursors.Next }}"
+      },
+      "incremental": {
+        "cursor": "timestamp",
+        "start": "{{ config.start_date or (now | minus_days(7)) }}",
+        "lookback": "{{ config.lookback_minutes ?? 15 }}m",
+        "sorted": true
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "Id"
+        },
+        "monitor_guid": {
+          "type": "string",
+          "from": "Attributes.MonitorGuid"
+        },
+        "timestamp": {
+          "type": "timestamp",
+          "value": "{{ concat(record.Attributes.Timestamp, 'Z') }}",
+          "description": "Uptrends gives it without a time zone (the account's own); kept as if it were UTC"
+        },
+        "error_code": {
+          "type": "integer",
+          "from": "Attributes.ErrorCode"
+        },
+        "error_level": {
+          "type": "string",
+          "from": "Attributes.ErrorLevel"
+        },
+        "error_description": {
+          "type": "string",
+          "from": "Attributes.ErrorDescription"
+        },
+        "error_message": {
+          "type": "string",
+          "from": "Attributes.ErrorMessage"
+        },
+        "total_time": {
+          "type": "number",
+          "from": "Attributes.TotalTime"
+        },
+        "resolve_time": {
+          "type": "number",
+          "from": "Attributes.ResolveTime"
+        },
+        "connection_time": {
+          "type": "number",
+          "from": "Attributes.ConnectionTime"
+        },
+        "download_time": {
+          "type": "number",
+          "from": "Attributes.DownloadTime"
+        },
+        "total_bytes": {
+          "type": "integer",
+          "from": "Attributes.TotalBytes"
+        },
+        "resolved_ip_address": {
+          "type": "string",
+          "from": "Attributes.ResolvedIpAddress"
+        },
+        "http_status_code": {
+          "type": "integer",
+          "from": "Attributes.HttpStatusCode"
+        },
+        "server_id": {
+          "type": "integer",
+          "from": "Attributes.ServerId"
+        },
+        "staging_mode": {
+          "type": "boolean",
+          "from": "Attributes.StagingMode"
+        },
+        "is_partial_check": {
+          "type": "boolean",
+          "from": "Attributes.IsPartialCheck"
+        },
+        "is_concurrent_check": {
+          "type": "boolean",
+          "from": "Attributes.IsConcurrentCheck"
+        }
+      }
+    }
+  ]
+}

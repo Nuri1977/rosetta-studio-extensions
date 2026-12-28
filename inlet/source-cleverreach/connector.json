@@ -1,0 +1,182 @@
+{
+  "inlet": 1,
+  "type": "source-cleverreach",
+  "displayName": "CleverReach",
+  "description": "Reads the groups (lists), receivers, forms and blacklist of a CleverReach account.",
+  "icon": {
+    "badge": "CR",
+    "color": "#f39200"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-cleverreach",
+  "spec": {
+    "type": "object",
+    "title": "CleverReach",
+    "required": [
+      "client_id",
+      "client_secret"
+    ],
+    "properties": {
+      "client_id": {
+        "type": "string",
+        "title": "Client ID",
+        "description": "The client ID of an OAuth app made in CleverReach under My account → Extras → REST API.",
+        "order": 0
+      },
+      "client_secret": {
+        "type": "string",
+        "title": "Client secret",
+        "description": "That app's client secret.",
+        "secret": true,
+        "order": 1
+      },
+      "group_ids": {
+        "type": "string",
+        "title": "Group IDs",
+        "description": "Read receivers of only these groups, comma separated. Empty reads every group.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "id": "{{ (config.client_id ?? '') | trim }}",
+    "secret": "{{ (config.client_secret ?? '') | trim }}",
+    "groups": "{{ (config.group_ids ?? '') | replace(' ', '') | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.id or not vars.secret }}",
+      "message": "Fill in the client ID and secret of a CleverReach REST API app."
+    }
+  ],
+  "requester": {
+    "base": "https://rest.cleverreach.com/v3",
+    "auth": {
+      "type": "client_credentials",
+      "tokenUrl": "https://rest.cleverreach.com/oauth/token.php",
+      "clientId": "{{ vars.id }}",
+      "clientSecret": "{{ vars.secret }}",
+      "sendAs": "basic"
+    },
+    "error": [
+      "{{ response.error.message }}",
+      "{{ response.error_description }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/groups"
+    },
+    "errors": [
+      {
+        "status": [
+          400,
+          401,
+          403
+        ],
+        "message": "CleverReach refused the app ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to CleverReach."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "",
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "groups",
+      "request": {
+        "path": "/groups"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "locked": "boolean",
+        "backup": "boolean",
+        "receiver_info": "string",
+        "stamp": "timestamp",
+        "last_mailing": "timestamp",
+        "last_changed": "timestamp"
+      }
+    },
+    {
+      "name": "receivers",
+      "primaryKey": [
+        "group_id",
+        "id"
+      ],
+      "request": {
+        "path": "/groups/{{ slice.parent.id }}/receivers",
+        "query": {
+          "page": "{{ page.number }}",
+          "pagesize": 1000
+        }
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "groups",
+        "where": "{{ not vars.groups or (record.id | string) in vars.groups }}"
+      },
+      "paginate": {
+        "type": "page_number",
+        "size": 1000,
+        "startAt": 0
+      },
+      "columns": {
+        "id": "integer",
+        "group_id": {
+          "type": "integer",
+          "value": "{{ slice.parent.id }}"
+        },
+        "email": "string",
+        "active": "boolean",
+        "activated": {
+          "type": "integer",
+          "description": "Unix time it was activated, 0 if not"
+        },
+        "registered": "timestamp",
+        "deactivated": {
+          "type": "integer",
+          "description": "Unix time it was deactivated, 0 if not"
+        },
+        "source": "string",
+        "last_ip": "string",
+        "last_location": "string",
+        "last_client": "string",
+        "stamp": "timestamp",
+        "bounced": "integer",
+        "points": "integer",
+        "tags": "json",
+        "global_attributes": "json",
+        "attributes": "json"
+      }
+    },
+    {
+      "name": "forms",
+      "request": {
+        "path": "/forms"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "customer_tables_id": "integer"
+      }
+    },
+    {
+      "name": "blacklist",
+      "primaryKey": "email",
+      "request": {
+        "path": "/blacklist"
+      },
+      "columns": {
+        "email": "string",
+        "comment": "string",
+        "stamp": "timestamp"
+      }
+    }
+  ]
+}

@@ -1,0 +1,284 @@
+{
+  "inlet": 1,
+  "type": "source-infobip",
+  "displayName": "Infobip",
+  "description": "Reads the balance, phone numbers and the SMS and email logs of an Infobip account.",
+  "icon": {
+    "badge": "IB",
+    "color": "#fc6423"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-infobip",
+  "spec": {
+    "type": "object",
+    "title": "Infobip",
+    "required": [
+      "base_url",
+      "api_key"
+    ],
+    "properties": {
+      "base_url": {
+        "type": "string",
+        "title": "Base URL",
+        "description": "Your personal API base URL from the Infobip portal home page, such as xxxxx.api.infobip.com.",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "An Infobip API key: Developers → API keys, with the logs and numbers scopes.",
+        "secret": true,
+        "order": 1
+      },
+      "lookback_hours": {
+        "type": "integer",
+        "title": "Look back (hours)",
+        "default": 2,
+        "description": "Each sync reads this many hours again before the newest log it saw, to pick up delivery reports that came later. Infobip keeps logs for 48 hours.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "host": "{{ config.base_url | trim | lower | host | match('^([a-z0-9-]+\\.api(-[a-z0-9]+)?\\.infobip\\.com)$', 1) }}",
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.host }}",
+      "message": "The base URL looks like xxxxx.api.infobip.com (on the Infobip portal home page)."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste an Infobip API key."
+    }
+  ],
+  "requester": {
+    "base": "https://{{ vars.host }}",
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "App {{ vars.key }}"
+    },
+    "error": [
+      "{{ response.requestError.serviceException.text }}",
+      "{{ response.requestError.serviceException.messageId }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/account/1/balance"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Infobip refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Infobip ({{ response.balance }} {{ response.currency }} left)."
+  },
+  "defaults": {
+    "primaryKey": "message_id",
+    "records": "results",
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "balance",
+      "primaryKey": "currency",
+      "records": "",
+      "request": {
+        "path": "/account/1/balance"
+      },
+      "columns": {
+        "balance": "number",
+        "currency": "string"
+      }
+    },
+    {
+      "name": "numbers",
+      "primaryKey": "number_key",
+      "records": "numbers",
+      "request": {
+        "path": "/numbers/1/numbers",
+        "query": {
+          "limit": 100,
+          "page": "{{ page.number }}"
+        }
+      },
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "startAt": 0
+      },
+      "columns": {
+        "number_key": {
+          "type": "string",
+          "from": "numberKey"
+        },
+        "number": "string",
+        "country": "string",
+        "type": "string",
+        "capabilities": "json",
+        "shared": "boolean",
+        "price": "json",
+        "network": "string",
+        "keywords": "json"
+      }
+    },
+    {
+      "name": "sms_logs",
+      "request": {
+        "path": "/sms/1/logs",
+        "query": {
+          "sentSince": "{{ start | iso }}",
+          "limit": 1000
+        }
+      },
+      "incremental": {
+        "cursor": "sent_at",
+        "start": "{{ now | minus_days(2) }}",
+        "floor": "{{ now | minus_days(2) }}",
+        "lookback": "{{ config.lookback_hours ?? 2 }}h"
+      },
+      "columns": {
+        "message_id": {
+          "type": "string",
+          "from": "messageId"
+        },
+        "to": "string",
+        "from": "string",
+        "text": "string",
+        "sent_at": {
+          "type": "timestamp",
+          "from": "sentAt"
+        },
+        "done_at": {
+          "type": "timestamp",
+          "from": "doneAt"
+        },
+        "sms_count": {
+          "type": "integer",
+          "from": "smsCount"
+        },
+        "mcc_mnc": {
+          "type": "string",
+          "from": "mccMnc"
+        },
+        "bulk_id": {
+          "type": "string",
+          "from": "bulkId"
+        },
+        "price_per_message": {
+          "type": "number",
+          "from": "price.pricePerMessage"
+        },
+        "currency": {
+          "type": "string",
+          "from": "price.currency"
+        },
+        "status_group": {
+          "type": "string",
+          "from": "status.groupName"
+        },
+        "status_name": {
+          "type": "string",
+          "from": "status.name"
+        },
+        "status_description": {
+          "type": "string",
+          "from": "status.description"
+        },
+        "error_name": {
+          "type": "string",
+          "from": "error.name"
+        },
+        "error_description": {
+          "type": "string",
+          "from": "error.description"
+        },
+        "error_permanent": {
+          "type": "boolean",
+          "from": "error.permanent"
+        }
+      }
+    },
+    {
+      "name": "email_logs",
+      "request": {
+        "path": "/email/1/logs",
+        "query": {
+          "sentSince": "{{ start | iso }}",
+          "limit": 1000
+        }
+      },
+      "incremental": {
+        "cursor": "sent_at",
+        "start": "{{ now | minus_days(2) }}",
+        "floor": "{{ now | minus_days(2) }}",
+        "lookback": "{{ config.lookback_hours ?? 2 }}h"
+      },
+      "columns": {
+        "message_id": {
+          "type": "string",
+          "from": "messageId"
+        },
+        "to": "string",
+        "from": "string",
+        "text": "string",
+        "sent_at": {
+          "type": "timestamp",
+          "from": "sentAt"
+        },
+        "done_at": {
+          "type": "timestamp",
+          "from": "doneAt"
+        },
+        "mcc_mnc": {
+          "type": "string",
+          "from": "mccMnc"
+        },
+        "bulk_id": {
+          "type": "string",
+          "from": "bulkId"
+        },
+        "price_per_message": {
+          "type": "number",
+          "from": "price.pricePerMessage"
+        },
+        "currency": {
+          "type": "string",
+          "from": "price.currency"
+        },
+        "status_group": {
+          "type": "string",
+          "from": "status.groupName"
+        },
+        "status_name": {
+          "type": "string",
+          "from": "status.name"
+        },
+        "status_description": {
+          "type": "string",
+          "from": "status.description"
+        },
+        "error_name": {
+          "type": "string",
+          "from": "error.name"
+        },
+        "error_description": {
+          "type": "string",
+          "from": "error.description"
+        },
+        "error_permanent": {
+          "type": "boolean",
+          "from": "error.permanent"
+        }
+      }
+    }
+  ]
+}
