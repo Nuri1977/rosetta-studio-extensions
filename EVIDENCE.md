@@ -18,6 +18,7 @@ AI connectors have screenshots of their own:
 |---|---|
 | [Rosetta AI connectors](ai-connectors/core) | none |
 | [GitHub](ai-connectors/github) | [installed](ai-connectors/github/evidence/1-installed.png), [connected](ai-connectors/github/evidence/2-connected.png), [chat](ai-connectors/github/evidence/3-chat.png), [approval](ai-connectors/github/evidence/4-approval.png), [settings](ai-connectors/github/evidence/5-settings.png) |
+| [Slack](ai-connectors/slack) | [installed](ai-connectors/slack/evidence/1-installed.png), [settings](ai-connectors/slack/evidence/2-settings.png), [wrong token](ai-connectors/slack/evidence/3-wrong-token.png), [approval stand in server](ai-connectors/slack/evidence/4-approval-stand-in-server.png), [deny allow autopilot stand in server](ai-connectors/slack/evidence/5-deny-allow-autopilot-stand-in-server.png) |
 <!-- ai-connector-list end -->
 
 | Extension | 1 Connection | 2 SQL Editor | 3 Notebook | 4 dbt debug | Notes |
