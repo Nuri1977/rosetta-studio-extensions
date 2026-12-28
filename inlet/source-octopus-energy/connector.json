@@ -1,0 +1,267 @@
+{
+  "inlet": 1,
+  "type": "source-octopus-energy",
+  "displayName": "Octopus Energy",
+  "description": "Reads Octopus Energy products, the unit rates and standing charges of a tariff, and the half-hourly consumption of your smart meter from the Octopus Energy API.",
+  "icon": {
+    "badge": "OE",
+    "color": "#e4007c"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-octopus-energy",
+  "spec": {
+    "type": "object",
+    "title": "Octopus Energy",
+    "properties": {
+      "tariff_code": {
+        "type": "string",
+        "title": "Tariff code",
+        "description": "A tariff to read rates for, like E-1R-AGILE-24-10-01-C (electricity) or G-1R-VAR-22-11-01-C (gas); it is on your bill or in your account. Empty reads products only.",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "Your API key, from Personal details > API access in your Octopus account. Only needed for consumption.",
+        "secret": true,
+        "order": 1
+      },
+      "meter_point": {
+        "type": "string",
+        "title": "Meter point",
+        "description": "Your electricity MPAN or gas MPRN, for consumption.",
+        "order": 2
+      },
+      "meter_serial": {
+        "type": "string",
+        "title": "Meter serial number",
+        "description": "Your meter serial number, for consumption.",
+        "order": 3
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read rates and consumption from this day on (YYYY-MM-DD). Empty reads the last 90 days.",
+        "order": 4
+      },
+      "lookback_days": {
+        "type": "integer",
+        "title": "Days read again",
+        "description": "Each sync reads this many days before the last one read again, as meters send readings late.",
+        "default": 1,
+        "order": 5
+      }
+    }
+  },
+  "vars": {
+    "tariff": "{{ config.tariff_code | default('') | trim | upper or null }}",
+    "product": "{{ vars.tariff | match('^[EG]-[12]R-(.+)-[A-P]$', 1) }}",
+    "fuel": "{{ if(vars.tariff | matches('^G-'), 'gas', 'electricity') }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.tariff and not vars.product }}",
+      "message": "A tariff code looks like E-1R-AGILE-24-10-01-C: E or G, the number of registers, the product and the region letter."
+    },
+    {
+      "when": "{{ (config.meter_point or config.meter_serial) and not (config.api_key and config.meter_point and config.meter_serial) }}",
+      "message": "Consumption needs the API key, the meter point and the meter serial number together."
+    },
+    {
+      "when": "{{ config.start_date and not (config.start_date | trim | matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')) }}",
+      "message": "Write the start date as YYYY-MM-DD."
+    }
+  ],
+  "requester": {
+    "base": "https://api.octopus.energy/v1",
+    "auth": {
+      "type": "switch",
+      "on": "{{ if(config.api_key, 'key', 'open') }}",
+      "cases": {
+        "key": {
+          "type": "basic",
+          "username": "{{ config.api_key }}",
+          "password": ""
+        },
+        "open": {
+          "type": "none"
+        }
+      }
+    },
+    "error": [
+      "{{ response.detail }}",
+      "{{ response }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "{{ if(config.meter_point, '/' + vars.fuel + '-meter-points/' + (config.meter_point | trim) + '/meters/' + (config.meter_serial | trim) + '/consumption/', '/products/') }}",
+      "query": {
+        "page_size": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Octopus Energy refused the API key ({{ error ?? \"check it\" }})."
+      },
+      {
+        "status": 404,
+        "message": "Octopus Energy does not know that meter point and serial number."
+      }
+    ],
+    "success": "Connected to Octopus Energy."
+  },
+  "streams": [
+    {
+      "name": "products",
+      "primaryKey": "code",
+      "records": "results",
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response.next }}"
+      },
+      "request": {
+        "path": "/products/"
+      },
+      "columns": {
+        "code": "string",
+        "direction": "string",
+        "full_name": "string",
+        "display_name": "string",
+        "description": "string",
+        "is_variable": "boolean",
+        "is_green": "boolean",
+        "is_tracker": "boolean",
+        "is_prepay": "boolean",
+        "is_business": "boolean",
+        "is_restricted": "boolean",
+        "term": "integer",
+        "available_from": "timestamp",
+        "available_to": "timestamp",
+        "brand": "string"
+      }
+    },
+    {
+      "name": "unit_rates",
+      "primaryKey": [
+        "tariff_code",
+        "valid_from",
+        "payment_method"
+      ],
+      "records": "results",
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response.next }}"
+      },
+      "enabled": "{{ vars.product != null }}",
+      "request": {
+        "path": "/products/{{ vars.product }}/{{ vars.fuel }}-tariffs/{{ vars.tariff }}/standard-unit-rates/",
+        "query": {
+          "period_from": "{{ start | iso }}",
+          "page_size": 1500
+        }
+      },
+      "incremental": {
+        "cursor": "valid_from",
+        "start": "{{ config.start_date or (now | minus('90d') | date) }}",
+        "lookback": "{{ config.lookback_days ?? 1 }}d",
+        "filter": true
+      },
+      "columns": {
+        "tariff_code": {
+          "type": "string",
+          "value": "{{ vars.tariff }}"
+        },
+        "valid_from": "timestamp",
+        "valid_to": "timestamp",
+        "value_exc_vat": "number",
+        "value_inc_vat": "number",
+        "payment_method": {
+          "type": "string",
+          "value": "{{ record.payment_method ?? 'ANY' }}"
+        }
+      }
+    },
+    {
+      "name": "standing_charges",
+      "primaryKey": [
+        "tariff_code",
+        "valid_from",
+        "payment_method"
+      ],
+      "records": "results",
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response.next }}"
+      },
+      "enabled": "{{ vars.product != null }}",
+      "request": {
+        "path": "/products/{{ vars.product }}/{{ vars.fuel }}-tariffs/{{ vars.tariff }}/standing-charges/",
+        "query": {
+          "period_from": "{{ start | iso }}",
+          "page_size": 1500
+        }
+      },
+      "incremental": {
+        "cursor": "valid_from",
+        "start": "{{ config.start_date or (now | minus('90d') | date) }}",
+        "lookback": "{{ config.lookback_days ?? 1 }}d",
+        "filter": true
+      },
+      "columns": {
+        "tariff_code": {
+          "type": "string",
+          "value": "{{ vars.tariff }}"
+        },
+        "valid_from": "timestamp",
+        "valid_to": "timestamp",
+        "value_exc_vat": "number",
+        "value_inc_vat": "number",
+        "payment_method": {
+          "type": "string",
+          "value": "{{ record.payment_method ?? 'ANY' }}"
+        }
+      }
+    },
+    {
+      "name": "consumption",
+      "primaryKey": [
+        "meter_point",
+        "interval_start"
+      ],
+      "records": "results",
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response.next }}"
+      },
+      "enabled": "{{ config.api_key and config.meter_point and config.meter_serial }}",
+      "request": {
+        "path": "/{{ vars.fuel }}-meter-points/{{ config.meter_point | trim }}/meters/{{ config.meter_serial | trim }}/consumption/",
+        "query": {
+          "period_from": "{{ start | iso }}",
+          "page_size": 25000,
+          "order_by": "period"
+        }
+      },
+      "incremental": {
+        "cursor": "interval_start",
+        "start": "{{ config.start_date or (now | minus('90d') | date) }}",
+        "lookback": "{{ config.lookback_days ?? 1 }}d",
+        "filter": true,
+        "sorted": true
+      },
+      "columns": {
+        "meter_point": {
+          "type": "string",
+          "value": "{{ config.meter_point | trim }}"
+        },
+        "interval_start": "timestamp",
+        "interval_end": "timestamp",
+        "consumption": "number"
+      }
+    }
+  ]
+}
