@@ -1,0 +1,208 @@
+{
+  "inlet": 1,
+  "type": "source-telerivet",
+  "displayName": "Telerivet",
+  "description": "Reads the messages, contacts, groups, phones and services of a Telerivet project.",
+  "icon": {
+    "badge": "TR",
+    "color": "#2b7bb9"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-telerivet",
+  "spec": {
+    "type": "object",
+    "title": "Telerivet",
+    "required": [
+      "api_key",
+      "project_id"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "A REST API key from Account > Developer API in Telerivet.",
+        "secret": true,
+        "order": 0
+      },
+      "project_id": {
+        "type": "string",
+        "title": "Project ID",
+        "description": "The project ID shown on the same page (it starts with PJ).",
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date-time",
+        "description": "Messages created before this time are not read. Empty reads the whole history.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "project": "{{ (config.project_id ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key or not vars.project }}",
+      "message": "Fill in a Telerivet API key and the project ID."
+    }
+  ],
+  "requester": {
+    "base": "https://api.telerivet.com/v1",
+    "auth": {
+      "type": "basic",
+      "username": "{{ vars.key }}",
+      "password": ""
+    },
+    "error": "{{ response.error.message }}"
+  },
+  "check": {
+    "request": {
+      "path": "/projects/{{ vars.project }}"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Telerivet refused the API key ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 404,
+        "message": "Telerivet has no project with that ID for this API key."
+      }
+    ],
+    "success": "Connected to Telerivet project {{ response.name }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "data",
+    "request": {
+      "query": {
+        "page_size": 500,
+        "marker": "{{ page.token }}"
+      }
+    },
+    "paginate": {
+      "type": "token",
+      "token": "{{ response.next_marker }}",
+      "stop": "{{ not response.truncated }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "messages",
+      "request": {
+        "path": "/projects/{{ vars.project }}/messages",
+        "query": {
+          "time_created[min]": "{{ if(start, start | unix) }}",
+          "sort_dir": "asc"
+        }
+      },
+      "incremental": {
+        "cursor": "time_created",
+        "start": "{{ config.start_date }}",
+        "sorted": true
+      },
+      "columns": {
+        "id": "string",
+        "direction": "string",
+        "status": "string",
+        "message_type": "string",
+        "source": "string",
+        "time_created": "timestamp",
+        "time_sent": "timestamp",
+        "time_updated": "timestamp",
+        "from_number": "string",
+        "to_number": "string",
+        "content": "string",
+        "starred": "boolean",
+        "simulated": "boolean",
+        "label_ids": "json",
+        "route_id": "string",
+        "contact_id": "string",
+        "phone_id": "string",
+        "service_id": "string",
+        "price": "number",
+        "price_currency": "string",
+        "duration": "integer",
+        "error_message": "string",
+        "vars": "json"
+      }
+    },
+    {
+      "name": "contacts",
+      "request": {
+        "path": "/projects/{{ vars.project }}/contacts"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "phone_number": "string",
+        "time_created": "timestamp",
+        "time_updated": "timestamp",
+        "send_blocked": "boolean",
+        "conversation_status": "string",
+        "last_message_time": "timestamp",
+        "message_count": "integer",
+        "incoming_message_count": "integer",
+        "outgoing_message_count": "integer",
+        "default_route_id": "string",
+        "group_ids": "json",
+        "vars": "json"
+      }
+    },
+    {
+      "name": "groups",
+      "request": {
+        "path": "/projects/{{ vars.project }}/groups"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "dynamic": "boolean",
+        "num_members": "integer",
+        "time_created": "timestamp",
+        "allow_sending": "boolean",
+        "vars": "json"
+      }
+    },
+    {
+      "name": "phones",
+      "request": {
+        "path": "/projects/{{ vars.project }}/phones"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "phone_number": "string",
+        "phone_type": "string",
+        "country": "string",
+        "send_paused": "boolean",
+        "time_created": "timestamp",
+        "last_active_time": "timestamp",
+        "battery": "integer",
+        "charging": "boolean",
+        "app_version": "string",
+        "vars": "json"
+      }
+    },
+    {
+      "name": "services",
+      "request": {
+        "path": "/projects/{{ vars.project }}/services"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "active": "boolean",
+        "priority": "integer",
+        "service_type": "string",
+        "contexts": "json",
+        "vars": "json"
+      }
+    }
+  ]
+}
