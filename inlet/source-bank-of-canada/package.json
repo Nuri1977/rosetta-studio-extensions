@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-bank-of-canada",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Bank of Canada Valet",
+  "description": "A Bank of Canada Valet source for Rosetta Inlet: reads series observations and the lists of series and groups.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

@@ -1,0 +1,135 @@
+{
+  "inlet": 1,
+  "type": "source-bank-of-canada",
+  "displayName": "Bank of Canada Valet",
+  "description": "Reads observations of chosen series (exchange rates, interest rates, prices and more), and the lists of every series and group, from the Bank of Canada's Valet API.",
+  "icon": {
+    "badge": "BoC",
+    "color": "#A6192E"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-bank-of-canada",
+  "spec": {
+    "type": "object",
+    "title": "Bank of Canada Valet",
+    "required": [],
+    "properties": {
+      "series": {
+        "type": "string",
+        "title": "Series",
+        "default": "FXUSDCAD,FXEURCAD",
+        "description": "Series names, separated by commas, such as FXUSDCAD (US dollar daily rate) or V39079 (the target for the overnight rate). Empty leaves the observations stream out.",
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "The first observation day to read. Empty starts 30 days ago; an early day such as 2017-01-01 reads the whole history.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "series": "{{ (config.series or '') | replace(' ', '') | upper | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.series | join(',') | matches('[^A-Z0-9_,.]') }}",
+      "message": "Series names are letters, digits and _, separated by commas, such as FXUSDCAD."
+    }
+  ],
+  "requester": {
+    "base": "https://www.bankofcanada.ca/valet",
+    "error": "{{ response.message }}"
+  },
+  "check": {
+    "request": {
+      "path": "/lists/groups/json"
+    },
+    "success": "Connected to the Bank of Canada Valet API."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "observations",
+      "primaryKey": [
+        "series",
+        "date"
+      ],
+      "enabled": "{{ vars.series | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.series }}"
+      },
+      "request": {
+        "path": "/observations/{{ slice.value }}/json",
+        "query": {
+          "start_date": "{{ start | date }}"
+        }
+      },
+      "records": {
+        "path": "observations",
+        "where": "{{ record[slice.value] }}"
+      },
+      "incremental": {
+        "cursor": "date",
+        "start": "{{ config.start_date or (now | minus('30d') | date) }}"
+      },
+      "columns": {
+        "series": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "date": {
+          "type": "date",
+          "from": "d"
+        },
+        "value": {
+          "type": "number",
+          "value": "{{ record[slice.value].v }}",
+          "description": "The value, sent as text and read as a number"
+        },
+        "label": {
+          "type": "string",
+          "value": "{{ response.seriesDetail[slice.value].label }}"
+        }
+      }
+    },
+    {
+      "name": "series",
+      "primaryKey": "name",
+      "request": {
+        "path": "/lists/series/json"
+      },
+      "records": {
+        "hook": "series"
+      },
+      "columns": {
+        "name": "string",
+        "label": "string",
+        "description": "string",
+        "link": "string"
+      }
+    },
+    {
+      "name": "groups",
+      "primaryKey": "name",
+      "request": {
+        "path": "/lists/groups/json"
+      },
+      "records": {
+        "hook": "groups"
+      },
+      "columns": {
+        "name": "string",
+        "label": "string",
+        "description": "string",
+        "link": "string"
+      }
+    }
+  ]
+}
