@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-tfl",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Transport for London",
+  "description": "A Transport for London source for Rosetta Inlet: reads lines, their current service status and the cycle hire docking stations from the TfL Unified API.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
