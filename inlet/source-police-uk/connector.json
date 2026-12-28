@@ -58,7 +58,7 @@
     "base": "https://data.police.uk/api",
     "error": [
       "{{ response.error }}",
-      "{{ response }}"
+      "{{ response.text }}"
     ]
   },
   "check": {
