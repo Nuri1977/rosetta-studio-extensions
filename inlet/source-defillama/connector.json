@@ -1,0 +1,274 @@
+{
+  "inlet": 1,
+  "type": "source-defillama",
+  "displayName": "DefiLlama",
+  "description": "Reads DeFi protocols with their total value locked, chains, the TVL history of chosen chains, stablecoins and yield pools from the free DefiLlama API.",
+  "icon": {
+    "badge": "DL",
+    "color": "#2172e5"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-defillama",
+  "spec": {
+    "type": "object",
+    "title": "DefiLlama",
+    "properties": {
+      "chains": {
+        "type": "string",
+        "title": "Chains for TVL history",
+        "default": "Ethereum,Solana",
+        "description": "Chain names separated by commas, as DefiLlama writes them, like Ethereum, Solana, Arbitrum or BSC. Empty reads no chain history.",
+        "order": 0
+      },
+      "yield_pools": {
+        "type": "boolean",
+        "title": "Read yield pools",
+        "default": true,
+        "description": "Read every yield pool (more than 10,000 rows on each sync). Switch it off to skip them.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "chains": "{{ (config.chains ?? '') | trim | replace(', ', ',') | replace(' ,', ',') | split(',') | compact }}"
+  },
+  "requester": {
+    "base": "https://api.llama.fi",
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}",
+      "{{ response }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/v2/chains"
+    },
+    "success": "Connected to DefiLlama ({{ response | length }} chains)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "protocols",
+      "primaryKey": "id",
+      "request": {
+        "path": "/protocols"
+      },
+      "records": "",
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "slug": "string",
+        "symbol": "string",
+        "category": "string",
+        "chain": "string",
+        "chains": "json",
+        "url": "string",
+        "twitter": "string",
+        "gecko_id": "string",
+        "cmc_id": {
+          "type": "string",
+          "from": "cmcId"
+        },
+        "parent_protocol": {
+          "type": "string",
+          "from": "parentProtocol"
+        },
+        "listed_at": {
+          "type": "timestamp",
+          "from": "listedAt"
+        },
+        "tvl": "number",
+        "change_1h": "number",
+        "change_1d": "number",
+        "change_7d": "number",
+        "mcap": "number",
+        "chain_tvls": {
+          "type": "json",
+          "from": "chainTvls"
+        },
+        "audits": "string",
+        "oracles": "json",
+        "forked_from": {
+          "type": "json",
+          "from": "forkedFrom"
+        },
+        "description": "string"
+      }
+    },
+    {
+      "name": "chains",
+      "primaryKey": "name",
+      "request": {
+        "path": "/v2/chains"
+      },
+      "records": "",
+      "columns": {
+        "name": "string",
+        "chain_id": {
+          "type": "string",
+          "from": "chainId"
+        },
+        "token_symbol": {
+          "type": "string",
+          "from": "tokenSymbol"
+        },
+        "gecko_id": "string",
+        "cmc_id": {
+          "type": "string",
+          "from": "cmcId"
+        },
+        "tvl": "number"
+      }
+    },
+    {
+      "name": "chain_tvl_history",
+      "primaryKey": [
+        "chain",
+        "date"
+      ],
+      "enabled": "{{ vars.chains | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.chains }}"
+      },
+      "request": {
+        "path": "/v2/historicalChainTvl/{{ slice.value | urlencode }}"
+      },
+      "records": "",
+      "columns": {
+        "chain": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "date": {
+          "type": "date",
+          "value": "{{ record.date | date }}"
+        },
+        "tvl": "number"
+      }
+    },
+    {
+      "name": "stablecoins",
+      "primaryKey": "id",
+      "request": {
+        "url": "https://stablecoins.llama.fi/stablecoins",
+        "query": {
+          "includePrices": "true"
+        }
+      },
+      "records": "peggedAssets",
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "symbol": "string",
+        "gecko_id": "string",
+        "peg_type": {
+          "type": "string",
+          "from": "pegType"
+        },
+        "peg_mechanism": {
+          "type": "string",
+          "from": "pegMechanism"
+        },
+        "price_source": {
+          "type": "string",
+          "from": "priceSource"
+        },
+        "price": "number",
+        "chains": "json",
+        "circulating_usd": {
+          "type": "number",
+          "from": "circulating.peggedUSD"
+        },
+        "circulating_prev_day_usd": {
+          "type": "number",
+          "from": "circulatingPrevDay.peggedUSD"
+        },
+        "circulating_prev_week_usd": {
+          "type": "number",
+          "from": "circulatingPrevWeek.peggedUSD"
+        },
+        "circulating_prev_month_usd": {
+          "type": "number",
+          "from": "circulatingPrevMonth.peggedUSD"
+        },
+        "circulating": "json"
+      }
+    },
+    {
+      "name": "yield_pools",
+      "primaryKey": "pool",
+      "enabled": "{{ config.yield_pools != false }}",
+      "request": {
+        "url": "https://yields.llama.fi/pools"
+      },
+      "records": "data",
+      "columns": {
+        "pool": "string",
+        "chain": "string",
+        "project": "string",
+        "symbol": "string",
+        "pool_meta": {
+          "type": "string",
+          "from": "poolMeta"
+        },
+        "tvl_usd": {
+          "type": "number",
+          "from": "tvlUsd"
+        },
+        "apy_base": {
+          "type": "number",
+          "from": "apyBase"
+        },
+        "apy_reward": {
+          "type": "number",
+          "from": "apyReward"
+        },
+        "apy": "number",
+        "apy_pct1_d": {
+          "type": "number",
+          "from": "apyPct1D"
+        },
+        "apy_pct7_d": {
+          "type": "number",
+          "from": "apyPct7D"
+        },
+        "apy_pct30_d": {
+          "type": "number",
+          "from": "apyPct30D"
+        },
+        "apy_mean30d": {
+          "type": "number",
+          "from": "apyMean30d"
+        },
+        "stablecoin": "boolean",
+        "il_risk": {
+          "type": "string",
+          "from": "ilRisk"
+        },
+        "exposure": "string",
+        "reward_tokens": {
+          "type": "json",
+          "from": "rewardTokens"
+        },
+        "underlying_tokens": {
+          "type": "json",
+          "from": "underlyingTokens"
+        },
+        "volume_usd1d": {
+          "type": "number",
+          "from": "volumeUsd1d"
+        },
+        "volume_usd7d": {
+          "type": "number",
+          "from": "volumeUsd7d"
+        },
+        "predictions": "json"
+      }
+    }
+  ]
+}
