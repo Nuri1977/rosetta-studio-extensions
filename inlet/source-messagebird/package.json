@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-messagebird",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: MessageBird",
+  "description": "A MessageBird (Bird) source for Rosetta Inlet: reads the SMS messages, contacts, contact groups and balance of a MessageBird account.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

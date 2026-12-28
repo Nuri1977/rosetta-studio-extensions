@@ -1,0 +1,212 @@
+{
+  "inlet": 1,
+  "type": "source-messagebird",
+  "displayName": "MessageBird",
+  "description": "Reads the SMS messages, contacts, contact groups and balance of a MessageBird (Bird) account through its REST API.",
+  "icon": {
+    "badge": "MB",
+    "color": "#2481d7"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-messagebird",
+  "spec": {
+    "type": "object",
+    "title": "MessageBird",
+    "required": [
+      "access_key"
+    ],
+    "properties": {
+      "access_key": {
+        "type": "string",
+        "title": "Live access key",
+        "description": "A live API access key from the MessageBird dashboard (Developers, API access). Sent as \"Authorization: AccessKey ...\".",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.access_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Fill in the live access key (MessageBird dashboard, Developers, API access)."
+    }
+  ],
+  "requester": {
+    "base": "https://rest.messagebird.com",
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "AccessKey {{ vars.key }}"
+    },
+    "error": [
+      "{{ response.errors[0].description }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/balance"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "MessageBird refused the access key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to MessageBird (balance {{ response.amount }} {{ response.type }})."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "items",
+    "dedupe": true
+  },
+  "templates": {
+    "list": {
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response.links.next }}"
+      }
+    }
+  },
+  "streams": [
+    {
+      "name": "messages",
+      "use": "list",
+      "request": {
+        "path": "/messages",
+        "query": {
+          "limit": 200
+        }
+      },
+      "columns": {
+        "id": "string",
+        "direction": "string",
+        "type": "string",
+        "originator": "string",
+        "body": "string",
+        "reference": "string",
+        "validity": "integer",
+        "gateway": "integer",
+        "datacoding": "string",
+        "mclass": "integer",
+        "scheduled_datetime": {
+          "type": "timestamp",
+          "from": "scheduledDatetime"
+        },
+        "created_datetime": {
+          "type": "timestamp",
+          "from": "createdDatetime"
+        },
+        "recipients_total": {
+          "type": "integer",
+          "from": "recipients.totalCount"
+        },
+        "recipients_sent": {
+          "type": "integer",
+          "from": "recipients.totalSentCount"
+        },
+        "recipients_delivered": {
+          "type": "integer",
+          "from": "recipients.totalDeliveredCount"
+        },
+        "recipients_failed": {
+          "type": "integer",
+          "from": "recipients.totalDeliveryFailedCount"
+        },
+        "recipient_items": {
+          "type": "json",
+          "from": "recipients.items"
+        }
+      }
+    },
+    {
+      "name": "contacts",
+      "use": "list",
+      "request": {
+        "path": "/contacts",
+        "query": {
+          "limit": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "msisdn": "string",
+        "first_name": {
+          "type": "string",
+          "from": "firstName"
+        },
+        "last_name": {
+          "type": "string",
+          "from": "lastName"
+        },
+        "custom_details": {
+          "type": "json",
+          "from": "customDetails"
+        },
+        "group_count": {
+          "type": "integer",
+          "from": "groups.totalCount"
+        },
+        "message_count": {
+          "type": "integer",
+          "from": "messages.totalCount"
+        },
+        "created_datetime": {
+          "type": "timestamp",
+          "from": "createdDatetime"
+        },
+        "updated_datetime": {
+          "type": "timestamp",
+          "from": "updatedDatetime"
+        }
+      }
+    },
+    {
+      "name": "groups",
+      "use": "list",
+      "request": {
+        "path": "/groups",
+        "query": {
+          "limit": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "contact_count": {
+          "type": "integer",
+          "from": "contacts.totalCount"
+        },
+        "created_datetime": {
+          "type": "timestamp",
+          "from": "createdDatetime"
+        },
+        "updated_datetime": {
+          "type": "timestamp",
+          "from": "updatedDatetime"
+        }
+      }
+    },
+    {
+      "name": "balance",
+      "primaryKey": "type",
+      "records": "",
+      "request": {
+        "path": "/balance"
+      },
+      "paginate": {
+        "type": "none"
+      },
+      "columns": {
+        "payment": "string",
+        "type": "string",
+        "amount": "number"
+      }
+    }
+  ]
+}

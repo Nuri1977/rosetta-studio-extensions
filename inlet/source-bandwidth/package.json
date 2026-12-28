@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-bandwidth",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Bandwidth",
+  "description": "A Bandwidth source for Rosetta Inlet: reads the messages, calls, call recordings and conferences of a Bandwidth account.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

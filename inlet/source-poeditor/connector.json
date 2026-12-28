@@ -1,0 +1,170 @@
+{
+  "inlet": 1,
+  "type": "source-poeditor",
+  "displayName": "POEditor",
+  "description": "Reads the projects, project languages, terms and contributors of a POEditor account.",
+  "icon": {
+    "badge": "PO",
+    "color": "#1a9fd9"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-poeditor",
+  "spec": {
+    "type": "object",
+    "title": "POEditor",
+    "required": [
+      "api_token"
+    ],
+    "properties": {
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "A read-only (or full) API token from POEditor (Account settings, API Access). Sent in each request body.",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.api_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Fill in the API token (POEditor, Account settings, API Access)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.poeditor.com/v2",
+    "error": [
+      "{{ response.response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "method": "POST",
+      "path": "/projects/list",
+      "form": {
+        "api_token": "{{ vars.token }}"
+      }
+    },
+    "fail": [
+      {
+        "when": "{{ response.response.status != 'success' }}",
+        "message": "POEditor refused the API token ({{ response.response.message ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to POEditor ({{ response.result.projects | length }} projects)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "projects",
+      "primaryKey": "id",
+      "records": "result.projects",
+      "request": {
+        "method": "POST",
+        "path": "/projects/list",
+        "form": {
+          "api_token": "{{ vars.token }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "public": "integer",
+        "open": "integer",
+        "created": "timestamp"
+      }
+    },
+    {
+      "name": "languages",
+      "primaryKey": [
+        "project_id",
+        "code"
+      ],
+      "records": "result.languages",
+      "slices": {
+        "type": "parent",
+        "stream": "projects"
+      },
+      "request": {
+        "method": "POST",
+        "path": "/languages/list",
+        "form": {
+          "api_token": "{{ vars.token }}",
+          "id": "{{ slice.parent.id }}"
+        }
+      },
+      "columns": {
+        "project_id": {
+          "type": "integer",
+          "value": "{{ slice.parent.id }}"
+        },
+        "code": "string",
+        "name": "string",
+        "translations": "integer",
+        "percentage": "number",
+        "updated": "timestamp"
+      }
+    },
+    {
+      "name": "terms",
+      "primaryKey": [
+        "project_id",
+        "term",
+        "context"
+      ],
+      "records": "result.terms",
+      "slices": {
+        "type": "parent",
+        "stream": "projects"
+      },
+      "request": {
+        "method": "POST",
+        "path": "/terms/list",
+        "form": {
+          "api_token": "{{ vars.token }}",
+          "id": "{{ slice.parent.id }}"
+        }
+      },
+      "columns": {
+        "project_id": {
+          "type": "integer",
+          "value": "{{ slice.parent.id }}"
+        },
+        "term": "string",
+        "context": {
+          "type": "string",
+          "value": "{{ record.context ?? '' }}"
+        },
+        "plural": "string",
+        "reference": "string",
+        "comment": "string",
+        "tags": "json",
+        "created": "timestamp",
+        "updated": "timestamp"
+      }
+    },
+    {
+      "name": "contributors",
+      "primaryKey": "email",
+      "records": "result.contributors",
+      "request": {
+        "method": "POST",
+        "path": "/contributors/list",
+        "form": {
+          "api_token": "{{ vars.token }}"
+        }
+      },
+      "columns": {
+        "email": "string",
+        "name": "string",
+        "permissions": "json"
+      }
+    }
+  ]
+}

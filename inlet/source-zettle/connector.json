@@ -1,0 +1,265 @@
+{
+  "inlet": 1,
+  "type": "source-zettle",
+  "displayName": "Zettle",
+  "description": "Reads the purchases, products, product categories and account transactions of a Zettle by PayPal account.",
+  "icon": {
+    "badge": "ZT",
+    "color": "#1e1e1e"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-zettle",
+  "spec": {
+    "type": "object",
+    "title": "Zettle",
+    "required": [
+      "client_id",
+      "api_key"
+    ],
+    "properties": {
+      "client_id": {
+        "type": "string",
+        "title": "Client ID",
+        "description": "The client ID shown when the API key was made (Zettle, Integrations, API keys).",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "A self-generated API key with the READ:PURCHASE, READ:PRODUCT and READ:FINANCE scopes. Traded for an access token at oauth.zettle.com.",
+        "secret": true,
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read purchases and transactions from this time on (ISO, like 2025-01-01T00:00:00Z). Empty reads the last 90 days.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "id": "{{ (config.client_id ?? '') | trim }}",
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "start": "{{ config.start_date or (now | minus('90d')) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.id or not vars.key }}",
+      "message": "Fill in the client ID and the API key (Zettle, Integrations, API keys)."
+    }
+  ],
+  "requester": {
+    "base": "https://purchase.izettle.com",
+    "auth": {
+      "type": "client_credentials",
+      "tokenUrl": "https://oauth.zettle.com/token",
+      "clientId": "{{ vars.id }}",
+      "clientSecret": "{{ vars.key }}",
+      "extra": {
+        "grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer",
+        "assertion": "{{ vars.key }}"
+      }
+    },
+    "error": [
+      "{{ response.developerMessage }}",
+      "{{ response.error_description }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "url": "https://products.izettle.com/organizations/self/categories/v2"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Zettle refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Zettle ({{ response.categories | length }} product categories)."
+  },
+  "defaults": {
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "purchases",
+      "primaryKey": "purchase_uuid",
+      "records": "purchases",
+      "request": {
+        "path": "/purchases/v2",
+        "query": {
+          "startDate": "{{ start | iso }}",
+          "limit": 1000,
+          "descending": false,
+          "lastPurchaseHash": "{{ page.token }}"
+        }
+      },
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.lastPurchaseHash }}"
+      },
+      "incremental": {
+        "cursor": "timestamp",
+        "start": "{{ vars.start }}",
+        "lookback": "1h",
+        "sorted": true
+      },
+      "columns": {
+        "purchase_uuid": {
+          "type": "string",
+          "from": "purchaseUUID1"
+        },
+        "purchase_number": {
+          "type": "integer",
+          "from": "purchaseNumber"
+        },
+        "global_purchase_number": {
+          "type": "integer",
+          "from": "globalPurchaseNumber"
+        },
+        "timestamp": "timestamp",
+        "amount": "integer",
+        "vat_amount": {
+          "type": "integer",
+          "from": "vatAmount"
+        },
+        "currency": "string",
+        "country": "string",
+        "user_id": {
+          "type": "integer",
+          "from": "userId"
+        },
+        "user_display_name": {
+          "type": "string",
+          "from": "userDisplayName"
+        },
+        "organization_id": {
+          "type": "integer",
+          "from": "organizationId"
+        },
+        "refund": "boolean",
+        "refunded": "boolean",
+        "refunded_by_purchase_uuids1": {
+          "type": "json",
+          "from": "refundedByPurchaseUUIDs1"
+        },
+        "products": "json",
+        "payments": "json"
+      }
+    },
+    {
+      "name": "products",
+      "primaryKey": "uuid",
+      "records": "",
+      "request": {
+        "url": "https://products.izettle.com/organizations/self/products/v2"
+      },
+      "paginate": {
+        "type": "none"
+      },
+      "columns": {
+        "uuid": "string",
+        "name": "string",
+        "description": "string",
+        "unit_name": {
+          "type": "string",
+          "from": "unitName"
+        },
+        "vat_percentage": {
+          "type": "string",
+          "from": "vatPercentage"
+        },
+        "tax_code": {
+          "type": "string",
+          "from": "taxCode"
+        },
+        "category_uuid": {
+          "type": "string",
+          "from": "category.uuid"
+        },
+        "category_name": {
+          "type": "string",
+          "from": "category.name"
+        },
+        "variants": "json",
+        "online": "json",
+        "created": "timestamp",
+        "updated": "timestamp",
+        "updated_by": {
+          "type": "string",
+          "from": "updatedBy"
+        }
+      }
+    },
+    {
+      "name": "categories",
+      "primaryKey": "uuid",
+      "records": "categories",
+      "request": {
+        "url": "https://products.izettle.com/organizations/self/categories/v2"
+      },
+      "paginate": {
+        "type": "none"
+      },
+      "columns": {
+        "uuid": "string",
+        "name": "string",
+        "created": "timestamp",
+        "updated": "timestamp",
+        "updated_by": {
+          "type": "string",
+          "from": "updatedBy"
+        }
+      }
+    },
+    {
+      "name": "account_transactions",
+      "primaryKey": [
+        "originating_transaction_uuid",
+        "originator_transaction_type",
+        "timestamp"
+      ],
+      "records": "",
+      "request": {
+        "url": "https://finance.izettle.com/v2/accounts/liquid/transactions",
+        "query": {
+          "start": "{{ slice.start | iso }}",
+          "end": "{{ slice.end | iso }}",
+          "limit": 1000,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 1000
+      },
+      "incremental": {
+        "cursor": "timestamp",
+        "start": "{{ vars.start }}",
+        "lookback": "1d"
+      },
+      "slices": {
+        "type": "time_windows",
+        "from": "{{ start }}",
+        "to": "{{ now }}",
+        "step": "30d"
+      },
+      "columns": {
+        "originating_transaction_uuid": {
+          "type": "string",
+          "from": "originatingTransactionUuid"
+        },
+        "originator_transaction_type": {
+          "type": "string",
+          "from": "originatorTransactionType"
+        },
+        "timestamp": "timestamp",
+        "amount": "integer"
+      }
+    }
+  ]
+}

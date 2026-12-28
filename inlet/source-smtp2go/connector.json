@@ -1,0 +1,215 @@
+{
+  "inlet": 1,
+  "type": "source-smtp2go",
+  "displayName": "SMTP2GO",
+  "description": "Reads the email activity events, sender domains, SMTP users, suppressions and sending totals of an SMTP2GO account.",
+  "icon": {
+    "badge": "S2",
+    "color": "#1e88e5"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-smtp2go",
+  "spec": {
+    "type": "object",
+    "title": "SMTP2GO",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "An API key from SMTP2GO (Sending, API Keys) with the read permissions for activity, statistics, domains, users and suppressions. Sent in the X-Smtp2go-Api-Key header.",
+        "secret": true,
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read activity from this day on (YYYY-MM-DD). Empty reads the last 30 days.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Fill in the API key (SMTP2GO, Sending, API Keys)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.smtp2go.com/v3",
+    "headers": {
+      "x-smtp2go-api-key": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.data.error }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "method": "POST",
+      "path": "/stats/email_cycle",
+      "json": {}
+    },
+    "errors": [
+      {
+        "status": [
+          400,
+          401,
+          403
+        ],
+        "message": "SMTP2GO refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to SMTP2GO; this billing cycle has {{ response.data.cycle_used ?? 0 }} of {{ response.data.cycle_max ?? 0 }} emails used."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "activity",
+      "primaryKey": [
+        "email_id",
+        "event",
+        "recipient",
+        "date"
+      ],
+      "records": "data.events",
+      "request": {
+        "method": "POST",
+        "path": "/activity/search",
+        "json": {
+          "start_date": "{{ start | iso }}",
+          "end_date": "{{ now | iso }}",
+          "limit": 1000,
+          "continue_token": "{{ page.token }}"
+        }
+      },
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.data.continue_token }}"
+      },
+      "incremental": {
+        "cursor": "date",
+        "start": "{{ config.start_date or (now | minus('30d')) }}",
+        "lookback": "1h"
+      },
+      "columns": {
+        "email_id": "string",
+        "event": "string",
+        "date": "timestamp",
+        "sender": "string",
+        "recipient": "string",
+        "subject": "string",
+        "username": "string",
+        "host": "string",
+        "smtp_response": "string",
+        "outbound_ip": "string"
+      }
+    },
+    {
+      "name": "sender_domains",
+      "primaryKey": "domain",
+      "records": "data.domains",
+      "request": {
+        "method": "POST",
+        "path": "/domain/view",
+        "json": {}
+      },
+      "columns": {
+        "domain": {
+          "type": "string",
+          "from": "domain.fulldomain"
+        },
+        "dkim_selector": {
+          "type": "string",
+          "from": "domain.dkim_selector"
+        },
+        "dkim_verified": {
+          "type": "boolean",
+          "from": "domain.dkim_verified"
+        },
+        "rpath_selector": {
+          "type": "string",
+          "from": "domain.rpath_selector"
+        },
+        "rpath_verified": {
+          "type": "boolean",
+          "from": "domain.rpath_verified"
+        },
+        "trackers": "json"
+      }
+    },
+    {
+      "name": "smtp_users",
+      "primaryKey": "username",
+      "records": "data.results",
+      "request": {
+        "method": "POST",
+        "path": "/users/smtp/view",
+        "json": {}
+      },
+      "columns": {
+        "username": "string",
+        "status": "string",
+        "custom_ratelimit": "boolean",
+        "custom_ratelimit_value": "integer",
+        "custom_ratelimit_period": "string",
+        "feedback_enabled": "boolean",
+        "description": "string"
+      }
+    },
+    {
+      "name": "suppressions",
+      "primaryKey": "email_address",
+      "records": "data.suppressions",
+      "request": {
+        "method": "POST",
+        "path": "/suppression/view",
+        "json": {}
+      },
+      "columns": {
+        "email_address": "string",
+        "block_type": "string",
+        "reason": "string",
+        "timestamp": "timestamp"
+      }
+    },
+    {
+      "name": "email_summary",
+      "primaryKey": "cycle_start",
+      "records": {
+        "path": "data",
+        "where": "{{ record.cycle_start }}"
+      },
+      "request": {
+        "method": "POST",
+        "path": "/stats/email_summary",
+        "json": {}
+      },
+      "columns": {
+        "cycle_start": "timestamp",
+        "cycle_end": "timestamp",
+        "cycle_used": "integer",
+        "cycle_remaining": "integer",
+        "cycle_max": "integer",
+        "email_count": "integer",
+        "bounces": "integer",
+        "bounce_percent": "number",
+        "spam_emails": "integer",
+        "spam_percent": "number",
+        "unsubscribes": "integer",
+        "unsubscribe_percent": "number",
+        "opens": "integer",
+        "clicks": "integer"
+      }
+    }
+  ]
+}

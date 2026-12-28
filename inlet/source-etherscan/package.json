@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-etherscan",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Etherscan",
+  "description": "An Etherscan source for Rosetta Inlet: reads the transactions, internal transactions, token transfers and balance of one address on Ethereum or another chain that Etherscan covers.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

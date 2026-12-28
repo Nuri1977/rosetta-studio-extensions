@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-brightcove",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Brightcove",
+  "description": "A Brightcove source for Rosetta Inlet: reads the videos, playlists, folders, players and daily video analytics of a Brightcove Video Cloud account.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
