@@ -1,0 +1,295 @@
+{
+  "inlet": 1,
+  "type": "source-blofin",
+  "displayName": "BloFin",
+  "description": "Reads BloFin's perpetual contracts and tickers, and the recent trades and daily candles of chosen contracts, from its public API.",
+  "icon": {
+    "badge": "BF",
+    "color": "#F28A1C"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-blofin",
+  "spec": {
+    "type": "object",
+    "title": "BloFin",
+    "required": [],
+    "properties": {
+      "instruments": {
+        "type": "string",
+        "title": "Contracts",
+        "default": "BTC-USDT,ETH-USDT",
+        "description": "Contract ids, separated by commas, such as BTC-USDT, to read trades and candles of. Empty leaves those streams out.",
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "The first day of daily candles to read. Empty starts 30 days ago.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "insts": "{{ (config.instruments or '') | replace(' ', '') | upper | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.insts | join(',') | matches('[^A-Z0-9,-]') }}",
+      "message": "Contracts are ids such as BTC-USDT, separated by commas."
+    }
+  ],
+  "requester": {
+    "base": "https://openapi.blofin.com",
+    "error": [
+      "{{ if(response.code != '0', response.msg) }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/api/v1/market/instruments"
+    },
+    "success": "Connected to BloFin ({{ response.data | length }} contracts)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "records": "data"
+  },
+  "streams": [
+    {
+      "name": "instruments",
+      "primaryKey": "inst_id",
+      "request": {
+        "path": "/api/v1/market/instruments"
+      },
+      "columns": {
+        "inst_id": {
+          "type": "string",
+          "from": "instId"
+        },
+        "base_currency": {
+          "type": "string",
+          "from": "baseCurrency"
+        },
+        "quote_currency": {
+          "type": "string",
+          "from": "quoteCurrency"
+        },
+        "contract_value": {
+          "type": "number",
+          "from": "contractValue"
+        },
+        "list_time": {
+          "type": "timestamp",
+          "from": "listTime"
+        },
+        "expire_time": {
+          "type": "timestamp",
+          "from": "expireTime"
+        },
+        "max_leverage": {
+          "type": "integer",
+          "from": "maxLeverage"
+        },
+        "min_size": {
+          "type": "number",
+          "from": "minSize"
+        },
+        "lot_size": {
+          "type": "number",
+          "from": "lotSize"
+        },
+        "tick_size": {
+          "type": "number",
+          "from": "tickSize"
+        },
+        "inst_type": {
+          "type": "string",
+          "from": "instType"
+        },
+        "contract_type": {
+          "type": "string",
+          "from": "contractType"
+        },
+        "max_limit_size": {
+          "type": "number",
+          "from": "maxLimitSize"
+        },
+        "max_market_size": {
+          "type": "number",
+          "from": "maxMarketSize"
+        },
+        "state": "string"
+      }
+    },
+    {
+      "name": "tickers",
+      "primaryKey": [
+        "inst_id",
+        "ts"
+      ],
+      "request": {
+        "path": "/api/v1/market/tickers"
+      },
+      "columns": {
+        "inst_id": {
+          "type": "string",
+          "from": "instId"
+        },
+        "last": "number",
+        "last_size": {
+          "type": "number",
+          "from": "lastSize"
+        },
+        "ask_price": {
+          "type": "number",
+          "from": "askPrice"
+        },
+        "ask_size": {
+          "type": "number",
+          "from": "askSize"
+        },
+        "bid_price": {
+          "type": "number",
+          "from": "bidPrice"
+        },
+        "bid_size": {
+          "type": "number",
+          "from": "bidSize"
+        },
+        "high24h": "number",
+        "open24h": "number",
+        "low24h": "number",
+        "vol_currency24h": {
+          "type": "number",
+          "from": "volCurrency24h"
+        },
+        "vol24h": "number",
+        "ts": {
+          "type": "timestamp",
+          "from": "ts",
+          "description": "When the ticker was made"
+        }
+      }
+    },
+    {
+      "name": "trades",
+      "primaryKey": [
+        "inst_id",
+        "trade_id"
+      ],
+      "enabled": "{{ vars.insts | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.insts }}"
+      },
+      "request": {
+        "path": "/api/v1/market/trades",
+        "query": {
+          "instId": "{{ slice.value }}",
+          "limit": 100
+        }
+      },
+      "incremental": {
+        "cursor": "ts",
+        "start": "{{ null }}",
+        "filter": true
+      },
+      "columns": {
+        "inst_id": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "trade_id": {
+          "type": "string",
+          "from": "tradeId"
+        },
+        "price": "number",
+        "size": "number",
+        "side": "string",
+        "ts": {
+          "type": "timestamp",
+          "from": "ts",
+          "description": "When the trade was made"
+        }
+      }
+    },
+    {
+      "name": "candles",
+      "primaryKey": [
+        "inst_id",
+        "time"
+      ],
+      "enabled": "{{ vars.insts | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.insts }}"
+      },
+      "request": {
+        "path": "/api/v1/market/candles",
+        "query": {
+          "instId": "{{ slice.value }}",
+          "bar": "1D",
+          "before": "{{ start | unix_ms - 1 }}",
+          "limit": 1440
+        }
+      },
+      "records": {
+        "hook": "candles"
+      },
+      "incremental": {
+        "cursor": "time",
+        "start": "{{ config.start_date or (now | minus('30d') | date) }}",
+        "filter": true
+      },
+      "columns": {
+        "inst_id": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "time": {
+          "type": "timestamp",
+          "from": "t",
+          "description": "The start of the day"
+        },
+        "open": {
+          "type": "number",
+          "from": "o"
+        },
+        "high": {
+          "type": "number",
+          "from": "h"
+        },
+        "low": {
+          "type": "number",
+          "from": "l"
+        },
+        "close": {
+          "type": "number",
+          "from": "c"
+        },
+        "volume": {
+          "type": "number",
+          "from": "v",
+          "description": "Volume in contracts"
+        },
+        "volume_currency": {
+          "type": "number",
+          "from": "vc",
+          "description": "Volume in the base currency"
+        },
+        "volume_quote": {
+          "type": "number",
+          "from": "vq",
+          "description": "Volume in the quote currency"
+        },
+        "confirmed": {
+          "type": "boolean",
+          "from": "done",
+          "description": "false while the day is still open"
+        }
+      }
+    }
+  ]
+}
