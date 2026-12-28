@@ -2,7 +2,7 @@
   "name": "slack",
   "publisher": "rosetta-studio",
   "displayName": "Slack",
-  "description": "Lets the AI assistant work in Slack: search and read messages, files, canvases and people, send messages and make other changes, through Slack's official MCP server. Asks before each change, except in Autopilot. Needs a Slack user token, which is kept in Studio's keystore.",
+  "description": "Lets the AI assistant work in Slack: search and read messages, files, canvases and people, send messages and make other changes, through Slack's official MCP server. Asks before each change, except in Autopilot. Needs a Slack User OAuth Token (xoxp-..., not a bot or app-level token), which is kept in Studio's keystore.",
   "category": "ai-connector",
   "version": "0.1.1",
   "engines": {

@@ -11,7 +11,22 @@ Lets Studio's AI assistant work in Slack in every chat: search and read messages
 5. **Settings → AI Settings → MCP Servers**, press **Connect** next to Slack. Studio does not connect MCP servers by itself, so do this again after a restart.
 6. Ask in any chat, for example: *Use the Slack tools to sum up this week in #general.*
 
-If Slack refuses a new token, check that **Slack Model Context Protocol (MCP) Server** is on under **Agents** in the Slack app. Only the user token works: not a bot token (`xoxb-...`), and not an app-level token (`xapp-...`) from **Basic Information**.
+If Slack refuses a new token, check that **Slack Model Context Protocol (MCP) Server** is on under **Agents** in the Slack app.
+
+### Which token, and its scopes
+
+| Token | Starts with | Works |
+|---|---|---|
+| **User OAuth Token**, under **OAuth & Permissions** | `xoxp-` | **Yes** |
+| Bot User OAuth Token | `xoxb-` | No |
+| App-level token, under **Basic Information** | `xapp-` | No |
+
+The app that **Create one** fills in already has these. For an app you already have, add them under **OAuth & Permissions → User Token Scopes** (not Bot Token Scopes), then install the app again:
+
+- **To read**: `search:read.public`, `search:read.private`, `search:read.mpim`, `search:read.im`, `search:read.files`, `search:read.users`, `channels:read`, `groups:read`, `im:read`, `mpim:read`, `channels:history`, `groups:history`, `im:history`, `mpim:history`, `users:read`, `users:read.email`, `files:read`, `emoji:read`, `reactions:read`, `pins:read`, `canvases:read`, `lists:read`, `todos:read`
+- **To change something**: `chat:write`, `channels:write`, `groups:write`, `im:write`, `mpim:write`, `files:write`, `reactions:write`, `pins:write`, `canvases:write`, `lists:write`, `todos:write`
+
+Tools whose scope the token lacks do not work.
 
 ## What it can do
 

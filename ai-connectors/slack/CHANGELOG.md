@@ -2,7 +2,7 @@
 
 ## 0.1.1
 
-- The settings page says which of a Slack app's tokens to use.
+- The settings page and the README say which of a Slack app's tokens to use, and the README lists its scopes.
 
 ## 0.1.0
 
