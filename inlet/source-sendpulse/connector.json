@@ -1,0 +1,190 @@
+{
+  "inlet": 1,
+  "type": "source-sendpulse",
+  "displayName": "SendPulse",
+  "description": "Reads the mailing lists, their contacts, the email campaigns and the senders of a SendPulse account.",
+  "icon": {
+    "badge": "SP",
+    "color": "#0071c1"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-sendpulse",
+  "spec": {
+    "type": "object",
+    "title": "SendPulse",
+    "required": [
+      "client_id",
+      "client_secret"
+    ],
+    "properties": {
+      "client_id": {
+        "type": "string",
+        "title": "ID",
+        "description": "The REST API ID from SendPulse (Account settings, API).",
+        "order": 0
+      },
+      "client_secret": {
+        "type": "string",
+        "title": "Secret",
+        "description": "The REST API secret shown next to the ID; it is swapped for an access token.",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "id": "{{ (config.client_id ?? '') | trim }}",
+    "secret": "{{ (config.client_secret ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.id or not vars.secret }}",
+      "message": "Fill in the REST API ID and secret (SendPulse, Account settings, API)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.sendpulse.com",
+    "auth": {
+      "type": "client_credentials",
+      "tokenUrl": "https://api.sendpulse.com/oauth/access_token",
+      "clientId": "{{ vars.id }}",
+      "clientSecret": "{{ vars.secret }}",
+      "sendAs": "body"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error_description }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/addressbooks",
+      "query": {
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "SendPulse refused the API ID and secret ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to SendPulse."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "",
+    "paginate": {
+      "type": "offset",
+      "size": 100
+    },
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "addressbooks",
+      "request": {
+        "path": "/addressbooks",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "all_email_qty": "integer",
+        "active_email_qty": "integer",
+        "inactive_email_qty": "integer",
+        "status": "integer",
+        "status_explain": "string",
+        "creationdate": "timestamp"
+      }
+    },
+    {
+      "name": "addressbook_emails",
+      "primaryKey": [
+        "addressbook_id",
+        "email"
+      ],
+      "slices": {
+        "type": "parent",
+        "stream": "addressbooks"
+      },
+      "request": {
+        "path": "/addressbooks/{{ slice.parent.id }}/emails",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "addressbook_id": {
+          "type": "integer",
+          "value": "{{ slice.parent.id }}"
+        },
+        "email": "string",
+        "status": "integer",
+        "status_explain": "string",
+        "variables": "json"
+      }
+    },
+    {
+      "name": "campaigns",
+      "request": {
+        "path": "/campaigns",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "sender_name": {
+          "type": "string",
+          "from": "message.sender_name"
+        },
+        "sender_email": {
+          "type": "string",
+          "from": "message.sender_email"
+        },
+        "subject": {
+          "type": "string",
+          "from": "message.subject"
+        },
+        "list_id": {
+          "type": "integer",
+          "from": "message.list_id"
+        },
+        "status": "integer",
+        "all_email_qty": "integer",
+        "tariff_email_qty": "integer",
+        "paid_email_qty": "integer",
+        "overdraft_price": "number",
+        "company_price": "number",
+        "overdraft_currency": "string",
+        "send_date": "timestamp"
+      }
+    },
+    {
+      "name": "senders",
+      "primaryKey": "email",
+      "request": {
+        "path": "/senders",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "email": "string",
+        "name": "string",
+        "status": "string"
+      }
+    }
+  ]
+}
