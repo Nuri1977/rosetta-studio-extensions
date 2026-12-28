@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-electricity-maps",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Electricity Maps",
+  "description": "An Electricity Maps source for Rosetta Inlet: reads the zones, and the hourly carbon intensity and power breakdown of chosen zones for the last day, from the Electricity Maps API.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

@@ -1,0 +1,254 @@
+{
+  "inlet": 1,
+  "type": "source-electricity-maps",
+  "displayName": "Electricity Maps",
+  "description": "Reads the zones, and the hourly carbon intensity and power breakdown of chosen zones for the last day, from the Electricity Maps API.",
+  "icon": {
+    "badge": "EM",
+    "color": "#0F9D58"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-electricity-maps",
+  "spec": {
+    "type": "object",
+    "title": "Electricity Maps",
+    "required": [
+      "api_token",
+      "zones"
+    ],
+    "properties": {
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "secret": true,
+        "description": "Your token from the Electricity Maps app, under your account's API settings.",
+        "order": 0
+      },
+      "zones": {
+        "type": "string",
+        "title": "Zones",
+        "default": "DE,FR",
+        "description": "Zone codes separated by commas, like DE, FR, US-CAL-CISO or GB. Your token must have access to them.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "zones": "{{ (config.zones ?? '') | replace(' ', '') | upper | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.zones | length) }}",
+      "message": "Name at least one zone, like DE."
+    }
+  ],
+  "requester": {
+    "base": "https://api.electricitymap.org/v3",
+    "auth": {
+      "type": "header",
+      "name": "auth-token",
+      "value": "{{ config.api_token }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/carbon-intensity/latest",
+      "query": {
+        "zone": "{{ vars.zones | first }}"
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Electricity Maps refused the token: {{ error }}"
+      },
+      {
+        "status": [
+          400,
+          404
+        ],
+        "message": "Electricity Maps refused the zone: {{ error }}"
+      }
+    ],
+    "success": "Connected to Electricity Maps ({{ response.zone }}: {{ response.carbonIntensity }} gCO2eq/kWh)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "zones",
+      "primaryKey": "zone",
+      "request": {
+        "path": "/zones"
+      },
+      "records": {
+        "hook": "zones"
+      },
+      "columns": {
+        "zone": "string",
+        "zone_name": {
+          "type": "string",
+          "from": "zoneName"
+        },
+        "country_name": {
+          "type": "string",
+          "from": "countryName"
+        },
+        "display_name": {
+          "type": "string",
+          "from": "displayName"
+        },
+        "access": "json"
+      }
+    },
+    {
+      "name": "carbon_intensity",
+      "primaryKey": [
+        "zone",
+        "datetime"
+      ],
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.zones }}"
+      },
+      "request": {
+        "path": "/carbon-intensity/history",
+        "query": {
+          "zone": "{{ slice.value }}"
+        }
+      },
+      "records": "history",
+      "incremental": {
+        "cursor": "datetime",
+        "start": "{{ now | minus_days(1) }}",
+        "filter": true
+      },
+      "columns": {
+        "zone": {
+          "type": "string",
+          "value": "{{ record.zone ?? slice.value }}"
+        },
+        "datetime": "timestamp",
+        "carbon_intensity": {
+          "type": "number",
+          "from": "carbonIntensity"
+        },
+        "emission_factor_type": {
+          "type": "string",
+          "from": "emissionFactorType"
+        },
+        "is_estimated": {
+          "type": "boolean",
+          "from": "isEstimated"
+        },
+        "estimation_method": {
+          "type": "string",
+          "from": "estimationMethod"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        }
+      }
+    },
+    {
+      "name": "power_breakdown",
+      "primaryKey": [
+        "zone",
+        "datetime"
+      ],
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.zones }}"
+      },
+      "request": {
+        "path": "/power-breakdown/history",
+        "query": {
+          "zone": "{{ slice.value }}"
+        }
+      },
+      "records": "history",
+      "incremental": {
+        "cursor": "datetime",
+        "start": "{{ now | minus_days(1) }}",
+        "filter": true
+      },
+      "columns": {
+        "zone": {
+          "type": "string",
+          "value": "{{ record.zone ?? slice.value }}"
+        },
+        "datetime": "timestamp",
+        "power_consumption_total": {
+          "type": "number",
+          "from": "powerConsumptionTotal"
+        },
+        "power_production_total": {
+          "type": "number",
+          "from": "powerProductionTotal"
+        },
+        "power_import_total": {
+          "type": "number",
+          "from": "powerImportTotal"
+        },
+        "power_export_total": {
+          "type": "number",
+          "from": "powerExportTotal"
+        },
+        "fossil_free_percentage": {
+          "type": "number",
+          "from": "fossilFreePercentage"
+        },
+        "renewable_percentage": {
+          "type": "number",
+          "from": "renewablePercentage"
+        },
+        "power_consumption_breakdown": {
+          "type": "json",
+          "from": "powerConsumptionBreakdown"
+        },
+        "power_production_breakdown": {
+          "type": "json",
+          "from": "powerProductionBreakdown"
+        },
+        "power_import_breakdown": {
+          "type": "json",
+          "from": "powerImportBreakdown"
+        },
+        "power_export_breakdown": {
+          "type": "json",
+          "from": "powerExportBreakdown"
+        },
+        "is_estimated": {
+          "type": "boolean",
+          "from": "isEstimated"
+        },
+        "estimation_method": {
+          "type": "string",
+          "from": "estimationMethod"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        }
+      }
+    }
+  ]
+}
