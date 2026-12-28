@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-propublica-nonprofits",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: ProPublica Nonprofit Explorer",
+  "description": "A ProPublica Nonprofit Explorer source for Rosetta Inlet: reads tax-exempt organizations, their details and their Form 990 filings.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

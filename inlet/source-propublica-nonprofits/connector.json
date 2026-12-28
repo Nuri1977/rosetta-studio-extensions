@@ -1,0 +1,223 @@
+{
+  "inlet": 1,
+  "type": "source-propublica-nonprofits",
+  "displayName": "ProPublica Nonprofit Explorer",
+  "description": "Reads US tax-exempt organizations found by a search, and the details and Form 990 filings of chosen organizations, from ProPublica's Nonprofit Explorer API (IRS data).",
+  "icon": {
+    "badge": "NPX",
+    "color": "#333333"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-propublica-nonprofits",
+  "spec": {
+    "type": "object",
+    "title": "ProPublica Nonprofit Explorer",
+    "required": [],
+    "properties": {
+      "query": {
+        "type": "string",
+        "title": "Search",
+        "description": "Words to search organization names for, such as museum. Empty with no state and no category leaves the organizations stream out.",
+        "order": 0
+      },
+      "state": {
+        "type": "string",
+        "title": "State",
+        "description": "Optional. A two-letter state code, such as NY, to narrow the search.",
+        "order": 1
+      },
+      "ntee": {
+        "type": "integer",
+        "title": "Category",
+        "minimum": 1,
+        "maximum": 10,
+        "description": "Optional. A major NTEE group from 1 to 10, such as 1 (arts, culture and humanities) or 4 (health), to narrow the search.",
+        "order": 2
+      },
+      "eins": {
+        "type": "string",
+        "title": "Organizations",
+        "description": "EINs (employer identification numbers), separated by commas, such as 13-1624100, to read the details and filings of. Empty leaves those streams out.",
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "eins": "{{ (config.eins or '') | replace(' ', '') | replace('-', '') | split(',') | compact }}",
+    "state": "{{ (config.state or '') | trim | upper }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.eins | join(',') | matches('[^0-9,]') }}",
+      "message": "EINs are nine digits, with or without the dash, separated by commas."
+    },
+    {
+      "when": "{{ vars.state and not (vars.state | matches('^[A-Z]{2}$')) }}",
+      "message": "The state is a two-letter code, such as NY."
+    }
+  ],
+  "requester": {
+    "base": "https://projects.propublica.org/nonprofits/api/v2",
+    "error": [
+      "{{ response.error }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/search.json",
+      "query": {
+        "q": "museum"
+      }
+    },
+    "success": "Connected to Nonprofit Explorer."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "organizations",
+      "primaryKey": "ein",
+      "enabled": "{{ config.query or vars.state or config.ntee }}",
+      "paginate": {
+        "type": "page_number",
+        "startAt": 0,
+        "stop": "{{ response.cur_page + 1 >= response.num_pages }}"
+      },
+      "request": {
+        "path": "/search.json",
+        "query": {
+          "q": "{{ config.query or null }}",
+          "state[id]": "{{ vars.state or null }}",
+          "ntee[id]": "{{ config.ntee or null }}",
+          "page": "{{ page.number }}"
+        }
+      },
+      "records": "organizations",
+      "columns": {
+        "ein": "integer",
+        "strein": "string",
+        "name": "string",
+        "sub_name": "string",
+        "city": "string",
+        "state": "string",
+        "ntee_code": "string",
+        "raw_ntee_code": "string",
+        "subseccd": {
+          "type": "integer",
+          "from": "subseccd",
+          "description": "The 501(c) subsection, such as 3"
+        },
+        "have_filings": "boolean",
+        "have_extracts": "boolean",
+        "have_pdfs": "boolean"
+      }
+    },
+    {
+      "name": "organization_details",
+      "primaryKey": "ein",
+      "enabled": "{{ vars.eins | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.eins }}"
+      },
+      "request": {
+        "path": "/organizations/{{ slice.value }}.json"
+      },
+      "records": "organization",
+      "columns": {
+        "ein": "integer",
+        "name": "string",
+        "careofname": "string",
+        "address": "string",
+        "city": "string",
+        "state": "string",
+        "zipcode": "string",
+        "subsection_code": "integer",
+        "classification_codes": "string",
+        "ruling_date": "string",
+        "deductibility_code": "integer",
+        "foundation_code": "integer",
+        "activity_codes": "string",
+        "organization_code": "integer",
+        "exempt_organization_status_code": "integer",
+        "tax_period": "string",
+        "asset_code": "integer",
+        "income_code": "integer",
+        "asset_amount": "number",
+        "income_amount": "number",
+        "revenue_amount": "number",
+        "ntee_code": "string",
+        "sort_name": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "filings",
+      "primaryKey": [
+        "ein",
+        "tax_period",
+        "form_type"
+      ],
+      "enabled": "{{ vars.eins | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.eins }}"
+      },
+      "request": {
+        "path": "/organizations/{{ slice.value }}.json"
+      },
+      "records": "filings_with_data",
+      "columns": {
+        "ein": {
+          "type": "integer",
+          "value": "{{ slice.value }}"
+        },
+        "tax_period": {
+          "type": "integer",
+          "from": "tax_prd",
+          "description": "The end of the tax period, as YYYYMM"
+        },
+        "tax_year": {
+          "type": "integer",
+          "from": "tax_prd_yr"
+        },
+        "form_type": {
+          "type": "integer",
+          "from": "formtype",
+          "description": "0 is Form 990, 1 is 990-EZ, 2 is 990-PF"
+        },
+        "pdf_url": "string",
+        "updated": "timestamp",
+        "total_revenue": {
+          "type": "number",
+          "from": "totrevenue"
+        },
+        "total_expenses": {
+          "type": "number",
+          "from": "totfuncexpns"
+        },
+        "total_assets": {
+          "type": "number",
+          "from": "totassetsend"
+        },
+        "total_liabilities": {
+          "type": "number",
+          "from": "totliabend"
+        },
+        "officer_compensation_pct": {
+          "type": "number",
+          "from": "pct_compnsatncurrofcr"
+        },
+        "data": {
+          "type": "json",
+          "value": "{{ record }}",
+          "description": "The whole filing as the API sends it (every reported field)"
+        }
+      }
+    }
+  ]
+}
