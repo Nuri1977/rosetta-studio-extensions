@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-readthedocs",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Read the Docs",
+  "description": "A Read the Docs source for Rosetta Inlet: reads your projects, their versions and their documentation builds.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

@@ -1,0 +1,220 @@
+{
+  "inlet": 1,
+  "type": "source-readthedocs",
+  "displayName": "Read the Docs",
+  "description": "Reads your Read the Docs projects, their versions and their documentation builds from the Read the Docs API v3 (Community or Business).",
+  "icon": {
+    "badge": "RtD",
+    "color": "#8ca1af"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-readthedocs",
+  "spec": {
+    "type": "object",
+    "title": "Read the Docs",
+    "required": [
+      "token"
+    ],
+    "properties": {
+      "token": {
+        "type": "string",
+        "title": "API token",
+        "description": "An API token from your Read the Docs account settings (API Tokens); it is 40 letters and digits.",
+        "secret": true,
+        "order": 0
+      },
+      "site": {
+        "type": "string",
+        "title": "Site",
+        "description": "Read the Docs Community (readthedocs.org) or Read the Docs for Business (readthedocs.com).",
+        "enum": [
+          "readthedocs.org",
+          "readthedocs.com"
+        ],
+        "default": "readthedocs.org",
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Builds from",
+        "format": "date",
+        "description": "Read builds from this day on (YYYY-MM-DD). Empty starts on Jan 1 2025.",
+        "order": 2
+      }
+    }
+  },
+  "assert": [
+    {
+      "when": "{{ not (config.token | default('') | trim | matches('^[A-Za-z0-9]{40}$')) }}",
+      "message": "A Read the Docs API token is 40 letters and digits."
+    },
+    {
+      "when": "{{ config.start_date and not (config.start_date | trim | matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')) }}",
+      "message": "Write the start date as YYYY-MM-DD."
+    }
+  ],
+  "requester": {
+    "base": "https://{{ config.site | default('readthedocs.org') }}/api/v3",
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "{{ concat('Token ', config.token | trim) }}"
+    },
+    "error": [
+      "{{ response.detail }}",
+      "{{ response }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/projects/",
+      "query": {
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Read the Docs refused the token ({{ error ?? \"check it\" }})."
+      }
+    ],
+    "success": "Connected to Read the Docs; {{ response.count ?? 0 }} projects."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "next_url",
+      "url": "{{ response.next }}"
+    },
+    "records": "results"
+  },
+  "streams": [
+    {
+      "name": "projects",
+      "primaryKey": "id",
+      "request": {
+        "path": "/projects/",
+        "query": {
+          "limit": 100
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "slug": "string",
+        "created": "timestamp",
+        "modified": "timestamp",
+        "language": {
+          "type": "string",
+          "from": "language.code"
+        },
+        "programming_language": {
+          "type": "string",
+          "from": "programming_language.code"
+        },
+        "repository_url": {
+          "type": "string",
+          "from": "repository.url"
+        },
+        "repository_type": {
+          "type": "string",
+          "from": "repository.type"
+        },
+        "default_version": "string",
+        "default_branch": "string",
+        "homepage": "string",
+        "privacy_level": "string",
+        "external_builds_enabled": "boolean",
+        "versioning_scheme": "string",
+        "tags": "json",
+        "documentation_url": {
+          "type": "string",
+          "from": "urls.documentation"
+        },
+        "users": {
+          "type": "json",
+          "value": "{{ record.users | map('username') }}"
+        }
+      }
+    },
+    {
+      "name": "versions",
+      "primaryKey": "id",
+      "slices": {
+        "type": "parent",
+        "stream": "projects"
+      },
+      "request": {
+        "path": "/projects/{{ slice.parent.slug }}/versions/",
+        "query": {
+          "limit": 100
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "slug": "string",
+        "verbose_name": "string",
+        "identifier": "string",
+        "ref": "string",
+        "built": "boolean",
+        "active": "boolean",
+        "hidden": "boolean",
+        "type": "string",
+        "privacy_level": "string",
+        "documentation_url": {
+          "type": "string",
+          "from": "urls.documentation"
+        },
+        "downloads": "json",
+        "project_slug": {
+          "type": "string",
+          "value": "{{ slice.parent.slug }}"
+        }
+      }
+    },
+    {
+      "name": "builds",
+      "primaryKey": "id",
+      "slices": {
+        "type": "parent",
+        "stream": "projects"
+      },
+      "request": {
+        "path": "/projects/{{ slice.parent.slug }}/builds/",
+        "query": {
+          "limit": 100
+        }
+      },
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response.next }}",
+        "stop": "{{ ((response.results | last).created ?? '') < (start ?? '') }}"
+      },
+      "incremental": {
+        "cursor": "created",
+        "start": "{{ config.start_date or '2025-01-01' }}",
+        "filter": true
+      },
+      "columns": {
+        "id": "integer",
+        "project": "string",
+        "version": "string",
+        "created": "timestamp",
+        "finished": "timestamp",
+        "duration": "integer",
+        "state": {
+          "type": "string",
+          "from": "state.code"
+        },
+        "success": "boolean",
+        "error": "string",
+        "commit": "string",
+        "commit_url": {
+          "type": "string",
+          "from": "urls.commit"
+        }
+      }
+    }
+  ]
+}
