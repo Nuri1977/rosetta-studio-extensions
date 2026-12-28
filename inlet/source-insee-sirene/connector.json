@@ -1,0 +1,189 @@
+{
+  "inlet": 1,
+  "type": "source-insee-sirene",
+  "displayName": "INSEE Sirene",
+  "description": "Reads French companies (unités légales) and their establishments from the Sirene register through INSEE's Sirene API 3.11.",
+  "icon": {
+    "badge": "SIR",
+    "color": "#E2001A"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-insee-sirene",
+  "spec": {
+    "type": "object",
+    "title": "INSEE Sirene",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "secret": true,
+        "description": "The key of your application subscribed to the Sirene API on portail-api.insee.fr.",
+        "order": 0
+      },
+      "legal_unit_query": {
+        "type": "string",
+        "title": "Companies query",
+        "description": "A Sirene query for the companies to read, such as periode(activitePrincipaleUniteLegale:62.01Z). Empty leaves the companies stream out.",
+        "order": 1
+      },
+      "establishment_query": {
+        "type": "string",
+        "title": "Establishments query",
+        "description": "A Sirene query for the establishments to read, such as codeCommuneEtablissement:69123 AND periode(etatAdministratifEtablissement:A). Empty leaves the establishments stream out.",
+        "order": 2
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "Optional. Reads only records INSEE processed on or after this day (then the saved time). Empty reads every record of the queries.",
+        "order": 3
+      }
+    }
+  },
+  "requester": {
+    "base": "https://api.insee.fr/api-sirene/3.11",
+    "auth": {
+      "type": "header",
+      "name": "X-INSEE-Api-Key-Integration",
+      "value": "{{ config.api_key }}"
+    },
+    "error": [
+      "{{ response.header.message }}",
+      "{{ response.message }}",
+      "{{ response.description }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/informations"
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "INSEE refused the API key: {{ error ?? 'check it, and that the application is subscribed to the Sirene API.' }}"
+      }
+    ],
+    "success": "Connected to Sirene {{ response.versionService }} ({{ response.etatService }})."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "legal_units",
+      "primaryKey": "siren",
+      "enabled": "{{ config.legal_unit_query != null and config.legal_unit_query != '' }}",
+      "read": "readLegalUnits",
+      "incremental": {
+        "cursor": "last_processed",
+        "start": "{{ config.start_date or null }}"
+      },
+      "columns": {
+        "siren": "string",
+        "name": "string",
+        "acronym": "string",
+        "state": {
+          "type": "string",
+          "description": "A active, C closed"
+        },
+        "legal_category": "string",
+        "main_activity": {
+          "type": "string",
+          "description": "The APE or NAF code"
+        },
+        "activity_nomenclature": "string",
+        "head_office_nic": "string",
+        "diffusion_status": "string",
+        "created_on": "date",
+        "staff_band": "string",
+        "staff_year": "string",
+        "company_category": {
+          "type": "string",
+          "description": "PME, ETI or GE"
+        },
+        "company_category_year": "string",
+        "social_economy": "string",
+        "employer": "string",
+        "period_start": "date",
+        "establishments_count": "integer",
+        "periods": "json",
+        "last_processed": {
+          "type": "timestamp",
+          "value": "{{ if(record.last_processed, concat(record.last_processed | replace(' ', 'T'), 'Z')) }}",
+          "description": "When INSEE last processed the record, as given (French time, no zone in the API)"
+        }
+      }
+    },
+    {
+      "name": "establishments",
+      "primaryKey": "siret",
+      "enabled": "{{ config.establishment_query != null and config.establishment_query != '' }}",
+      "read": "readEstablishments",
+      "incremental": {
+        "cursor": "last_processed",
+        "start": "{{ config.start_date or null }}"
+      },
+      "columns": {
+        "siret": "string",
+        "siren": "string",
+        "nic": "string",
+        "legal_unit_name": "string",
+        "is_head_office": "boolean",
+        "state": {
+          "type": "string",
+          "description": "A active, F closed"
+        },
+        "main_activity": "string",
+        "activity_nomenclature": "string",
+        "sign": "string",
+        "trade_name": "string",
+        "employer": "string",
+        "period_start": "date",
+        "diffusion_status": "string",
+        "created_on": "date",
+        "staff_band": "string",
+        "staff_year": "string",
+        "street": "string",
+        "postcode": "string",
+        "city": "string",
+        "city_code": "string",
+        "country": "string",
+        "address": "json",
+        "periods": "json",
+        "last_processed": {
+          "type": "timestamp",
+          "value": "{{ if(record.last_processed, concat(record.last_processed | replace(' ', 'T'), 'Z')) }}",
+          "description": "When INSEE last processed the record, as given (French time, no zone in the API)"
+        }
+      }
+    },
+    {
+      "name": "updates",
+      "primaryKey": "collection",
+      "request": {
+        "path": "/informations"
+      },
+      "records": "datesDernieresMisesAJourDesDonnees",
+      "columns": {
+        "collection": "string",
+        "last_available": {
+          "type": "string",
+          "from": "dateDerniereMiseADisposition"
+        },
+        "last_processed_max": {
+          "type": "string",
+          "from": "dateDernierTraitementMaximum"
+        },
+        "last_mass_processing": {
+          "type": "string",
+          "from": "dateDernierTraitementDeMasse"
+        }
+      }
+    }
+  ]
+}
