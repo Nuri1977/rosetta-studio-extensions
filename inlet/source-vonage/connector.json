@@ -1,0 +1,249 @@
+{
+  "inlet": 1,
+  "type": "source-vonage",
+  "displayName": "Vonage",
+  "description": "Reads the balance, phone numbers, applications, subaccounts and SMS records of a Vonage API account.",
+  "icon": {
+    "badge": "VO",
+    "color": "#871fff"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-vonage",
+  "spec": {
+    "type": "object",
+    "title": "Vonage",
+    "required": [
+      "api_key",
+      "api_secret"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "The API key from the Vonage API dashboard (the Communications APIs, formerly Nexmo).",
+        "order": 0
+      },
+      "api_secret": {
+        "type": "string",
+        "title": "API secret",
+        "description": "The API secret shown beside it.",
+        "secret": true,
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date-time",
+        "description": "SMS records before this time are not read. Empty reads the last 7 days on the first sync.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "secret": "{{ (config.api_secret ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key or not vars.secret }}",
+      "message": "Fill in the Vonage API key and API secret."
+    }
+  ],
+  "requester": {
+    "base": "https://api.nexmo.com",
+    "auth": {
+      "type": "basic",
+      "username": "{{ vars.key }}",
+      "password": "{{ vars.secret }}"
+    },
+    "error": [
+      "{{ response.detail }}",
+      "{{ response.title }}",
+      "{{ response['error-code-label'] }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/v2/applications",
+      "query": {
+        "page_size": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Vonage refused the API key and secret ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Vonage."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "balance",
+      "primaryKey": "api_key",
+      "records": "",
+      "request": {
+        "url": "https://rest.nexmo.com/account/get-balance",
+        "query": {
+          "api_key": "{{ vars.key }}",
+          "api_secret": "{{ vars.secret }}"
+        }
+      },
+      "columns": {
+        "api_key": {
+          "type": "string",
+          "value": "{{ vars.key }}"
+        },
+        "value": "number",
+        "auto_reload": {
+          "type": "boolean",
+          "from": "autoReload"
+        }
+      }
+    },
+    {
+      "name": "numbers",
+      "primaryKey": "msisdn",
+      "records": "numbers",
+      "request": {
+        "url": "https://rest.nexmo.com/account/numbers",
+        "query": {
+          "api_key": "{{ vars.key }}",
+          "api_secret": "{{ vars.secret }}",
+          "size": 100,
+          "index": "{{ page.number }}"
+        }
+      },
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "startAt": 1
+      },
+      "columns": {
+        "msisdn": "string",
+        "country": "string",
+        "type": "string",
+        "features": "json",
+        "app_id": "string",
+        "mo_http_url": {
+          "type": "string",
+          "from": "moHttpUrl"
+        },
+        "messages_callback_type": {
+          "type": "string",
+          "from": "messagesCallbackType"
+        },
+        "messages_callback_value": {
+          "type": "string",
+          "from": "messagesCallbackValue"
+        },
+        "voice_callback_type": {
+          "type": "string",
+          "from": "voiceCallbackType"
+        },
+        "voice_callback_value": {
+          "type": "string",
+          "from": "voiceCallbackValue"
+        }
+      }
+    },
+    {
+      "name": "applications",
+      "primaryKey": "id",
+      "records": "_embedded.applications",
+      "request": {
+        "path": "/v2/applications",
+        "query": {
+          "page_size": 100,
+          "page": "{{ page.number }}"
+        }
+      },
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "startAt": 1,
+        "stop": "{{ response.page >= response.total_pages }}"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "capabilities": "json",
+        "privacy": "json"
+      }
+    },
+    {
+      "name": "subaccounts",
+      "primaryKey": "api_key",
+      "records": "_embedded.subaccounts",
+      "request": {
+        "path": "/accounts/{{ vars.key }}/subaccounts"
+      },
+      "columns": {
+        "api_key": "string",
+        "name": "string",
+        "primary_account_api_key": "string",
+        "use_primary_account_balance": "boolean",
+        "created_at": "timestamp",
+        "suspended": "boolean",
+        "balance": "number",
+        "credit_limit": "number"
+      }
+    },
+    {
+      "name": "sms_records",
+      "primaryKey": "message_id",
+      "records": "records",
+      "request": {
+        "path": "/v2/reports/records",
+        "query": {
+          "account_id": "{{ vars.key }}",
+          "product": "SMS",
+          "direction": "outbound",
+          "date_start": "{{ slice.start | iso }}",
+          "date_end": "{{ slice.end | iso }}"
+        }
+      },
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response._links.next.href }}"
+      },
+      "slices": {
+        "type": "time_windows",
+        "from": "{{ start }}",
+        "to": "{{ now }}",
+        "step": "1d"
+      },
+      "incremental": {
+        "cursor": "date_received",
+        "start": "{{ config.start_date or (now | minus_days(7)) }}"
+      },
+      "columns": {
+        "message_id": "string",
+        "account_id": "string",
+        "client_ref": "string",
+        "direction": "string",
+        "from": "string",
+        "to": "string",
+        "network": "string",
+        "network_name": "string",
+        "country": "string",
+        "country_name": "string",
+        "date_received": "timestamp",
+        "date_finalized": "timestamp",
+        "latency": "integer",
+        "status": "string",
+        "error_code": "string",
+        "error_code_description": "string",
+        "currency": "string",
+        "total_price": "number"
+      }
+    }
+  ]
+}

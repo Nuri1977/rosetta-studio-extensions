@@ -1,0 +1,299 @@
+{
+  "inlet": 1,
+  "type": "source-flowroute",
+  "displayName": "Flowroute",
+  "description": "Reads the phone numbers, routes, CNAM records, E911 addresses and messages of a Flowroute account.",
+  "icon": {
+    "badge": "FR",
+    "color": "#00a3e0"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-flowroute",
+  "spec": {
+    "type": "object",
+    "title": "Flowroute",
+    "required": [
+      "access_key",
+      "secret_key"
+    ],
+    "properties": {
+      "access_key": {
+        "type": "string",
+        "title": "Access key",
+        "description": "The API access key from Preferences > API Control in the Flowroute portal.",
+        "order": 0
+      },
+      "secret_key": {
+        "type": "string",
+        "title": "Secret key",
+        "description": "The API secret key shown beside it.",
+        "secret": true,
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date-time",
+        "description": "Messages before this time are not read. Empty reads the last 90 days on the first sync.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.access_key ?? '') | trim }}",
+    "secret": "{{ (config.secret_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key or not vars.secret }}",
+      "message": "Fill in the Flowroute API access key and secret key."
+    }
+  ],
+  "requester": {
+    "base": "https://api.flowroute.com",
+    "auth": {
+      "type": "basic",
+      "username": "{{ vars.key }}",
+      "password": "{{ vars.secret }}"
+    },
+    "error": [
+      "{{ response.errors[0].detail }}",
+      "{{ response.errors[0].title }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/v2/numbers",
+      "query": {
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Flowroute refused the access key and secret key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Flowroute."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "data",
+    "request": {
+      "query": {
+        "limit": 200,
+        "offset": "{{ page.offset }}"
+      }
+    },
+    "paginate": {
+      "type": "offset",
+      "size": 200
+    }
+  },
+  "streams": [
+    {
+      "name": "numbers",
+      "request": {
+        "path": "/v2/numbers"
+      },
+      "columns": {
+        "id": "string",
+        "value": {
+          "type": "string",
+          "from": "attributes.value"
+        },
+        "alias": {
+          "type": "string",
+          "from": "attributes.alias"
+        },
+        "number_type": {
+          "type": "string",
+          "from": "attributes.number_type"
+        },
+        "rate_center": {
+          "type": "string",
+          "from": "attributes.rate_center"
+        },
+        "state": {
+          "type": "string",
+          "from": "attributes.state"
+        },
+        "cnam_lookups_enabled": {
+          "type": "boolean",
+          "from": "attributes.cnam_lookups_enabled"
+        }
+      }
+    },
+    {
+      "name": "routes",
+      "request": {
+        "path": "/v2/routes"
+      },
+      "columns": {
+        "id": "string",
+        "alias": {
+          "type": "string",
+          "from": "attributes.alias"
+        },
+        "route_type": {
+          "type": "string",
+          "from": "attributes.route_type"
+        },
+        "value": {
+          "type": "string",
+          "from": "attributes.value"
+        }
+      }
+    },
+    {
+      "name": "cnams",
+      "request": {
+        "path": "/v2/cnams"
+      },
+      "columns": {
+        "id": "string",
+        "value": {
+          "type": "string",
+          "from": "attributes.value"
+        },
+        "is_approved": {
+          "type": "boolean",
+          "from": "attributes.is_approved"
+        },
+        "rejection_reason": {
+          "type": "string",
+          "from": "attributes.rejection_reason"
+        },
+        "creation_datetime": {
+          "type": "timestamp",
+          "from": "attributes.creation_datetime"
+        },
+        "approval_datetime": {
+          "type": "timestamp",
+          "from": "attributes.approval_datetime"
+        }
+      }
+    },
+    {
+      "name": "e911_addresses",
+      "request": {
+        "path": "/v2/e911s"
+      },
+      "columns": {
+        "id": "string",
+        "label": {
+          "type": "string",
+          "from": "attributes.label"
+        },
+        "first_name": {
+          "type": "string",
+          "from": "attributes.first_name"
+        },
+        "last_name": {
+          "type": "string",
+          "from": "attributes.last_name"
+        },
+        "street_number": {
+          "type": "string",
+          "from": "attributes.street_number"
+        },
+        "street_name": {
+          "type": "string",
+          "from": "attributes.street_name"
+        },
+        "address_type": {
+          "type": "string",
+          "from": "attributes.address_type"
+        },
+        "address_type_number": {
+          "type": "string",
+          "from": "attributes.address_type_number"
+        },
+        "city": {
+          "type": "string",
+          "from": "attributes.city"
+        },
+        "state": {
+          "type": "string",
+          "from": "attributes.state"
+        },
+        "zip": {
+          "type": "string",
+          "from": "attributes.zip"
+        },
+        "country": {
+          "type": "string",
+          "from": "attributes.country"
+        }
+      }
+    },
+    {
+      "name": "messages",
+      "request": {
+        "path": "/v2.1/messages",
+        "query": {
+          "start_date": "{{ start | iso }}",
+          "end_date": "{{ now | iso }}"
+        }
+      },
+      "incremental": {
+        "cursor": "timestamp",
+        "start": "{{ config.start_date or (now | minus_days(90)) }}"
+      },
+      "dedupe": true,
+      "columns": {
+        "id": "string",
+        "timestamp": {
+          "type": "timestamp",
+          "from": "attributes.timestamp"
+        },
+        "direction": {
+          "type": "string",
+          "from": "attributes.direction"
+        },
+        "from": {
+          "type": "string",
+          "from": "attributes.from"
+        },
+        "to": {
+          "type": "string",
+          "from": "attributes.to"
+        },
+        "body": {
+          "type": "string",
+          "from": "attributes.body"
+        },
+        "status": {
+          "type": "string",
+          "from": "attributes.status"
+        },
+        "message_type": {
+          "type": "string",
+          "from": "attributes.message_type"
+        },
+        "message_encoding": {
+          "type": "integer",
+          "from": "attributes.message_encoding"
+        },
+        "is_mms": {
+          "type": "boolean",
+          "from": "attributes.is_mms"
+        },
+        "amount_display": {
+          "type": "string",
+          "from": "attributes.amount_display"
+        },
+        "amount_nanodollars": {
+          "type": "integer",
+          "from": "attributes.amount_nanodollars"
+        },
+        "delivery_receipts": {
+          "type": "json",
+          "from": "attributes.delivery_receipts"
+        }
+      }
+    }
+  ]
+}

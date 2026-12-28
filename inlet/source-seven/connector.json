@@ -1,0 +1,277 @@
+{
+  "inlet": 1,
+  "type": "source-seven",
+  "displayName": "seven",
+  "description": "Reads the balance, sent and received SMS, voice calls, contacts and groups of a seven (sms77) account.",
+  "icon": {
+    "badge": "7",
+    "color": "#00d488"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-seven",
+  "spec": {
+    "type": "object",
+    "title": "seven",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "An API key from Developer > API keys in the seven app (formerly sms77).",
+        "secret": true,
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "SMS and calls before this day are not read. Empty reads the whole journal.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Fill in a seven API key."
+    }
+  ],
+  "requester": {
+    "base": "https://gateway.seven.io/api",
+    "auth": {
+      "type": "header",
+      "name": "X-Api-Key",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.error }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/balance"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "seven refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to seven ({{ response.amount }} {{ response.currency }} left)."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "",
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "balance",
+      "primaryKey": "currency",
+      "request": {
+        "path": "/balance"
+      },
+      "columns": {
+        "currency": "string",
+        "amount": "number"
+      }
+    },
+    {
+      "name": "outbound_sms",
+      "request": {
+        "path": "/journal/outbound",
+        "query": {
+          "date_from": "{{ if(start, start | date) }}",
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "incremental": {
+        "cursor": "timestamp",
+        "start": "{{ config.start_date }}"
+      },
+      "dedupe": true,
+      "columns": {
+        "id": "string",
+        "timestamp": {
+          "type": "timestamp",
+          "value": "{{ if(record.timestamp, concat(record.timestamp | replace(' ', 'T'), 'Z')) }}",
+          "description": "seven gives it without a time zone (German time); kept as if it were UTC"
+        },
+        "from": "string",
+        "to": "string",
+        "text": "string",
+        "price": "number",
+        "type": "string",
+        "connection": "string",
+        "dlr": "string",
+        "dlr_timestamp": {
+          "type": "timestamp",
+          "value": "{{ if(record.dlr_timestamp, concat(record.dlr_timestamp | replace(' ', 'T'), 'Z')) }}",
+          "description": "seven gives it without a time zone (German time); kept as if it were UTC"
+        },
+        "foreign_id": "string",
+        "label": "string",
+        "latency": "number",
+        "mccmnc": "string"
+      }
+    },
+    {
+      "name": "inbound_sms",
+      "request": {
+        "path": "/journal/inbound",
+        "query": {
+          "date_from": "{{ if(start, start | date) }}",
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "incremental": {
+        "cursor": "timestamp",
+        "start": "{{ config.start_date }}"
+      },
+      "dedupe": true,
+      "columns": {
+        "id": "string",
+        "timestamp": {
+          "type": "timestamp",
+          "value": "{{ if(record.timestamp, concat(record.timestamp | replace(' ', 'T'), 'Z')) }}",
+          "description": "seven gives it without a time zone (German time); kept as if it were UTC"
+        },
+        "from": "string",
+        "to": "string",
+        "text": "string",
+        "price": "number"
+      }
+    },
+    {
+      "name": "voice_calls",
+      "request": {
+        "path": "/journal/voice",
+        "query": {
+          "date_from": "{{ if(start, start | date) }}",
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "incremental": {
+        "cursor": "timestamp",
+        "start": "{{ config.start_date }}"
+      },
+      "dedupe": true,
+      "columns": {
+        "id": "string",
+        "timestamp": {
+          "type": "timestamp",
+          "value": "{{ if(record.timestamp, concat(record.timestamp | replace(' ', 'T'), 'Z')) }}",
+          "description": "seven gives it without a time zone (German time); kept as if it were UTC"
+        },
+        "from": "string",
+        "to": "string",
+        "text": "string",
+        "price": "number",
+        "duration": "integer",
+        "status": "string",
+        "error": "string"
+      }
+    },
+    {
+      "name": "contacts",
+      "request": {
+        "path": "/contacts",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "records": "data",
+      "paginate": {
+        "type": "offset",
+        "size": 100,
+        "stop": "{{ not response.pagingMetadata.has_more }}"
+      },
+      "columns": {
+        "id": "integer",
+        "firstname": {
+          "type": "string",
+          "from": "properties.firstname"
+        },
+        "lastname": {
+          "type": "string",
+          "from": "properties.lastname"
+        },
+        "mobile_number": {
+          "type": "string",
+          "from": "properties.mobile_number"
+        },
+        "email": {
+          "type": "string",
+          "from": "properties.email"
+        },
+        "city": {
+          "type": "string",
+          "from": "properties.city"
+        },
+        "validation_state": {
+          "type": "string",
+          "from": "validation.state"
+        },
+        "groups": "json",
+        "properties": "json",
+        "created": {
+          "type": "timestamp",
+          "value": "{{ if(record.created, concat(record.created | replace(' ', 'T'), 'Z')) }}",
+          "description": "seven gives it without a time zone (German time); kept as if it were UTC"
+        }
+      }
+    },
+    {
+      "name": "groups",
+      "request": {
+        "path": "/groups",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "records": "data",
+      "paginate": {
+        "type": "offset",
+        "size": 100,
+        "stop": "{{ not response.pagingMetadata.has_more }}"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "members_count": "integer",
+        "created": {
+          "type": "timestamp",
+          "value": "{{ if(record.created, concat(record.created | replace(' ', 'T'), 'Z')) }}",
+          "description": "seven gives it without a time zone (German time); kept as if it were UTC"
+        }
+      }
+    }
+  ]
+}

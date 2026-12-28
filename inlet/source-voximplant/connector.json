@@ -1,0 +1,300 @@
+{
+  "inlet": 1,
+  "type": "source-voximplant",
+  "displayName": "Voximplant",
+  "description": "Reads the account, applications, users, phone numbers, call history and transactions of a Voximplant account.",
+  "icon": {
+    "badge": "VX",
+    "color": "#662eff"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-voximplant",
+  "spec": {
+    "type": "object",
+    "title": "Voximplant",
+    "required": [
+      "account_id",
+      "api_key"
+    ],
+    "properties": {
+      "account_id": {
+        "type": "string",
+        "title": "Account ID",
+        "description": "The account ID from Settings > API Keys in the Voximplant control panel.",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "The API key shown beside it.",
+        "secret": true,
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date-time",
+        "description": "Calls and transactions before this time are not read. Empty reads the last 30 days on the first sync.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "account": "{{ (config.account_id ?? '') | trim }}",
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.account or not vars.key }}",
+      "message": "Fill in the Voximplant account ID and API key."
+    }
+  ],
+  "requester": {
+    "base": "https://api.voximplant.com/platform_api",
+    "auth": {
+      "type": "query",
+      "name": "api_key",
+      "value": "{{ vars.key }}"
+    },
+    "error": "{{ response.error.msg }}"
+  },
+  "check": {
+    "request": {
+      "path": "/GetAccountInfo/",
+      "query": {
+        "account_id": "{{ vars.account }}"
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Voximplant refused the account ID and API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "fail": [
+      {
+        "when": "{{ response.error }}",
+        "message": "Voximplant refused the account ID and API key ({{ response.error.msg ?? 'error' }})."
+      }
+    ],
+    "success": "Connected to Voximplant account {{ response.result.account_name }}."
+  },
+  "defaults": {
+    "request": {
+      "query": {
+        "account_id": "{{ vars.account }}"
+      }
+    },
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "account",
+      "primaryKey": "account_id",
+      "records": "result",
+      "request": {
+        "path": "/GetAccountInfo/"
+      },
+      "columns": {
+        "account_id": "integer",
+        "account_name": "string",
+        "account_email": "string",
+        "balance": "number",
+        "currency": "string",
+        "frozen": "boolean",
+        "active": "boolean",
+        "created": {
+          "type": "timestamp",
+          "value": "{{ if(record.created, concat(record.created | replace(' ', 'T'), 'Z')) }}",
+          "description": "Voximplant gives it in UTC without a zone mark"
+        }
+      }
+    },
+    {
+      "name": "applications",
+      "primaryKey": "application_id",
+      "records": "result",
+      "request": {
+        "path": "/GetApplications/",
+        "query": {
+          "count": 1000,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 1000
+      },
+      "columns": {
+        "application_id": "integer",
+        "application_name": "string",
+        "secure_record_storage": "boolean",
+        "modified": {
+          "type": "timestamp",
+          "value": "{{ if(record.modified, concat(record.modified | replace(' ', 'T'), 'Z')) }}",
+          "description": "Voximplant gives it in UTC without a zone mark"
+        }
+      }
+    },
+    {
+      "name": "users",
+      "primaryKey": "user_id",
+      "records": "result",
+      "request": {
+        "path": "/GetUsers/",
+        "query": {
+          "count": 1000,
+          "offset": "{{ page.offset }}",
+          "application_id": "{{ slice.parent.application_id }}"
+        }
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 1000
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "applications"
+      },
+      "columns": {
+        "user_id": "integer",
+        "application_id": {
+          "type": "integer",
+          "value": "{{ slice.parent.application_id }}"
+        },
+        "user_name": "string",
+        "user_display_name": "string",
+        "user_active": "boolean",
+        "frozen": "boolean",
+        "balance": "number",
+        "created": {
+          "type": "timestamp",
+          "value": "{{ if(record.created, concat(record.created | replace(' ', 'T'), 'Z')) }}",
+          "description": "Voximplant gives it in UTC without a zone mark"
+        },
+        "modified": {
+          "type": "timestamp",
+          "value": "{{ if(record.modified, concat(record.modified | replace(' ', 'T'), 'Z')) }}",
+          "description": "Voximplant gives it in UTC without a zone mark"
+        }
+      }
+    },
+    {
+      "name": "phone_numbers",
+      "primaryKey": "phone_id",
+      "records": "result",
+      "request": {
+        "path": "/GetPhoneNumbers/",
+        "query": {
+          "count": 1000,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 1000
+      },
+      "columns": {
+        "phone_id": "integer",
+        "phone_number": "string",
+        "phone_country_code": "string",
+        "phone_price": "number",
+        "phone_purchase_date": {
+          "type": "timestamp",
+          "value": "{{ if(record.phone_purchase_date, concat(record.phone_purchase_date | replace(' ', 'T'), 'Z')) }}",
+          "description": "Voximplant gives it in UTC without a zone mark"
+        },
+        "phone_next_renewal": "date",
+        "deactivated": "boolean",
+        "can_be_used": "boolean",
+        "is_sms_supported": "boolean",
+        "application_id": "integer",
+        "application_name": "string"
+      }
+    },
+    {
+      "name": "call_history",
+      "primaryKey": "call_session_history_id",
+      "records": "result",
+      "request": {
+        "path": "/GetCallHistory/",
+        "query": {
+          "count": 1000,
+          "offset": "{{ page.offset }}",
+          "from_date": "{{ start | iso | before('.') | replace('T', ' ') }}",
+          "to_date": "{{ now | iso | before('.') | replace('T', ' ') }}",
+          "with_calls": true
+        }
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 1000
+      },
+      "incremental": {
+        "cursor": "start_date",
+        "start": "{{ config.start_date or (now | minus_days(30)) }}",
+        "sorted": true
+      },
+      "columns": {
+        "call_session_history_id": "integer",
+        "account_id": "integer",
+        "application_id": "integer",
+        "user_id": "integer",
+        "rule_name": "string",
+        "start_date": {
+          "type": "timestamp",
+          "value": "{{ if(record.start_date, concat(record.start_date | replace(' ', 'T'), 'Z')) }}",
+          "description": "Voximplant gives it in UTC without a zone mark"
+        },
+        "duration": "integer",
+        "initiator_address": "string",
+        "media_server_address": "string",
+        "finish_reason": "string",
+        "log_file_url": "string",
+        "calls": "json",
+        "records": "json",
+        "other_resource_usage": "json"
+      }
+    },
+    {
+      "name": "transactions",
+      "primaryKey": "transaction_id",
+      "records": "result",
+      "request": {
+        "path": "/GetTransactionHistory/",
+        "query": {
+          "count": 1000,
+          "offset": "{{ page.offset }}",
+          "from_date": "{{ start | iso | before('.') | replace('T', ' ') }}",
+          "to_date": "{{ now | iso | before('.') | replace('T', ' ') }}"
+        }
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 1000
+      },
+      "incremental": {
+        "cursor": "performed_at",
+        "start": "{{ config.start_date or (now | minus_days(30)) }}"
+      },
+      "dedupe": true,
+      "columns": {
+        "transaction_id": "integer",
+        "account_id": "integer",
+        "performed_at": {
+          "type": "timestamp",
+          "value": "{{ if(record.performed_at, concat(record.performed_at | replace(' ', 'T'), 'Z')) }}",
+          "description": "Voximplant gives it in UTC without a zone mark"
+        },
+        "amount": "number",
+        "currency": "string",
+        "transaction_type": "string",
+        "transaction_description": "string"
+      }
+    }
+  ]
+}

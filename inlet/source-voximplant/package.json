@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-voximplant",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Voximplant",
+  "description": "A Voximplant source for Rosetta Inlet: reads the account, applications, users, phone numbers, call history and transactions of a Voximplant account.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
