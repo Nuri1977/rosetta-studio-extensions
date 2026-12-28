@@ -1,0 +1,240 @@
+{
+  "inlet": 1,
+  "type": "source-socrata",
+  "displayName": "Socrata (SODA)",
+  "description": "Reads one dataset from a Socrata open data portal (many cities, states and agencies) with the SODA API, plus the portal's catalog.",
+  "icon": {
+    "badge": "SODA",
+    "color": "#2C6E9B"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-socrata",
+  "spec": {
+    "type": "object",
+    "title": "Socrata (SODA)",
+    "required": [
+      "domain",
+      "dataset_id"
+    ],
+    "properties": {
+      "domain": {
+        "type": "string",
+        "title": "Portal domain",
+        "description": "The portal's address, such as data.cityofchicago.org.",
+        "order": 0
+      },
+      "dataset_id": {
+        "type": "string",
+        "title": "Dataset id",
+        "description": "The dataset's four-by-four id from its address, such as ydr8-5enu.",
+        "order": 1
+      },
+      "app_token": {
+        "type": "string",
+        "title": "App token",
+        "secret": true,
+        "description": "Optional. A free app token from the portal's developer settings raises the request limit.",
+        "order": 2
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "Optional. The first day of row changes to read. Empty reads every row.",
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "domain": "{{ config.domain | trim | lower | host }}",
+    "dataset": "{{ config.dataset_id | trim | lower }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.dataset | matches('^[a-z0-9]{4}-[a-z0-9]{4}$')) }}",
+      "message": "The dataset id has two groups of four letters or digits, such as ydr8-5enu."
+    }
+  ],
+  "requester": {
+    "base": "https://{{ vars.domain }}",
+    "headers": {
+      "X-App-Token": "{{ config.app_token or null }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/api/views/{{ vars.dataset }}.json"
+    },
+    "errors": [
+      {
+        "status": 404,
+        "message": "There is no dataset {{ vars.dataset }} on {{ vars.domain }}."
+      },
+      {
+        "status": 403,
+        "message": "The portal refused the request: {{ error ?? 'check the app token' }}."
+      }
+    ],
+    "success": "Found {{ response.name }} on {{ vars.domain }}."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "rows",
+      "primaryKey": "row_id",
+      "paginate": {
+        "type": "offset",
+        "size": 1000
+      },
+      "request": {
+        "path": "/resource/{{ vars.dataset }}.json",
+        "query": {
+          "$select": ":*,*",
+          "$where": "{{ if(start, concat(':updated_at >= \\'', start | iso | replace('Z', ''), '\\''), null) }}",
+          "$order": ":updated_at,:id",
+          "$limit": 1000,
+          "$offset": "{{ page.offset }}"
+        }
+      },
+      "records": "",
+      "incremental": {
+        "cursor": "updated_at",
+        "start": "{{ config.start_date or null }}"
+      },
+      "columns": {
+        "row_id": {
+          "type": "string",
+          "from": ":id"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": ":created_at"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": ":updated_at"
+        },
+        "version": {
+          "type": "string",
+          "from": ":version"
+        },
+        "data": {
+          "type": "json",
+          "value": "{{ record }}",
+          "description": "The whole row, every column of the dataset as the portal sends it"
+        }
+      }
+    },
+    {
+      "name": "dataset",
+      "primaryKey": "id",
+      "request": {
+        "path": "/api/views/{{ vars.dataset }}.json"
+      },
+      "records": {
+        "path": "",
+        "where": "{{ true }}"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "description": "string",
+        "category": "string",
+        "attribution": "string",
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "rows_updated_at": {
+          "type": "timestamp",
+          "from": "rowsUpdatedAt"
+        },
+        "view_last_modified": {
+          "type": "timestamp",
+          "from": "viewLastModified"
+        },
+        "view_count": {
+          "type": "integer",
+          "from": "viewCount"
+        },
+        "download_count": {
+          "type": "integer",
+          "from": "downloadCount"
+        },
+        "columns": "json"
+      }
+    },
+    {
+      "name": "catalog",
+      "primaryKey": "id",
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "request": {
+        "path": "/api/catalog/v1",
+        "query": {
+          "domains": "{{ vars.domain }}",
+          "search_context": "{{ vars.domain }}",
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "records": "results",
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "resource.id"
+        },
+        "name": {
+          "type": "string",
+          "from": "resource.name"
+        },
+        "type": {
+          "type": "string",
+          "from": "resource.type"
+        },
+        "description": {
+          "type": "string",
+          "from": "resource.description"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "resource.createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "resource.updatedAt"
+        },
+        "data_updated_at": {
+          "type": "timestamp",
+          "from": "resource.data_updated_at"
+        },
+        "download_count": {
+          "type": "integer",
+          "from": "resource.download_count"
+        },
+        "page_views": {
+          "type": "integer",
+          "from": "resource.page_views.page_views_total"
+        },
+        "category": {
+          "type": "string",
+          "from": "classification.domain_category"
+        },
+        "tags": {
+          "type": "json",
+          "from": "classification.domain_tags"
+        },
+        "permalink": "string"
+      }
+    }
+  ]
+}
