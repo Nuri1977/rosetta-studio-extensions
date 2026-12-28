@@ -1,0 +1,205 @@
+{
+  "inlet": 1,
+  "type": "source-europeana",
+  "displayName": "Europeana",
+  "description": "Reads cultural heritage records (pictures, texts, sound, video, 3D) that match a search, and counts of them by provider, country, type and rights, from Europeana's Search API.",
+  "icon": {
+    "badge": "EU",
+    "color": "#0a72cc"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-europeana",
+  "spec": {
+    "type": "object",
+    "title": "Europeana",
+    "required": [
+      "api_key",
+      "query"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "A free personal API key from pro.europeana.eu (Get your API key).",
+        "secret": true,
+        "order": 0
+      },
+      "query": {
+        "type": "string",
+        "title": "Search",
+        "default": "Vermeer",
+        "description": "Words the records must match, in Europeana search syntax; * matches every record (tens of millions, so narrow it).",
+        "order": 1
+      },
+      "type": {
+        "type": "string",
+        "title": "Type",
+        "enum": [
+          "",
+          "IMAGE",
+          "TEXT",
+          "SOUND",
+          "VIDEO",
+          "3D"
+        ],
+        "description": "Only records of this type. Empty reads every type.",
+        "order": 2
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "Only records updated on or after this day on the first sync. Empty reads all.",
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "type": "{{ (config.type ?? '') | trim | upper }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Fill in the Europeana API key."
+    }
+  ],
+  "requester": {
+    "base": "https://api.europeana.eu/record/v2",
+    "auth": {
+      "type": "query",
+      "name": "wskey",
+      "value": "{{ vars.key }}"
+    },
+    "error": "{{ response.error }}"
+  },
+  "check": {
+    "request": {
+      "path": "/search.json",
+      "query": {
+        "query": "{{ (config.query ?? '*') | trim or '*' }}",
+        "rows": 0
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Europeana refused the API key ({{ error ?? 'check it' }})."
+      }
+    ],
+    "success": "Connected to Europeana ({{ response.totalResults }} records match the search)."
+  },
+  "streams": [
+    {
+      "name": "items",
+      "primaryKey": "id",
+      "records": "items",
+      "request": {
+        "path": "/search.json",
+        "query": {
+          "query": "{{ (config.query ?? '*') | trim or '*' }}",
+          "qf": "{{ concat('timestamp_update:[', start | iso, ' TO *]', if(vars.type, concat(' AND TYPE:', vars.type), '')) }}",
+          "sort": "timestamp_update asc",
+          "profile": "standard",
+          "rows": 100,
+          "cursor": "{{ page.token ?? '*' }}"
+        }
+      },
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.nextCursor }}"
+      },
+      "incremental": {
+        "cursor": "timestamp_update",
+        "start": "{{ config.start_date or '2000-01-01' }}"
+      },
+      "columns": {
+        "id": "string",
+        "title": {
+          "type": "string",
+          "value": "{{ record.title | first }}"
+        },
+        "creator": {
+          "type": "string",
+          "value": "{{ record.dcCreator | first }}"
+        },
+        "data_provider": {
+          "type": "string",
+          "value": "{{ record.dataProvider | first }}"
+        },
+        "provider": {
+          "type": "string",
+          "value": "{{ record.provider | first }}"
+        },
+        "country": {
+          "type": "string",
+          "value": "{{ record.country | first }}"
+        },
+        "language": {
+          "type": "string",
+          "value": "{{ record.language | first }}"
+        },
+        "type": "string",
+        "year": {
+          "type": "string",
+          "value": "{{ record.year | first }}"
+        },
+        "rights": {
+          "type": "string",
+          "value": "{{ record.rights | first }}",
+          "description": "The rights statement link"
+        },
+        "preview_url": {
+          "type": "string",
+          "value": "{{ record.edmPreview | first }}"
+        },
+        "shown_at_url": {
+          "type": "string",
+          "value": "{{ record.edmIsShownAt | first }}"
+        },
+        "guid": "string",
+        "completeness": {
+          "type": "integer",
+          "value": "{{ record.europeanaCompleteness | int }}"
+        },
+        "timestamp_created": "timestamp",
+        "timestamp_update": "timestamp"
+      }
+    },
+    {
+      "name": "facet_counts",
+      "primaryKey": [
+        "facet",
+        "label"
+      ],
+      "records": {
+        "path": "facets",
+        "each": "fields"
+      },
+      "paginate": {
+        "type": "none"
+      },
+      "request": {
+        "path": "/search.json",
+        "query": {
+          "query": "{{ (config.query ?? '*') | trim or '*' }}",
+          "qf": "{{ if(vars.type, concat('TYPE:', vars.type), null) }}",
+          "rows": 0,
+          "profile": "facets",
+          "facet": "DATA_PROVIDER,COUNTRY,TYPE,RIGHTS,LANGUAGE",
+          "f.DATA_PROVIDER.facet.limit": 500
+        }
+      },
+      "columns": {
+        "facet": {
+          "type": "string",
+          "value": "{{ parent.name }}"
+        },
+        "label": "string",
+        "count": "integer"
+      }
+    }
+  ]
+}

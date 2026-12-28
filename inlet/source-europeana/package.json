@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-europeana",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Europeana",
+  "description": "A Europeana source for Rosetta Inlet: reads cultural heritage records that match a search, and counts of them by provider, country, type and rights.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

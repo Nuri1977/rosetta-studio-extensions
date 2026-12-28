@@ -1,0 +1,356 @@
+{
+  "inlet": 1,
+  "type": "source-marketstack",
+  "displayName": "Marketstack",
+  "description": "Reads end-of-day prices, dividends and splits of chosen stock symbols, their ticker details, and the lists of exchanges, currencies and time zones from Marketstack.",
+  "icon": {
+    "badge": "MS",
+    "color": "#0f766e"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-marketstack",
+  "spec": {
+    "type": "object",
+    "title": "Marketstack",
+    "required": [
+      "access_key",
+      "symbols"
+    ],
+    "properties": {
+      "access_key": {
+        "type": "string",
+        "title": "Access key",
+        "description": "Your API access key, from the dashboard of your Marketstack account.",
+        "secret": true,
+        "order": 0
+      },
+      "symbols": {
+        "type": "string",
+        "title": "Symbols",
+        "default": "AAPL,MSFT",
+        "description": "Stock ticker symbols separated by commas, such as AAPL or MSFT.",
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "The first trading day to read. Empty starts a year ago.",
+        "order": 2
+      },
+      "lookback_days": {
+        "type": "integer",
+        "title": "Look back (days)",
+        "default": 7,
+        "description": "How far before the last saved day each sync reads again, to pick up corrected or adjusted values.",
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.access_key ?? '') | trim }}",
+    "symbols": "{{ (config.symbols ?? '') | replace(' ', '') | upper | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Fill in the Marketstack access key."
+    },
+    {
+      "when": "{{ (vars.symbols | length) == 0 }}",
+      "message": "Name at least one symbol, such as AAPL."
+    }
+  ],
+  "requester": {
+    "base": "https://api.marketstack.com/v2",
+    "auth": {
+      "type": "query",
+      "name": "access_key",
+      "value": "{{ vars.key }}"
+    },
+    "error": "{{ response.error.message }}"
+  },
+  "check": {
+    "request": {
+      "path": "/exchanges",
+      "query": {
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Marketstack refused the access key ({{ error ?? 'check it' }})."
+      }
+    ],
+    "success": "Connected to Marketstack."
+  },
+  "templates": {
+    "perSymbol": {
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.symbols }}"
+      },
+      "records": "data",
+      "paginate": {
+        "type": "offset",
+        "size": 1000
+      },
+      "incremental": {
+        "cursor": "date",
+        "start": "{{ config.start_date or (now | minus_days(365) | date) }}",
+        "lookback": "{{ config.lookback_days ?? 7 }}d"
+      }
+    },
+    "list": {
+      "records": "data",
+      "paginate": {
+        "type": "offset",
+        "size": 1000
+      }
+    }
+  },
+  "streams": [
+    {
+      "name": "eod",
+      "use": "perSymbol",
+      "primaryKey": [
+        "symbol",
+        "date"
+      ],
+      "request": {
+        "path": "/eod",
+        "query": {
+          "symbols": "{{ slice.value }}",
+          "date_from": "{{ start | date }}",
+          "sort": "ASC",
+          "limit": 1000,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "symbol": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "date": {
+          "type": "date",
+          "value": "{{ record.date | before('T') }}",
+          "description": "The trading day"
+        },
+        "exchange": "string",
+        "open": {
+          "type": "number",
+          "from": "open"
+        },
+        "high": {
+          "type": "number",
+          "from": "high"
+        },
+        "low": {
+          "type": "number",
+          "from": "low"
+        },
+        "close": {
+          "type": "number",
+          "from": "close"
+        },
+        "volume": {
+          "type": "number",
+          "from": "volume"
+        },
+        "adj_open": {
+          "type": "number",
+          "from": "adj_open"
+        },
+        "adj_high": {
+          "type": "number",
+          "from": "adj_high"
+        },
+        "adj_low": {
+          "type": "number",
+          "from": "adj_low"
+        },
+        "adj_close": {
+          "type": "number",
+          "from": "adj_close"
+        },
+        "adj_volume": {
+          "type": "number",
+          "from": "adj_volume"
+        },
+        "split_factor": {
+          "type": "number",
+          "from": "split_factor"
+        },
+        "dividend": {
+          "type": "number",
+          "from": "dividend"
+        }
+      }
+    },
+    {
+      "name": "dividends",
+      "use": "perSymbol",
+      "primaryKey": [
+        "symbol",
+        "date"
+      ],
+      "request": {
+        "path": "/dividends",
+        "query": {
+          "symbols": "{{ slice.value }}",
+          "date_from": "{{ start | date }}",
+          "sort": "ASC",
+          "limit": 1000,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "symbol": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "date": {
+          "type": "date",
+          "value": "{{ record.date | before('T') }}",
+          "description": "The trading day"
+        },
+        "dividend": {
+          "type": "number",
+          "from": "dividend"
+        }
+      }
+    },
+    {
+      "name": "splits",
+      "use": "perSymbol",
+      "primaryKey": [
+        "symbol",
+        "date"
+      ],
+      "request": {
+        "path": "/splits",
+        "query": {
+          "symbols": "{{ slice.value }}",
+          "date_from": "{{ start | date }}",
+          "sort": "ASC",
+          "limit": 1000,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "symbol": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "date": {
+          "type": "date",
+          "value": "{{ record.date | before('T') }}",
+          "description": "The trading day"
+        },
+        "split_factor": {
+          "type": "number",
+          "from": "split_factor"
+        }
+      }
+    },
+    {
+      "name": "tickers",
+      "primaryKey": "symbol",
+      "records": "",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.symbols }}"
+      },
+      "paginate": {
+        "type": "none"
+      },
+      "request": {
+        "path": "/tickers/{{ slice.value }}"
+      },
+      "columns": {
+        "symbol": {
+          "type": "string",
+          "value": "{{ coalesce(record.ticker, record.symbol, slice.value) }}"
+        },
+        "name": "string",
+        "has_intraday": "boolean",
+        "has_eod": "boolean",
+        "exchange_mic": {
+          "type": "string",
+          "from": "stock_exchange.mic"
+        },
+        "exchange_name": {
+          "type": "string",
+          "from": "stock_exchange.name"
+        },
+        "exchange_country": {
+          "type": "string",
+          "from": "stock_exchange.country"
+        }
+      }
+    },
+    {
+      "name": "exchanges",
+      "use": "list",
+      "primaryKey": "mic",
+      "request": {
+        "path": "/exchanges",
+        "query": {
+          "limit": 1000,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "mic": "string",
+        "name": "string",
+        "acronym": "string",
+        "country": "string",
+        "country_code": "string",
+        "city": "string",
+        "website": "string",
+        "timezone": {
+          "type": "string",
+          "from": "timezone.timezone"
+        }
+      }
+    },
+    {
+      "name": "currencies",
+      "use": "list",
+      "primaryKey": "code",
+      "request": {
+        "path": "/currencies",
+        "query": {
+          "limit": 1000,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "code": "string",
+        "symbol": "string",
+        "name": "string"
+      }
+    },
+    {
+      "name": "timezones",
+      "use": "list",
+      "primaryKey": "timezone",
+      "request": {
+        "path": "/timezones",
+        "query": {
+          "limit": 1000,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "timezone": "string",
+        "abbr": "string",
+        "abbr_dst": "string"
+      }
+    }
+  ]
+}

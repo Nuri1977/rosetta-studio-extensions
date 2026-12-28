@@ -1,0 +1,286 @@
+{
+  "inlet": 1,
+  "type": "source-ticketmaster",
+  "displayName": "Ticketmaster Discovery",
+  "description": "Reads upcoming events, venues and event classifications from the Ticketmaster Discovery API, for a country and optionally a city or keyword.",
+  "icon": {
+    "badge": "TM",
+    "color": "#026cdf"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-ticketmaster",
+  "spec": {
+    "type": "object",
+    "title": "Ticketmaster Discovery",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "Consumer key",
+        "description": "The Consumer Key of an app on developer.ticketmaster.com (My Apps).",
+        "secret": true,
+        "order": 0
+      },
+      "country_code": {
+        "type": "string",
+        "title": "Country code",
+        "default": "US",
+        "description": "Two-letter country code of the events and venues to read, such as US, GB or DE.",
+        "order": 1
+      },
+      "city": {
+        "type": "string",
+        "title": "City",
+        "description": "Only events in this city. Empty reads the whole country.",
+        "order": 2
+      },
+      "keyword": {
+        "type": "string",
+        "title": "Keyword",
+        "description": "Only events and venues that match this word, such as an artist or a team. Empty reads all.",
+        "order": 3
+      },
+      "days_ahead": {
+        "type": "integer",
+        "title": "Days ahead",
+        "default": 90,
+        "description": "How many days of upcoming events to read, from today.",
+        "order": 4
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Fill in the Ticketmaster consumer key."
+    }
+  ],
+  "requester": {
+    "base": "https://app.ticketmaster.com/discovery/v2",
+    "auth": {
+      "type": "query",
+      "name": "apikey",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.fault.faultstring }}",
+      "{{ response.errors[0].detail }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/classifications.json",
+      "query": {
+        "size": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Ticketmaster refused the consumer key ({{ error ?? 'check it' }})."
+      }
+    ],
+    "success": "Connected to the Ticketmaster Discovery API."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "page_number",
+      "size": 200,
+      "startAt": 0,
+      "maxPages": 5,
+      "stop": "{{ (response.page.number ?? 0) + 1 >= (response.page.totalPages ?? 0) }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "events",
+      "primaryKey": "id",
+      "records": "_embedded.events",
+      "dedupe": true,
+      "slices": {
+        "type": "time_windows",
+        "from": "{{ now | date }}",
+        "to": "{{ now | plus_days(config.days_ahead ?? 90) | date }}",
+        "step": "7d"
+      },
+      "request": {
+        "path": "/events.json",
+        "query": {
+          "countryCode": "{{ (config.country_code ?? 'US') | trim | upper or null }}",
+          "city": "{{ (config.city ?? '') | trim or null }}",
+          "keyword": "{{ (config.keyword ?? '') | trim or null }}",
+          "startDateTime": "{{ concat(slice.start | date, 'T00:00:00Z') }}",
+          "endDateTime": "{{ concat(slice.end | date, 'T00:00:00Z') }}",
+          "sort": "date,asc",
+          "size": 200,
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "type": "string",
+        "url": "string",
+        "locale": "string",
+        "start_local_date": {
+          "type": "date",
+          "from": "dates.start.localDate"
+        },
+        "start_local_time": {
+          "type": "string",
+          "from": "dates.start.localTime"
+        },
+        "start_at": {
+          "type": "timestamp",
+          "from": "dates.start.dateTime"
+        },
+        "timezone": {
+          "type": "string",
+          "from": "dates.timezone"
+        },
+        "status": {
+          "type": "string",
+          "from": "dates.status.code"
+        },
+        "public_sale_start_at": {
+          "type": "timestamp",
+          "from": "sales.public.startDateTime"
+        },
+        "public_sale_end_at": {
+          "type": "timestamp",
+          "from": "sales.public.endDateTime"
+        },
+        "price_min": {
+          "type": "number",
+          "from": "priceRanges.0.min"
+        },
+        "price_max": {
+          "type": "number",
+          "from": "priceRanges.0.max"
+        },
+        "currency": {
+          "type": "string",
+          "from": "priceRanges.0.currency"
+        },
+        "segment": {
+          "type": "string",
+          "from": "classifications.0.segment.name"
+        },
+        "genre": {
+          "type": "string",
+          "from": "classifications.0.genre.name"
+        },
+        "subgenre": {
+          "type": "string",
+          "from": "classifications.0.subGenre.name"
+        },
+        "venue_id": {
+          "type": "string",
+          "from": "_embedded.venues.0.id"
+        },
+        "venue_name": {
+          "type": "string",
+          "from": "_embedded.venues.0.name"
+        },
+        "attractions": {
+          "type": "json",
+          "value": "{{ (record._embedded.attractions ?? []) | map('name') }}"
+        },
+        "info": "string",
+        "please_note": {
+          "type": "string",
+          "from": "pleaseNote"
+        }
+      }
+    },
+    {
+      "name": "venues",
+      "primaryKey": "id",
+      "records": "_embedded.venues",
+      "request": {
+        "path": "/venues.json",
+        "query": {
+          "countryCode": "{{ (config.country_code ?? 'US') | trim | upper or null }}",
+          "keyword": "{{ (config.keyword ?? '') | trim or null }}",
+          "size": 200,
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "url": "string",
+        "locale": "string",
+        "timezone": "string",
+        "postal_code": {
+          "type": "string",
+          "from": "postalCode"
+        },
+        "address": {
+          "type": "string",
+          "from": "address.line1"
+        },
+        "city": {
+          "type": "string",
+          "from": "city.name"
+        },
+        "state_code": {
+          "type": "string",
+          "from": "state.stateCode"
+        },
+        "country_code": {
+          "type": "string",
+          "from": "country.countryCode"
+        },
+        "latitude": {
+          "type": "number",
+          "value": "{{ record.location.latitude | number }}"
+        },
+        "longitude": {
+          "type": "number",
+          "value": "{{ record.location.longitude | number }}"
+        },
+        "upcoming_events": {
+          "type": "integer",
+          "from": "upcomingEvents._total"
+        }
+      }
+    },
+    {
+      "name": "classifications",
+      "primaryKey": "segment_id",
+      "records": {
+        "path": "_embedded.classifications",
+        "where": "{{ record.segment }}"
+      },
+      "request": {
+        "path": "/classifications.json",
+        "query": {
+          "size": 200,
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "segment_id": {
+          "type": "string",
+          "from": "segment.id"
+        },
+        "segment": {
+          "type": "string",
+          "from": "segment.name"
+        },
+        "genres": {
+          "type": "json",
+          "from": "segment._embedded.genres"
+        }
+      }
+    }
+  ]
+}
