@@ -1,0 +1,181 @@
+{
+  "inlet": 1,
+  "type": "source-unsplash",
+  "displayName": "Unsplash",
+  "description": "Reads an Unsplash user's profile, photos and collections, and the Unsplash topics, from the Unsplash API.",
+  "icon": {
+    "badge": "US",
+    "color": "#111111"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-unsplash",
+  "spec": {
+    "type": "object",
+    "title": "Unsplash",
+    "required": [
+      "access_key",
+      "username"
+    ],
+    "properties": {
+      "access_key": {
+        "type": "string",
+        "title": "Access key",
+        "description": "The Access Key of an app you made on the Unsplash developers page.",
+        "secret": true,
+        "order": 0
+      },
+      "username": {
+        "type": "string",
+        "title": "Username",
+        "description": "The Unsplash username to read, as in unsplash.com/@username.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.access_key ?? '') | trim }}",
+    "user": "{{ (config.username ?? '') | trim | replace('@', '') | urlencode }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key or not vars.user }}",
+      "message": "Fill in the Unsplash access key and username."
+    }
+  ],
+  "requester": {
+    "base": "https://api.unsplash.com",
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "Client-ID {{ vars.key }}"
+    },
+    "headers": {
+      "Accept-Version": "v1"
+    },
+    "error": "{{ response.errors | join('; ') }}"
+  },
+  "check": {
+    "request": {
+      "path": "/users/{{ vars.user }}"
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "Unsplash refused the access key ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 404,
+        "message": "Unsplash has no user {{ config.username }}."
+      }
+    ],
+    "success": "Connected to Unsplash ({{ response.name }})."
+  },
+  "defaults": {
+    "records": "",
+    "paginate": {
+      "type": "link_header"
+    }
+  },
+  "streams": [
+    {
+      "name": "user",
+      "primaryKey": "id",
+      "request": {
+        "path": "/users/{{ vars.user }}"
+      },
+      "paginate": {
+        "type": "none"
+      },
+      "columns": {
+        "id": "string",
+        "username": "string",
+        "name": "string",
+        "bio": "string",
+        "location": "string",
+        "portfolio_url": "string",
+        "updated_at": "timestamp",
+        "total_photos": "integer",
+        "total_likes": "integer",
+        "total_collections": "integer",
+        "followers_count": "integer",
+        "following_count": "integer",
+        "downloads": "integer"
+      }
+    },
+    {
+      "name": "photos",
+      "primaryKey": "id",
+      "request": {
+        "path": "/users/{{ vars.user }}/photos",
+        "query": {
+          "per_page": 30,
+          "order_by": "latest"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "slug": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp",
+        "promoted_at": "timestamp",
+        "width": "integer",
+        "height": "integer",
+        "color": "string",
+        "description": "string",
+        "alt_description": "string",
+        "likes": "integer",
+        "url": {
+          "type": "string",
+          "from": "links.html"
+        }
+      }
+    },
+    {
+      "name": "collections",
+      "primaryKey": "id",
+      "request": {
+        "path": "/users/{{ vars.user }}/collections",
+        "query": {
+          "per_page": 30
+        }
+      },
+      "columns": {
+        "id": "string",
+        "title": "string",
+        "description": "string",
+        "published_at": "timestamp",
+        "last_collected_at": "timestamp",
+        "updated_at": "timestamp",
+        "total_photos": "integer",
+        "private": "boolean",
+        "featured": "boolean",
+        "url": {
+          "type": "string",
+          "from": "links.html"
+        }
+      }
+    },
+    {
+      "name": "topics",
+      "primaryKey": "id",
+      "request": {
+        "path": "/topics",
+        "query": {
+          "per_page": 30
+        }
+      },
+      "columns": {
+        "id": "string",
+        "slug": "string",
+        "title": "string",
+        "description": "string",
+        "status": "string",
+        "featured": "boolean",
+        "total_photos": "integer",
+        "published_at": "timestamp",
+        "updated_at": "timestamp",
+        "starts_at": "timestamp",
+        "ends_at": "timestamp"
+      }
+    }
+  ]
+}

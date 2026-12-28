@@ -1,0 +1,223 @@
+{
+  "inlet": 1,
+  "type": "source-tmdb",
+  "displayName": "TMDB",
+  "description": "Reads popular and trending movies and TV shows and the genre lists from The Movie Database (TMDB) API.",
+  "icon": {
+    "badge": "TM",
+    "color": "#01b4e4"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-tmdb",
+  "spec": {
+    "type": "object",
+    "title": "TMDB",
+    "required": [
+      "access_token"
+    ],
+    "properties": {
+      "access_token": {
+        "type": "string",
+        "title": "API read access token",
+        "description": "The API Read Access Token (a long token) from the API page of your TMDB account settings.",
+        "secret": true,
+        "order": 0
+      },
+      "language": {
+        "type": "string",
+        "title": "Language",
+        "default": "en-US",
+        "description": "The language of titles and overviews, such as en-US or de-DE.",
+        "order": 1
+      },
+      "max_pages": {
+        "type": "integer",
+        "title": "Pages",
+        "default": 5,
+        "description": "How many pages of 20 the popular and trending streams read each sync.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.access_token ?? '') | trim }}",
+    "lang": "{{ (config.language or 'en-US') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Fill in the TMDB API read access token."
+    }
+  ],
+  "requester": {
+    "base": "https://api.themoviedb.org/3",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": "{{ response.status_message }}"
+  },
+  "check": {
+    "request": {
+      "path": "/authentication"
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "TMDB refused the access token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to TMDB."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "popular_movies",
+      "primaryKey": "id",
+      "records": "results",
+      "request": {
+        "path": "/movie/popular",
+        "query": {
+          "language": "{{ vars.lang }}",
+          "page": "{{ page.number }}"
+        }
+      },
+      "paginate": {
+        "type": "page_number",
+        "size": 20,
+        "stop": "{{ page.number >= min(response.total_pages, config.max_pages or 5) }}"
+      },
+      "columns": {
+        "id": "integer",
+        "original_language": "string",
+        "overview": "string",
+        "popularity": "number",
+        "vote_average": "number",
+        "vote_count": "integer",
+        "adult": "boolean",
+        "genre_ids": {
+          "type": "json"
+        },
+        "poster_path": "string",
+        "backdrop_path": "string",
+        "title": "string",
+        "original_title": "string",
+        "release_date": "date",
+        "video": "boolean"
+      }
+    },
+    {
+      "name": "popular_tv",
+      "primaryKey": "id",
+      "records": "results",
+      "request": {
+        "path": "/tv/popular",
+        "query": {
+          "language": "{{ vars.lang }}",
+          "page": "{{ page.number }}"
+        }
+      },
+      "paginate": {
+        "type": "page_number",
+        "size": 20,
+        "stop": "{{ page.number >= min(response.total_pages, config.max_pages or 5) }}"
+      },
+      "columns": {
+        "id": "integer",
+        "original_language": "string",
+        "overview": "string",
+        "popularity": "number",
+        "vote_average": "number",
+        "vote_count": "integer",
+        "adult": "boolean",
+        "genre_ids": {
+          "type": "json"
+        },
+        "poster_path": "string",
+        "backdrop_path": "string",
+        "name": "string",
+        "original_name": "string",
+        "first_air_date": "date",
+        "origin_country": {
+          "type": "json"
+        }
+      }
+    },
+    {
+      "name": "trending",
+      "primaryKey": [
+        "media_type",
+        "id"
+      ],
+      "records": "results",
+      "request": {
+        "path": "/trending/all/week",
+        "query": {
+          "language": "{{ vars.lang }}",
+          "page": "{{ page.number }}"
+        }
+      },
+      "paginate": {
+        "type": "page_number",
+        "size": 20,
+        "stop": "{{ page.number >= min(response.total_pages, config.max_pages or 5) }}"
+      },
+      "columns": {
+        "id": "integer",
+        "original_language": "string",
+        "overview": "string",
+        "popularity": "number",
+        "vote_average": "number",
+        "vote_count": "integer",
+        "adult": "boolean",
+        "genre_ids": {
+          "type": "json"
+        },
+        "poster_path": "string",
+        "backdrop_path": "string",
+        "media_type": "string",
+        "title": {
+          "type": "string",
+          "value": "{{ record.title ?? record.name }}"
+        },
+        "release_date": {
+          "type": "date",
+          "value": "{{ record.release_date ?? record.first_air_date }}"
+        }
+      }
+    },
+    {
+      "name": "movie_genres",
+      "primaryKey": "id",
+      "records": "genres",
+      "request": {
+        "path": "/genre/movie/list",
+        "query": {
+          "language": "{{ vars.lang }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string"
+      }
+    },
+    {
+      "name": "tv_genres",
+      "primaryKey": "id",
+      "records": "genres",
+      "request": {
+        "path": "/genre/tv/list",
+        "query": {
+          "language": "{{ vars.lang }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string"
+      }
+    }
+  ]
+}

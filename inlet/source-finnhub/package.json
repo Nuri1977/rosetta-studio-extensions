@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-finnhub",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Finnhub",
+  "description": "A Finnhub source for Rosetta Inlet: reads company profiles, latest quotes and company news of chosen stock symbols, and general market news.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

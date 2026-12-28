@@ -1,0 +1,308 @@
+{
+  "inlet": 1,
+  "type": "source-openweathermap",
+  "displayName": "OpenWeatherMap",
+  "description": "Reads the current weather, the 5 day forecast and the place of each chosen city from the OpenWeatherMap API.",
+  "icon": {
+    "badge": "OW",
+    "color": "#eb6e4b"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-openweathermap",
+  "spec": {
+    "type": "object",
+    "title": "OpenWeatherMap",
+    "required": [
+      "api_key",
+      "cities"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "An API key from the API keys page of your OpenWeatherMap account (the free plan works).",
+        "secret": true,
+        "order": 0
+      },
+      "cities": {
+        "type": "string",
+        "title": "Cities",
+        "description": "The cities to read, separated by semicolons, each as name and country code: London,GB; Skopje,MK.",
+        "order": 1
+      },
+      "units": {
+        "type": "string",
+        "title": "Units",
+        "enum": [
+          "metric",
+          "imperial",
+          "standard"
+        ],
+        "default": "metric",
+        "description": "metric (Celsius, m/s), imperial (Fahrenheit, mph) or standard (Kelvin, m/s).",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "cities": "{{ (config.cities ?? '') | split(';') | compact }}",
+    "units": "{{ config.units or 'metric' }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Fill in the OpenWeatherMap API key."
+    },
+    {
+      "when": "{{ (vars.cities | length) == 0 }}",
+      "message": "Name at least one city, such as London,GB."
+    }
+  ],
+  "requester": {
+    "base": "https://api.openweathermap.org",
+    "auth": {
+      "type": "query",
+      "name": "appid",
+      "value": "{{ vars.key }}"
+    },
+    "error": "{{ response.message }}"
+  },
+  "check": {
+    "request": {
+      "path": "/data/2.5/weather",
+      "query": {
+        "q": "{{ vars.cities | first | trim }}",
+        "units": "{{ vars.units }}"
+      }
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "OpenWeatherMap refused the API key ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 404,
+        "message": "OpenWeatherMap does not know the city {{ vars.cities | first | trim }}."
+      }
+    ],
+    "success": "Connected to OpenWeatherMap ({{ response.name }} is at {{ response.main.temp }} degrees)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "records": "",
+    "slices": {
+      "type": "list",
+      "values": "{{ vars.cities }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "cities",
+      "primaryKey": "query",
+      "request": {
+        "path": "/geo/1.0/direct",
+        "query": {
+          "q": "{{ slice.value | trim }}",
+          "limit": 1
+        }
+      },
+      "columns": {
+        "query": {
+          "type": "string",
+          "value": "{{ slice.value | trim }}"
+        },
+        "name": "string",
+        "country": "string",
+        "state": "string",
+        "lat": "number",
+        "lon": "number"
+      }
+    },
+    {
+      "name": "current_weather",
+      "primaryKey": [
+        "city_id",
+        "observed_at"
+      ],
+      "request": {
+        "path": "/data/2.5/weather",
+        "query": {
+          "q": "{{ slice.value | trim }}",
+          "units": "{{ vars.units }}"
+        }
+      },
+      "columns": {
+        "city_id": {
+          "type": "integer",
+          "from": "id"
+        },
+        "query": {
+          "type": "string",
+          "value": "{{ slice.value | trim }}"
+        },
+        "name": "string",
+        "country": {
+          "type": "string",
+          "from": "sys.country"
+        },
+        "observed_at": {
+          "type": "timestamp",
+          "from": "dt"
+        },
+        "units": {
+          "type": "string",
+          "value": "{{ vars.units }}"
+        },
+        "weather": {
+          "type": "string",
+          "from": "weather.0.main"
+        },
+        "weather_description": {
+          "type": "string",
+          "from": "weather.0.description"
+        },
+        "temp": {
+          "type": "number",
+          "from": "main.temp"
+        },
+        "feels_like": {
+          "type": "number",
+          "from": "main.feels_like"
+        },
+        "temp_min": {
+          "type": "number",
+          "from": "main.temp_min"
+        },
+        "temp_max": {
+          "type": "number",
+          "from": "main.temp_max"
+        },
+        "pressure": {
+          "type": "integer",
+          "from": "main.pressure"
+        },
+        "humidity": {
+          "type": "integer",
+          "from": "main.humidity"
+        },
+        "visibility": "integer",
+        "wind_speed": {
+          "type": "number",
+          "from": "wind.speed"
+        },
+        "wind_deg": {
+          "type": "integer",
+          "from": "wind.deg"
+        },
+        "clouds": {
+          "type": "integer",
+          "from": "clouds.all"
+        },
+        "rain_1h": {
+          "type": "number",
+          "from": "rain.1h"
+        },
+        "snow_1h": {
+          "type": "number",
+          "from": "snow.1h"
+        },
+        "sunrise": {
+          "type": "timestamp",
+          "from": "sys.sunrise"
+        },
+        "sunset": {
+          "type": "timestamp",
+          "from": "sys.sunset"
+        },
+        "timezone_offset": {
+          "type": "integer",
+          "from": "timezone"
+        },
+        "lat": {
+          "type": "number",
+          "from": "coord.lat"
+        },
+        "lon": {
+          "type": "number",
+          "from": "coord.lon"
+        }
+      }
+    },
+    {
+      "name": "forecast",
+      "primaryKey": [
+        "query",
+        "forecast_at"
+      ],
+      "records": "list",
+      "request": {
+        "path": "/data/2.5/forecast",
+        "query": {
+          "q": "{{ slice.value | trim }}",
+          "units": "{{ vars.units }}"
+        }
+      },
+      "columns": {
+        "query": {
+          "type": "string",
+          "value": "{{ slice.value | trim }}"
+        },
+        "city_id": {
+          "type": "integer",
+          "value": "{{ response.city.id }}"
+        },
+        "forecast_at": {
+          "type": "timestamp",
+          "from": "dt"
+        },
+        "units": {
+          "type": "string",
+          "value": "{{ vars.units }}"
+        },
+        "weather": {
+          "type": "string",
+          "from": "weather.0.main"
+        },
+        "weather_description": {
+          "type": "string",
+          "from": "weather.0.description"
+        },
+        "temp": {
+          "type": "number",
+          "from": "main.temp"
+        },
+        "feels_like": {
+          "type": "number",
+          "from": "main.feels_like"
+        },
+        "pressure": {
+          "type": "integer",
+          "from": "main.pressure"
+        },
+        "humidity": {
+          "type": "integer",
+          "from": "main.humidity"
+        },
+        "wind_speed": {
+          "type": "number",
+          "from": "wind.speed"
+        },
+        "clouds": {
+          "type": "integer",
+          "from": "clouds.all"
+        },
+        "pop": "number",
+        "rain_3h": {
+          "type": "number",
+          "from": "rain.3h"
+        },
+        "snow_3h": {
+          "type": "number",
+          "from": "snow.3h"
+        }
+      }
+    }
+  ]
+}

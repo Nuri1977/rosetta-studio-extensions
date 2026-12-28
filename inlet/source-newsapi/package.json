@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-newsapi",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: NewsAPI",
+  "description": "A NewsAPI source for Rosetta Inlet: reads articles that match a search, the top headlines of a country and the list of news sources.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
