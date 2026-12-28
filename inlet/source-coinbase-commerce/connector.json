@@ -1,0 +1,193 @@
+{
+  "inlet": 1,
+  "type": "source-coinbase-commerce",
+  "displayName": "Coinbase Commerce",
+  "description": "Reads the charges, checkouts, invoices and events of a Coinbase Commerce account.",
+  "icon": {
+    "badge": "CC",
+    "color": "#0052ff"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-coinbase-commerce",
+  "spec": {
+    "type": "object",
+    "title": "Coinbase Commerce",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "An API key from Coinbase Commerce (Settings, Security, API keys). Sent in the X-CC-Api-Key header.",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Fill in the API key (Coinbase Commerce, Settings, Security, API keys)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.commerce.coinbase.com",
+    "headers": {
+      "x-cc-api-key": "{{ vars.key }}",
+      "x-cc-version": "2018-03-22"
+    },
+    "error": [
+      "{{ response.error.message }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/charges",
+      "query": {
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Coinbase Commerce refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Coinbase Commerce ({{ response.pagination.total ?? 0 }} charges)."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "data",
+    "paginate": {
+      "type": "next_url",
+      "url": "{{ response.pagination.next_uri }}"
+    },
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "charges",
+      "request": {
+        "path": "/charges",
+        "query": {
+          "limit": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "code": "string",
+        "name": "string",
+        "description": "string",
+        "pricing_type": "string",
+        "local_amount": {
+          "type": "number",
+          "from": "pricing.local.amount"
+        },
+        "local_currency": {
+          "type": "string",
+          "from": "pricing.local.currency"
+        },
+        "status": {
+          "type": "string",
+          "value": "{{ (record.timeline | last).status ?? null }}"
+        },
+        "hosted_url": "string",
+        "created_at": "timestamp",
+        "expires_at": "timestamp",
+        "confirmed_at": "timestamp",
+        "pricing": "json",
+        "payments": "json",
+        "timeline": "json",
+        "metadata": "json"
+      }
+    },
+    {
+      "name": "checkouts",
+      "request": {
+        "path": "/checkouts",
+        "query": {
+          "limit": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "description": "string",
+        "pricing_type": "string",
+        "local_amount": {
+          "type": "number",
+          "from": "local_price.amount"
+        },
+        "local_currency": {
+          "type": "string",
+          "from": "local_price.currency"
+        },
+        "requested_info": "json"
+      }
+    },
+    {
+      "name": "invoices",
+      "request": {
+        "path": "/invoices",
+        "query": {
+          "limit": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "code": "string",
+        "status": "string",
+        "business_name": "string",
+        "customer_name": "string",
+        "customer_email": "string",
+        "memo": "string",
+        "local_amount": {
+          "type": "number",
+          "from": "local_price.amount"
+        },
+        "local_currency": {
+          "type": "string",
+          "from": "local_price.currency"
+        },
+        "charge_id": {
+          "type": "string",
+          "from": "charge.id"
+        },
+        "hosted_url": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "events",
+      "request": {
+        "path": "/events",
+        "query": {
+          "limit": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "type": "string",
+        "api_version": "string",
+        "created_at": "timestamp",
+        "resource_id": {
+          "type": "string",
+          "from": "data.id"
+        },
+        "resource_code": {
+          "type": "string",
+          "from": "data.code"
+        },
+        "data": "json"
+      }
+    }
+  ]
+}
