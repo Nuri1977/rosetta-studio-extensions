@@ -36,7 +36,7 @@
     "error": [
       "{{ response.message }}",
       "{{ response.error }}",
-      "{{ response }}"
+      "{{ response.text }}"
     ]
   },
   "check": {
