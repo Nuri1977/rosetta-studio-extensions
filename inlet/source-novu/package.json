@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-novu",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Novu",
+  "description": "A Novu source for Rosetta Inlet: reads the subscribers, workflows, topics and notification activity of a Novu environment.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

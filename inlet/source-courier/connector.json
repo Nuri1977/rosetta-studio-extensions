@@ -1,0 +1,169 @@
+{
+  "inlet": 1,
+  "type": "source-courier",
+  "displayName": "Courier",
+  "description": "Reads the messages, notification templates, lists, brands and audiences of a Courier workspace.",
+  "icon": {
+    "badge": "CO",
+    "color": "#9121c2"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-courier",
+  "spec": {
+    "type": "object",
+    "title": "Courier",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "A Courier auth token: Settings → API Keys (the production or test key of the workspace).",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Courier API key (Settings → API Keys)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.courier.com",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.type }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/lists"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Courier refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Courier."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "dedupe": true,
+    "paginate": {
+      "type": "token",
+      "token": "{{ response.paging.cursor }}",
+      "stop": "{{ not response.paging.more }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "messages",
+      "records": "results",
+      "request": {
+        "path": "/messages",
+        "query": {
+          "cursor": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "status": "string",
+        "recipient": "string",
+        "event": "string",
+        "notification": "string",
+        "error": "string",
+        "reason": "string",
+        "providers": "json",
+        "tags": "json",
+        "enqueued": "timestamp",
+        "sent": "timestamp",
+        "delivered": "timestamp",
+        "opened": "timestamp",
+        "clicked": "timestamp"
+      }
+    },
+    {
+      "name": "notifications",
+      "records": "results",
+      "request": {
+        "path": "/notifications",
+        "query": {
+          "cursor": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "title": "string",
+        "note": "string",
+        "tags": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "lists",
+      "records": "items",
+      "request": {
+        "path": "/lists",
+        "query": {
+          "cursor": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "created": "timestamp",
+        "updated": "timestamp"
+      }
+    },
+    {
+      "name": "brands",
+      "records": "results",
+      "request": {
+        "path": "/brands",
+        "query": {
+          "cursor": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "published": "timestamp",
+        "version": "string",
+        "created": "timestamp",
+        "updated": "timestamp"
+      }
+    },
+    {
+      "name": "audiences",
+      "records": "items",
+      "request": {
+        "path": "/audiences",
+        "query": {
+          "cursor": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "description": "string",
+        "filter": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    }
+  ]
+}

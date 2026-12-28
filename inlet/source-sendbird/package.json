@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-sendbird",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Sendbird",
+  "description": "A Sendbird source for Rosetta Inlet: reads the users, group channels and open channels of a Sendbird application.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

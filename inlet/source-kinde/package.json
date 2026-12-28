@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-kinde",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Kinde",
+  "description": "A Kinde source for Rosetta Inlet: reads the users, organizations, roles and applications of a Kinde business through its Management API.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

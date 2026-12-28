@@ -1,0 +1,186 @@
+{
+  "inlet": 1,
+  "type": "source-sendbird",
+  "displayName": "Sendbird",
+  "description": "Reads the users, group channels and open channels of a Sendbird application.",
+  "icon": {
+    "badge": "SB",
+    "color": "#742ddd"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-sendbird",
+  "spec": {
+    "type": "object",
+    "title": "Sendbird",
+    "required": [
+      "application_id",
+      "api_token"
+    ],
+    "properties": {
+      "application_id": {
+        "type": "string",
+        "title": "Application ID",
+        "description": "The ID of the Sendbird application: Sendbird dashboard → Settings → Application → General.",
+        "order": 0
+      },
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "The master API token or a secondary token of the application, on the same page.",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "app": "{{ (config.application_id ?? '') | trim | lower | match('^(?:https?://)?(?:api-)?([0-9a-f-]+)', 1) }}",
+    "key": "{{ (config.api_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.app }}",
+      "message": "Fill in the Sendbird application ID (Settings → Application → General)."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Sendbird API token."
+    }
+  ],
+  "requester": {
+    "base": "https://api-{{ vars.app }}.sendbird.com/v3",
+    "auth": {
+      "type": "header",
+      "name": "Api-Token",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.message }}"
+    ],
+    "retry": {
+      "when": "{{ response.code == 500910 }}",
+      "max": 5
+    }
+  },
+  "check": {
+    "request": {
+      "path": "/users",
+      "query": {
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          400,
+          401,
+          403
+        ],
+        "message": "Sendbird refused the API token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Sendbird application {{ vars.app }}."
+  },
+  "defaults": {
+    "dedupe": true,
+    "paginate": {
+      "type": "token",
+      "token": "{{ response.next }}",
+      "stop": "{{ not response.next }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "users",
+      "records": "users",
+      "primaryKey": "user_id",
+      "request": {
+        "path": "/users",
+        "query": {
+          "limit": 100,
+          "token": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "user_id": "string",
+        "nickname": "string",
+        "profile_url": "string",
+        "is_active": "boolean",
+        "is_online": "boolean",
+        "has_ever_logged_in": "boolean",
+        "require_auth_for_profile_image": "boolean",
+        "locale": "string",
+        "metadata": "json",
+        "preferred_languages": "json",
+        "created_at": "timestamp",
+        "last_seen_at": "timestamp"
+      }
+    },
+    {
+      "name": "group_channels",
+      "records": "channels",
+      "primaryKey": "channel_url",
+      "request": {
+        "path": "/group_channels",
+        "query": {
+          "limit": 100,
+          "token": "{{ page.token }}",
+          "show_member": false,
+          "show_empty": true,
+          "show_frozen": true
+        }
+      },
+      "columns": {
+        "channel_url": "string",
+        "name": "string",
+        "custom_type": "string",
+        "cover_url": "string",
+        "data": "string",
+        "is_distinct": "boolean",
+        "is_public": "boolean",
+        "is_super": "boolean",
+        "is_broadcast": "boolean",
+        "is_ephemeral": "boolean",
+        "is_discoverable": "boolean",
+        "freeze": "boolean",
+        "member_count": "integer",
+        "joined_member_count": "integer",
+        "max_length_message": "integer",
+        "unread_message_count": "integer",
+        "last_message_id": {
+          "type": "integer",
+          "from": "last_message.message_id"
+        },
+        "last_message_at": {
+          "type": "timestamp",
+          "from": "last_message.created_at"
+        },
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "name": "open_channels",
+      "records": "channels",
+      "primaryKey": "channel_url",
+      "request": {
+        "path": "/open_channels",
+        "query": {
+          "limit": 100,
+          "token": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "channel_url": "string",
+        "name": "string",
+        "custom_type": "string",
+        "cover_url": "string",
+        "data": "string",
+        "is_dynamic_partitioned": "boolean",
+        "is_ephemeral": "boolean",
+        "freeze": "boolean",
+        "participant_count": "integer",
+        "max_length_message": "integer",
+        "operators": "json",
+        "created_at": "timestamp"
+      }
+    }
+  ]
+}

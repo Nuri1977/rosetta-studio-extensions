@@ -1,0 +1,186 @@
+{
+  "inlet": 1,
+  "type": "source-kinde",
+  "displayName": "Kinde",
+  "description": "Reads the users, organizations, roles and applications of a Kinde business through its Management API.",
+  "icon": {
+    "badge": "KD",
+    "color": "#0f0f0f"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-kinde",
+  "spec": {
+    "type": "object",
+    "title": "Kinde",
+    "required": [
+      "domain",
+      "client_id",
+      "client_secret"
+    ],
+    "properties": {
+      "domain": {
+        "type": "string",
+        "title": "Kinde domain",
+        "description": "Your Kinde domain, such as acme.kinde.com (Settings → Details).",
+        "order": 0
+      },
+      "client_id": {
+        "type": "string",
+        "title": "Client ID",
+        "description": "The Client ID of a machine-to-machine application authorized for the Kinde Management API, with the read scopes (read:users, read:organizations, read:roles, read:applications).",
+        "order": 1
+      },
+      "client_secret": {
+        "type": "string",
+        "title": "Client secret",
+        "description": "The Client secret of that application.",
+        "secret": true,
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "host": "{{ (config.domain ?? '') | trim | lower | host }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.host }}",
+      "message": "Fill in your Kinde domain, such as acme.kinde.com."
+    },
+    {
+      "when": "{{ not ((config.client_id ?? '') | trim) or not config.client_secret }}",
+      "message": "Fill in the Client ID and Client secret of a machine-to-machine application."
+    }
+  ],
+  "requester": {
+    "base": "https://{{ vars.host }}/api/v1",
+    "auth": {
+      "type": "client_credentials",
+      "tokenUrl": "https://{{ vars.host }}/oauth2/token",
+      "clientId": "{{ config.client_id | trim }}",
+      "clientSecret": "{{ config.client_secret }}",
+      "extra": {
+        "audience": "https://{{ vars.host }}/api"
+      }
+    },
+    "error": [
+      "{{ response.errors[0].message }}",
+      "{{ response.message }}",
+      "{{ response.error_description }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/users",
+      "query": {
+        "page_size": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          400,
+          401,
+          403
+        ],
+        "message": "Kinde refused the application ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Kinde ({{ vars.host }})."
+  },
+  "defaults": {
+    "dedupe": true,
+    "paginate": {
+      "type": "token",
+      "token": "{{ response.next_token }}",
+      "stop": "{{ not response.next_token }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "users",
+      "primaryKey": "id",
+      "records": "users",
+      "request": {
+        "path": "/users",
+        "query": {
+          "page_size": 100,
+          "next_token": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "provided_id": "string",
+        "email": "string",
+        "username": "string",
+        "first_name": "string",
+        "last_name": "string",
+        "picture": "string",
+        "is_suspended": "boolean",
+        "total_sign_ins": "integer",
+        "failed_sign_ins": "integer",
+        "organizations": "json",
+        "identities": "json",
+        "last_signed_in": "timestamp",
+        "created_on": "timestamp"
+      }
+    },
+    {
+      "name": "organizations",
+      "primaryKey": "code",
+      "records": "organizations",
+      "request": {
+        "path": "/organizations",
+        "query": {
+          "page_size": 100,
+          "next_token": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "code": "string",
+        "name": "string",
+        "handle": "string",
+        "external_id": "string",
+        "is_default": "boolean",
+        "is_auto_membership_enabled": "boolean",
+        "created_on": "timestamp"
+      }
+    },
+    {
+      "name": "roles",
+      "primaryKey": "id",
+      "records": "roles",
+      "request": {
+        "path": "/roles",
+        "query": {
+          "page_size": 100,
+          "next_token": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "key": "string",
+        "name": "string",
+        "description": "string",
+        "is_default_role": "boolean"
+      }
+    },
+    {
+      "name": "applications",
+      "primaryKey": "id",
+      "records": "applications",
+      "request": {
+        "path": "/applications",
+        "query": {
+          "page_size": 100,
+          "next_token": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "type": "string"
+      }
+    }
+  ]
+}

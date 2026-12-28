@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-ory-network",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Ory Network",
+  "description": "An Ory Network source for Rosetta Inlet: reads the identities, sessions and OAuth2 clients of an Ory Network project.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

@@ -1,0 +1,252 @@
+{
+  "inlet": 1,
+  "type": "source-logto",
+  "displayName": "Logto",
+  "description": "Reads the users, roles, applications and organizations of a Logto tenant through its Management API.",
+  "icon": {
+    "badge": "LT",
+    "color": "#5d34f2"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-logto",
+  "spec": {
+    "type": "object",
+    "title": "Logto",
+    "required": [
+      "endpoint",
+      "app_id",
+      "app_secret"
+    ],
+    "properties": {
+      "endpoint": {
+        "type": "string",
+        "title": "Logto endpoint",
+        "description": "The address of the tenant, such as https://abc123.logto.app, or of a self-hosted Logto.",
+        "order": 0
+      },
+      "app_id": {
+        "type": "string",
+        "title": "App ID",
+        "description": "The App ID of a machine-to-machine app that has a role with the Logto Management API permission (all).",
+        "order": 1
+      },
+      "app_secret": {
+        "type": "string",
+        "title": "App secret",
+        "description": "The App secret of that machine-to-machine app.",
+        "secret": true,
+        "order": 2
+      },
+      "api_resource": {
+        "type": "string",
+        "title": "API resource",
+        "description": "Leave empty: https://<tenant>.logto.app/api on Logto Cloud, https://default.logto.app/api on a self-hosted Logto.",
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "origin": "{{ (config.endpoint ?? '') | trim | lower | match('^(https?://[^/?#]+)', 1) }}",
+    "resource": "{{ ((config.api_resource ?? '') | trim) or if(vars.origin | match('^https://[a-z0-9]+\\.logto\\.app$'), vars.origin + '/api', 'https://default.logto.app/api') }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.origin }}",
+      "message": "Fill in the Logto endpoint, such as https://abc123.logto.app."
+    },
+    {
+      "when": "{{ not ((config.app_id ?? '') | trim) or not config.app_secret }}",
+      "message": "Fill in the App ID and App secret of a machine-to-machine app."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.origin }}/api",
+    "auth": {
+      "type": "client_credentials",
+      "tokenUrl": "{{ vars.origin }}/oidc/token",
+      "clientId": "{{ config.app_id | trim }}",
+      "clientSecret": "{{ config.app_secret }}",
+      "scope": "all",
+      "sendAs": "basic",
+      "extra": {
+        "resource": "{{ vars.resource }}"
+      }
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error_description }}",
+      "{{ response.code }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/users",
+      "query": {
+        "page": 1,
+        "page_size": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          400,
+          401,
+          403
+        ],
+        "message": "Logto refused the app ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Logto."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "dedupe": true,
+    "records": "",
+    "paginate": {
+      "type": "page_number",
+      "startAt": 1
+    }
+  },
+  "streams": [
+    {
+      "name": "users",
+      "request": {
+        "path": "/users",
+        "query": {
+          "page": "{{ page.number }}",
+          "page_size": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "username": "string",
+        "primary_email": {
+          "type": "string",
+          "from": "primaryEmail"
+        },
+        "primary_phone": {
+          "type": "string",
+          "from": "primaryPhone"
+        },
+        "name": "string",
+        "avatar": "string",
+        "custom_data": {
+          "type": "json",
+          "from": "customData"
+        },
+        "profile": "json",
+        "identities": "json",
+        "application_id": {
+          "type": "string",
+          "from": "applicationId"
+        },
+        "is_suspended": {
+          "type": "boolean",
+          "from": "isSuspended"
+        },
+        "has_password": {
+          "type": "boolean",
+          "from": "hasPassword"
+        },
+        "last_sign_in_at": {
+          "type": "timestamp",
+          "from": "lastSignInAt"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "roles",
+      "request": {
+        "path": "/roles",
+        "query": {
+          "page": "{{ page.number }}",
+          "page_size": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "description": "string",
+        "type": "string",
+        "is_default": {
+          "type": "boolean",
+          "from": "isDefault"
+        },
+        "users_count": {
+          "type": "integer",
+          "from": "usersCount"
+        },
+        "applications_count": {
+          "type": "integer",
+          "from": "applicationsCount"
+        }
+      }
+    },
+    {
+      "name": "applications",
+      "request": {
+        "path": "/applications",
+        "query": {
+          "page": "{{ page.number }}",
+          "page_size": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "description": "string",
+        "type": "string",
+        "is_third_party": {
+          "type": "boolean",
+          "from": "isThirdParty"
+        },
+        "redirect_uris": {
+          "type": "json",
+          "from": "oidcClientMetadata.redirectUris"
+        },
+        "custom_client_metadata": {
+          "type": "json",
+          "from": "customClientMetadata"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        }
+      }
+    },
+    {
+      "name": "organizations",
+      "request": {
+        "path": "/organizations",
+        "query": {
+          "page": "{{ page.number }}",
+          "page_size": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "description": "string",
+        "custom_data": {
+          "type": "json",
+          "from": "customData"
+        },
+        "is_mfa_required": {
+          "type": "boolean",
+          "from": "isMfaRequired"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        }
+      }
+    }
+  ]
+}

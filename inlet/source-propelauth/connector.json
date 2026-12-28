@@ -1,0 +1,183 @@
+{
+  "inlet": 1,
+  "type": "source-propelauth",
+  "displayName": "PropelAuth",
+  "description": "Reads the users, organizations and organization members of a PropelAuth project.",
+  "icon": {
+    "badge": "PA",
+    "color": "#1f6feb"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-propelauth",
+  "spec": {
+    "type": "object",
+    "title": "PropelAuth",
+    "required": [
+      "auth_url",
+      "api_key"
+    ],
+    "properties": {
+      "auth_url": {
+        "type": "string",
+        "title": "Auth URL",
+        "description": "The Auth URL of the project and environment, such as https://123456.propelauthtest.com or https://auth.example.com (Backend Integration page).",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "Backend API key",
+        "description": "A backend API key of the same environment: Backend Integration → Create API key.",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "origin": "{{ (config.auth_url ?? '') | trim | lower | match('^(?:https?://)?([^/?#]+)', 1) }}",
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.origin }}",
+      "message": "Fill in the PropelAuth Auth URL (Backend Integration page)."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a PropelAuth backend API key."
+    }
+  ],
+  "requester": {
+    "base": "https://{{ vars.origin }}/api/backend/v1",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/user/query",
+      "query": {
+        "page_size": 1,
+        "page_number": 0
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "PropelAuth refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to PropelAuth: {{ response.total_users ?? 0 }} users."
+  },
+  "defaults": {
+    "dedupe": true,
+    "paginate": {
+      "type": "page_number",
+      "startAt": 0,
+      "stop": "{{ not response.has_more_results }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "users",
+      "primaryKey": "user_id",
+      "records": "users",
+      "request": {
+        "path": "/user/query",
+        "query": {
+          "page_size": 100,
+          "page_number": "{{ page.number }}",
+          "order_by": "CREATED_AT_ASC",
+          "include_orgs": true
+        }
+      },
+      "columns": {
+        "user_id": "string",
+        "email": "string",
+        "email_confirmed": "boolean",
+        "first_name": "string",
+        "last_name": "string",
+        "username": "string",
+        "picture_url": "string",
+        "locked": "boolean",
+        "enabled": "boolean",
+        "has_password": "boolean",
+        "update_password_required": "boolean",
+        "mfa_enabled": "boolean",
+        "can_create_orgs": "boolean",
+        "legacy_user_id": "string",
+        "properties": "json",
+        "metadata": "json",
+        "org_id_to_org_info": "json",
+        "created_at": "timestamp",
+        "last_active_at": "timestamp"
+      }
+    },
+    {
+      "name": "organizations",
+      "primaryKey": "org_id",
+      "records": "orgs",
+      "request": {
+        "path": "/org/query",
+        "query": {
+          "page_size": 100,
+          "page_number": "{{ page.number }}",
+          "order_by": "CREATED_AT_ASC"
+        }
+      },
+      "columns": {
+        "org_id": "string",
+        "name": "string",
+        "url_safe_org_slug": "string",
+        "can_setup_saml": "boolean",
+        "is_saml_configured": "boolean",
+        "is_saml_in_test_mode": "boolean",
+        "max_users": "integer",
+        "domain": "string",
+        "domain_autojoin": "boolean",
+        "domain_restrict": "boolean",
+        "legacy_org_id": "string",
+        "metadata": "json",
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "name": "org_members",
+      "primaryKey": [
+        "org_id",
+        "user_id"
+      ],
+      "records": "users",
+      "slices": {
+        "type": "parent",
+        "stream": "organizations"
+      },
+      "request": {
+        "path": "/user/org/{{ slice.parent.org_id }}",
+        "query": {
+          "page_size": 100,
+          "page_number": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "org_id": {
+          "type": "string",
+          "value": "{{ slice.parent.org_id }}"
+        },
+        "user_id": "string",
+        "email": "string",
+        "role": {
+          "type": "string",
+          "value": "{{ record.org_id_to_org_info[slice.parent.org_id].user_role ?? record.role ?? null }}"
+        },
+        "created_at": "timestamp"
+      }
+    }
+  ]
+}

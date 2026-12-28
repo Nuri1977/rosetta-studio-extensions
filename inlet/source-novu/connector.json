@@ -1,0 +1,248 @@
+{
+  "inlet": 1,
+  "type": "source-novu",
+  "displayName": "Novu",
+  "description": "Reads the subscribers, workflows, topics and notification activity of a Novu environment.",
+  "icon": {
+    "badge": "NV",
+    "color": "#dd2476"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-novu",
+  "spec": {
+    "type": "object",
+    "title": "Novu",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "Secret key",
+        "description": "The secret key of one Novu environment: Settings → API Keys.",
+        "secret": true,
+        "order": 0
+      },
+      "region": {
+        "type": "string",
+        "title": "Region",
+        "enum": [
+          "us",
+          "eu"
+        ],
+        "default": "us",
+        "description": "Where the Novu account lives: us (api.novu.co) or eu (eu.api.novu.co).",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "host": "{{ if(config.region == 'eu', 'eu.api.novu.co', 'api.novu.co') }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Novu secret key (Settings → API Keys)."
+    }
+  ],
+  "requester": {
+    "base": "https://{{ vars.host }}/v1",
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "ApiKey {{ vars.key }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/subscribers",
+      "query": {
+        "page": 0,
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Novu refused the secret key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Novu."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "dedupe": true,
+    "records": "data"
+  },
+  "streams": [
+    {
+      "name": "subscribers",
+      "paginate": {
+        "type": "page_number",
+        "startAt": 0,
+        "stop": "{{ not response.hasMore }}"
+      },
+      "request": {
+        "path": "/subscribers",
+        "query": {
+          "page": "{{ page.number }}",
+          "limit": 100
+        }
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "_id"
+        },
+        "subscriber_id": {
+          "type": "string",
+          "from": "subscriberId"
+        },
+        "first_name": {
+          "type": "string",
+          "from": "firstName"
+        },
+        "last_name": {
+          "type": "string",
+          "from": "lastName"
+        },
+        "email": "string",
+        "phone": "string",
+        "avatar": "string",
+        "locale": "string",
+        "data": "json",
+        "channels": "json",
+        "is_online": {
+          "type": "boolean",
+          "from": "isOnline"
+        },
+        "last_online_at": {
+          "type": "timestamp",
+          "from": "lastOnlineAt"
+        },
+        "deleted": "boolean",
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "workflows",
+      "paginate": {
+        "type": "page_number",
+        "startAt": 0,
+        "stop": "{{ ((page.number + 1) * (response.pageSize ?? 100)) >= (response.totalCount ?? 0) }}"
+      },
+      "request": {
+        "path": "/workflows",
+        "query": {
+          "page": "{{ page.number }}",
+          "limit": 100
+        }
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "_id"
+        },
+        "name": "string",
+        "description": "string",
+        "active": "boolean",
+        "draft": "boolean",
+        "critical": "boolean",
+        "tags": "json",
+        "triggers": "json",
+        "steps": "json",
+        "notification_group_id": {
+          "type": "string",
+          "from": "_notificationGroupId"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "topics",
+      "paginate": {
+        "type": "page_number",
+        "startAt": 0,
+        "stop": "{{ ((page.number + 1) * (response.pageSize ?? 100)) >= (response.totalCount ?? 0) }}"
+      },
+      "request": {
+        "path": "/topics",
+        "query": {
+          "page": "{{ page.number }}",
+          "pageSize": 100
+        }
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "_id"
+        },
+        "key": "string",
+        "name": "string",
+        "subscribers": "json"
+      }
+    },
+    {
+      "name": "notifications",
+      "paginate": {
+        "type": "page_number",
+        "startAt": 0,
+        "stop": "{{ not response.hasMore }}"
+      },
+      "request": {
+        "path": "/notifications",
+        "query": {
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "_id"
+        },
+        "transaction_id": {
+          "type": "string",
+          "from": "transactionId"
+        },
+        "channels": "json",
+        "subscriber_id": {
+          "type": "string",
+          "from": "_subscriberId"
+        },
+        "template_id": {
+          "type": "string",
+          "from": "_templateId"
+        },
+        "environment_id": {
+          "type": "string",
+          "from": "_environmentId"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        }
+      }
+    }
+  ]
+}
