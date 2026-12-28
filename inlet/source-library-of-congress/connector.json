@@ -1,0 +1,133 @@
+{
+  "inlet": 1,
+  "type": "source-library-of-congress",
+  "displayName": "Library of Congress",
+  "description": "Reads items found by a search or held in a digital collection, and the list of digital collections, from the Library of Congress loc.gov JSON API.",
+  "icon": {
+    "badge": "LoC",
+    "color": "#1D3557"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-library-of-congress",
+  "spec": {
+    "type": "object",
+    "title": "Library of Congress",
+    "required": [],
+    "properties": {
+      "query": {
+        "type": "string",
+        "title": "Search words",
+        "description": "Items whose record matches these words, such as baseball cards. With a collection, searches inside it.",
+        "order": 0
+      },
+      "collection": {
+        "type": "string",
+        "title": "Collection",
+        "description": "Optional. The collection's name in its address at loc.gov/collections/<name>/, such as civil-war-maps.",
+        "order": 1
+      },
+      "format": {
+        "type": "string",
+        "title": "Format",
+        "description": "Optional. Only one kind of item: photos, maps, audio, books, manuscripts, newspapers, film-and-videos, notated-music, web-archives or legislation.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "collection": "{{ (config.collection ?? '') | trim | lower | replace(' ', '-') }}",
+    "path": "{{ if((config.collection ?? '') | trim, concat('/collections/', (config.collection ?? '') | trim | lower | replace(' ', '-'), '/'), if((config.format ?? '') | trim, concat('/', (config.format ?? '') | trim | lower, '/'), '/search/')) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not ((config.query ?? '') | trim) and not vars.collection }}",
+      "message": "Give search words, a collection, or both."
+    }
+  ],
+  "requester": {
+    "base": "https://www.loc.gov"
+  },
+  "check": {
+    "request": {
+      "path": "{{ vars.path }}",
+      "query": {
+        "fo": "json",
+        "c": 1,
+        "q": "{{ config.query or null }}"
+      }
+    },
+    "errors": [
+      {
+        "status": 404,
+        "message": "loc.gov has no collection or format named {{ vars.collection or config.format }}."
+      }
+    ],
+    "success": "Connected to loc.gov ({{ response.pagination.of }} items found)."
+  },
+  "defaults": {
+    "records": "results",
+    "paginate": {
+      "type": "next_url",
+      "url": "{{ response.pagination.next }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "items",
+      "primaryKey": "id",
+      "request": {
+        "path": "{{ vars.path }}",
+        "query": {
+          "fo": "json",
+          "c": 100,
+          "q": "{{ config.query or null }}",
+          "fa": "{{ if(vars.collection and (config.format ?? '') | trim, concat('original-format:', config.format | trim | lower), null) }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "title": "string",
+        "date": "string",
+        "dates": "json",
+        "description": "json",
+        "subject": "json",
+        "contributor": "json",
+        "original_format": "json",
+        "online_format": "json",
+        "language": "json",
+        "location": "json",
+        "partof": "json",
+        "digitized": "boolean",
+        "access_restricted": "boolean",
+        "shelf_id": "string",
+        "image_url": "json",
+        "url": "string",
+        "timestamp": "timestamp"
+      }
+    },
+    {
+      "name": "collections",
+      "primaryKey": "id",
+      "request": {
+        "path": "/collections/",
+        "query": {
+          "fo": "json",
+          "c": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "title": "string",
+        "date": "string",
+        "description": "json",
+        "subject": "json",
+        "partof": "json",
+        "items_count": {
+          "type": "integer",
+          "from": "items"
+        },
+        "image_url": "json",
+        "url": "string"
+      }
+    }
+  ]
+}

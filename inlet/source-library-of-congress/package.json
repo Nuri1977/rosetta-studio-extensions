@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-library-of-congress",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Library of Congress",
+  "description": "A Library of Congress source for Rosetta Inlet: reads items from a search or a digital collection, and the collections, from the loc.gov JSON API.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
