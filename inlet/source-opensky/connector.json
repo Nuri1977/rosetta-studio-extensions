@@ -1,0 +1,302 @@
+{
+  "inlet": 1,
+  "type": "source-opensky",
+  "displayName": "OpenSky Network",
+  "description": "Reads live aircraft positions and the flights that arrived at or left chosen airports from the OpenSky Network REST API.",
+  "icon": {
+    "badge": "OS",
+    "color": "#1B6CA8"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-opensky",
+  "spec": {
+    "type": "object",
+    "title": "OpenSky Network",
+    "required": [],
+    "properties": {
+      "client_id": {
+        "type": "string",
+        "title": "API client id",
+        "description": "Optional for positions, needed for flights. Make an API client on your OpenSky account page.",
+        "order": 0
+      },
+      "client_secret": {
+        "type": "string",
+        "title": "API client secret",
+        "secret": true,
+        "description": "The secret of that API client.",
+        "order": 1
+      },
+      "airports": {
+        "type": "string",
+        "title": "Airports",
+        "description": "ICAO airport codes separated by commas, such as EDDF or LWSK, for the arrivals and departures streams.",
+        "order": 2
+      },
+      "lamin": {
+        "type": "number",
+        "title": "Southern edge",
+        "description": "Optional. Only aircraft north of this latitude, like 40.8."
+      },
+      "lamax": {
+        "type": "number",
+        "title": "Northern edge",
+        "description": "Optional. Only aircraft south of this latitude."
+      },
+      "lomin": {
+        "type": "number",
+        "title": "Western edge",
+        "description": "Optional. Only aircraft east of this longitude, like 20.4."
+      },
+      "lomax": {
+        "type": "number",
+        "title": "Eastern edge",
+        "description": "Optional. Only aircraft west of this longitude."
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "The first day of flights to read. Empty starts two days ago. OpenSky adds the flights of a day in a nightly batch.",
+        "order": 7
+      }
+    }
+  },
+  "vars": {
+    "airports": "{{ (config.airports ?? '') | replace(' ', '') | upper | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ (vars.airports | length) and not config.client_id }}",
+      "message": "Arrivals and departures need an OpenSky API client: give its id and secret, or leave the airports empty."
+    }
+  ],
+  "requester": {
+    "base": "https://opensky-network.org/api",
+    "auth": {
+      "type": "switch",
+      "on": "{{ if(config.client_id, 'client', 'none') }}",
+      "cases": {
+        "client": {
+          "type": "client_credentials",
+          "tokenUrl": "https://auth.opensky-network.org/auth/realms/opensky-network/protocol/openid-connect/token",
+          "clientId": "{{ config.client_id }}",
+          "clientSecret": "{{ config.client_secret }}"
+        },
+        "default": {
+          "type": "none"
+        }
+      }
+    }
+  },
+  "check": {
+    "request": {
+      "path": "/states/all",
+      "query": {
+        "lamin": "{{ config.lamin ?? null }}",
+        "lamax": "{{ config.lamax ?? null }}",
+        "lomin": "{{ config.lomin ?? null }}",
+        "lomax": "{{ config.lomax ?? null }}"
+      }
+    },
+    "success": "Connected to OpenSky ({{ response.states | length }} aircraft in view{{ if(config.client_id, ', signed in', '') }})."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "states",
+      "primaryKey": [
+        "icao24",
+        "time"
+      ],
+      "request": {
+        "path": "/states/all",
+        "query": {
+          "lamin": "{{ config.lamin ?? null }}",
+          "lamax": "{{ config.lamax ?? null }}",
+          "lomin": "{{ config.lomin ?? null }}",
+          "lomax": "{{ config.lomax ?? null }}",
+          "extended": 1
+        }
+      },
+      "records": {
+        "hook": "states"
+      },
+      "incremental": {
+        "cursor": "time",
+        "start": "{{ now | minus('1h') }}",
+        "filter": true
+      },
+      "columns": {
+        "icao24": "string",
+        "time": {
+          "type": "timestamp",
+          "description": "The time of the snapshot"
+        },
+        "callsign": "string",
+        "origin_country": "string",
+        "time_position": "timestamp",
+        "last_contact": "timestamp",
+        "longitude": "number",
+        "latitude": "number",
+        "baro_altitude": {
+          "type": "number",
+          "description": "In meters"
+        },
+        "on_ground": "boolean",
+        "velocity": {
+          "type": "number",
+          "description": "In meters a second"
+        },
+        "true_track": {
+          "type": "number",
+          "description": "Degrees clockwise from north"
+        },
+        "vertical_rate": {
+          "type": "number",
+          "description": "In meters a second"
+        },
+        "geo_altitude": {
+          "type": "number",
+          "description": "In meters"
+        },
+        "squawk": "string",
+        "spi": "boolean",
+        "position_source": {
+          "type": "integer",
+          "description": "0 ADS-B, 1 ASTERIX, 2 MLAT, 3 FLARM"
+        },
+        "category": "integer"
+      }
+    },
+    {
+      "name": "arrivals",
+      "primaryKey": [
+        "airport",
+        "icao24",
+        "first_seen"
+      ],
+      "enabled": "{{ vars.airports | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.airports }}"
+      },
+      "read": "readArrivals",
+      "incremental": {
+        "cursor": "last_seen",
+        "start": "{{ config.start_date or (now | minus('2d') | date) }}"
+      },
+      "columns": {
+        "airport": "string",
+        "icao24": "string",
+        "callsign": "string",
+        "first_seen": {
+          "type": "timestamp",
+          "from": "firstSeen"
+        },
+        "last_seen": {
+          "type": "timestamp",
+          "from": "lastSeen"
+        },
+        "departure_airport": {
+          "type": "string",
+          "from": "estDepartureAirport"
+        },
+        "arrival_airport": {
+          "type": "string",
+          "from": "estArrivalAirport"
+        },
+        "departure_horiz_distance": {
+          "type": "integer",
+          "from": "estDepartureAirportHorizDistance"
+        },
+        "departure_vert_distance": {
+          "type": "integer",
+          "from": "estDepartureAirportVertDistance"
+        },
+        "arrival_horiz_distance": {
+          "type": "integer",
+          "from": "estArrivalAirportHorizDistance"
+        },
+        "arrival_vert_distance": {
+          "type": "integer",
+          "from": "estArrivalAirportVertDistance"
+        },
+        "departure_candidates": {
+          "type": "integer",
+          "from": "departureAirportCandidatesCount"
+        },
+        "arrival_candidates": {
+          "type": "integer",
+          "from": "arrivalAirportCandidatesCount"
+        }
+      }
+    },
+    {
+      "name": "departures",
+      "primaryKey": [
+        "airport",
+        "icao24",
+        "first_seen"
+      ],
+      "enabled": "{{ vars.airports | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.airports }}"
+      },
+      "read": "readDepartures",
+      "incremental": {
+        "cursor": "last_seen",
+        "start": "{{ config.start_date or (now | minus('2d') | date) }}"
+      },
+      "columns": {
+        "airport": "string",
+        "icao24": "string",
+        "callsign": "string",
+        "first_seen": {
+          "type": "timestamp",
+          "from": "firstSeen"
+        },
+        "last_seen": {
+          "type": "timestamp",
+          "from": "lastSeen"
+        },
+        "departure_airport": {
+          "type": "string",
+          "from": "estDepartureAirport"
+        },
+        "arrival_airport": {
+          "type": "string",
+          "from": "estArrivalAirport"
+        },
+        "departure_horiz_distance": {
+          "type": "integer",
+          "from": "estDepartureAirportHorizDistance"
+        },
+        "departure_vert_distance": {
+          "type": "integer",
+          "from": "estDepartureAirportVertDistance"
+        },
+        "arrival_horiz_distance": {
+          "type": "integer",
+          "from": "estArrivalAirportHorizDistance"
+        },
+        "arrival_vert_distance": {
+          "type": "integer",
+          "from": "estArrivalAirportVertDistance"
+        },
+        "departure_candidates": {
+          "type": "integer",
+          "from": "departureAirportCandidatesCount"
+        },
+        "arrival_candidates": {
+          "type": "integer",
+          "from": "arrivalAirportCandidatesCount"
+        }
+      }
+    }
+  ]
+}
