@@ -1,0 +1,232 @@
+{
+  "inlet": 1,
+  "type": "source-signalwire",
+  "displayName": "SignalWire",
+  "description": "Reads the messages, calls, phone numbers, recordings and applications of a SignalWire project.",
+  "icon": {
+    "badge": "SW",
+    "color": "#044ef4"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-signalwire",
+  "spec": {
+    "type": "object",
+    "title": "SignalWire",
+    "required": [
+      "space",
+      "project_id",
+      "api_token"
+    ],
+    "properties": {
+      "space": {
+        "type": "string",
+        "title": "Space",
+        "description": "The name of your SignalWire Space, the first part of its address (acme in acme.signalwire.com).",
+        "order": 0
+      },
+      "project_id": {
+        "type": "string",
+        "title": "Project ID",
+        "description": "The Project ID from the API page of the Space.",
+        "order": 1
+      },
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "An API token of that project, made on the API page.",
+        "secret": true,
+        "order": 2
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "Messages and calls before this day are not read. Empty reads the whole history.",
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "space": "{{ (config.space ?? '') | trim | lower | host | match('^([a-z0-9-]+)(\\.signalwire\\.com)?$', 1) }}",
+    "project": "{{ (config.project_id ?? '') | trim }}",
+    "token": "{{ (config.api_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.space }}",
+      "message": "The Space is the first part of your SignalWire address (acme in acme.signalwire.com)."
+    },
+    {
+      "when": "{{ not vars.project or not vars.token }}",
+      "message": "Fill in the Project ID and an API token."
+    }
+  ],
+  "requester": {
+    "base": "https://{{ vars.space }}.signalwire.com/api/laml/2010-04-01",
+    "auth": {
+      "type": "basic",
+      "username": "{{ vars.project }}",
+      "password": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/Accounts/{{ vars.project }}.json"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "SignalWire refused the Project ID and API token ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 404,
+        "message": "SignalWire has no project with that ID in this Space."
+      }
+    ],
+    "success": "Connected to SignalWire project {{ response.friendly_name }}."
+  },
+  "defaults": {
+    "primaryKey": "sid",
+    "paginate": {
+      "type": "next_url",
+      "url": "{{ response.next_page_uri }}"
+    },
+    "request": {
+      "query": {
+        "PageSize": 1000
+      }
+    }
+  },
+  "streams": [
+    {
+      "name": "messages",
+      "records": "messages",
+      "request": {
+        "path": "/Accounts/{{ vars.project }}/Messages.json",
+        "query": {
+          "DateSent>": "{{ start | date }}"
+        }
+      },
+      "incremental": {
+        "cursor": "date_sent",
+        "start": "{{ config.start_date }}"
+      },
+      "columns": {
+        "sid": "string",
+        "from": "string",
+        "to": "string",
+        "direction": "string",
+        "status": "string",
+        "body": "string",
+        "num_segments": "integer",
+        "num_media": "integer",
+        "price": "number",
+        "price_unit": "string",
+        "error_code": "integer",
+        "error_message": "string",
+        "messaging_service_sid": "string",
+        "date_created": "timestamp",
+        "date_sent": "timestamp",
+        "date_updated": "timestamp"
+      }
+    },
+    {
+      "name": "calls",
+      "records": "calls",
+      "request": {
+        "path": "/Accounts/{{ vars.project }}/Calls.json",
+        "query": {
+          "StartTime>": "{{ start | date }}"
+        }
+      },
+      "incremental": {
+        "cursor": "start_time",
+        "start": "{{ config.start_date }}"
+      },
+      "columns": {
+        "sid": "string",
+        "parent_call_sid": "string",
+        "from": "string",
+        "to": "string",
+        "direction": "string",
+        "status": "string",
+        "duration": "integer",
+        "price": "number",
+        "price_unit": "string",
+        "answered_by": "string",
+        "forwarded_from": "string",
+        "caller_name": "string",
+        "phone_number_sid": "string",
+        "start_time": "timestamp",
+        "end_time": "timestamp",
+        "date_created": "timestamp",
+        "date_updated": "timestamp"
+      }
+    },
+    {
+      "name": "phone_numbers",
+      "records": "incoming_phone_numbers",
+      "request": {
+        "path": "/Accounts/{{ vars.project }}/IncomingPhoneNumbers.json"
+      },
+      "columns": {
+        "sid": "string",
+        "phone_number": "string",
+        "friendly_name": "string",
+        "capabilities": "json",
+        "voice_url": "string",
+        "sms_url": "string",
+        "voice_application_sid": "string",
+        "sms_application_sid": "string",
+        "status_callback": "string",
+        "date_created": "timestamp",
+        "date_updated": "timestamp"
+      }
+    },
+    {
+      "name": "recordings",
+      "records": "recordings",
+      "request": {
+        "path": "/Accounts/{{ vars.project }}/Recordings.json"
+      },
+      "columns": {
+        "sid": "string",
+        "call_sid": "string",
+        "conference_sid": "string",
+        "duration": "integer",
+        "channels": "integer",
+        "source": "string",
+        "status": "string",
+        "price": "number",
+        "price_unit": "string",
+        "uri": "string",
+        "date_created": "timestamp",
+        "date_updated": "timestamp"
+      }
+    },
+    {
+      "name": "applications",
+      "records": "applications",
+      "request": {
+        "path": "/Accounts/{{ vars.project }}/Applications.json"
+      },
+      "columns": {
+        "sid": "string",
+        "friendly_name": "string",
+        "voice_url": "string",
+        "voice_method": "string",
+        "sms_url": "string",
+        "sms_method": "string",
+        "status_callback": "string",
+        "date_created": "timestamp",
+        "date_updated": "timestamp"
+      }
+    }
+  ]
+}
