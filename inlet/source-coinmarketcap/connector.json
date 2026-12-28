@@ -1,0 +1,243 @@
+{
+  "inlet": 1,
+  "type": "source-coinmarketcap",
+  "displayName": "CoinMarketCap",
+  "description": "Reads the latest cryptocurrency listings, the coin, exchange and fiat maps and global market figures from the CoinMarketCap API.",
+  "icon": {
+    "badge": "CM",
+    "color": "#3861fb"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-coinmarketcap",
+  "spec": {
+    "type": "object",
+    "title": "CoinMarketCap",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "The API key from the overview page of your CoinMarketCap developer account.",
+        "secret": true,
+        "order": 0
+      },
+      "convert": {
+        "type": "string",
+        "title": "Currency",
+        "default": "USD",
+        "description": "The currency quotes are given in, such as USD or EUR (one currency on the Basic plan).",
+        "order": 1
+      },
+      "max_listings": {
+        "type": "integer",
+        "title": "Listings",
+        "default": 1000,
+        "description": "How many coins (by market cap) the listings stream reads, up to 5000 per request.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "convert": "{{ (config.convert or 'USD') | trim | upper }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Fill in the CoinMarketCap API key."
+    }
+  ],
+  "requester": {
+    "base": "https://pro-api.coinmarketcap.com",
+    "auth": {
+      "type": "header",
+      "name": "X-CMC_PRO_API_KEY",
+      "value": "{{ vars.key }}"
+    },
+    "error": "{{ response.status.error_message }}"
+  },
+  "check": {
+    "request": {
+      "path": "/v1/key/info"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "CoinMarketCap refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to CoinMarketCap ({{ response.data.usage.current_month.credits_left ?? 0 }} credits left this month)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "records": "data"
+  },
+  "streams": [
+    {
+      "name": "listings",
+      "primaryKey": "id",
+      "request": {
+        "path": "/v1/cryptocurrency/listings/latest",
+        "query": {
+          "start": 1,
+          "limit": "{{ min(config.max_listings or 1000, 5000) }}",
+          "convert": "{{ vars.convert }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "symbol": "string",
+        "slug": "string",
+        "cmc_rank": "integer",
+        "num_market_pairs": "integer",
+        "circulating_supply": "number",
+        "total_supply": "number",
+        "max_supply": "number",
+        "infinite_supply": "boolean",
+        "date_added": "timestamp",
+        "last_updated": "timestamp",
+        "currency": {
+          "type": "string",
+          "value": "{{ vars.convert }}"
+        },
+        "price": {
+          "type": "number",
+          "value": "{{ record.quote[vars.convert].price ?? null }}"
+        },
+        "volume_24h": {
+          "type": "number",
+          "value": "{{ record.quote[vars.convert].volume_24h ?? null }}"
+        },
+        "percent_change_1h": {
+          "type": "number",
+          "value": "{{ record.quote[vars.convert].percent_change_1h ?? null }}"
+        },
+        "percent_change_24h": {
+          "type": "number",
+          "value": "{{ record.quote[vars.convert].percent_change_24h ?? null }}"
+        },
+        "percent_change_7d": {
+          "type": "number",
+          "value": "{{ record.quote[vars.convert].percent_change_7d ?? null }}"
+        },
+        "market_cap": {
+          "type": "number",
+          "value": "{{ record.quote[vars.convert].market_cap ?? null }}"
+        },
+        "fully_diluted_market_cap": {
+          "type": "number",
+          "value": "{{ record.quote[vars.convert].fully_diluted_market_cap ?? null }}"
+        },
+        "tags": {
+          "type": "json"
+        }
+      }
+    },
+    {
+      "name": "cryptocurrency_map",
+      "primaryKey": "id",
+      "request": {
+        "path": "/v1/cryptocurrency/map",
+        "query": {
+          "start": "{{ page.offset + 1 }}",
+          "limit": 5000
+        }
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 5000
+      },
+      "columns": {
+        "id": "integer",
+        "rank": "integer",
+        "name": "string",
+        "symbol": "string",
+        "slug": "string",
+        "is_active": "integer",
+        "first_historical_data": "timestamp",
+        "last_historical_data": "timestamp",
+        "platform_name": {
+          "type": "string",
+          "from": "platform.name"
+        },
+        "token_address": {
+          "type": "string",
+          "from": "platform.token_address"
+        }
+      }
+    },
+    {
+      "name": "exchange_map",
+      "primaryKey": "id",
+      "request": {
+        "path": "/v1/exchange/map",
+        "query": {
+          "start": "{{ page.offset + 1 }}",
+          "limit": 5000
+        }
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 5000
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "slug": "string",
+        "is_active": "integer",
+        "first_historical_data": "timestamp",
+        "last_historical_data": "timestamp"
+      }
+    },
+    {
+      "name": "fiat_map",
+      "primaryKey": "id",
+      "request": {
+        "path": "/v1/fiat/map"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "sign": "string",
+        "symbol": "string"
+      }
+    },
+    {
+      "name": "global_metrics",
+      "primaryKey": "last_updated",
+      "request": {
+        "path": "/v1/global-metrics/quotes/latest",
+        "query": {
+          "convert": "{{ vars.convert }}"
+        }
+      },
+      "columns": {
+        "last_updated": "timestamp",
+        "active_cryptocurrencies": "integer",
+        "active_exchanges": "integer",
+        "active_market_pairs": "integer",
+        "btc_dominance": "number",
+        "eth_dominance": "number",
+        "currency": {
+          "type": "string",
+          "value": "{{ vars.convert }}"
+        },
+        "total_market_cap": {
+          "type": "number",
+          "value": "{{ record.quote[vars.convert].total_market_cap ?? null }}"
+        },
+        "total_volume_24h": {
+          "type": "number",
+          "value": "{{ record.quote[vars.convert].total_volume_24h ?? null }}"
+        }
+      }
+    }
+  ]
+}
