@@ -1,0 +1,179 @@
+{
+  "inlet": 1,
+  "type": "source-riksbank",
+  "displayName": "Sveriges Riksbank",
+  "description": "Reads the interest and exchange rate series, their daily observations and the latest value of chosen series from the Riksbank SWEA API.",
+  "icon": {
+    "badge": "RB",
+    "color": "#00508C"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-riksbank",
+  "spec": {
+    "type": "object",
+    "title": "Sveriges Riksbank",
+    "required": [
+      "series"
+    ],
+    "properties": {
+      "series": {
+        "type": "string",
+        "title": "Series",
+        "default": "SECBREPOEFF,SEKEURPMI,SEKUSDPMI",
+        "description": "SWEA series ids separated by commas, like SECBREPOEFF (policy rate), SEKEURPMI or SEKUSDPMI (exchange rates). The series list always has every series.",
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "The first day of observations to read. Empty starts on Jan 1 2020.",
+        "order": 1
+      },
+      "api_key": {
+        "type": "string",
+        "title": "Subscription key",
+        "secret": true,
+        "description": "Optional: a key from the Riksbank API portal for higher limits. The API also answers without one, at a lower rate.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "series": "{{ (config.series ?? '') | replace(' ', '') | upper | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.series | length) }}",
+      "message": "Name at least one series, like SECBREPOEFF."
+    }
+  ],
+  "requester": {
+    "base": "https://api.riksbank.se/swea/v1",
+    "headers": {
+      "Ocp-Apim-Subscription-Key": "{{ config.api_key or null }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.title }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/Observations/Latest/{{ vars.series | first }}"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "The Riksbank refused the subscription key: {{ error }}"
+      },
+      {
+        "status": [
+          400,
+          404
+        ],
+        "message": "The Riksbank does not know the series {{ vars.series | first }}: {{ error }}"
+      }
+    ],
+    "success": "Connected to the Riksbank ({{ vars.series | first }} was {{ response.value }} on {{ response.date }})."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "series",
+      "primaryKey": "series_id",
+      "request": {
+        "path": "/Series"
+      },
+      "records": "",
+      "columns": {
+        "series_id": {
+          "type": "string",
+          "from": "seriesId"
+        },
+        "source": "string",
+        "group_id": {
+          "type": "integer",
+          "from": "groupId"
+        },
+        "short_description": {
+          "type": "string",
+          "from": "shortDescription"
+        },
+        "mid_description": {
+          "type": "string",
+          "from": "midDescription"
+        },
+        "long_description": {
+          "type": "string",
+          "from": "longDescription"
+        },
+        "observation_min_date": {
+          "type": "date",
+          "from": "observationMinDate"
+        },
+        "observation_max_date": {
+          "type": "date",
+          "from": "observationMaxDate"
+        },
+        "series_closed": {
+          "type": "boolean",
+          "from": "seriesClosed"
+        }
+      }
+    },
+    {
+      "name": "observations",
+      "primaryKey": [
+        "series_id",
+        "date"
+      ],
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.series }}"
+      },
+      "request": {
+        "path": "/Observations/{{ slice.value }}/{{ start | date }}/{{ now | date }}"
+      },
+      "records": "",
+      "incremental": {
+        "cursor": "date",
+        "start": "{{ config.start_date or '2020-01-01' }}"
+      },
+      "columns": {
+        "series_id": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "date": "date",
+        "value": "number"
+      }
+    },
+    {
+      "name": "latest_observations",
+      "primaryKey": "series_id",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.series }}"
+      },
+      "request": {
+        "path": "/Observations/Latest/{{ slice.value }}"
+      },
+      "records": "",
+      "columns": {
+        "series_id": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "date": "date",
+        "value": "number"
+      }
+    }
+  ]
+}

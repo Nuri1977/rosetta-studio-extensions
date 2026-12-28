@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-bitso",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Bitso",
+  "description": "A Bitso source for Rosetta Inlet: reads the order books on offer, the current tickers and the public trades of chosen books from the public Bitso API.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

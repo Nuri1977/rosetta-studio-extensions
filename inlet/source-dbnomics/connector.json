@@ -1,0 +1,220 @@
+{
+  "inlet": 1,
+  "type": "source-dbnomics",
+  "displayName": "DBnomics",
+  "description": "Reads the data providers, the datasets of chosen providers and the observations of chosen series from the open DBnomics API.",
+  "icon": {
+    "badge": "DB",
+    "color": "#2B6CB0"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-dbnomics",
+  "spec": {
+    "type": "object",
+    "title": "DBnomics",
+    "required": [
+      "series"
+    ],
+    "properties": {
+      "series": {
+        "type": "string",
+        "title": "Series",
+        "default": "IMF/CPI/A.FR.PCPIEC_WT,AMECO/ZUTN/EA19.1.0.0.0.ZUTN",
+        "description": "Full DBnomics series codes separated by commas, provider/dataset/series, as the DBnomics site shows them.",
+        "order": 0
+      },
+      "providers": {
+        "type": "string",
+        "title": "Providers for datasets",
+        "default": "IMF,ECB",
+        "description": "Provider codes separated by commas, like IMF, ECB, Eurostat or OECD, whose dataset lists to read.",
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "The first period of observations to read. Empty starts on Jan 1 2000.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "series": "{{ (config.series ?? '') | replace(' ', '') | split(',') | compact }}",
+    "providers": "{{ (config.providers ?? '') | replace(' ', '') | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.series | length) }}",
+      "message": "Name at least one series, like IMF/CPI/A.FR.PCPIEC_WT."
+    },
+    {
+      "when": "{{ (vars.series | join(',')) | matches('(^|,)[^/,]*(,|$)|(^|,)[^/,]*/[^/,]*(,|$)') }}",
+      "message": "Write each series as provider/dataset/series, like IMF/CPI/A.FR.PCPIEC_WT."
+    }
+  ],
+  "requester": {
+    "base": "https://api.db.nomics.world/v22",
+    "error": [
+      "{{ response.message }}",
+      "{{ response.errors[0].message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/series",
+      "query": {
+        "series_ids": "{{ vars.series | join(\",\") }}",
+        "observations": 0,
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          400,
+          404
+        ],
+        "message": "DBnomics refused the series: {{ error }}"
+      }
+    ],
+    "fail": [
+      {
+        "when": "{{ not response.series.num_found }}",
+        "message": "DBnomics found none of the series."
+      }
+    ],
+    "success": "Connected to DBnomics ({{ response.series.num_found }} of the series found)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "providers",
+      "primaryKey": "code",
+      "request": {
+        "path": "/providers"
+      },
+      "records": "providers.docs",
+      "columns": {
+        "code": "string",
+        "name": "string",
+        "region": "string",
+        "website": "string",
+        "terms_of_use": "string",
+        "indexed_at": "timestamp",
+        "converted_at": "timestamp",
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "name": "datasets",
+      "primaryKey": [
+        "provider_code",
+        "code"
+      ],
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.providers }}"
+      },
+      "request": {
+        "path": "/datasets/{{ slice.value }}",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "records": "datasets.docs",
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "columns": {
+        "provider_code": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "code": "string",
+        "name": "string",
+        "nb_series": "integer",
+        "indexed_at": "timestamp",
+        "converted_at": "timestamp"
+      }
+    },
+    {
+      "name": "series",
+      "primaryKey": "series_id",
+      "request": {
+        "path": "/series",
+        "query": {
+          "series_ids": "{{ vars.series | join(\",\") }}",
+          "observations": 0,
+          "limit": 50,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "records": "series.docs",
+      "paginate": {
+        "type": "offset",
+        "size": 50
+      },
+      "columns": {
+        "series_id": {
+          "type": "string",
+          "value": "{{ record.provider_code + '/' + record.dataset_code + '/' + record.series_code }}"
+        },
+        "provider_code": "string",
+        "dataset_code": "string",
+        "series_code": "string",
+        "series_name": "string",
+        "frequency": {
+          "type": "string",
+          "from": "@frequency"
+        },
+        "dimensions": "json",
+        "indexed_at": "timestamp"
+      }
+    },
+    {
+      "name": "observations",
+      "primaryKey": [
+        "series_id",
+        "period"
+      ],
+      "request": {
+        "path": "/series",
+        "query": {
+          "series_ids": "{{ vars.series | join(\",\") }}",
+          "observations": 1,
+          "limit": 50,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "records": {
+        "hook": "observations"
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 50,
+        "stop": "{{ (response.series.docs | length) < 50 }}"
+      },
+      "incremental": {
+        "cursor": "period_start_day",
+        "start": "{{ config.start_date or '2000-01-01' }}",
+        "lookback": "400d",
+        "filter": true
+      },
+      "columns": {
+        "series_id": "string",
+        "provider_code": "string",
+        "dataset_code": "string",
+        "series_code": "string",
+        "period": "string",
+        "period_start_day": "date",
+        "value": "number"
+      }
+    }
+  ]
+}

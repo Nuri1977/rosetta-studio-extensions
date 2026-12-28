@@ -1,0 +1,253 @@
+{
+  "inlet": 1,
+  "type": "source-crypto-com",
+  "displayName": "Crypto.com Exchange",
+  "description": "Reads the instruments, current tickers and the candles of chosen instruments from the public Crypto.com Exchange API.",
+  "icon": {
+    "badge": "CR",
+    "color": "#103F68"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-crypto-com",
+  "spec": {
+    "type": "object",
+    "title": "Crypto.com Exchange",
+    "required": [
+      "instruments"
+    ],
+    "properties": {
+      "instruments": {
+        "type": "string",
+        "title": "Instruments",
+        "default": "BTC_USD,ETH_USD",
+        "description": "Crypto.com Exchange instrument names separated by commas, like BTC_USD, ETH_USDT or BTCUSD-PERP. They pick the tickers and candles to read; the instrument list always has every instrument.",
+        "order": 0
+      },
+      "timeframe": {
+        "type": "string",
+        "title": "Candle size",
+        "default": "1D",
+        "enum": [
+          "1m",
+          "5m",
+          "15m",
+          "30m",
+          "1h",
+          "2h",
+          "4h",
+          "12h",
+          "1D",
+          "7D",
+          "14D",
+          "1M"
+        ],
+        "description": "How much time one candle covers.",
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "The first day of candles to read. Empty starts 30 days ago.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "instruments": "{{ (config.instruments ?? '') | replace(' ', '') | replace('/', '_') | upper | split(',') | compact }}",
+    "timeframe": "{{ config.timeframe or '1D' }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.instruments | length) }}",
+      "message": "Name at least one instrument, like BTC_USD."
+    }
+  ],
+  "requester": {
+    "base": "https://api.crypto.com/exchange/v1",
+    "error": [
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/public/get-tickers",
+      "query": {
+        "instrument_name": "{{ vars.instruments | first }}"
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          400,
+          404
+        ],
+        "message": "Crypto.com Exchange refused the instrument: {{ error }}"
+      }
+    ],
+    "success": "Connected to Crypto.com Exchange ({{ response.result.data[0].i }} at {{ response.result.data[0].a }})."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "instruments",
+      "primaryKey": "symbol",
+      "request": {
+        "path": "/public/get-instruments"
+      },
+      "records": "result.data",
+      "columns": {
+        "symbol": "string",
+        "tradable": "boolean",
+        "inst_type": "string",
+        "display_name": {
+          "type": "string",
+          "from": "display_name"
+        },
+        "base_ccy": {
+          "type": "string",
+          "from": "base_ccy"
+        },
+        "quote_ccy": {
+          "type": "string",
+          "from": "quote_ccy"
+        },
+        "quote_decimals": {
+          "type": "integer",
+          "from": "quote_decimals"
+        },
+        "quantity_decimals": {
+          "type": "integer",
+          "from": "quantity_decimals"
+        },
+        "price_tick_size": {
+          "type": "number",
+          "from": "price_tick_size"
+        },
+        "qty_tick_size": {
+          "type": "number",
+          "from": "qty_tick_size"
+        },
+        "max_leverage": {
+          "type": "number",
+          "from": "max_leverage"
+        },
+        "underlying_symbol": {
+          "type": "string",
+          "from": "underlying_symbol"
+        },
+        "contract_size": {
+          "type": "number",
+          "from": "contract_size"
+        },
+        "beta_product": {
+          "type": "boolean",
+          "from": "beta_product"
+        },
+        "expiry_time": {
+          "type": "timestamp",
+          "value": "{{ if(record.expiry_timestamp_ms, record.expiry_timestamp_ms, null) }}"
+        }
+      }
+    },
+    {
+      "name": "tickers",
+      "primaryKey": "instrument_name",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.instruments }}"
+      },
+      "request": {
+        "path": "/public/get-tickers",
+        "query": {
+          "instrument_name": "{{ slice.value }}"
+        }
+      },
+      "records": "result.data",
+      "columns": {
+        "instrument_name": {
+          "type": "string",
+          "from": "i"
+        },
+        "last_price": {
+          "type": "number",
+          "from": "a"
+        },
+        "high_24h": {
+          "type": "number",
+          "from": "h"
+        },
+        "low_24h": {
+          "type": "number",
+          "from": "l"
+        },
+        "change_24h": {
+          "type": "number",
+          "from": "c"
+        },
+        "volume_24h": {
+          "type": "number",
+          "from": "v"
+        },
+        "volume_value_24h": {
+          "type": "number",
+          "from": "vv"
+        },
+        "best_bid": {
+          "type": "number",
+          "from": "b"
+        },
+        "best_bid_size": {
+          "type": "number",
+          "from": "bs"
+        },
+        "best_ask": {
+          "type": "number",
+          "from": "k"
+        },
+        "best_ask_size": {
+          "type": "number",
+          "from": "ks"
+        },
+        "open_interest": {
+          "type": "number",
+          "from": "oi"
+        },
+        "time": {
+          "type": "timestamp",
+          "from": "t"
+        }
+      }
+    },
+    {
+      "name": "candles",
+      "primaryKey": [
+        "instrument_name",
+        "timeframe",
+        "open_time"
+      ],
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.instruments }}"
+      },
+      "read": "candles",
+      "incremental": {
+        "cursor": "open_time",
+        "start": "{{ config.start_date or (now | minus_days(30) | date) }}"
+      },
+      "columns": {
+        "instrument_name": "string",
+        "timeframe": "string",
+        "open_time": "timestamp",
+        "open": "number",
+        "high": "number",
+        "low": "number",
+        "close": "number",
+        "volume": "number"
+      }
+    }
+  ]
+}

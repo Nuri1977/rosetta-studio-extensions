@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-norges-bank",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Norges Bank",
+  "description": "A Norges Bank source for Rosetta Inlet: reads the dataflows, the NOK exchange rates of chosen currencies and chosen interest rate series from the open Norges Bank SDMX API.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

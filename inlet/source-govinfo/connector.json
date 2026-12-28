@@ -1,0 +1,212 @@
+{
+  "inlet": 1,
+  "type": "source-govinfo",
+  "displayName": "GovInfo",
+  "description": "Reads the collections, the packages of chosen collections changed since the last sync and the packages issued each day from the GovInfo API of the US Government Publishing Office.",
+  "icon": {
+    "badge": "GI",
+    "color": "#1B365D"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-govinfo",
+  "spec": {
+    "type": "object",
+    "title": "GovInfo",
+    "required": [
+      "api_key",
+      "collections"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "secret": true,
+        "description": "A free api.data.gov key (sign up at api.data.gov). DEMO_KEY works for a try, with low limits.",
+        "order": 0
+      },
+      "collections": {
+        "type": "string",
+        "title": "Collections",
+        "default": "BILLS,FR",
+        "description": "Collection codes separated by commas, like BILLS, FR (Federal Register), CREC, PLAW or USCOURTS.",
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "The first day of changes and issue dates to read. Empty starts 30 days ago.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "collections": "{{ (config.collections ?? '') | replace(' ', '') | upper | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.collections | length) }}",
+      "message": "Name at least one collection, like BILLS."
+    }
+  ],
+  "requester": {
+    "base": "https://api.govinfo.gov",
+    "auth": {
+      "type": "query",
+      "name": "api_key",
+      "value": "{{ config.api_key }}"
+    },
+    "error": [
+      "{{ response.error.message }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/collections"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "GovInfo refused the API key: {{ error }}"
+      }
+    ],
+    "fail": [
+      {
+        "when": "{{ not (response.collections | map('collectionCode') | join(',') | matches('(^|,)' + (vars.collections | first) + '(,|$)')) }}",
+        "message": "GovInfo has no collection {{ vars.collections | first }}."
+      }
+    ],
+    "success": "Connected to GovInfo ({{ response.collections | length }} collections)."
+  },
+  "templates": {
+    "pages": {
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response.nextPage }}"
+      },
+      "records": "packages"
+    }
+  },
+  "streams": [
+    {
+      "name": "collections",
+      "primaryKey": "collection_code",
+      "request": {
+        "path": "/collections"
+      },
+      "records": "collections",
+      "columns": {
+        "collection_code": {
+          "type": "string",
+          "from": "collectionCode"
+        },
+        "collection_name": {
+          "type": "string",
+          "from": "collectionName"
+        },
+        "package_count": {
+          "type": "integer",
+          "from": "packageCount"
+        },
+        "granule_count": {
+          "type": "integer",
+          "from": "granuleCount"
+        }
+      }
+    },
+    {
+      "name": "packages",
+      "use": "pages",
+      "primaryKey": "package_id",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.collections }}"
+      },
+      "request": {
+        "path": "/collections/{{ slice.value }}/{{ start | iso | before('.') }}Z",
+        "query": {
+          "offsetMark": "*",
+          "pageSize": 100
+        }
+      },
+      "records": "packages",
+      "incremental": {
+        "cursor": "last_modified",
+        "start": "{{ config.start_date or (now | minus_days(30) | date) }}"
+      },
+      "columns": {
+        "collection_code": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "package_id": {
+          "type": "string",
+          "from": "packageId"
+        },
+        "last_modified": {
+          "type": "timestamp",
+          "from": "lastModified"
+        },
+        "package_link": {
+          "type": "string",
+          "from": "packageLink"
+        },
+        "doc_class": {
+          "type": "string",
+          "from": "docClass"
+        },
+        "title": "string",
+        "congress": "string",
+        "date_issued": {
+          "type": "date",
+          "from": "dateIssued"
+        }
+      }
+    },
+    {
+      "name": "published",
+      "use": "pages",
+      "primaryKey": "package_id",
+      "request": {
+        "path": "/published/{{ start | date }}",
+        "query": {
+          "collection": "{{ vars.collections | join(\",\") }}",
+          "offsetMark": "*",
+          "pageSize": 100
+        }
+      },
+      "records": "packages",
+      "incremental": {
+        "cursor": "date_issued",
+        "start": "{{ config.start_date or (now | minus_days(30) | date) }}"
+      },
+      "columns": {
+        "package_id": {
+          "type": "string",
+          "from": "packageId"
+        },
+        "last_modified": {
+          "type": "timestamp",
+          "from": "lastModified"
+        },
+        "package_link": {
+          "type": "string",
+          "from": "packageLink"
+        },
+        "doc_class": {
+          "type": "string",
+          "from": "docClass"
+        },
+        "title": "string",
+        "congress": "string",
+        "date_issued": {
+          "type": "date",
+          "from": "dateIssued"
+        }
+      }
+    }
+  ]
+}
