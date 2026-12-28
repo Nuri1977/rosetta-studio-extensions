@@ -1,0 +1,355 @@
+{
+  "inlet": 1,
+  "type": "source-lastfm",
+  "displayName": "Last.fm",
+  "description": "Reads a Last.fm user's scrobbles, loved tracks, top artists and tracks, and profile from the Last.fm API.",
+  "icon": {
+    "badge": "fm",
+    "color": "#d51007"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-lastfm",
+  "spec": {
+    "type": "object",
+    "title": "Last.fm",
+    "required": [
+      "api_key",
+      "username"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "A Last.fm API key (last.fm/api/account/create). Sent as the api_key parameter.",
+        "secret": true,
+        "order": 0
+      },
+      "username": {
+        "type": "string",
+        "title": "Username",
+        "description": "The Last.fm user to read.",
+        "order": 1
+      },
+      "period": {
+        "type": "string",
+        "title": "Top period",
+        "description": "The period for top artists and tracks: overall, 7day, 1month, 3month, 6month or 12month.",
+        "default": "overall",
+        "enum": [
+          "overall",
+          "7day",
+          "1month",
+          "3month",
+          "6month",
+          "12month"
+        ],
+        "order": 2
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read scrobbles from this day on (YYYY-MM-DD). Empty reads the last 30 days.",
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "user": "{{ (config.username ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Fill in the API key (last.fm/api/account/create)."
+    },
+    {
+      "when": "{{ not vars.user }}",
+      "message": "Fill in the Last.fm username."
+    }
+  ],
+  "requester": {
+    "base": "https://ws.audioscrobbler.com",
+    "auth": {
+      "type": "query",
+      "name": "api_key",
+      "value": "{{ vars.key }}"
+    },
+    "error": "{{ response.message }}",
+    "retry": {
+      "when": "{{ response.error == 29 }}",
+      "max": 5
+    }
+  },
+  "check": {
+    "request": {
+      "path": "/2.0/",
+      "query": {
+        "method": "user.getinfo",
+        "user": "{{ vars.user }}",
+        "format": "json"
+      }
+    },
+    "errors": [
+      {
+        "status": 404,
+        "message": "Last.fm has no user {{ vars.user }}."
+      },
+      {
+        "status": [
+          400,
+          403
+        ],
+        "message": "Last.fm refused the API key ({{ error ?? 'invalid' }})."
+      }
+    ],
+    "success": "{{ response.user.name }} on Last.fm has {{ response.user.playcount ?? 0 }} scrobbles."
+  },
+  "streams": [
+    {
+      "name": "recent_tracks",
+      "primaryKey": [
+        "played_at",
+        "artist",
+        "track"
+      ],
+      "records": {
+        "path": "recenttracks.track",
+        "where": "{{ record.date }}"
+      },
+      "request": {
+        "path": "/2.0/",
+        "query": {
+          "method": "user.getrecenttracks",
+          "user": "{{ vars.user }}",
+          "format": "json",
+          "limit": 200,
+          "page": "{{ page.number }}",
+          "from": "{{ start | unix }}"
+        }
+      },
+      "paginate": {
+        "type": "page_number",
+        "size": 200,
+        "startAt": 1,
+        "stop": "{{ (response.recenttracks['@attr'].page | int) >= (response.recenttracks['@attr'].totalPages | int) }}"
+      },
+      "incremental": {
+        "cursor": "played_at",
+        "start": "{{ config.start_date or (now | minus('30d')) }}"
+      },
+      "columns": {
+        "played_at": {
+          "type": "timestamp",
+          "value": "{{ record.date.uts | int }}"
+        },
+        "track": {
+          "type": "string",
+          "from": "name"
+        },
+        "track_mbid": {
+          "type": "string",
+          "from": "mbid"
+        },
+        "artist": {
+          "type": "string",
+          "value": "{{ record.artist['#text'] }}"
+        },
+        "artist_mbid": {
+          "type": "string",
+          "from": "artist.mbid"
+        },
+        "album": {
+          "type": "string",
+          "value": "{{ record.album['#text'] }}"
+        },
+        "album_mbid": {
+          "type": "string",
+          "from": "album.mbid"
+        },
+        "url": "string"
+      }
+    },
+    {
+      "name": "loved_tracks",
+      "primaryKey": [
+        "artist",
+        "track"
+      ],
+      "records": "lovedtracks.track",
+      "request": {
+        "path": "/2.0/",
+        "query": {
+          "method": "user.getlovedtracks",
+          "user": "{{ vars.user }}",
+          "format": "json",
+          "limit": 200,
+          "page": "{{ page.number }}"
+        }
+      },
+      "paginate": {
+        "type": "page_number",
+        "size": 200,
+        "startAt": 1,
+        "stop": "{{ (response.lovedtracks['@attr'].page | int) >= (response.lovedtracks['@attr'].totalPages | int) }}"
+      },
+      "columns": {
+        "track": {
+          "type": "string",
+          "from": "name"
+        },
+        "track_mbid": {
+          "type": "string",
+          "from": "mbid"
+        },
+        "artist": {
+          "type": "string",
+          "from": "artist.name"
+        },
+        "artist_mbid": {
+          "type": "string",
+          "from": "artist.mbid"
+        },
+        "loved_at": {
+          "type": "timestamp",
+          "value": "{{ record.date.uts | int }}"
+        },
+        "url": "string"
+      }
+    },
+    {
+      "name": "top_artists",
+      "primaryKey": [
+        "period",
+        "name"
+      ],
+      "records": "topartists.artist",
+      "request": {
+        "path": "/2.0/",
+        "query": {
+          "method": "user.gettopartists",
+          "user": "{{ vars.user }}",
+          "format": "json",
+          "limit": 200,
+          "page": "{{ page.number }}",
+          "period": "{{ config.period or 'overall' }}"
+        }
+      },
+      "paginate": {
+        "type": "page_number",
+        "size": 200,
+        "startAt": 1,
+        "stop": "{{ (response.topartists['@attr'].page | int) >= (response.topartists['@attr'].totalPages | int) }}"
+      },
+      "columns": {
+        "period": {
+          "type": "string",
+          "value": "{{ config.period or 'overall' }}"
+        },
+        "rank": {
+          "type": "integer",
+          "value": "{{ record['@attr'].rank | int }}"
+        },
+        "name": "string",
+        "mbid": "string",
+        "playcount": {
+          "type": "integer",
+          "value": "{{ record.playcount | int }}"
+        },
+        "url": "string"
+      }
+    },
+    {
+      "name": "top_tracks",
+      "primaryKey": [
+        "period",
+        "artist",
+        "name"
+      ],
+      "records": "toptracks.track",
+      "request": {
+        "path": "/2.0/",
+        "query": {
+          "method": "user.gettoptracks",
+          "user": "{{ vars.user }}",
+          "format": "json",
+          "limit": 200,
+          "page": "{{ page.number }}",
+          "period": "{{ config.period or 'overall' }}"
+        }
+      },
+      "paginate": {
+        "type": "page_number",
+        "size": 200,
+        "startAt": 1,
+        "stop": "{{ (response.toptracks['@attr'].page | int) >= (response.toptracks['@attr'].totalPages | int) }}"
+      },
+      "columns": {
+        "period": {
+          "type": "string",
+          "value": "{{ config.period or 'overall' }}"
+        },
+        "rank": {
+          "type": "integer",
+          "value": "{{ record['@attr'].rank | int }}"
+        },
+        "name": "string",
+        "mbid": "string",
+        "artist": {
+          "type": "string",
+          "from": "artist.name"
+        },
+        "playcount": {
+          "type": "integer",
+          "value": "{{ record.playcount | int }}"
+        },
+        "duration": {
+          "type": "integer",
+          "value": "{{ record.duration | int }}"
+        },
+        "url": "string"
+      }
+    },
+    {
+      "name": "user_info",
+      "primaryKey": "name",
+      "records": "user",
+      "request": {
+        "path": "/2.0/",
+        "query": {
+          "method": "user.getinfo",
+          "user": "{{ vars.user }}",
+          "format": "json"
+        }
+      },
+      "columns": {
+        "name": "string",
+        "realname": "string",
+        "url": "string",
+        "country": "string",
+        "playcount": {
+          "type": "integer",
+          "value": "{{ record.playcount | int }}"
+        },
+        "artist_count": {
+          "type": "integer",
+          "value": "{{ record.artist_count | int }}"
+        },
+        "track_count": {
+          "type": "integer",
+          "value": "{{ record.track_count | int }}"
+        },
+        "album_count": {
+          "type": "integer",
+          "value": "{{ record.album_count | int }}"
+        },
+        "subscriber": {
+          "type": "integer",
+          "value": "{{ record.subscriber | int }}"
+        },
+        "registered": {
+          "type": "timestamp",
+          "value": "{{ record.registered.unixtime | int }}"
+        }
+      }
+    }
+  ]
+}

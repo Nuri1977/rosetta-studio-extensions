@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-lastfm",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Last.fm",
+  "description": "A Last.fm source for Rosetta Inlet: reads a user's scrobbles, loved tracks, top artists and tracks, and profile from the Last.fm API.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
