@@ -1,0 +1,299 @@
+{
+  "inlet": 1,
+  "type": "source-openfda",
+  "displayName": "openFDA",
+  "description": "Reads drug, food and device recall reports and drug adverse event reports from the U.S. FDA's openFDA API.",
+  "icon": {
+    "badge": "FDA",
+    "color": "#007cba"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-openfda",
+  "spec": {
+    "type": "object",
+    "title": "openFDA",
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "Optional. A free openFDA API key (open.fda.gov/apis/authentication) raises the daily limit from 1,000 to 120,000 requests.",
+        "secret": true,
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read reports from this day on (YYYY-MM-DD). Empty reads the last 30 days.",
+        "order": 1
+      },
+      "drug_events": {
+        "type": "boolean",
+        "title": "Drug adverse events",
+        "description": "Also read drug adverse event reports, one request or more a day (several thousand reports a day).",
+        "default": true,
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "start": "{{ config.start_date or (now | minus('30d') | date) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ config.start_date and not (config.start_date | matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')) }}",
+      "message": "The start date is a day written YYYY-MM-DD."
+    }
+  ],
+  "requester": {
+    "base": "https://api.fda.gov",
+    "error": [
+      "{{ response.error.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/drug/enforcement.json",
+      "query": {
+        "limit": 1,
+        "api_key": "{{ vars.key or null }}"
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "openFDA refused the API key ({{ error ?? 'forbidden' }})."
+      }
+    ],
+    "success": "Connected to openFDA; its recall data was last updated {{ response.meta.last_updated }}."
+  },
+  "streams": [
+    {
+      "name": "drug_enforcement",
+      "primaryKey": "recall_number",
+      "read": "readDrugEnforcement",
+      "slices": {
+        "type": "time_windows",
+        "from": "{{ start }}",
+        "to": "{{ now }}",
+        "step": "90d"
+      },
+      "incremental": {
+        "cursor": "report_date",
+        "start": "{{ vars.start }}"
+      },
+      "columns": {
+        "recall_number": "string",
+        "event_id": "string",
+        "status": "string",
+        "classification": "string",
+        "product_type": "string",
+        "recalling_firm": "string",
+        "city": "string",
+        "state": "string",
+        "country": "string",
+        "voluntary_mandated": "string",
+        "initial_firm_notification": "string",
+        "distribution_pattern": "string",
+        "product_description": "string",
+        "product_quantity": "string",
+        "reason_for_recall": "string",
+        "code_info": "string",
+        "recall_initiation_date": {
+          "type": "date",
+          "value": "{{ ymd(record.recall_initiation_date) }}"
+        },
+        "center_classification_date": {
+          "type": "date",
+          "value": "{{ ymd(record.center_classification_date) }}"
+        },
+        "termination_date": {
+          "type": "date",
+          "value": "{{ ymd(record.termination_date) }}"
+        },
+        "report_date": {
+          "type": "date",
+          "value": "{{ ymd(record.report_date) }}"
+        },
+        "openfda": {
+          "type": "json",
+          "from": "openfda"
+        }
+      }
+    },
+    {
+      "name": "food_enforcement",
+      "primaryKey": "recall_number",
+      "read": "readFoodEnforcement",
+      "slices": {
+        "type": "time_windows",
+        "from": "{{ start }}",
+        "to": "{{ now }}",
+        "step": "90d"
+      },
+      "incremental": {
+        "cursor": "report_date",
+        "start": "{{ vars.start }}"
+      },
+      "columns": {
+        "recall_number": "string",
+        "event_id": "string",
+        "status": "string",
+        "classification": "string",
+        "product_type": "string",
+        "recalling_firm": "string",
+        "city": "string",
+        "state": "string",
+        "country": "string",
+        "voluntary_mandated": "string",
+        "initial_firm_notification": "string",
+        "distribution_pattern": "string",
+        "product_description": "string",
+        "product_quantity": "string",
+        "reason_for_recall": "string",
+        "code_info": "string",
+        "recall_initiation_date": {
+          "type": "date",
+          "value": "{{ ymd(record.recall_initiation_date) }}"
+        },
+        "center_classification_date": {
+          "type": "date",
+          "value": "{{ ymd(record.center_classification_date) }}"
+        },
+        "termination_date": {
+          "type": "date",
+          "value": "{{ ymd(record.termination_date) }}"
+        },
+        "report_date": {
+          "type": "date",
+          "value": "{{ ymd(record.report_date) }}"
+        },
+        "openfda": {
+          "type": "json",
+          "from": "openfda"
+        }
+      }
+    },
+    {
+      "name": "device_enforcement",
+      "primaryKey": "recall_number",
+      "read": "readDeviceEnforcement",
+      "slices": {
+        "type": "time_windows",
+        "from": "{{ start }}",
+        "to": "{{ now }}",
+        "step": "90d"
+      },
+      "incremental": {
+        "cursor": "report_date",
+        "start": "{{ vars.start }}"
+      },
+      "columns": {
+        "recall_number": "string",
+        "event_id": "string",
+        "status": "string",
+        "classification": "string",
+        "product_type": "string",
+        "recalling_firm": "string",
+        "city": "string",
+        "state": "string",
+        "country": "string",
+        "voluntary_mandated": "string",
+        "initial_firm_notification": "string",
+        "distribution_pattern": "string",
+        "product_description": "string",
+        "product_quantity": "string",
+        "reason_for_recall": "string",
+        "code_info": "string",
+        "recall_initiation_date": {
+          "type": "date",
+          "value": "{{ ymd(record.recall_initiation_date) }}"
+        },
+        "center_classification_date": {
+          "type": "date",
+          "value": "{{ ymd(record.center_classification_date) }}"
+        },
+        "termination_date": {
+          "type": "date",
+          "value": "{{ ymd(record.termination_date) }}"
+        },
+        "report_date": {
+          "type": "date",
+          "value": "{{ ymd(record.report_date) }}"
+        },
+        "openfda": {
+          "type": "json",
+          "from": "openfda"
+        }
+      }
+    },
+    {
+      "name": "drug_events",
+      "primaryKey": "safetyreportid",
+      "read": "readDrugEvents",
+      "enabled": "{{ config.drug_events ?? true }}",
+      "slices": {
+        "type": "time_windows",
+        "from": "{{ start }}",
+        "to": "{{ now }}",
+        "step": "1d"
+      },
+      "incremental": {
+        "cursor": "receivedate",
+        "start": "{{ vars.start }}"
+      },
+      "columns": {
+        "safetyreportid": "string",
+        "safetyreportversion": "string",
+        "serious": "integer",
+        "seriousnessdeath": "integer",
+        "seriousnesshospitalization": "integer",
+        "occurcountry": "string",
+        "primarysourcecountry": "string",
+        "companynumb": "string",
+        "reporter_qualification": {
+          "type": "integer",
+          "from": "primarysource.qualification"
+        },
+        "sender_organization": {
+          "type": "string",
+          "from": "sender.senderorganization"
+        },
+        "patient_sex": {
+          "type": "integer",
+          "from": "patient.patientsex"
+        },
+        "patient_age": {
+          "type": "number",
+          "from": "patient.patientonsetage"
+        },
+        "patient_age_unit": {
+          "type": "integer",
+          "from": "patient.patientonsetageunit"
+        },
+        "receivedate": {
+          "type": "date",
+          "value": "{{ ymd(record.receivedate) }}"
+        },
+        "receiptdate": {
+          "type": "date",
+          "value": "{{ ymd(record.receiptdate) }}"
+        },
+        "transmissiondate": {
+          "type": "date",
+          "value": "{{ ymd(record.transmissiondate) }}"
+        },
+        "reactions": {
+          "type": "json",
+          "value": "{{ record.patient.reaction | map('reactionmeddrapt') }}"
+        },
+        "drugs": {
+          "type": "json",
+          "value": "{{ record.patient.drug | map('medicinalproduct') }}"
+        }
+      }
+    }
+  ]
+}
