@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-marketstack",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Marketstack",
+  "description": "A Marketstack source for Rosetta Inlet: reads end-of-day stock prices, dividends and splits of chosen symbols, their ticker details, and the lists of exchanges, currencies and time zones.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
