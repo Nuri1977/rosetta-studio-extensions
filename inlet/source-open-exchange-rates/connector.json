@@ -1,0 +1,217 @@
+{
+  "inlet": 1,
+  "type": "source-open-exchange-rates",
+  "displayName": "Open Exchange Rates",
+  "description": "Reads the latest and daily historical exchange rates, the currency list and the plan usage from the Open Exchange Rates API.",
+  "icon": {
+    "badge": "OX",
+    "color": "#2a6f97"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-open-exchange-rates",
+  "spec": {
+    "type": "object",
+    "title": "Open Exchange Rates",
+    "required": [
+      "app_id"
+    ],
+    "properties": {
+      "app_id": {
+        "type": "string",
+        "title": "App ID",
+        "description": "Your Open Exchange Rates App ID (openexchangerates.org/account/app-ids).",
+        "secret": true,
+        "order": 0
+      },
+      "base": {
+        "type": "string",
+        "title": "Base currency",
+        "description": "Three-letter base currency. Plans below Developer only allow USD.",
+        "default": "USD",
+        "order": 1
+      },
+      "symbols": {
+        "type": "string",
+        "title": "Currencies",
+        "description": "Three-letter codes separated by commas, like EUR,GBP,JPY. Empty reads every currency.",
+        "order": 2
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read daily historical rates from this day on (YYYY-MM-DD), up to yesterday. Empty reads the last 30 days.",
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.app_id ?? '') | trim }}",
+    "base": "{{ (config.base ?? 'USD') | trim | upper }}",
+    "symbols": "{{ (config.symbols ?? '') | replace(' ', '') | upper }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Fill in the App ID (openexchangerates.org/account/app-ids)."
+    },
+    {
+      "when": "{{ not (vars.base | matches('^[A-Z]{3}$')) }}",
+      "message": "The base currency is a three-letter code, like USD."
+    }
+  ],
+  "requester": {
+    "base": "https://openexchangerates.org/api",
+    "auth": {
+      "type": "query",
+      "name": "app_id",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.description }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/usage.json"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Open Exchange Rates refused the App ID ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Open Exchange Rates; the plan is {{ response.data.plan.name }}."
+  },
+  "streams": [
+    {
+      "name": "latest_rates",
+      "primaryKey": "currency",
+      "records": {
+        "hook": "rates"
+      },
+      "request": {
+        "path": "/latest.json",
+        "query": {
+          "base": "{{ vars.base }}",
+          "symbols": "{{ vars.symbols or null }}"
+        }
+      },
+      "columns": {
+        "currency": "string",
+        "rate": "number",
+        "base": "string",
+        "timestamp": "timestamp"
+      }
+    },
+    {
+      "name": "historical_rates",
+      "primaryKey": [
+        "date",
+        "currency"
+      ],
+      "records": {
+        "hook": "rates"
+      },
+      "request": {
+        "path": "/historical/{{ slice.start | date }}.json",
+        "query": {
+          "base": "{{ vars.base }}",
+          "symbols": "{{ vars.symbols or null }}"
+        }
+      },
+      "slices": {
+        "type": "time_windows",
+        "from": "{{ start }}",
+        "to": "{{ now | date }}",
+        "step": "1d"
+      },
+      "incremental": {
+        "cursor": "date",
+        "start": "{{ config.start_date or (now | minus('30d') | date) }}"
+      },
+      "columns": {
+        "date": {
+          "type": "date",
+          "value": "{{ slice.start | date }}"
+        },
+        "currency": "string",
+        "rate": "number",
+        "base": "string",
+        "timestamp": "timestamp"
+      }
+    },
+    {
+      "name": "currencies",
+      "primaryKey": "code",
+      "records": {
+        "hook": "currencies"
+      },
+      "request": {
+        "path": "/currencies.json",
+        "query": {
+          "show_alternative": 1,
+          "show_inactive": 1
+        }
+      },
+      "columns": {
+        "code": "string",
+        "name": "string"
+      }
+    },
+    {
+      "name": "usage",
+      "primaryKey": "app_id",
+      "records": "data",
+      "request": {
+        "path": "/usage.json"
+      },
+      "columns": {
+        "app_id": "string",
+        "status": "string",
+        "plan_name": {
+          "type": "string",
+          "from": "plan.name"
+        },
+        "plan_quota": {
+          "type": "string",
+          "from": "plan.quota"
+        },
+        "update_frequency": {
+          "type": "string",
+          "from": "plan.update_frequency"
+        },
+        "features": {
+          "type": "json",
+          "from": "plan.features"
+        },
+        "requests": {
+          "type": "integer",
+          "from": "usage.requests"
+        },
+        "requests_quota": {
+          "type": "integer",
+          "from": "usage.requests_quota"
+        },
+        "requests_remaining": {
+          "type": "integer",
+          "from": "usage.requests_remaining"
+        },
+        "days_elapsed": {
+          "type": "integer",
+          "from": "usage.days_elapsed"
+        },
+        "days_remaining": {
+          "type": "integer",
+          "from": "usage.days_remaining"
+        },
+        "daily_average": {
+          "type": "integer",
+          "from": "usage.daily_average"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,261 @@
+{
+  "inlet": 1,
+  "type": "source-fooddata-central",
+  "displayName": "FoodData Central",
+  "description": "Reads foods and their nutrients, and branded foods that match a search, from the USDA FoodData Central API.",
+  "icon": {
+    "badge": "FD",
+    "color": "#2E7D32"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-fooddata-central",
+  "spec": {
+    "type": "object",
+    "title": "FoodData Central",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "Your api.data.gov key, which FoodData Central takes (sign up at fdc.nal.usda.gov).",
+        "secret": true,
+        "order": 0
+      },
+      "data_types": {
+        "type": "string",
+        "title": "Data types",
+        "default": "Foundation,SR Legacy",
+        "description": "FoodData Central data types separated by commas: Foundation, SR Legacy, Survey (FNDDS) or Branded. Branded holds several hundred thousand foods.",
+        "order": 1
+      },
+      "search_query": {
+        "type": "string",
+        "title": "Food search",
+        "description": "Words to search foods for, such as cheddar cheese. Empty leaves out the search_foods stream.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "types": "{{ (config.data_types ?? '') | split(',') | compact | join(',') }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Fill in the FoodData Central API key."
+    },
+    {
+      "when": "{{ not vars.types }}",
+      "message": "Fill in at least one data type."
+    }
+  ],
+  "requester": {
+    "base": "https://api.nal.usda.gov/fdc/v1",
+    "auth": {
+      "type": "query",
+      "name": "api_key",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.error.message }}",
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/foods/list",
+      "query": {
+        "dataType": "{{ vars.types }}",
+        "pageSize": 1,
+        "pageNumber": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "FoodData Central refused the API key ({{ error ?? 'check it' }})."
+      },
+      {
+        "status": 400,
+        "message": "FoodData Central refused the settings ({{ error ?? 'check the data types' }})."
+      }
+    ],
+    "success": "Connected to FoodData Central (first food: {{ response[0].description ?? \"none\" }})."
+  },
+  "templates": {
+    "list": {
+      "request": {
+        "path": "/foods/list",
+        "query": {
+          "dataType": "{{ vars.types }}",
+          "pageSize": 200,
+          "pageNumber": "{{ page.number }}",
+          "sortBy": "fdcId",
+          "sortOrder": "asc"
+        }
+      },
+      "paginate": {
+        "type": "page_number",
+        "size": 200
+      }
+    }
+  },
+  "streams": [
+    {
+      "name": "foods",
+      "use": "list",
+      "primaryKey": "fdc_id",
+      "records": "",
+      "columns": {
+        "fdc_id": {
+          "type": "integer",
+          "from": "fdcId"
+        },
+        "description": "string",
+        "data_type": {
+          "type": "string",
+          "from": "dataType"
+        },
+        "publication_date": {
+          "type": "date",
+          "value": "{{ usDate(record.publicationDate) }}"
+        },
+        "ndb_number": {
+          "type": "string",
+          "from": "ndbNumber"
+        },
+        "food_code": {
+          "type": "string",
+          "from": "foodCode"
+        },
+        "brand_owner": {
+          "type": "string",
+          "from": "brandOwner"
+        },
+        "gtin_upc": {
+          "type": "string",
+          "from": "gtinUpc"
+        },
+        "nutrient_count": {
+          "type": "integer",
+          "value": "{{ record.foodNutrients | length }}"
+        }
+      }
+    },
+    {
+      "name": "food_nutrients",
+      "use": "list",
+      "primaryKey": [
+        "fdc_id",
+        "nutrient_number"
+      ],
+      "records": {
+        "path": "",
+        "each": "foodNutrients"
+      },
+      "columns": {
+        "fdc_id": {
+          "type": "integer",
+          "value": "{{ parent.fdcId }}"
+        },
+        "nutrient_number": {
+          "type": "string",
+          "from": "number"
+        },
+        "name": "string",
+        "amount": "number",
+        "unit_name": {
+          "type": "string",
+          "from": "unitName"
+        },
+        "derivation_code": {
+          "type": "string",
+          "from": "derivationCode"
+        },
+        "derivation_description": {
+          "type": "string",
+          "from": "derivationDescription"
+        }
+      }
+    },
+    {
+      "name": "search_foods",
+      "primaryKey": "fdc_id",
+      "enabled": "{{ (config.search_query ?? '') | trim }}",
+      "request": {
+        "path": "/foods/search",
+        "query": {
+          "query": "{{ config.search_query | trim }}",
+          "dataType": "{{ vars.types }}",
+          "pageSize": 200,
+          "pageNumber": "{{ page.number }}"
+        }
+      },
+      "records": "foods",
+      "paginate": {
+        "type": "page_number",
+        "size": 200,
+        "stop": "{{ response.currentPage >= response.totalPages }}"
+      },
+      "columns": {
+        "fdc_id": {
+          "type": "integer",
+          "from": "fdcId"
+        },
+        "description": "string",
+        "data_type": {
+          "type": "string",
+          "from": "dataType"
+        },
+        "gtin_upc": {
+          "type": "string",
+          "from": "gtinUpc"
+        },
+        "brand_owner": {
+          "type": "string",
+          "from": "brandOwner"
+        },
+        "brand_name": {
+          "type": "string",
+          "from": "brandName"
+        },
+        "ingredients": "string",
+        "market_country": {
+          "type": "string",
+          "from": "marketCountry"
+        },
+        "food_category": {
+          "type": "string",
+          "from": "foodCategory"
+        },
+        "serving_size": {
+          "type": "number",
+          "from": "servingSize"
+        },
+        "serving_size_unit": {
+          "type": "string",
+          "from": "servingSizeUnit"
+        },
+        "published_date": {
+          "type": "date",
+          "value": "{{ usDate(record.publishedDate) }}"
+        },
+        "modified_date": {
+          "type": "date",
+          "value": "{{ usDate(record.modifiedDate) }}"
+        },
+        "score": "number",
+        "food_nutrients": {
+          "type": "json",
+          "from": "foodNutrients"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,278 @@
+{
+  "inlet": 1,
+  "type": "source-congress-gov",
+  "displayName": "Congress.gov",
+  "description": "Reads bills, amendments, members, committees and congresses of the US Congress from the Congress.gov API.",
+  "icon": {
+    "badge": "CG",
+    "color": "#1E3A5F"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-congress-gov",
+  "spec": {
+    "type": "object",
+    "title": "Congress.gov",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "Your api.data.gov key, which Congress.gov takes (sign up at api.congress.gov).",
+        "secret": true,
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "Bills, amendments and members updated on or after this day are read. Empty starts 30 days ago.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Fill in the Congress.gov API key."
+    }
+  ],
+  "requester": {
+    "base": "https://api.congress.gov/v3",
+    "auth": {
+      "type": "query",
+      "name": "api_key",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.error.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/congress/current",
+      "query": {
+        "format": "json"
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Congress.gov refused the API key ({{ error ?? 'check it' }})."
+      }
+    ],
+    "success": "Connected to Congress.gov ({{ response.congress.name ?? \"current congress\" }})."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "next_url",
+      "url": "{{ response.pagination.next }}"
+    }
+  },
+  "templates": {
+    "updated": {
+      "incremental": {
+        "cursor": "update_date",
+        "start": "{{ config.start_date or (now | minus('30d') | date) }}"
+      }
+    }
+  },
+  "streams": [
+    {
+      "name": "bills",
+      "use": "updated",
+      "primaryKey": [
+        "congress",
+        "type",
+        "number"
+      ],
+      "request": {
+        "path": "/bill",
+        "query": {
+          "format": "json",
+          "fromDateTime": "{{ concat(start | iso | before('.') | replace('Z', ''), 'Z') }}",
+          "sort": "updateDate asc",
+          "limit": 250
+        }
+      },
+      "records": "bills",
+      "columns": {
+        "congress": "integer",
+        "type": "string",
+        "number": "string",
+        "origin_chamber": {
+          "type": "string",
+          "from": "originChamber"
+        },
+        "origin_chamber_code": {
+          "type": "string",
+          "from": "originChamberCode"
+        },
+        "title": "string",
+        "update_date": {
+          "type": "timestamp",
+          "from": "updateDate"
+        },
+        "update_date_including_text": {
+          "type": "timestamp",
+          "from": "updateDateIncludingText"
+        },
+        "latest_action_date": {
+          "type": "date",
+          "from": "latestAction.actionDate"
+        },
+        "latest_action_text": {
+          "type": "string",
+          "from": "latestAction.text"
+        },
+        "url": "string"
+      }
+    },
+    {
+      "name": "amendments",
+      "use": "updated",
+      "primaryKey": [
+        "congress",
+        "type",
+        "number"
+      ],
+      "request": {
+        "path": "/amendment",
+        "query": {
+          "format": "json",
+          "fromDateTime": "{{ concat(start | iso | before('.') | replace('Z', ''), 'Z') }}",
+          "sort": "updateDate asc",
+          "limit": 250
+        }
+      },
+      "records": "amendments",
+      "columns": {
+        "congress": "integer",
+        "type": "string",
+        "number": "string",
+        "purpose": "string",
+        "description": "string",
+        "update_date": {
+          "type": "timestamp",
+          "from": "updateDate"
+        },
+        "latest_action_date": {
+          "type": "date",
+          "from": "latestAction.actionDate"
+        },
+        "latest_action_text": {
+          "type": "string",
+          "from": "latestAction.text"
+        },
+        "url": "string"
+      }
+    },
+    {
+      "name": "members",
+      "use": "updated",
+      "primaryKey": "bioguide_id",
+      "request": {
+        "path": "/member",
+        "query": {
+          "format": "json",
+          "fromDateTime": "{{ concat(start | iso | before('.') | replace('Z', ''), 'Z') }}",
+          "sort": null,
+          "limit": 250
+        }
+      },
+      "records": "members",
+      "columns": {
+        "bioguide_id": {
+          "type": "string",
+          "from": "bioguideId"
+        },
+        "name": "string",
+        "party_name": {
+          "type": "string",
+          "from": "partyName"
+        },
+        "state": "string",
+        "district": "integer",
+        "terms": {
+          "type": "json",
+          "from": "terms.item"
+        },
+        "image_url": {
+          "type": "string",
+          "from": "depiction.imageUrl"
+        },
+        "update_date": {
+          "type": "timestamp",
+          "from": "updateDate"
+        },
+        "url": "string"
+      }
+    },
+    {
+      "name": "committees",
+      "primaryKey": "system_code",
+      "request": {
+        "path": "/committee",
+        "query": {
+          "format": "json",
+          "limit": 250
+        }
+      },
+      "records": "committees",
+      "columns": {
+        "system_code": {
+          "type": "string",
+          "from": "systemCode"
+        },
+        "name": "string",
+        "chamber": "string",
+        "committee_type_code": {
+          "type": "string",
+          "from": "committeeTypeCode"
+        },
+        "parent_system_code": {
+          "type": "string",
+          "from": "parent.systemCode"
+        },
+        "subcommittees": "json",
+        "update_date": {
+          "type": "timestamp",
+          "from": "updateDate"
+        },
+        "url": "string"
+      }
+    },
+    {
+      "name": "congresses",
+      "primaryKey": "name",
+      "request": {
+        "path": "/congress",
+        "query": {
+          "format": "json",
+          "limit": 250
+        }
+      },
+      "records": "congresses",
+      "columns": {
+        "name": "string",
+        "start_year": {
+          "type": "integer",
+          "from": "startYear"
+        },
+        "end_year": {
+          "type": "integer",
+          "from": "endYear"
+        },
+        "sessions": "json",
+        "url": "string"
+      }
+    }
+  ]
+}

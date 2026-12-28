@@ -1,0 +1,250 @@
+{
+  "inlet": 1,
+  "type": "source-twelve-data",
+  "displayName": "Twelve Data",
+  "description": "Reads price history of chosen symbols (stocks, forex pairs, crypto) and the lists of stocks, forex pairs, cryptocurrencies and exchanges from Twelve Data.",
+  "icon": {
+    "badge": "TD",
+    "color": "#1e3a8a"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-twelve-data",
+  "spec": {
+    "type": "object",
+    "title": "Twelve Data",
+    "required": [
+      "api_key",
+      "symbols"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "Your Twelve Data API key, from the API Keys page of your Twelve Data account.",
+        "secret": true,
+        "order": 0
+      },
+      "symbols": {
+        "type": "string",
+        "title": "Symbols",
+        "default": "AAPL,MSFT",
+        "description": "Symbols to read price history for, separated by commas, such as AAPL, EUR/USD or BTC/USD.",
+        "order": 1
+      },
+      "interval": {
+        "type": "string",
+        "title": "Interval",
+        "default": "1day",
+        "enum": [
+          "1min",
+          "5min",
+          "15min",
+          "30min",
+          "45min",
+          "1h",
+          "2h",
+          "4h",
+          "1day",
+          "1week",
+          "1month"
+        ],
+        "description": "The length of one price bar.",
+        "order": 2
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "The first date to read price history from. Empty starts at 2000-01-01.",
+        "order": 3
+      },
+      "country": {
+        "type": "string",
+        "title": "Country for the stock list",
+        "default": "United States",
+        "description": "Lists only the stocks of this country (as Twelve Data names it). Empty lists every stock, which is a very large list.",
+        "order": 4
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "symbols": "{{ (config.symbols ?? '') | split(',') | compact }}",
+    "interval": "{{ config.interval or '1day' }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Fill in the Twelve Data API key."
+    },
+    {
+      "when": "{{ (vars.symbols | length) == 0 }}",
+      "message": "Name at least one symbol, such as AAPL."
+    }
+  ],
+  "requester": {
+    "base": "https://api.twelvedata.com",
+    "auth": {
+      "type": "header",
+      "name": "authorization",
+      "value": "apikey {{ vars.key }}"
+    },
+    "error": "{{ response.message }}"
+  },
+  "check": {
+    "request": {
+      "path": "/api_usage"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Twelve Data refused the API key ({{ error ?? 'check it' }})."
+      }
+    ],
+    "fail": [
+      {
+        "when": "{{ response.status == 'error' }}",
+        "message": "Twelve Data refused the request: {{ response.message }}"
+      }
+    ],
+    "success": "Connected to Twelve Data ({{ response.plan_category ?? \"your\" }} plan)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "time_series",
+      "primaryKey": [
+        "symbol",
+        "interval",
+        "datetime"
+      ],
+      "records": "{{ tdOk(response).values }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.symbols }}"
+      },
+      "request": {
+        "path": "/time_series",
+        "query": {
+          "symbol": "{{ slice.value }}",
+          "interval": "{{ vars.interval }}",
+          "start_date": "{{ start }}",
+          "order": "asc",
+          "outputsize": 5000
+        }
+      },
+      "incremental": {
+        "cursor": "datetime",
+        "start": "{{ config.start_date or '2000-01-01' }}"
+      },
+      "columns": {
+        "symbol": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "interval": {
+          "type": "string",
+          "value": "{{ vars.interval }}"
+        },
+        "datetime": {
+          "type": "string",
+          "description": "The bar's start in the exchange's own time zone, as Twelve Data gives it (2026-12-24, or 2026-12-24 15:30:00 for intraday bars)"
+        },
+        "open": {
+          "type": "number",
+          "value": "{{ record.open | number }}"
+        },
+        "high": {
+          "type": "number",
+          "value": "{{ record.high | number }}"
+        },
+        "low": {
+          "type": "number",
+          "value": "{{ record.low | number }}"
+        },
+        "close": {
+          "type": "number",
+          "value": "{{ record.close | number }}"
+        },
+        "volume": {
+          "type": "integer",
+          "value": "{{ record.volume | int }}",
+          "description": "Empty for forex pairs"
+        }
+      }
+    },
+    {
+      "name": "stocks",
+      "primaryKey": [
+        "symbol",
+        "mic_code"
+      ],
+      "records": "{{ tdOk(response).data }}",
+      "request": {
+        "path": "/stocks",
+        "query": {
+          "country": "{{ config.country ?? \"United States\" }}"
+        }
+      },
+      "columns": {
+        "symbol": "string",
+        "name": "string",
+        "currency": "string",
+        "exchange": "string",
+        "mic_code": "string",
+        "country": "string",
+        "type": "string",
+        "figi_code": "string"
+      }
+    },
+    {
+      "name": "forex_pairs",
+      "primaryKey": "symbol",
+      "records": "{{ tdOk(response).data }}",
+      "request": {
+        "path": "/forex_pairs"
+      },
+      "columns": {
+        "symbol": "string",
+        "currency_group": "string",
+        "currency_base": "string",
+        "currency_quote": "string"
+      }
+    },
+    {
+      "name": "cryptocurrencies",
+      "primaryKey": "symbol",
+      "records": "{{ tdOk(response).data }}",
+      "request": {
+        "path": "/cryptocurrencies"
+      },
+      "columns": {
+        "symbol": "string",
+        "available_exchanges": "json",
+        "currency_base": "string",
+        "currency_quote": "string"
+      }
+    },
+    {
+      "name": "exchanges",
+      "primaryKey": "code",
+      "records": "{{ tdOk(response).data }}",
+      "request": {
+        "path": "/exchanges"
+      },
+      "columns": {
+        "title": "string",
+        "name": "string",
+        "code": "string",
+        "country": "string",
+        "timezone": "string"
+      }
+    }
+  ]
+}

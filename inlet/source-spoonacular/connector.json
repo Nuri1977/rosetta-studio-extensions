@@ -1,0 +1,241 @@
+{
+  "inlet": 1,
+  "type": "source-spoonacular",
+  "displayName": "Spoonacular",
+  "description": "Reads recipes that match a search from the Spoonacular food API, with their ingredients and nutrients.",
+  "icon": {
+    "badge": "SP",
+    "color": "#4caf50"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-spoonacular",
+  "spec": {
+    "type": "object",
+    "title": "Spoonacular",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "Your API key from the Profile page of your account on spoonacular.com/food-api.",
+        "secret": true,
+        "order": 0
+      },
+      "query": {
+        "type": "string",
+        "title": "Search",
+        "default": "pasta",
+        "description": "Words the recipes must match. Empty matches every recipe (then the cuisine, diet or dish type narrows it).",
+        "order": 1
+      },
+      "cuisine": {
+        "type": "string",
+        "title": "Cuisines",
+        "description": "Only these cuisines, separated by commas, such as italian,mexican.",
+        "order": 2
+      },
+      "diet": {
+        "type": "string",
+        "title": "Diet",
+        "description": "Only recipes for this diet, such as vegetarian, vegan or gluten free.",
+        "order": 3
+      },
+      "dish_type": {
+        "type": "string",
+        "title": "Dish type",
+        "description": "Only this kind of dish, such as main course, dessert or breakfast.",
+        "order": 4
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Fill in the Spoonacular API key."
+    }
+  ],
+  "requester": {
+    "base": "https://api.spoonacular.com",
+    "auth": {
+      "type": "header",
+      "name": "x-api-key",
+      "value": "{{ vars.key }}"
+    },
+    "error": "{{ response.message }}"
+  },
+  "check": {
+    "request": {
+      "path": "/recipes/complexSearch",
+      "query": {
+        "query": "{{ (config.query ?? '') | trim or null }}",
+        "number": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Spoonacular refused the API key ({{ error ?? 'check it' }})."
+      },
+      {
+        "status": 402,
+        "message": "Spoonacular says the daily points of this key are used up ({{ error }})."
+      }
+    ],
+    "success": "Connected to Spoonacular ({{ response.totalResults }} recipes match the search)."
+  },
+  "defaults": {
+    "request": {
+      "path": "/recipes/complexSearch",
+      "query": {
+        "query": "{{ (config.query ?? '') | trim or null }}",
+        "cuisine": "{{ (config.cuisine ?? '') | trim or null }}",
+        "diet": "{{ (config.diet ?? '') | trim or null }}",
+        "type": "{{ (config.dish_type ?? '') | trim or null }}",
+        "sort": "popularity",
+        "sortDirection": "desc",
+        "addRecipeInformation": "true",
+        "fillIngredients": "true",
+        "addRecipeNutrition": "true",
+        "number": 100,
+        "offset": "{{ page.offset }}"
+      }
+    },
+    "paginate": {
+      "type": "offset",
+      "size": 100,
+      "maxPages": 10
+    }
+  },
+  "streams": [
+    {
+      "name": "recipes",
+      "primaryKey": "id",
+      "records": "results",
+      "columns": {
+        "id": "integer",
+        "title": "string",
+        "image": "string",
+        "ready_in_minutes": {
+          "type": "integer",
+          "from": "readyInMinutes"
+        },
+        "servings": "integer",
+        "source_name": {
+          "type": "string",
+          "from": "sourceName"
+        },
+        "source_url": {
+          "type": "string",
+          "from": "sourceUrl"
+        },
+        "spoonacular_url": {
+          "type": "string",
+          "from": "spoonacularSourceUrl"
+        },
+        "health_score": {
+          "type": "number",
+          "from": "healthScore"
+        },
+        "spoonacular_score": {
+          "type": "number",
+          "from": "spoonacularScore"
+        },
+        "price_per_serving": {
+          "type": "number",
+          "from": "pricePerServing",
+          "description": "In US cents"
+        },
+        "aggregate_likes": {
+          "type": "integer",
+          "from": "aggregateLikes"
+        },
+        "vegetarian": "boolean",
+        "vegan": "boolean",
+        "gluten_free": {
+          "type": "boolean",
+          "from": "glutenFree"
+        },
+        "dairy_free": {
+          "type": "boolean",
+          "from": "dairyFree"
+        },
+        "very_healthy": {
+          "type": "boolean",
+          "from": "veryHealthy"
+        },
+        "cheap": "boolean",
+        "very_popular": {
+          "type": "boolean",
+          "from": "veryPopular"
+        },
+        "cuisines": "json",
+        "dish_types": {
+          "type": "json",
+          "from": "dishTypes"
+        },
+        "diets": "json",
+        "summary": "string"
+      }
+    },
+    {
+      "name": "recipe_ingredients",
+      "primaryKey": [
+        "recipe_id",
+        "ingredient_id",
+        "original"
+      ],
+      "records": {
+        "path": "results",
+        "each": "extendedIngredients"
+      },
+      "columns": {
+        "recipe_id": {
+          "type": "integer",
+          "value": "{{ parent.id }}"
+        },
+        "ingredient_id": {
+          "type": "integer",
+          "value": "{{ record.id ?? 0 }}",
+          "description": "0 where Spoonacular did not match the line to an ingredient"
+        },
+        "name": "string",
+        "original": "string",
+        "amount": "number",
+        "unit": "string",
+        "aisle": "string",
+        "consistency": "string"
+      }
+    },
+    {
+      "name": "recipe_nutrients",
+      "primaryKey": [
+        "recipe_id",
+        "name"
+      ],
+      "records": {
+        "path": "results",
+        "each": "nutrition.nutrients"
+      },
+      "columns": {
+        "recipe_id": {
+          "type": "integer",
+          "value": "{{ parent.id }}"
+        },
+        "name": "string",
+        "amount": "number",
+        "unit": "string",
+        "percent_of_daily_needs": {
+          "type": "number",
+          "from": "percentOfDailyNeeds"
+        }
+      }
+    }
+  ]
+}

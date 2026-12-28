@@ -1,0 +1,272 @@
+{
+  "inlet": 1,
+  "type": "source-clinicaltrials",
+  "displayName": "ClinicalTrials.gov",
+  "description": "Reads clinical studies with their status, sponsor, conditions and phases, and their sites and interventions, from the ClinicalTrials.gov API.",
+  "icon": {
+    "badge": "CT",
+    "color": "#205493"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-clinicaltrials",
+  "spec": {
+    "type": "object",
+    "title": "ClinicalTrials.gov",
+    "properties": {
+      "condition": {
+        "type": "string",
+        "title": "Condition",
+        "description": "Read only studies of this condition or disease, like asthma or type 2 diabetes. Empty reads every condition.",
+        "order": 0
+      },
+      "term": {
+        "type": "string",
+        "title": "Other terms",
+        "description": "Words to search the rest of a study for, like a drug, a sponsor or a place. Empty searches nothing more.",
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read studies last updated on or after this day (YYYY-MM-DD). Empty reads the last 30 days.",
+        "order": 2
+      },
+      "page_size": {
+        "type": "integer",
+        "title": "Page size",
+        "description": "Studies a request, up to 1,000.",
+        "default": 200,
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "cond": "{{ (config.condition ?? '') | trim }}",
+    "term": "{{ (config.term ?? '') | trim }}",
+    "size": "{{ min(max(config.page_size ?? 200, 1), 1000) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ config.start_date and not (config.start_date | matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')) }}",
+      "message": "The start date is a day written YYYY-MM-DD."
+    }
+  ],
+  "requester": {
+    "base": "https://clinicaltrials.gov/api/v2",
+    "error": [
+      "{{ response.message }}",
+      "{{ response }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/version"
+    },
+    "success": "Connected to ClinicalTrials.gov; its data is from {{ response.dataTimestamp }}."
+  },
+  "streams": [
+    {
+      "name": "studies",
+      "primaryKey": "nct_id",
+      "records": "studies",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.nextPageToken }}"
+      },
+      "request": {
+        "path": "/studies",
+        "query": {
+          "query.term": "{{ vars.term or null }}",
+          "query.cond": "{{ vars.cond or null }}",
+          "filter.advanced": "{{ 'AREA[LastUpdatePostDate]RANGE[' + (start | date) + ',MAX]' }}",
+          "sort": "LastUpdatePostDate:asc",
+          "pageSize": "{{ vars.size }}",
+          "pageToken": "{{ page.token }}"
+        }
+      },
+      "incremental": {
+        "cursor": "last_update_post_date",
+        "start": "{{ config.start_date or (now | minus('30d') | date) }}"
+      },
+      "columns": {
+        "nct_id": {
+          "type": "string",
+          "from": "protocolSection.identificationModule.nctId"
+        },
+        "brief_title": {
+          "type": "string",
+          "from": "protocolSection.identificationModule.briefTitle"
+        },
+        "official_title": {
+          "type": "string",
+          "from": "protocolSection.identificationModule.officialTitle"
+        },
+        "organization": {
+          "type": "string",
+          "from": "protocolSection.identificationModule.organization.fullName"
+        },
+        "overall_status": {
+          "type": "string",
+          "from": "protocolSection.statusModule.overallStatus"
+        },
+        "start_date": {
+          "type": "string",
+          "from": "protocolSection.statusModule.startDateStruct.date"
+        },
+        "primary_completion_date": {
+          "type": "string",
+          "from": "protocolSection.statusModule.primaryCompletionDateStruct.date"
+        },
+        "completion_date": {
+          "type": "string",
+          "from": "protocolSection.statusModule.completionDateStruct.date"
+        },
+        "study_first_post_date": {
+          "type": "date",
+          "from": "protocolSection.statusModule.studyFirstPostDateStruct.date"
+        },
+        "last_update_post_date": {
+          "type": "date",
+          "from": "protocolSection.statusModule.lastUpdatePostDateStruct.date"
+        },
+        "lead_sponsor": {
+          "type": "string",
+          "from": "protocolSection.sponsorCollaboratorsModule.leadSponsor.name"
+        },
+        "lead_sponsor_class": {
+          "type": "string",
+          "from": "protocolSection.sponsorCollaboratorsModule.leadSponsor.class"
+        },
+        "study_type": {
+          "type": "string",
+          "from": "protocolSection.designModule.studyType"
+        },
+        "phases": {
+          "type": "json",
+          "from": "protocolSection.designModule.phases"
+        },
+        "enrollment": {
+          "type": "integer",
+          "from": "protocolSection.designModule.enrollmentInfo.count"
+        },
+        "conditions": {
+          "type": "json",
+          "from": "protocolSection.conditionsModule.conditions"
+        },
+        "keywords": {
+          "type": "json",
+          "from": "protocolSection.conditionsModule.keywords"
+        },
+        "has_results": {
+          "type": "boolean",
+          "from": "hasResults"
+        }
+      }
+    },
+    {
+      "name": "study_locations",
+      "primaryKey": [
+        "nct_id",
+        "facility",
+        "city",
+        "country"
+      ],
+      "dedupe": true,
+      "records": {
+        "path": "studies",
+        "each": "protocolSection.contactsLocationsModule.locations"
+      },
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.nextPageToken }}"
+      },
+      "request": {
+        "path": "/studies",
+        "query": {
+          "query.term": "{{ vars.term or null }}",
+          "query.cond": "{{ vars.cond or null }}",
+          "filter.advanced": "{{ 'AREA[LastUpdatePostDate]RANGE[' + (start | date) + ',MAX]' }}",
+          "sort": "LastUpdatePostDate:asc",
+          "pageSize": "{{ vars.size }}",
+          "pageToken": "{{ page.token }}"
+        }
+      },
+      "incremental": {
+        "cursor": "last_update_post_date",
+        "start": "{{ config.start_date or (now | minus('30d') | date) }}"
+      },
+      "columns": {
+        "nct_id": {
+          "type": "string",
+          "value": "{{ parent.protocolSection.identificationModule.nctId }}"
+        },
+        "last_update_post_date": {
+          "type": "date",
+          "value": "{{ parent.protocolSection.statusModule.lastUpdatePostDateStruct.date }}"
+        },
+        "facility": "string",
+        "status": "string",
+        "city": "string",
+        "state": "string",
+        "zip": "string",
+        "country": "string",
+        "latitude": {
+          "type": "number",
+          "from": "geoPoint.lat"
+        },
+        "longitude": {
+          "type": "number",
+          "from": "geoPoint.lon"
+        }
+      }
+    },
+    {
+      "name": "study_interventions",
+      "primaryKey": [
+        "nct_id",
+        "type",
+        "name"
+      ],
+      "dedupe": true,
+      "records": {
+        "path": "studies",
+        "each": "protocolSection.armsInterventionsModule.interventions"
+      },
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.nextPageToken }}"
+      },
+      "request": {
+        "path": "/studies",
+        "query": {
+          "query.term": "{{ vars.term or null }}",
+          "query.cond": "{{ vars.cond or null }}",
+          "filter.advanced": "{{ 'AREA[LastUpdatePostDate]RANGE[' + (start | date) + ',MAX]' }}",
+          "sort": "LastUpdatePostDate:asc",
+          "pageSize": "{{ vars.size }}",
+          "pageToken": "{{ page.token }}"
+        }
+      },
+      "incremental": {
+        "cursor": "last_update_post_date",
+        "start": "{{ config.start_date or (now | minus('30d') | date) }}"
+      },
+      "columns": {
+        "nct_id": {
+          "type": "string",
+          "value": "{{ parent.protocolSection.identificationModule.nctId }}"
+        },
+        "last_update_post_date": {
+          "type": "date",
+          "value": "{{ parent.protocolSection.statusModule.lastUpdatePostDateStruct.date }}"
+        },
+        "type": "string",
+        "name": "string",
+        "description": "string",
+        "other_names": {
+          "type": "json",
+          "from": "otherNames"
+        }
+      }
+    }
+  ]
+}

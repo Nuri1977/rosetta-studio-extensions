@@ -1,0 +1,368 @@
+{
+  "inlet": 1,
+  "type": "source-weatherapi",
+  "displayName": "WeatherAPI.com",
+  "description": "Reads current weather, daily forecasts and hourly weather history for chosen locations from WeatherAPI.com.",
+  "icon": {
+    "badge": "WA",
+    "color": "#0B70D0"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-weatherapi",
+  "spec": {
+    "type": "object",
+    "title": "WeatherAPI.com",
+    "required": [
+      "api_key",
+      "locations"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "Your API key from your WeatherAPI.com account page.",
+        "secret": true,
+        "order": 0
+      },
+      "locations": {
+        "type": "string",
+        "title": "Locations",
+        "default": "London",
+        "description": "Places separated by semicolons: a city name, latitude,longitude, a postcode or an airport code (iata:LHR), as WeatherAPI.com takes them in q.",
+        "order": 1
+      },
+      "forecast_days": {
+        "type": "integer",
+        "title": "Forecast days",
+        "default": 3,
+        "minimum": 1,
+        "maximum": 14,
+        "description": "Days of forecast to read (the free plan gives 3).",
+        "order": 2
+      },
+      "start_date": {
+        "type": "string",
+        "title": "History start date",
+        "format": "date",
+        "description": "The first day of hourly history to read. The free plan keeps the last 7 days. Empty starts 7 days ago.",
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "places": "{{ (config.locations ?? '') | split(';') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Fill in the WeatherAPI.com API key."
+    },
+    {
+      "when": "{{ not (vars.places | length) }}",
+      "message": "Fill in at least one location."
+    }
+  ],
+  "requester": {
+    "base": "https://api.weatherapi.com/v1",
+    "auth": {
+      "type": "query",
+      "name": "key",
+      "value": "{{ vars.key }}"
+    },
+    "error": "{{ response.error.message }}"
+  },
+  "check": {
+    "request": {
+      "path": "/current.json",
+      "query": {
+        "q": "{{ vars.places | first }}"
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "WeatherAPI.com refused the API key ({{ error ?? 'check it' }})."
+      },
+      {
+        "status": 400,
+        "message": "WeatherAPI.com could not use the location {{ vars.places | first }} ({{ error ?? 'check it' }})."
+      }
+    ],
+    "success": "Connected to WeatherAPI.com (weather in {{ response.location.name }}, {{ response.location.country }})."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "slices": {
+      "type": "list",
+      "values": "{{ vars.places }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "current",
+      "primaryKey": [
+        "location",
+        "last_updated"
+      ],
+      "request": {
+        "path": "/current.json",
+        "query": {
+          "q": "{{ slice.value }}"
+        }
+      },
+      "records": "",
+      "columns": {
+        "location": {
+          "type": "string",
+          "value": "{{ slice.value }}",
+          "description": "The location as written in the settings"
+        },
+        "location_name": {
+          "type": "string",
+          "from": "location.name"
+        },
+        "region": {
+          "type": "string",
+          "from": "location.region"
+        },
+        "country": {
+          "type": "string",
+          "from": "location.country"
+        },
+        "lat": {
+          "type": "number",
+          "from": "location.lat"
+        },
+        "lon": {
+          "type": "number",
+          "from": "location.lon"
+        },
+        "tz_id": {
+          "type": "string",
+          "from": "location.tz_id"
+        },
+        "last_updated": {
+          "type": "timestamp",
+          "from": "current.last_updated_epoch"
+        },
+        "temp_c": {
+          "type": "number",
+          "from": "current.temp_c"
+        },
+        "feelslike_c": {
+          "type": "number",
+          "from": "current.feelslike_c"
+        },
+        "is_day": {
+          "type": "boolean",
+          "value": "{{ record.current.is_day == 1 }}"
+        },
+        "condition_text": {
+          "type": "string",
+          "from": "current.condition.text"
+        },
+        "condition_code": {
+          "type": "integer",
+          "from": "current.condition.code"
+        },
+        "wind_kph": {
+          "type": "number",
+          "from": "current.wind_kph"
+        },
+        "wind_degree": {
+          "type": "integer",
+          "from": "current.wind_degree"
+        },
+        "wind_dir": {
+          "type": "string",
+          "from": "current.wind_dir"
+        },
+        "gust_kph": {
+          "type": "number",
+          "from": "current.gust_kph"
+        },
+        "pressure_mb": {
+          "type": "number",
+          "from": "current.pressure_mb"
+        },
+        "precip_mm": {
+          "type": "number",
+          "from": "current.precip_mm"
+        },
+        "humidity": {
+          "type": "integer",
+          "from": "current.humidity"
+        },
+        "cloud": {
+          "type": "integer",
+          "from": "current.cloud"
+        },
+        "vis_km": {
+          "type": "number",
+          "from": "current.vis_km"
+        },
+        "uv": {
+          "type": "number",
+          "from": "current.uv"
+        }
+      }
+    },
+    {
+      "name": "forecast_days",
+      "primaryKey": [
+        "location",
+        "date"
+      ],
+      "request": {
+        "path": "/forecast.json",
+        "query": {
+          "q": "{{ slice.value }}",
+          "days": "{{ config.forecast_days ?? 3 }}",
+          "aqi": "no",
+          "alerts": "no"
+        }
+      },
+      "records": "forecast.forecastday",
+      "columns": {
+        "location": {
+          "type": "string",
+          "value": "{{ slice.value }}",
+          "description": "The location as written in the settings"
+        },
+        "date": "date",
+        "maxtemp_c": {
+          "type": "number",
+          "from": "day.maxtemp_c"
+        },
+        "mintemp_c": {
+          "type": "number",
+          "from": "day.mintemp_c"
+        },
+        "avgtemp_c": {
+          "type": "number",
+          "from": "day.avgtemp_c"
+        },
+        "maxwind_kph": {
+          "type": "number",
+          "from": "day.maxwind_kph"
+        },
+        "totalprecip_mm": {
+          "type": "number",
+          "from": "day.totalprecip_mm"
+        },
+        "totalsnow_cm": {
+          "type": "number",
+          "from": "day.totalsnow_cm"
+        },
+        "avgvis_km": {
+          "type": "number",
+          "from": "day.avgvis_km"
+        },
+        "avghumidity": {
+          "type": "number",
+          "from": "day.avghumidity"
+        },
+        "daily_chance_of_rain": {
+          "type": "integer",
+          "from": "day.daily_chance_of_rain"
+        },
+        "daily_chance_of_snow": {
+          "type": "integer",
+          "from": "day.daily_chance_of_snow"
+        },
+        "condition_text": {
+          "type": "string",
+          "from": "day.condition.text"
+        },
+        "uv": {
+          "type": "number",
+          "from": "day.uv"
+        },
+        "sunrise": {
+          "type": "string",
+          "from": "astro.sunrise"
+        },
+        "sunset": {
+          "type": "string",
+          "from": "astro.sunset"
+        },
+        "read_at": {
+          "type": "timestamp",
+          "value": "{{ now }}",
+          "description": "When the forecast was read"
+        }
+      }
+    },
+    {
+      "name": "history_hourly",
+      "primaryKey": [
+        "location",
+        "time"
+      ],
+      "request": {
+        "path": "/history.json",
+        "query": {
+          "q": "{{ slice.value }}",
+          "dt": "{{ start | date }}",
+          "end_dt": "{{ min(start | plus('29d'), now) | date }}"
+        }
+      },
+      "records": {
+        "path": "forecast.forecastday",
+        "each": "hour"
+      },
+      "incremental": {
+        "cursor": "time",
+        "start": "{{ config.start_date or (now | minus('7d') | date) }}",
+        "lookback": "1d"
+      },
+      "columns": {
+        "location": {
+          "type": "string",
+          "value": "{{ slice.value }}",
+          "description": "The location as written in the settings"
+        },
+        "time": {
+          "type": "timestamp",
+          "from": "time_epoch"
+        },
+        "local_time": {
+          "type": "string",
+          "from": "time"
+        },
+        "temp_c": "number",
+        "feelslike_c": "number",
+        "is_day": {
+          "type": "boolean",
+          "value": "{{ record.is_day == 1 }}"
+        },
+        "condition_text": {
+          "type": "string",
+          "from": "condition.text"
+        },
+        "condition_code": {
+          "type": "integer",
+          "from": "condition.code"
+        },
+        "wind_kph": "number",
+        "wind_degree": "integer",
+        "wind_dir": "string",
+        "gust_kph": "number",
+        "pressure_mb": "number",
+        "precip_mm": "number",
+        "snow_cm": "number",
+        "humidity": "integer",
+        "cloud": "integer",
+        "dewpoint_c": "number",
+        "vis_km": "number",
+        "uv": "number",
+        "chance_of_rain": "integer"
+      }
+    }
+  ]
+}

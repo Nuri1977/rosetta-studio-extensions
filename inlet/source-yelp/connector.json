@@ -1,0 +1,246 @@
+{
+  "inlet": 1,
+  "type": "source-yelp",
+  "displayName": "Yelp Places",
+  "description": "Reads the businesses that match a search near a location, their newest review excerpts, and the list of business categories from the Yelp Places API (Yelp Fusion).",
+  "icon": {
+    "badge": "YP",
+    "color": "#d32323"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-yelp",
+  "spec": {
+    "type": "object",
+    "title": "Yelp Places",
+    "required": [
+      "api_key",
+      "location"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "The API key of an app on the Yelp developer site (Manage App).",
+        "secret": true,
+        "order": 0
+      },
+      "location": {
+        "type": "string",
+        "title": "Location",
+        "default": "San Francisco, CA",
+        "description": "Where to search: a city, address or postal code, such as \"Skopje\" or \"10001\".",
+        "order": 1
+      },
+      "term": {
+        "type": "string",
+        "title": "Search term",
+        "description": "Words the businesses must match, such as coffee or plumbers. Empty matches every business.",
+        "order": 2
+      },
+      "categories": {
+        "type": "string",
+        "title": "Categories",
+        "description": "Only these category aliases, separated by commas, such as restaurants,bars (see the categories stream).",
+        "order": 3
+      },
+      "locale": {
+        "type": "string",
+        "title": "Locale",
+        "default": "en_US",
+        "description": "The language and country of the answers, such as en_US or de_DE.",
+        "order": 4
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "locale": "{{ (config.locale ?? '') | trim or 'en_US' }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Fill in the Yelp API key."
+    },
+    {
+      "when": "{{ not ((config.location ?? '') | trim) }}",
+      "message": "Fill in a location to search."
+    }
+  ],
+  "requester": {
+    "base": "https://api.yelp.com/v3",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.error.description }}",
+      "{{ response.error.code }}"
+    ],
+    "retry": {
+      "when": "{{ status == 429 or response.error.code == 'TOO_MANY_REQUESTS_PER_SECOND' }}",
+      "max": 5
+    }
+  },
+  "check": {
+    "request": {
+      "path": "/businesses/search",
+      "query": {
+        "location": "{{ config.location }}",
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Yelp refused the API key ({{ error ?? 'check it' }})."
+      },
+      {
+        "status": 400,
+        "message": "Yelp could not search there: {{ error }}"
+      }
+    ],
+    "success": "Connected to Yelp ({{ response.total }} businesses match)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "businesses",
+      "primaryKey": "id",
+      "records": "businesses",
+      "dedupe": true,
+      "request": {
+        "path": "/businesses/search",
+        "query": {
+          "location": "{{ config.location | trim }}",
+          "term": "{{ (config.term ?? '') | trim or null }}",
+          "categories": "{{ (config.categories ?? '') | replace(' ', '') or null }}",
+          "locale": "{{ vars.locale }}",
+          "sort_by": "best_match",
+          "limit": 48,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 48,
+        "maxPages": 5
+      },
+      "columns": {
+        "id": "string",
+        "alias": "string",
+        "name": "string",
+        "is_closed": "boolean",
+        "url": "string",
+        "image_url": "string",
+        "rating": "number",
+        "review_count": "integer",
+        "price": "string",
+        "phone": "string",
+        "display_phone": "string",
+        "categories": {
+          "type": "json",
+          "value": "{{ (record.categories ?? []) | map('alias') }}"
+        },
+        "transactions": "json",
+        "latitude": {
+          "type": "number",
+          "from": "coordinates.latitude"
+        },
+        "longitude": {
+          "type": "number",
+          "from": "coordinates.longitude"
+        },
+        "address": {
+          "type": "string",
+          "from": "location.address1"
+        },
+        "city": {
+          "type": "string",
+          "from": "location.city"
+        },
+        "zip_code": {
+          "type": "string",
+          "from": "location.zip_code"
+        },
+        "state": {
+          "type": "string",
+          "from": "location.state"
+        },
+        "country": {
+          "type": "string",
+          "from": "location.country"
+        },
+        "distance_m": {
+          "type": "number",
+          "from": "distance"
+        }
+      }
+    },
+    {
+      "name": "reviews",
+      "primaryKey": "id",
+      "records": "reviews",
+      "slices": {
+        "type": "parent",
+        "stream": "businesses"
+      },
+      "request": {
+        "path": "/businesses/{{ slice.parent.id }}/reviews",
+        "query": {
+          "locale": "{{ vars.locale }}",
+          "sort_by": "newest",
+          "limit": 20
+        }
+      },
+      "columns": {
+        "id": "string",
+        "business_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "rating": "integer",
+        "text": {
+          "type": "string",
+          "description": "An excerpt of the review, as Yelp gives it"
+        },
+        "url": "string",
+        "time_created": {
+          "type": "string",
+          "description": "Pacific time, as Yelp gives it (2026-12-01 10:15:00)"
+        },
+        "user_id": {
+          "type": "string",
+          "from": "user.id"
+        },
+        "user_name": {
+          "type": "string",
+          "from": "user.name"
+        }
+      }
+    },
+    {
+      "name": "categories",
+      "primaryKey": "alias",
+      "records": "categories",
+      "request": {
+        "path": "/categories",
+        "query": {
+          "locale": "{{ vars.locale }}"
+        }
+      },
+      "columns": {
+        "alias": "string",
+        "title": "string",
+        "parent_aliases": "json",
+        "country_whitelist": "json",
+        "country_blacklist": "json"
+      }
+    }
+  ]
+}

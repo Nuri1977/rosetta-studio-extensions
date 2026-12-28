@@ -1,0 +1,253 @@
+{
+  "inlet": 1,
+  "type": "source-smithsonian",
+  "displayName": "Smithsonian Open Access",
+  "description": "Reads collection objects that match a search, per-museum object counts and the index terms of the Smithsonian Open Access API.",
+  "icon": {
+    "badge": "SI",
+    "color": "#0067B1"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-smithsonian",
+  "spec": {
+    "type": "object",
+    "title": "Smithsonian Open Access",
+    "required": [
+      "api_key",
+      "search_query"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "Your api.data.gov key, which the Smithsonian Open Access API takes.",
+        "secret": true,
+        "order": 0
+      },
+      "search_query": {
+        "type": "string",
+        "title": "Search",
+        "default": "online_media_type:Images AND unit_code:NMAH",
+        "description": "What to read, in the API's search words (such as quilt, unit_code:NASM or topic:Aviation). The collections hold millions of objects, so keep it narrow.",
+        "order": 1
+      },
+      "category": {
+        "type": "string",
+        "title": "Category",
+        "default": "all",
+        "enum": [
+          "all",
+          "art_design",
+          "history_culture",
+          "science_technology"
+        ],
+        "description": "Search only one of the Smithsonian's three broad categories, or all of them.",
+        "order": 2
+      },
+      "term_categories": {
+        "type": "string",
+        "title": "Term lists",
+        "default": "unit_code,object_type",
+        "description": "Index term lists to read, separated by commas: culture, data_source, date, object_type, online_media_type, place, topic or unit_code. Empty reads none.",
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "q": "{{ (config.search_query ?? '') | trim }}",
+    "terms": "{{ (config.term_categories ?? '') | replace(' ', '') | lower | split(',') | compact }}",
+    "path": "{{ if((config.category ?? 'all') == 'all', '/search', concat('/category/', config.category, '/search')) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Fill in the API key."
+    },
+    {
+      "when": "{{ not vars.q }}",
+      "message": "Fill in a search."
+    }
+  ],
+  "requester": {
+    "base": "https://api.si.edu/openaccess/api/v1.0",
+    "auth": {
+      "type": "query",
+      "name": "api_key",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.error.message }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "{{ vars.path }}",
+      "query": {
+        "q": "{{ vars.q }}",
+        "rows": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "The Smithsonian API refused the key ({{ error ?? 'check it' }})."
+      }
+    ],
+    "success": "Connected to Smithsonian Open Access ({{ response.response.rowCount }} objects match the search)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "objects",
+      "primaryKey": "id",
+      "request": {
+        "path": "{{ vars.path }}",
+        "query": {
+          "q": "{{ vars.q }}",
+          "start": "{{ page.offset }}",
+          "rows": 1000,
+          "sort": "id",
+          "type": "edanmdm",
+          "row_group": "objects"
+        }
+      },
+      "records": "response.rows",
+      "paginate": {
+        "type": "offset",
+        "size": 1000
+      },
+      "columns": {
+        "id": "string",
+        "title": "string",
+        "unit_code": {
+          "type": "string",
+          "from": "unitCode"
+        },
+        "type": "string",
+        "url": "string",
+        "record_id": {
+          "type": "string",
+          "from": "content.descriptiveNonRepeating.record_ID"
+        },
+        "record_link": {
+          "type": "string",
+          "from": "content.descriptiveNonRepeating.record_link"
+        },
+        "guid": {
+          "type": "string",
+          "from": "content.descriptiveNonRepeating.guid"
+        },
+        "data_source": {
+          "type": "string",
+          "from": "content.descriptiveNonRepeating.data_source"
+        },
+        "metadata_usage": {
+          "type": "string",
+          "from": "content.descriptiveNonRepeating.metadata_usage.access"
+        },
+        "media_count": {
+          "type": "integer",
+          "from": "content.descriptiveNonRepeating.online_media.mediaCount"
+        },
+        "media": {
+          "type": "json",
+          "from": "content.descriptiveNonRepeating.online_media.media"
+        },
+        "dates": {
+          "type": "json",
+          "from": "content.indexedStructured.date"
+        },
+        "object_types": {
+          "type": "json",
+          "from": "content.indexedStructured.object_type"
+        },
+        "topics": {
+          "type": "json",
+          "from": "content.indexedStructured.topic"
+        },
+        "places": {
+          "type": "json",
+          "from": "content.indexedStructured.place"
+        },
+        "names": {
+          "type": "json",
+          "from": "content.indexedStructured.name"
+        },
+        "cultures": {
+          "type": "json",
+          "from": "content.indexedStructured.culture"
+        },
+        "freetext": {
+          "type": "json",
+          "from": "content.freetext"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "timestamp"
+        },
+        "last_time_updated": {
+          "type": "timestamp",
+          "from": "lastTimeUpdated"
+        }
+      }
+    },
+    {
+      "name": "unit_stats",
+      "primaryKey": "unit",
+      "request": {
+        "path": "/stats"
+      },
+      "records": "response.units",
+      "columns": {
+        "unit": "string",
+        "total_objects": "integer",
+        "cc0_objects": {
+          "type": "integer",
+          "from": "metadata_usage.CC0"
+        },
+        "cc0_media": {
+          "type": "integer",
+          "from": "online_media.CC0"
+        },
+        "read_at": {
+          "type": "timestamp",
+          "value": "{{ now }}",
+          "description": "When the counts were read"
+        }
+      }
+    },
+    {
+      "name": "terms",
+      "primaryKey": [
+        "category",
+        "term"
+      ],
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.terms }}"
+      },
+      "request": {
+        "path": "/terms/{{ slice.value }}"
+      },
+      "records": "response.terms",
+      "columns": {
+        "category": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "term": {
+          "type": "string",
+          "value": "{{ record }}"
+        }
+      }
+    }
+  ]
+}

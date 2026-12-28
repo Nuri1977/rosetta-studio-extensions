@@ -1,0 +1,398 @@
+{
+  "inlet": 1,
+  "type": "source-football-data",
+  "displayName": "football-data.org",
+  "description": "Reads football (soccer) competitions, teams, matches, standings and top scorers from the football-data.org API.",
+  "icon": {
+    "badge": "FB",
+    "color": "#00A650"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-football-data",
+  "spec": {
+    "type": "object",
+    "title": "football-data.org",
+    "required": [
+      "api_token"
+    ],
+    "properties": {
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "Your API token from football-data.org, sent as X-Auth-Token.",
+        "secret": true,
+        "order": 0
+      },
+      "competitions": {
+        "type": "string",
+        "title": "Competitions",
+        "default": "PL",
+        "description": "Competition codes separated by commas, such as PL (Premier League), CL (Champions League), PD, BL1, SA or FL1 (the code column of the competitions stream). The free plan covers a dozen of them.",
+        "order": 1
+      },
+      "season": {
+        "type": "integer",
+        "title": "Season",
+        "description": "The year a season starts in, such as 2025. Empty reads the current season.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.api_token ?? '') | trim }}",
+    "codes": "{{ (config.competitions ?? '') | replace(' ', '') | upper | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Fill in the football-data.org API token."
+    },
+    {
+      "when": "{{ not (vars.codes | length) }}",
+      "message": "Fill in at least one competition code."
+    }
+  ],
+  "requester": {
+    "base": "https://api.football-data.org/v4",
+    "auth": {
+      "type": "header",
+      "name": "X-Auth-Token",
+      "value": "{{ vars.token }}"
+    },
+    "error": "{{ response.message }}"
+  },
+  "check": {
+    "request": {
+      "path": "/competitions/{{ vars.codes | first }}"
+    },
+    "errors": [
+      {
+        "status": [
+          400,
+          401,
+          403
+        ],
+        "message": "football-data.org refused the token or the competition {{ vars.codes | first }} ({{ error ?? 'check them' }})."
+      },
+      {
+        "status": 404,
+        "message": "football-data.org does not know the competition {{ vars.codes | first }}."
+      }
+    ],
+    "success": "Connected to football-data.org ({{ response.name }}, {{ response.area.name }})."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "templates": {
+    "each": {
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.codes }}"
+      }
+    }
+  },
+  "streams": [
+    {
+      "name": "competitions",
+      "primaryKey": "id",
+      "request": {
+        "path": "/competitions"
+      },
+      "records": "competitions",
+      "columns": {
+        "id": "integer",
+        "code": "string",
+        "name": "string",
+        "type": "string",
+        "plan": "string",
+        "area_name": {
+          "type": "string",
+          "from": "area.name"
+        },
+        "area_code": {
+          "type": "string",
+          "from": "area.code"
+        },
+        "emblem": "string",
+        "current_season_id": {
+          "type": "integer",
+          "from": "currentSeason.id"
+        },
+        "current_season_start": {
+          "type": "date",
+          "from": "currentSeason.startDate"
+        },
+        "current_season_end": {
+          "type": "date",
+          "from": "currentSeason.endDate"
+        },
+        "current_matchday": {
+          "type": "integer",
+          "from": "currentSeason.currentMatchday"
+        },
+        "available_seasons": {
+          "type": "integer",
+          "from": "numberOfAvailableSeasons"
+        },
+        "last_updated": {
+          "type": "timestamp",
+          "from": "lastUpdated"
+        }
+      }
+    },
+    {
+      "name": "teams",
+      "use": "each",
+      "primaryKey": [
+        "competition",
+        "id"
+      ],
+      "request": {
+        "path": "/competitions/{{ slice.value }}/teams",
+        "query": {
+          "season": "{{ config.season or null }}"
+        }
+      },
+      "records": "teams",
+      "columns": {
+        "competition": {
+          "type": "string",
+          "value": "{{ slice.value }}",
+          "description": "The competition code asked for"
+        },
+        "id": "integer",
+        "name": "string",
+        "short_name": {
+          "type": "string",
+          "from": "shortName"
+        },
+        "tla": "string",
+        "crest": "string",
+        "address": "string",
+        "website": "string",
+        "founded": "integer",
+        "club_colors": {
+          "type": "string",
+          "from": "clubColors"
+        },
+        "venue": "string",
+        "coach_name": {
+          "type": "string",
+          "from": "coach.name"
+        },
+        "last_updated": {
+          "type": "timestamp",
+          "from": "lastUpdated"
+        }
+      }
+    },
+    {
+      "name": "matches",
+      "use": "each",
+      "primaryKey": "id",
+      "request": {
+        "path": "/competitions/{{ slice.value }}/matches",
+        "query": {
+          "season": "{{ config.season or null }}"
+        }
+      },
+      "records": "matches",
+      "columns": {
+        "id": "integer",
+        "competition": {
+          "type": "string",
+          "value": "{{ slice.value }}",
+          "description": "The competition code asked for"
+        },
+        "season_id": {
+          "type": "integer",
+          "from": "season.id"
+        },
+        "utc_date": {
+          "type": "timestamp",
+          "from": "utcDate"
+        },
+        "status": "string",
+        "matchday": "integer",
+        "stage": "string",
+        "group": "string",
+        "home_team_id": {
+          "type": "integer",
+          "from": "homeTeam.id"
+        },
+        "home_team": {
+          "type": "string",
+          "from": "homeTeam.name"
+        },
+        "away_team_id": {
+          "type": "integer",
+          "from": "awayTeam.id"
+        },
+        "away_team": {
+          "type": "string",
+          "from": "awayTeam.name"
+        },
+        "winner": {
+          "type": "string",
+          "from": "score.winner"
+        },
+        "duration": {
+          "type": "string",
+          "from": "score.duration"
+        },
+        "full_time_home": {
+          "type": "integer",
+          "from": "score.fullTime.home"
+        },
+        "full_time_away": {
+          "type": "integer",
+          "from": "score.fullTime.away"
+        },
+        "half_time_home": {
+          "type": "integer",
+          "from": "score.halfTime.home"
+        },
+        "half_time_away": {
+          "type": "integer",
+          "from": "score.halfTime.away"
+        },
+        "referees": "json",
+        "last_updated": {
+          "type": "timestamp",
+          "from": "lastUpdated"
+        }
+      }
+    },
+    {
+      "name": "standings",
+      "use": "each",
+      "primaryKey": [
+        "competition",
+        "stage",
+        "type",
+        "group_name",
+        "team_id"
+      ],
+      "request": {
+        "path": "/competitions/{{ slice.value }}/standings",
+        "query": {
+          "season": "{{ config.season or null }}"
+        }
+      },
+      "records": {
+        "path": "standings",
+        "each": "table"
+      },
+      "columns": {
+        "competition": {
+          "type": "string",
+          "value": "{{ slice.value }}",
+          "description": "The competition code asked for"
+        },
+        "season_id": {
+          "type": "integer",
+          "value": "{{ response.season.id }}"
+        },
+        "stage": {
+          "type": "string",
+          "value": "{{ parent.stage }}"
+        },
+        "type": {
+          "type": "string",
+          "value": "{{ parent.type }}"
+        },
+        "group_name": {
+          "type": "string",
+          "value": "{{ parent.group ?? '' }}",
+          "description": "The group, or empty for a league table"
+        },
+        "position": "integer",
+        "team_id": {
+          "type": "integer",
+          "from": "team.id"
+        },
+        "team": {
+          "type": "string",
+          "from": "team.name"
+        },
+        "played_games": {
+          "type": "integer",
+          "from": "playedGames"
+        },
+        "won": "integer",
+        "draw": "integer",
+        "lost": "integer",
+        "points": "integer",
+        "goals_for": {
+          "type": "integer",
+          "from": "goalsFor"
+        },
+        "goals_against": {
+          "type": "integer",
+          "from": "goalsAgainst"
+        },
+        "goal_difference": {
+          "type": "integer",
+          "from": "goalDifference"
+        },
+        "form": "string"
+      }
+    },
+    {
+      "name": "scorers",
+      "use": "each",
+      "primaryKey": [
+        "competition",
+        "player_id"
+      ],
+      "request": {
+        "path": "/competitions/{{ slice.value }}/scorers",
+        "query": {
+          "season": "{{ config.season or null }}",
+          "limit": 100
+        }
+      },
+      "records": "scorers",
+      "columns": {
+        "competition": {
+          "type": "string",
+          "value": "{{ slice.value }}",
+          "description": "The competition code asked for"
+        },
+        "player_id": {
+          "type": "integer",
+          "from": "player.id"
+        },
+        "player": {
+          "type": "string",
+          "from": "player.name"
+        },
+        "nationality": {
+          "type": "string",
+          "from": "player.nationality"
+        },
+        "position": {
+          "type": "string",
+          "from": "player.section"
+        },
+        "team_id": {
+          "type": "integer",
+          "from": "team.id"
+        },
+        "team": {
+          "type": "string",
+          "from": "team.name"
+        },
+        "played_matches": {
+          "type": "integer",
+          "from": "playedMatches"
+        },
+        "goals": "integer",
+        "assists": "integer",
+        "penalties": "integer"
+      }
+    }
+  ]
+}
