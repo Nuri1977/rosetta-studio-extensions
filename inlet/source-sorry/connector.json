@@ -1,0 +1,182 @@
+{
+  "inlet": 1,
+  "type": "source-sorry",
+  "displayName": "Sorry",
+  "description": "Reads the status pages, notices, components and subscribers of a Sorry status page account.",
+  "icon": {
+    "badge": "SY",
+    "color": "#ec4566"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-sorry",
+  "spec": {
+    "type": "object",
+    "title": "Sorry",
+    "required": [
+      "api_token"
+    ],
+    "properties": {
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "A personal API token from Sorry (your profile, API tokens), sent as a Bearer token.",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.api_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Fill in the API token (Sorry, your profile, API tokens)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.sorryapp.com/v1",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.error.message }}",
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/pages",
+      "query": {
+        "per_page": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Sorry refused the API token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Sorry."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "response",
+    "paginate": {
+      "type": "page_number",
+      "size": 100,
+      "startAt": 1
+    },
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "pages",
+      "request": {
+        "path": "/pages",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "subdomain": "string",
+        "cname": "string",
+        "time_zone": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "notices",
+      "slices": {
+        "type": "parent",
+        "stream": "pages"
+      },
+      "request": {
+        "path": "/pages/{{ slice.parent.id }}/notices",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": 100
+        }
+      },
+      "columns": {
+        "page_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "id": "string",
+        "subject": "string",
+        "synopsis": "string",
+        "type": "string",
+        "state": "string",
+        "link": "string",
+        "began_at": "timestamp",
+        "ended_at": "timestamp",
+        "begins_at": "timestamp",
+        "ends_at": "timestamp",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "components",
+      "slices": {
+        "type": "parent",
+        "stream": "pages"
+      },
+      "request": {
+        "path": "/pages/{{ slice.parent.id }}/components",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": 100
+        }
+      },
+      "columns": {
+        "page_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "id": "string",
+        "name": "string",
+        "description": "string",
+        "state": "string",
+        "parent_id": "string",
+        "position": "integer",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "subscribers",
+      "slices": {
+        "type": "parent",
+        "stream": "pages"
+      },
+      "request": {
+        "path": "/pages/{{ slice.parent.id }}/subscribers",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": 100
+        }
+      },
+      "columns": {
+        "page_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "id": "string",
+        "email": "string",
+        "state": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    }
+  ]
+}
