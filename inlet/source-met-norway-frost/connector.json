@@ -1,0 +1,214 @@
+{
+  "inlet": 1,
+  "type": "source-met-norway-frost",
+  "displayName": "MET Norway Frost",
+  "description": "Reads weather observations, weather stations and the list of measured elements from the Norwegian Meteorological Institute's Frost API.",
+  "icon": {
+    "badge": "MET",
+    "color": "#004B6E"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-met-norway-frost",
+  "spec": {
+    "type": "object",
+    "title": "MET Norway Frost",
+    "required": [
+      "client_id",
+      "sources"
+    ],
+    "properties": {
+      "client_id": {
+        "type": "string",
+        "title": "Client ID",
+        "secret": true,
+        "description": "Your Frost client ID. Ask for one at frost.met.no/auth/requestCredentials.html; the client secret is not needed.",
+        "order": 0
+      },
+      "sources": {
+        "type": "string",
+        "title": "Stations",
+        "description": "Station ids, separated by commas, such as SN18700 (Oslo Blindern). The stations stream lists them.",
+        "order": 1
+      },
+      "elements": {
+        "type": "string",
+        "title": "Elements",
+        "default": "air_temperature",
+        "description": "Element ids, separated by commas, such as air_temperature,wind_speed,sum(precipitation_amount PT1H). The elements stream lists them.",
+        "order": 2
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "The first day of observations to read. Empty starts seven days ago.",
+        "order": 3
+      },
+      "country": {
+        "type": "string",
+        "title": "Country of stations",
+        "default": "NO",
+        "description": "The country code for the stations stream, such as NO, SE or DK.",
+        "order": 4
+      }
+    }
+  },
+  "requester": {
+    "base": "https://frost.met.no",
+    "auth": {
+      "type": "basic",
+      "username": "{{ config.client_id }}",
+      "password": ""
+    },
+    "error": [
+      "{{ response.error.reason }}",
+      "{{ response.error.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/elements/v0.jsonld",
+      "query": {
+        "ids": "air_temperature"
+      }
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "Frost refused the client ID: {{ error ?? 'check it' }}."
+      },
+      {
+        "status": 403,
+        "message": "Frost refused the client ID: {{ error ?? 'check it' }}."
+      }
+    ],
+    "success": "Connected to Frost ({{ response.apiVersion }})."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "observations",
+      "primaryKey": [
+        "source_id",
+        "element_id",
+        "reference_time",
+        "time_offset",
+        "time_resolution",
+        "time_series_id"
+      ],
+      "slices": {
+        "type": "list",
+        "values": "{{ config.sources | split(',') }}"
+      },
+      "read": "readObservations",
+      "incremental": {
+        "cursor": "reference_time",
+        "start": "{{ config.start_date or (now | minus('7d') | date) }}",
+        "lookback": "2d"
+      },
+      "columns": {
+        "source_id": "string",
+        "element_id": "string",
+        "reference_time": "timestamp",
+        "value": "number",
+        "unit": "string",
+        "time_offset": "string",
+        "time_resolution": "string",
+        "time_series_id": "integer",
+        "performance_category": "string",
+        "exposure_category": "string",
+        "quality_code": "integer",
+        "level": {
+          "type": "json",
+          "description": "The height or depth of the sensor, when the element has one"
+        }
+      }
+    },
+    {
+      "name": "stations",
+      "primaryKey": "id",
+      "request": {
+        "path": "/sources/v0.jsonld",
+        "query": {
+          "types": "SensorSystem",
+          "country": "{{ config.country or 'NO' }}"
+        }
+      },
+      "records": "data",
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "short_name": {
+          "type": "string",
+          "from": "shortName"
+        },
+        "country": "string",
+        "country_code": {
+          "type": "string",
+          "from": "countryCode"
+        },
+        "masl": "number",
+        "valid_from": {
+          "type": "timestamp",
+          "from": "validFrom"
+        },
+        "valid_to": {
+          "type": "timestamp",
+          "from": "validTo"
+        },
+        "county": "string",
+        "municipality": "string",
+        "station_holders": {
+          "type": "json",
+          "from": "stationHolders"
+        },
+        "wmo_id": {
+          "type": "integer",
+          "from": "wmoId"
+        },
+        "latitude": {
+          "type": "number",
+          "value": "{{ record.geometry.coordinates[1] }}"
+        },
+        "longitude": {
+          "type": "number",
+          "value": "{{ record.geometry.coordinates[0] }}"
+        }
+      }
+    },
+    {
+      "name": "elements",
+      "primaryKey": "id",
+      "request": {
+        "path": "/elements/v0.jsonld",
+        "query": {
+          "lang": "en-US"
+        }
+      },
+      "records": "data",
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "description": "string",
+        "unit": "string",
+        "code_table": {
+          "type": "string",
+          "from": "codeTable"
+        },
+        "status": "string",
+        "category": "string",
+        "legacy_met_no_convention": {
+          "type": "json",
+          "from": "legacyMetNoConvention"
+        },
+        "cf_convention": {
+          "type": "json",
+          "from": "cfConvention"
+        }
+      }
+    }
+  ]
+}
