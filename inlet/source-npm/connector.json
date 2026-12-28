@@ -1,0 +1,180 @@
+{
+  "inlet": 1,
+  "type": "source-npm",
+  "displayName": "npm",
+  "description": "Reads package details, every published version and daily download counts of chosen packages from the public npm registry and download counts API.",
+  "icon": {
+    "badge": "npm",
+    "color": "#CB3837"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-npm",
+  "spec": {
+    "type": "object",
+    "title": "npm",
+    "required": [
+      "packages"
+    ],
+    "properties": {
+      "packages": {
+        "type": "string",
+        "title": "Packages",
+        "default": "react,vue",
+        "description": "Package names separated by commas, such as express or @types/node.",
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "The first day of download counts to read. Empty starts a year ago; the API keeps about 18 months, so an older day is moved up to that.",
+        "order": 1
+      },
+      "registry_url": {
+        "type": "string",
+        "title": "Registry address",
+        "default": "https://registry.npmjs.org",
+        "description": "The npm registry to read package details from. Download counts always come from npm's public API.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "packages": "{{ (config.packages ?? '') | replace(' ', '') | lower | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.packages | length) }}",
+      "message": "Name at least one package, such as express."
+    }
+  ],
+  "requester": {
+    "base": "{{ config.registry_url or 'https://registry.npmjs.org' }}",
+    "error": "{{ response.error }}"
+  },
+  "check": {
+    "request": {
+      "path": "/{{ vars.packages | first | replace('/', '%2F') }}"
+    },
+    "errors": [
+      {
+        "status": 404,
+        "message": "npm has no package {{ vars.packages | first }} ({{ error }})."
+      }
+    ],
+    "success": "Connected to npm ({{ response.name }}, latest {{ response[\"dist-tags\"].latest }})."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "slices": {
+      "type": "list",
+      "values": "{{ vars.packages }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "packages",
+      "primaryKey": "name",
+      "request": {
+        "path": "/{{ slice.value | replace('/', '%2F') }}"
+      },
+      "records": "",
+      "columns": {
+        "name": "string",
+        "description": "string",
+        "latest_version": {
+          "type": "string",
+          "from": "dist-tags.latest"
+        },
+        "license": {
+          "type": "string",
+          "value": "{{ record.license.type ?? record.license }}"
+        },
+        "homepage": "string",
+        "repository_url": {
+          "type": "string",
+          "from": "repository.url"
+        },
+        "keywords": "json",
+        "created": {
+          "type": "timestamp",
+          "from": "time.created"
+        },
+        "modified": {
+          "type": "timestamp",
+          "from": "time.modified"
+        },
+        "maintainers": {
+          "type": "json",
+          "value": "{{ record.maintainers | map('name') }}",
+          "description": "The npm user names of its maintainers"
+        },
+        "version_count": {
+          "type": "integer",
+          "value": "{{ record.versions | length }}"
+        }
+      }
+    },
+    {
+      "name": "versions",
+      "primaryKey": [
+        "package",
+        "version"
+      ],
+      "request": {
+        "path": "/{{ slice.value | replace('/', '%2F') }}"
+      },
+      "records": {
+        "hook": "versions"
+      },
+      "columns": {
+        "package": "string",
+        "version": "string",
+        "published": "timestamp",
+        "deprecated": {
+          "type": "string",
+          "description": "The deprecation message, if the version is deprecated"
+        },
+        "license": "string",
+        "node_engine": {
+          "type": "string",
+          "description": "The Node versions it says it runs on"
+        },
+        "dependencies": "json",
+        "dependency_count": "integer",
+        "unpacked_size": {
+          "type": "integer",
+          "description": "In bytes"
+        },
+        "file_count": "integer",
+        "tarball": "string",
+        "integrity": "string"
+      }
+    },
+    {
+      "name": "downloads_daily",
+      "primaryKey": [
+        "package",
+        "day"
+      ],
+      "request": {
+        "url": "https://api.npmjs.org/downloads/range/{{ max(start | date, now | minus('540d') | date) }}:{{ now | date }}/{{ slice.value }}"
+      },
+      "records": "downloads",
+      "incremental": {
+        "cursor": "day",
+        "start": "{{ config.start_date or (now | minus('365d') | date) }}",
+        "lookback": "3d"
+      },
+      "columns": {
+        "package": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "day": "date",
+        "downloads": "integer"
+      }
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-npm",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: npm",
+  "description": "An npm source for Rosetta Inlet: reads package details, every published version and daily download counts of chosen packages from the public npm registry.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
