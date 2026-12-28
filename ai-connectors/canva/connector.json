@@ -1,0 +1,19 @@
+{
+  "id": "canva",
+  "name": "Canva",
+  "description": "Find, create, edit and comment on designs in Canva. Before a change it asks you in the chat, unless the chat is on Autopilot.",
+  "upstream": {
+    "name": "Canva's official MCP server, hosted by Canva",
+    "repository": "https://www.canva.dev/docs/connect/canva-mcp-server-setup/",
+    "license": "Canva's terms"
+  },
+  "signIn": true,
+  "server": {
+    "url": "https://mcp.canva.com/mcp",
+    "headers": {
+      "Authorization": "Bearer {token}"
+    }
+  },
+  "target": "{single_call}",
+  "settings": []
+}
