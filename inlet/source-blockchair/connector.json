@@ -1,0 +1,195 @@
+{
+  "inlet": 1,
+  "type": "source-blockchair",
+  "displayName": "Blockchair",
+  "description": "Reads network stats and the blocks of chosen blockchains (Bitcoin, Ethereum, Litecoin, Dogecoin and more) from the Blockchair API.",
+  "icon": {
+    "badge": "BC",
+    "color": "#2a6ce8"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-blockchair",
+  "spec": {
+    "type": "object",
+    "title": "Blockchair",
+    "required": [
+      "chains"
+    ],
+    "properties": {
+      "chains": {
+        "type": "string",
+        "title": "Blockchains",
+        "default": "bitcoin",
+        "description": "Blockchair chain names separated by commas, like bitcoin, ethereum, litecoin, dogecoin, bitcoin-cash or dash.",
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "The first day of blocks to read. Empty starts yesterday; Ethereum makes about 7,000 blocks a day, so a long history takes many requests.",
+        "order": 1
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "secret": true,
+        "description": "Optional. A Blockchair API key for more requests a day. Without one, the free limits apply (about 1,440 requests a day).",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "chains": "{{ (config.chains ?? '') | replace(' ', '') | lower | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.chains | length) }}",
+      "message": "Name at least one blockchain, like bitcoin."
+    }
+  ],
+  "requester": {
+    "base": "https://api.blockchair.com",
+    "auth": {
+      "type": "query",
+      "name": "key",
+      "value": "{{ config.api_key | default('') | trim or null }}"
+    },
+    "error": [
+      "{{ response.context.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/{{ vars.chains | first }}/stats"
+    },
+    "errors": [
+      {
+        "status": [
+          400,
+          404
+        ],
+        "message": "Blockchair has no chain {{ vars.chains | first }}: {{ error ?? \"check the name\" }}"
+      },
+      {
+        "status": [
+          402,
+          429,
+          430
+        ],
+        "message": "Blockchair refused more requests: {{ error ?? \"the request limit is reached\" }}"
+      }
+    ],
+    "success": "Connected to Blockchair ({{ vars.chains | first }} at block {{ response.data.best_block_height }})."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "slices": {
+      "type": "list",
+      "values": "{{ vars.chains }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "stats",
+      "primaryKey": "chain",
+      "request": {
+        "path": "/{{ slice.value }}/stats"
+      },
+      "records": "data",
+      "columns": {
+        "chain": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "blocks": "integer",
+        "transactions": "integer",
+        "circulation": "number",
+        "blocks_24h": "integer",
+        "transactions_24h": "integer",
+        "difficulty": "number",
+        "volume_24h": "number",
+        "mempool_transactions": "integer",
+        "mempool_size": "number",
+        "mempool_tps": "number",
+        "mempool_total_fee_usd": "number",
+        "best_block_height": "integer",
+        "best_block_hash": "string",
+        "best_block_time": "timestamp",
+        "blockchain_size": "number",
+        "average_transaction_fee_24h": "number",
+        "average_transaction_fee_usd_24h": "number",
+        "median_transaction_fee_24h": "number",
+        "median_transaction_fee_usd_24h": "number",
+        "hashrate_24h": "string",
+        "market_price_usd": "number",
+        "market_price_usd_change_24h_percentage": "number",
+        "market_cap_usd": "number",
+        "market_dominance_percentage": "number",
+        "suggested_transaction_fee_per_byte_sat": "number"
+      }
+    },
+    {
+      "name": "blocks",
+      "primaryKey": [
+        "chain",
+        "id"
+      ],
+      "request": {
+        "path": "/{{ slice.value }}/blocks",
+        "query": {
+          "q": "time({{ start | iso | before('.') | replace('T', ' ') }}..){{ if(page.token, ',id(' + page.token + '..)', '') }}",
+          "s": "id(asc)",
+          "limit": 100
+        }
+      },
+      "records": "data",
+      "paginate": {
+        "type": "token",
+        "token": "{{ if((response.data | length) == 100, (response.data | last).id + 1, null) }}"
+      },
+      "incremental": {
+        "cursor": "time",
+        "start": "{{ config.start_date or (now | minus_days(1) | date) }}",
+        "lookback": "1h",
+        "sorted": true
+      },
+      "columns": {
+        "chain": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "id": "integer",
+        "hash": "string",
+        "date": "date",
+        "time": "timestamp",
+        "size": "integer",
+        "transaction_count": "integer",
+        "difficulty": "number",
+        "guessed_miner": "string",
+        "miner": "string",
+        "version": "integer",
+        "merkle_root": "string",
+        "nonce": "string",
+        "bits": "integer",
+        "weight": "integer",
+        "input_count": "integer",
+        "output_count": "integer",
+        "input_total": "number",
+        "input_total_usd": "number",
+        "output_total": "number",
+        "output_total_usd": "number",
+        "fee_total": "number",
+        "fee_total_usd": "number",
+        "fee_per_kb": "number",
+        "generation": "number",
+        "generation_usd": "number",
+        "reward": "number",
+        "reward_usd": "number",
+        "gas_used": "number",
+        "gas_limit": "number"
+      }
+    }
+  ]
+}

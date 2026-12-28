@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-blockchair",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Blockchair",
+  "description": "A Blockchair source for Rosetta Inlet: reads network stats and the blocks of chosen blockchains (Bitcoin, Ethereum, Litecoin, Dogecoin and more) from the Blockchair API.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
