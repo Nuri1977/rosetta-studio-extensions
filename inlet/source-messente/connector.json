@@ -1,0 +1,206 @@
+{
+  "inlet": 1,
+  "type": "source-messente",
+  "displayName": "Messente",
+  "description": "Reads the phonebook contacts, groups and group members and the daily sending statistics of a Messente account.",
+  "icon": {
+    "badge": "ME",
+    "color": "#5c2d91"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-messente",
+  "spec": {
+    "type": "object",
+    "title": "Messente",
+    "required": [
+      "username",
+      "password"
+    ],
+    "properties": {
+      "username": {
+        "type": "string",
+        "title": "API username",
+        "description": "The API username from the API Setup page of the Messente dashboard.",
+        "order": 0
+      },
+      "password": {
+        "type": "string",
+        "title": "API password",
+        "description": "The API password shown beside it.",
+        "secret": true,
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "The first day of statistics to read. Empty reads the last 30 days on the first sync.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "user": "{{ (config.username ?? '') | trim }}",
+    "pass": "{{ (config.password ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.user or not vars.pass }}",
+      "message": "Fill in the Messente API username and password."
+    }
+  ],
+  "requester": {
+    "base": "https://api.messente.com/v1",
+    "auth": {
+      "type": "basic",
+      "username": "{{ vars.user }}",
+      "password": "{{ vars.pass }}"
+    },
+    "error": [
+      "{{ response.errors[0].detail }}",
+      "{{ response.errors[0].title }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/phonebook/groups"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Messente refused the API username and password ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Messente."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "groups",
+      "primaryKey": "id",
+      "records": "groups",
+      "request": {
+        "path": "/phonebook/groups"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "contacts_count": {
+          "type": "integer",
+          "from": "contactsCount"
+        },
+        "created_on": {
+          "type": "timestamp",
+          "from": "createdOn"
+        }
+      }
+    },
+    {
+      "name": "contacts",
+      "primaryKey": "phone_number",
+      "records": "contacts",
+      "request": {
+        "path": "/phonebook/contacts"
+      },
+      "columns": {
+        "phone_number": {
+          "type": "string",
+          "from": "phoneNumber"
+        },
+        "email": "string",
+        "first_name": {
+          "type": "string",
+          "from": "firstName"
+        },
+        "last_name": {
+          "type": "string",
+          "from": "lastName"
+        },
+        "company": "string",
+        "title": "string",
+        "custom": "string",
+        "custom2": "string",
+        "custom3": "string",
+        "custom4": "string",
+        "scheduled_deletion_date": {
+          "type": "date",
+          "from": "scheduledDeletionDate"
+        }
+      }
+    },
+    {
+      "name": "group_members",
+      "primaryKey": [
+        "group_id",
+        "phone_number"
+      ],
+      "records": "contacts",
+      "request": {
+        "path": "/phonebook/groups/{{ slice.parent.id }}/contacts"
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "groups"
+      },
+      "columns": {
+        "group_id": {
+          "type": "string",
+          "value": "{{ slice.parent.id }}"
+        },
+        "phone_number": {
+          "type": "string",
+          "from": "phoneNumber"
+        },
+        "first_name": {
+          "type": "string",
+          "from": "firstName"
+        },
+        "last_name": {
+          "type": "string",
+          "from": "lastName"
+        }
+      }
+    },
+    {
+      "name": "daily_statistics",
+      "primaryKey": [
+        "day",
+        "country"
+      ],
+      "records": "reports",
+      "request": {
+        "method": "POST",
+        "path": "/statistics/reports",
+        "json": {
+          "start_date": "{{ slice.start | date }}",
+          "end_date": "{{ slice.start | date }}"
+        }
+      },
+      "slices": {
+        "type": "time_windows",
+        "from": "{{ start | date }}",
+        "to": "{{ now | plus_days(1) | date }}",
+        "step": "1d"
+      },
+      "incremental": {
+        "cursor": "day",
+        "start": "{{ config.start_date or (now | minus_days(30) | date) }}"
+      },
+      "columns": {
+        "day": {
+          "type": "date",
+          "value": "{{ slice.start | date }}"
+        },
+        "country": "string",
+        "sum_of_messages": "integer",
+        "total_price": "number"
+      }
+    }
+  ]
+}
