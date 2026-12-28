@@ -1,0 +1,19 @@
+{
+  "id": "airtable",
+  "name": "Airtable",
+  "description": "Read, create and change records, tables and comments in Airtable bases. Before a change it asks you in the chat, unless the chat is on Autopilot.",
+  "upstream": {
+    "name": "Airtable's official MCP server, hosted by Airtable",
+    "repository": "https://airtable.com",
+    "license": "Airtable's terms"
+  },
+  "signIn": true,
+  "server": {
+    "url": "https://mcp.airtable.com/mcp",
+    "headers": {
+      "Authorization": "Bearer {token}"
+    }
+  },
+  "target": "{single_call}",
+  "settings": []
+}
