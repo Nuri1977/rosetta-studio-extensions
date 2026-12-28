@@ -38,5 +38,5 @@ When there is no answer, or the prompt cannot be shown, nothing is changed. When
 ## Tested
 
 - Unit tests for the definition here, and for the sign-in, the connection, the prompt and refused changes in the [core](../core).
-- In the Rosetta Studio 2.0.0 desktop app on Linux, against HubSpot's real server without an account: the sign-in opens the browser, and a wrong token is refused. Screenshots in [`evidence/`](evidence).
+- In the Rosetta Studio 2.0.0 desktop app on Linux, against HubSpot's real server without an account: the sign-in opens the browser, with a made-up client ID. Outside the app, the core's own check showed that a wrong token is refused. Screenshots in [`evidence/`](evidence).
 - **Not yet tested with a real HubSpot account**: a finished sign-in, and the tools.
