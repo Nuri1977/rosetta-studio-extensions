@@ -1,0 +1,215 @@
+{
+  "inlet": 1,
+  "type": "source-woo-x",
+  "displayName": "WOO X",
+  "description": "Reads WOO X's instruments, tokens and perpetual futures, and the recent trades of chosen symbols, from its public API v1.",
+  "icon": {
+    "badge": "WX",
+    "color": "#1A1A2E"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-woo-x",
+  "spec": {
+    "type": "object",
+    "title": "WOO X",
+    "required": [],
+    "properties": {
+      "symbols": {
+        "type": "string",
+        "title": "Symbols",
+        "default": "SPOT_BTC_USDT,PERP_BTC_USDT",
+        "description": "Symbols, separated by commas, such as SPOT_BTC_USDT or PERP_ETH_USDT, to read recent trades of. Empty leaves trades out.",
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "symbols": "{{ (config.symbols or '') | replace(' ', '') | upper | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.symbols | join(',') | matches('[^A-Z0-9_,]') }}",
+      "message": "Symbols are written like SPOT_BTC_USDT, separated by commas."
+    }
+  ],
+  "requester": {
+    "base": "https://api.woox.io",
+    "error": [
+      "{{ if(response.success == false, coalesce(response.message, 'WOO X refused the request')) }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/v1/public/info"
+    },
+    "success": "Connected to WOO X ({{ response.rows | length }} instruments)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "records": "rows"
+  },
+  "streams": [
+    {
+      "name": "instruments",
+      "primaryKey": "symbol",
+      "request": {
+        "path": "/v1/public/info"
+      },
+      "columns": {
+        "symbol": "string",
+        "quote_min": "number",
+        "quote_max": "number",
+        "quote_tick": "number",
+        "base_min": "number",
+        "base_max": "number",
+        "base_tick": "number",
+        "min_notional": "number",
+        "price_range": "number",
+        "price_scope": "number",
+        "is_stable": "integer",
+        "created_time": {
+          "type": "timestamp",
+          "value": "{{ record.created_time | number }}"
+        },
+        "updated_time": {
+          "type": "timestamp",
+          "value": "{{ record.updated_time | number }}"
+        }
+      }
+    },
+    {
+      "name": "tokens",
+      "primaryKey": [
+        "token",
+        "network"
+      ],
+      "request": {
+        "path": "/v1/public/token"
+      },
+      "columns": {
+        "token": "string",
+        "network": {
+          "type": "string",
+          "value": "{{ record.network or '' }}",
+          "description": "The chain, empty when the token has one"
+        },
+        "fullname": "string",
+        "decimals": "integer",
+        "delisted": "boolean",
+        "balance_token": "string",
+        "can_collateral": "boolean",
+        "can_short": "boolean",
+        "created_time": {
+          "type": "timestamp",
+          "value": "{{ record.created_time | number }}"
+        },
+        "updated_time": {
+          "type": "timestamp",
+          "value": "{{ record.updated_time | number }}"
+        }
+      }
+    },
+    {
+      "name": "futures",
+      "primaryKey": "symbol",
+      "request": {
+        "path": "/v1/public/futures"
+      },
+      "columns": {
+        "symbol": "string",
+        "index_price": "number",
+        "mark_price": "number",
+        "est_funding_rate": "number",
+        "last_funding_rate": "number",
+        "open_interest": "number",
+        "next_funding_time": {
+          "type": "timestamp",
+          "from": "next_funding_time"
+        },
+        "open_24h": {
+          "type": "number",
+          "from": "24h_open"
+        },
+        "close_24h": {
+          "type": "number",
+          "from": "24h_close"
+        },
+        "high_24h": {
+          "type": "number",
+          "from": "24h_high"
+        },
+        "low_24h": {
+          "type": "number",
+          "from": "24h_low"
+        },
+        "volume_24h": {
+          "type": "number",
+          "from": "24h_volume",
+          "description": "In the base currency"
+        },
+        "amount_24h": {
+          "type": "number",
+          "from": "24h_amount",
+          "description": "In the quote currency"
+        }
+      }
+    },
+    {
+      "name": "trades",
+      "primaryKey": [
+        "symbol",
+        "executed_at",
+        "price",
+        "quantity",
+        "side"
+      ],
+      "enabled": "{{ vars.symbols | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.symbols }}"
+      },
+      "request": {
+        "path": "/v1/public/market_trades",
+        "query": {
+          "symbol": "{{ slice.value }}",
+          "limit": 500
+        }
+      },
+      "incremental": {
+        "cursor": "executed_at",
+        "start": "{{ null }}",
+        "filter": true
+      },
+      "columns": {
+        "symbol": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "executed_at": {
+          "type": "timestamp",
+          "value": "{{ record.executed_timestamp | number }}",
+          "description": "When the trade was made"
+        },
+        "price": {
+          "type": "number",
+          "from": "executed_price"
+        },
+        "quantity": {
+          "type": "number",
+          "from": "executed_quantity"
+        },
+        "side": {
+          "type": "string",
+          "from": "side",
+          "description": "BUY or SELL (the taker side)"
+        },
+        "source": {
+          "type": "integer",
+          "from": "source",
+          "description": "0 for WOO X, 1 for its liquidity network"
+        }
+      }
+    }
+  ]
+}
