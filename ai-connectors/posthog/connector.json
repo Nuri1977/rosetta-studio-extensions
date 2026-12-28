@@ -1,0 +1,19 @@
+{
+  "id": "posthog",
+  "name": "PostHog",
+  "description": "Ask about product analytics in PostHog, and manage feature flags, dashboards and more. Before a change it asks you in the chat, unless the chat is on Autopilot.",
+  "upstream": {
+    "name": "PostHog's official MCP server, hosted by PostHog",
+    "repository": "https://posthog.com/docs/model-context-protocol",
+    "license": "PostHog's terms"
+  },
+  "signIn": true,
+  "server": {
+    "url": "https://mcp.posthog.com/mcp",
+    "headers": {
+      "Authorization": "Bearer {token}"
+    }
+  },
+  "target": "{single_call}",
+  "settings": []
+}
