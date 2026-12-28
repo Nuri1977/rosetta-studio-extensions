@@ -2414,6 +2414,20 @@
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
     },
     {
+      "id": "rosetta-studio.inlet-source-bitmex",
+      "name": "inlet-source-bitmex",
+      "displayName": "Inlet source: BitMEX",
+      "description": "A BitMEX source for Rosetta Inlet: reads instruments, funding rate history and daily trade buckets of chosen contracts from the public BitMEX REST API.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-bitmex",
+      "download": "dist/rosetta-studio.inlet-source-bitmex-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
       "id": "rosetta-studio.inlet-source-bitrise",
       "name": "inlet-source-bitrise",
       "displayName": "Inlet source: Bitrise",
@@ -2465,6 +2479,20 @@
       "category": "ingestion",
       "path": "inlet/source-bitwarden",
       "download": "dist/rosetta-studio.inlet-source-bitwarden-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
+      "id": "rosetta-studio.inlet-source-blockchair",
+      "name": "inlet-source-blockchair",
+      "displayName": "Inlet source: Blockchair",
+      "description": "A Blockchair source for Rosetta Inlet: reads network stats and the blocks of chosen blockchains (Bitcoin, Ethereum, Litecoin, Dogecoin and more) from the Blockchair API.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-blockchair",
+      "download": "dist/rosetta-studio.inlet-source-blockchair-0.1.0.zip",
       "studio": ">=2.0.0",
       "author": "Rosetta Studio core team",
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
@@ -3702,6 +3730,20 @@
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
     },
     {
+      "id": "rosetta-studio.inlet-source-defillama",
+      "name": "inlet-source-defillama",
+      "displayName": "Inlet source: DefiLlama",
+      "description": "A DefiLlama source for Rosetta Inlet: reads DeFi protocols with their total value locked, chains, the TVL history of chosen chains, stablecoins and yield pools from the free DefiLlama API.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-defillama",
+      "download": "dist/rosetta-studio.inlet-source-defillama-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
       "id": "rosetta-studio.inlet-source-delighted",
       "name": "inlet-source-delighted",
       "displayName": "Inlet source: Delighted",
@@ -4271,6 +4313,20 @@
       "category": "ingestion",
       "path": "inlet/source-enchant",
       "download": "dist/rosetta-studio.inlet-source-enchant-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
+      "id": "rosetta-studio.inlet-source-energy-charts",
+      "name": "inlet-source-energy-charts",
+      "displayName": "Inlet source: Energy-Charts",
+      "description": "An Energy-Charts source for Rosetta Inlet: reads public net electricity generation by source, day-ahead prices of chosen bidding zones and installed capacity from Fraunhofer ISE's Energy-Charts API.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-energy-charts",
+      "download": "dist/rosetta-studio.inlet-source-energy-charts-0.1.0.zip",
       "studio": ">=2.0.0",
       "author": "Rosetta Studio core team",
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
@@ -5825,6 +5881,20 @@
       "category": "ingestion",
       "path": "inlet/source-hubstaff",
       "download": "dist/rosetta-studio.inlet-source-hubstaff-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
+      "id": "rosetta-studio.inlet-source-huggingface",
+      "name": "inlet-source-huggingface",
+      "displayName": "Inlet source: Hugging Face Hub",
+      "description": "A Hugging Face Hub source for Rosetta Inlet: reads the models, datasets and Spaces of chosen users and organizations, with downloads, likes, tags and dates, from the Hub API.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-huggingface",
+      "download": "dist/rosetta-studio.inlet-source-huggingface-0.1.0.zip",
       "studio": ">=2.0.0",
       "author": "Rosetta Studio core team",
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
@@ -7888,6 +7958,20 @@
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
     },
     {
+      "id": "rosetta-studio.inlet-source-ncbi-eutils",
+      "name": "inlet-source-ncbi-eutils",
+      "displayName": "Inlet source: NCBI E-utilities",
+      "description": "An NCBI E-utilities source for Rosetta Inlet: reads the records of a PubMed (or other Entrez database) search by the day they entered the database, with authors, journal, dates and IDs, plus the database's description and search fields.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-ncbi-eutils",
+      "download": "dist/rosetta-studio.inlet-source-ncbi-eutils-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
       "id": "rosetta-studio.inlet-source-neon",
       "name": "inlet-source-neon",
       "displayName": "Inlet source: Neon",
@@ -8191,6 +8275,20 @@
       "category": "ingestion",
       "path": "inlet/source-odoo",
       "download": "dist/rosetta-studio.inlet-source-odoo-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
+      "id": "rosetta-studio.inlet-source-oecd",
+      "name": "inlet-source-oecd",
+      "displayName": "Inlet source: OECD Data Explorer",
+      "description": "An OECD Data Explorer source for Rosetta Inlet: reads observations of chosen OECD datasets with their dimensions and code labels, and the list of OECD dataflows, from the OECD SDMX API.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-oecd",
+      "download": "dist/rosetta-studio.inlet-source-oecd-0.1.0.zip",
       "studio": ">=2.0.0",
       "author": "Rosetta Studio core team",
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
@@ -8989,6 +9087,20 @@
       "category": "ingestion",
       "path": "inlet/source-polar",
       "download": "dist/rosetta-studio.inlet-source-polar-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
+      "id": "rosetta-studio.inlet-source-poloniex",
+      "name": "inlet-source-poloniex",
+      "displayName": "Inlet source: Poloniex",
+      "description": "A Poloniex source for Rosetta Inlet: reads spot markets, 24-hour tickers and the daily price candles of chosen markets from the public Poloniex API.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-poloniex",
+      "download": "dist/rosetta-studio.inlet-source-poloniex-0.1.0.zip",
       "studio": ">=2.0.0",
       "author": "Rosetta Studio core team",
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
@@ -11794,6 +11906,20 @@
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
     },
     {
+      "id": "rosetta-studio.inlet-source-upbit",
+      "name": "inlet-source-upbit",
+      "displayName": "Inlet source: Upbit",
+      "description": "An Upbit source for Rosetta Inlet: reads the market list, current tickers and the daily candles of chosen markets from the public Upbit Open API.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-upbit",
+      "download": "dist/rosetta-studio.inlet-source-upbit-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
       "id": "rosetta-studio.inlet-source-upcloud",
       "name": "inlet-source-upcloud",
       "displayName": "Inlet source: UpCloud",
@@ -11887,6 +12013,20 @@
       "category": "ingestion",
       "path": "inlet/source-uptrends",
       "download": "dist/rosetta-studio.inlet-source-uptrends-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
+      "id": "rosetta-studio.inlet-source-census",
+      "name": "inlet-source-census",
+      "displayName": "Inlet source: US Census Bureau",
+      "description": "A US Census Bureau source for Rosetta Inlet: reads chosen variables of a Census dataset (like the American Community Survey) for chosen geographies and years, with the variables' labels and the list of datasets, from the Census Data API.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-census",
+      "download": "dist/rosetta-studio.inlet-source-census-0.1.0.zip",
       "studio": ">=2.0.0",
       "author": "Rosetta Studio core team",
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
