@@ -1,0 +1,225 @@
+{
+  "inlet": 1,
+  "type": "source-dpla",
+  "displayName": "DPLA",
+  "description": "Reads items from the Digital Public Library of America (books, photographs, maps, recordings and more from America's libraries, archives and museums) and their subjects, from the DPLA API.",
+  "icon": {
+    "badge": "DP",
+    "color": "#0068a6"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-dpla",
+  "spec": {
+    "type": "object",
+    "title": "DPLA",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "Your DPLA API key, 32 letters and digits; DPLA mails one to you when you ask for it (see Signing in).",
+        "secret": true,
+        "order": 0
+      },
+      "query": {
+        "type": "string",
+        "title": "Search words",
+        "description": "Words to search for, like weasels or \"civil war\". Empty matches everything, so fill in a provider or a type then.",
+        "order": 1
+      },
+      "provider": {
+        "type": "string",
+        "title": "Provider",
+        "description": "Only items from this DPLA hub, by its name, like Smithsonian Institution.",
+        "order": 2
+      },
+      "type": {
+        "type": "string",
+        "title": "Type",
+        "description": "Only items of this type.",
+        "enum": [
+          "image",
+          "text",
+          "sound",
+          "moving image",
+          "physical object",
+          "interactive resource",
+          "dataset",
+          "collection"
+        ],
+        "order": 3
+      }
+    }
+  },
+  "assert": [
+    {
+      "when": "{{ not (config.api_key | default('') | trim | matches('^[A-Za-z0-9]{32}$')) }}",
+      "message": "A DPLA API key is 32 letters and digits."
+    },
+    {
+      "when": "{{ not (config.query or config.provider or config.type) }}",
+      "message": "Fill in search words, a provider or a type: DPLA has more than 40 million items."
+    }
+  ],
+  "requester": {
+    "base": "https://api.dp.la",
+    "auth": {
+      "type": "query",
+      "name": "api_key",
+      "value": "{{ config.api_key | trim }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}",
+      "{{ response }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/v2/items",
+      "query": {
+        "q": "{{ config.query | default('') | trim or null }}",
+        "provider.name": "{{ config.provider | default('') | trim or null }}",
+        "sourceResource.type": "{{ config.type or null }}",
+        "page": 1,
+        "page_size": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "DPLA refused the API key ({{ error ?? \"check it\" }})."
+      }
+    ],
+    "success": "Connected to DPLA; {{ response.count ?? 0 }} items match."
+  },
+  "streams": [
+    {
+      "name": "items",
+      "primaryKey": "id",
+      "records": "docs",
+      "paginate": {
+        "type": "page_number",
+        "size": 500,
+        "stop": "{{ (response.start ?? 0) + (response.limit ?? 0) >= (response.count ?? 0) }}"
+      },
+      "request": {
+        "path": "/v2/items",
+        "query": {
+          "q": "{{ config.query | default('') | trim or null }}",
+          "provider.name": "{{ config.provider | default('') | trim or null }}",
+          "sourceResource.type": "{{ config.type or null }}",
+          "page": "{{ page.number }}",
+          "page_size": 500
+        }
+      },
+      "columns": {
+        "id": "string",
+        "title": {
+          "type": "string",
+          "value": "{{ dplaOne(record.sourceResource.title) }}"
+        },
+        "description": {
+          "type": "string",
+          "value": "{{ dplaOne(record.sourceResource.description) }}"
+        },
+        "display_date": {
+          "type": "string",
+          "value": "{{ dplaOne(record.sourceResource.date).displayDate ?? dplaOne(record.sourceResource.date) }}"
+        },
+        "date_begin": {
+          "type": "string",
+          "value": "{{ dplaOne(record.sourceResource.date).begin }}"
+        },
+        "date_end": {
+          "type": "string",
+          "value": "{{ dplaOne(record.sourceResource.date).end }}"
+        },
+        "type": {
+          "type": "json",
+          "value": "{{ dplaList(record.sourceResource.type) }}"
+        },
+        "format": {
+          "type": "json",
+          "value": "{{ dplaList(record.sourceResource.format) }}"
+        },
+        "creator": {
+          "type": "json",
+          "value": "{{ dplaList(record.sourceResource.creator) }}"
+        },
+        "language": {
+          "type": "json",
+          "value": "{{ dplaList(record.sourceResource.language) | map('name') }}"
+        },
+        "spatial": {
+          "type": "json",
+          "value": "{{ dplaList(record.sourceResource.spatial) | map('name') }}"
+        },
+        "rights": {
+          "type": "string",
+          "value": "{{ dplaOne(record.rights ?? record.sourceResource.rights) }}"
+        },
+        "data_provider": {
+          "type": "string",
+          "value": "{{ dplaOne(record.dataProvider).name ?? dplaOne(record.dataProvider) }}"
+        },
+        "provider": {
+          "type": "string",
+          "from": "provider.name"
+        },
+        "is_shown_at": {
+          "type": "string",
+          "from": "isShownAt"
+        },
+        "object_url": {
+          "type": "string",
+          "from": "object"
+        },
+        "ingest_date": {
+          "type": "timestamp",
+          "from": "ingestDate"
+        }
+      }
+    },
+    {
+      "name": "item_subjects",
+      "primaryKey": [
+        "item_id",
+        "subject"
+      ],
+      "records": {
+        "path": "docs",
+        "each": "sourceResource.subject"
+      },
+      "paginate": {
+        "type": "page_number",
+        "size": 500,
+        "stop": "{{ (response.start ?? 0) + (response.limit ?? 0) >= (response.count ?? 0) }}"
+      },
+      "request": {
+        "path": "/v2/items",
+        "query": {
+          "q": "{{ config.query | default('') | trim or null }}",
+          "provider.name": "{{ config.provider | default('') | trim or null }}",
+          "sourceResource.type": "{{ config.type or null }}",
+          "page": "{{ page.number }}",
+          "page_size": 500
+        }
+      },
+      "columns": {
+        "item_id": {
+          "type": "string",
+          "value": "{{ parent.id }}"
+        },
+        "subject": {
+          "type": "string",
+          "value": "{{ record.name ?? record }}"
+        }
+      }
+    }
+  ]
+}
