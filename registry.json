@@ -2162,6 +2162,34 @@
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
     },
     {
+      "id": "rosetta-studio.inlet-source-banco-central-do-brasil",
+      "name": "inlet-source-banco-central-do-brasil",
+      "displayName": "Inlet source: Banco Central do Brasil",
+      "description": "A Banco Central do Brasil source for Rosetta Inlet: reads SGS time series values, PTAX exchange rate quotes and the list of currencies.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-banco-central-do-brasil",
+      "download": "dist/rosetta-studio.inlet-source-banco-central-do-brasil-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
+      "id": "rosetta-studio.inlet-source-bank-of-canada",
+      "name": "inlet-source-bank-of-canada",
+      "displayName": "Inlet source: Bank of Canada Valet",
+      "description": "A Bank of Canada Valet source for Rosetta Inlet: reads series observations and the lists of series and groups.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-bank-of-canada",
+      "download": "dist/rosetta-studio.inlet-source-bank-of-canada-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
       "id": "rosetta-studio.inlet-source-bannerbear",
       "name": "inlet-source-bannerbear",
       "displayName": "Inlet source: Bannerbear",
@@ -2353,6 +2381,20 @@
       "category": "ingestion",
       "path": "inlet/source-bitbucket",
       "download": "dist/rosetta-studio.inlet-source-bitbucket-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
+      "id": "rosetta-studio.inlet-source-bitget",
+      "name": "inlet-source-bitget",
+      "displayName": "Inlet source: Bitget",
+      "description": "A Bitget source for Rosetta Inlet: reads spot trading pairs, coins, tickers and candles from the public market API.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-bitget",
+      "download": "dist/rosetta-studio.inlet-source-bitget-0.1.0.zip",
       "studio": ">=2.0.0",
       "author": "Rosetta Studio core team",
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
@@ -3562,6 +3604,20 @@
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
     },
     {
+      "id": "rosetta-studio.inlet-source-data-gov-sg",
+      "name": "inlet-source-data-gov-sg",
+      "displayName": "Inlet source: data.gov.sg",
+      "description": "A data.gov.sg source for Rosetta Inlet: reads Singapore's open data catalog and the rows of chosen datasets.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-data-gov-sg",
+      "download": "dist/rosetta-studio.inlet-source-data-gov-sg-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
       "id": "rosetta-studio.inlet-source-datadog",
       "name": "inlet-source-datadog",
       "displayName": "Inlet source: Datadog",
@@ -4402,6 +4458,20 @@
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
     },
     {
+      "id": "rosetta-studio.inlet-source-fdic-bankfind",
+      "name": "inlet-source-fdic-bankfind",
+      "displayName": "Inlet source: FDIC BankFind",
+      "description": "An FDIC BankFind source for Rosetta Inlet: reads insured banks, bank failures and branch offices.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-fdic-bankfind",
+      "download": "dist/rosetta-studio.inlet-source-fdic-bankfind-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
       "id": "rosetta-studio.inlet-source-featurebase",
       "name": "inlet-source-featurebase",
       "displayName": "Inlet source: Featurebase",
@@ -4943,6 +5013,20 @@
       "category": "ingestion",
       "path": "inlet/source-gcore",
       "download": "dist/rosetta-studio.inlet-source-gcore-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
+      "id": "rosetta-studio.inlet-source-gdelt",
+      "name": "inlet-source-gdelt",
+      "displayName": "Inlet source: GDELT DOC API",
+      "description": "A GDELT DOC API source for Rosetta Inlet: reads news articles matching a search, and coverage volume and tone over time.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-gdelt",
+      "download": "dist/rosetta-studio.inlet-source-gdelt-0.1.0.zip",
       "studio": ">=2.0.0",
       "author": "Rosetta Studio core team",
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
@@ -5699,6 +5783,20 @@
       "category": "ingestion",
       "path": "inlet/source-hotjar",
       "download": "dist/rosetta-studio.inlet-source-hotjar-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
+      "id": "rosetta-studio.inlet-source-htx",
+      "name": "inlet-source-htx",
+      "displayName": "Inlet source: HTX (Huobi)",
+      "description": "An HTX (Huobi) source for Rosetta Inlet: reads trading pairs, currencies, tickers and candles from the public market API.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-htx",
+      "download": "dist/rosetta-studio.inlet-source-htx-0.1.0.zip",
       "studio": ">=2.0.0",
       "author": "Rosetta Studio core team",
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
@@ -7748,6 +7846,20 @@
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
     },
     {
+      "id": "rosetta-studio.inlet-source-national-weather-service",
+      "name": "inlet-source-national-weather-service",
+      "displayName": "Inlet source: National Weather Service",
+      "description": "A National Weather Service source for Rosetta Inlet: reads weather alerts, stations and station observations from api.weather.gov.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-national-weather-service",
+      "download": "dist/rosetta-studio.inlet-source-national-weather-service-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
       "id": "rosetta-studio.inlet-source-nautobot",
       "name": "inlet-source-nautobot",
       "displayName": "Inlet source: Nautobot",
@@ -9087,6 +9199,20 @@
       "category": "ingestion",
       "path": "inlet/source-prometheus",
       "download": "dist/rosetta-studio.inlet-source-prometheus-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
+      "id": "rosetta-studio.inlet-source-propublica-nonprofits",
+      "name": "inlet-source-propublica-nonprofits",
+      "displayName": "Inlet source: ProPublica Nonprofit Explorer",
+      "description": "A ProPublica Nonprofit Explorer source for Rosetta Inlet: reads tax-exempt organizations, their details and their Form 990 filings.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-propublica-nonprofits",
+      "download": "dist/rosetta-studio.inlet-source-propublica-nonprofits-0.1.0.zip",
       "studio": ">=2.0.0",
       "author": "Rosetta Studio core team",
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
@@ -10711,6 +10837,20 @@
       "category": "ingestion",
       "path": "inlet/source-statuspage",
       "download": "dist/rosetta-studio.inlet-source-statuspage-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
+      "id": "rosetta-studio.inlet-source-steam",
+      "name": "inlet-source-steam",
+      "displayName": "Inlet source: Steam Web API",
+      "description": "A Steam Web API source for Rosetta Inlet: reads the store's app list, and news, current player counts and achievement rates of chosen apps.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ingestion",
+      "path": "inlet/source-steam",
+      "download": "dist/rosetta-studio.inlet-source-steam-0.1.0.zip",
       "studio": ">=2.0.0",
       "author": "Rosetta Studio core team",
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
