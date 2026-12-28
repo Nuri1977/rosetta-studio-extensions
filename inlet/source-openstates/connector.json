@@ -1,0 +1,292 @@
+{
+  "inlet": 1,
+  "type": "source-openstates",
+  "displayName": "Open States",
+  "description": "Reads US state legislatures (jurisdictions), their legislators and their bills with sponsors from the Open States API v3 by Plural.",
+  "icon": {
+    "badge": "OS",
+    "color": "#2b6e9e"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-openstates",
+  "spec": {
+    "type": "object",
+    "title": "Open States",
+    "required": [
+      "api_key",
+      "jurisdictions"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "Your Open States API key, from your account on the Open States site (see Signing in).",
+        "secret": true,
+        "order": 0
+      },
+      "jurisdictions": {
+        "type": "string",
+        "title": "States",
+        "description": "The states to read, separated by commas, by their two-letter code or name, like ca,ny or North Carolina.",
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Bills updated from",
+        "format": "date",
+        "description": "Read bills updated from this day on (YYYY-MM-DD). Empty reads the last 90 days.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "jurisdictions": "{{ config.jurisdictions | default('') | lower | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (config.api_key | default('') | trim | matches('^[A-Za-z0-9-]{20,}$')) }}",
+      "message": "Paste your Open States API key: letters, digits and dashes."
+    },
+    {
+      "when": "{{ not (vars.jurisdictions | length) }}",
+      "message": "Name at least one state, like ca."
+    },
+    {
+      "when": "{{ config.start_date and not (config.start_date | trim | matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')) }}",
+      "message": "Write the start date as YYYY-MM-DD."
+    }
+  ],
+  "requester": {
+    "base": "https://v3.openstates.org",
+    "auth": {
+      "type": "header",
+      "name": "X-API-KEY",
+      "value": "{{ config.api_key | trim }}"
+    },
+    "error": [
+      "{{ response.detail }}",
+      "{{ response }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/jurisdictions",
+      "query": {
+        "classification": "state",
+        "per_page": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Open States refused the API key ({{ error ?? \"check it\" }})."
+      }
+    ],
+    "success": "Connected to Open States; {{ response.pagination.total_items ?? 0 }} states and territories."
+  },
+  "defaults": {
+    "records": "results"
+  },
+  "streams": [
+    {
+      "name": "jurisdictions",
+      "primaryKey": "id",
+      "paginate": {
+        "type": "page_number",
+        "size": 52,
+        "stop": "{{ (response.pagination.page ?? 1) >= (response.pagination.max_page ?? 1) }}"
+      },
+      "request": {
+        "path": "/jurisdictions",
+        "query": {
+          "classification": "state",
+          "per_page": 52,
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "classification": "string",
+        "latest_bill_update": "timestamp",
+        "latest_people_update": "timestamp",
+        "division_id": "string"
+      }
+    },
+    {
+      "name": "people",
+      "primaryKey": "id",
+      "paginate": {
+        "type": "page_number",
+        "size": 50,
+        "stop": "{{ (response.pagination.page ?? 1) >= (response.pagination.max_page ?? 1) }}"
+      },
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.jurisdictions }}"
+      },
+      "request": {
+        "path": "/people",
+        "query": {
+          "jurisdiction": "{{ slice.value }}",
+          "per_page": 50,
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "party": "string",
+        "given_name": "string",
+        "family_name": "string",
+        "role_title": {
+          "type": "string",
+          "from": "current_role.title"
+        },
+        "chamber": {
+          "type": "string",
+          "from": "current_role.org_classification"
+        },
+        "district": {
+          "type": "string",
+          "from": "current_role.district"
+        },
+        "division_id": {
+          "type": "string",
+          "from": "current_role.division_id"
+        },
+        "jurisdiction_id": {
+          "type": "string",
+          "from": "jurisdiction.id"
+        },
+        "jurisdiction_name": {
+          "type": "string",
+          "from": "jurisdiction.name"
+        },
+        "image": "string",
+        "email": "string",
+        "gender": "string",
+        "birth_date": "string",
+        "death_date": "string",
+        "extras": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp",
+        "openstates_url": "string"
+      }
+    },
+    {
+      "name": "bills",
+      "primaryKey": "id",
+      "paginate": {
+        "type": "page_number",
+        "size": 20,
+        "stop": "{{ (response.pagination.page ?? 1) >= (response.pagination.max_page ?? 1) }}"
+      },
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.jurisdictions }}"
+      },
+      "request": {
+        "path": "/bills",
+        "query": {
+          "jurisdiction": "{{ slice.value }}",
+          "sort": "updated_asc",
+          "updated_since": "{{ start | iso | match('^.{16}') }}",
+          "per_page": 20,
+          "page": "{{ page.number }}"
+        }
+      },
+      "incremental": {
+        "cursor": "updated_at",
+        "start": "{{ config.start_date or (now | minus('90d') | date) }}",
+        "lookback": "1d",
+        "filter": true
+      },
+      "columns": {
+        "id": "string",
+        "session": "string",
+        "identifier": "string",
+        "title": "string",
+        "jurisdiction_id": {
+          "type": "string",
+          "from": "jurisdiction.id"
+        },
+        "jurisdiction_name": {
+          "type": "string",
+          "from": "jurisdiction.name"
+        },
+        "chamber": {
+          "type": "string",
+          "from": "from_organization.classification"
+        },
+        "classification": "json",
+        "subject": "json",
+        "first_action_date": "string",
+        "latest_action_date": "string",
+        "latest_action_description": "string",
+        "latest_passage_date": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp",
+        "openstates_url": "string"
+      }
+    },
+    {
+      "name": "bill_sponsorships",
+      "primaryKey": [
+        "bill_id",
+        "name",
+        "classification"
+      ],
+      "paginate": {
+        "type": "page_number",
+        "size": 20,
+        "stop": "{{ (response.pagination.page ?? 1) >= (response.pagination.max_page ?? 1) }}"
+      },
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.jurisdictions }}"
+      },
+      "request": {
+        "path": "/bills",
+        "query": {
+          "jurisdiction": "{{ slice.value }}",
+          "sort": "updated_asc",
+          "updated_since": "{{ start | iso | match('^.{16}') }}",
+          "per_page": 20,
+          "page": "{{ page.number }}",
+          "include": "sponsorships"
+        }
+      },
+      "incremental": {
+        "cursor": "bill_updated_at",
+        "start": "{{ config.start_date or (now | minus('90d') | date) }}",
+        "lookback": "1d",
+        "filter": true
+      },
+      "records": {
+        "path": "results",
+        "each": "sponsorships"
+      },
+      "columns": {
+        "bill_id": {
+          "type": "string",
+          "value": "{{ parent.id }}"
+        },
+        "bill_updated_at": {
+          "type": "timestamp",
+          "value": "{{ parent.updated_at }}"
+        },
+        "name": "string",
+        "classification": "string",
+        "primary": "boolean",
+        "entity_type": "string",
+        "person_id": {
+          "type": "string",
+          "from": "person.id"
+        }
+      }
+    }
+  ]
+}
