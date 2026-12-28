@@ -1,0 +1,221 @@
+{
+  "inlet": 1,
+  "type": "source-bitstamp",
+  "displayName": "Bitstamp",
+  "description": "Reads trading pairs, currencies, tickers and the daily price candles of chosen pairs from the public Bitstamp API.",
+  "icon": {
+    "badge": "BS",
+    "color": "#16A34A"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-bitstamp",
+  "spec": {
+    "type": "object",
+    "title": "Bitstamp",
+    "required": [],
+    "properties": {
+      "pairs": {
+        "type": "string",
+        "title": "Pairs for candles",
+        "default": "btcusd,ethusd",
+        "description": "Bitstamp market symbols separated by commas, such as btcusd or etheur (the url_symbol column of the trading_pairs stream). Empty reads no candles.",
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "The first day of candles to read. Empty starts a year ago.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "pairs": "{{ (config.pairs ?? '') | replace(' ', '') | replace('/', '') | lower | split(',') | compact }}"
+  },
+  "requester": {
+    "base": "https://www.bitstamp.net/api/v2",
+    "error": [
+      "{{ response.reason }}",
+      "{{ response.message }}",
+      "{{ response.errors | json }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "{{ if(vars.pairs | length, concat('/ohlc/', vars.pairs | first, '/'), '/ticker/') }}",
+      "query": {
+        "step": 86400,
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          400,
+          404
+        ],
+        "message": "Bitstamp does not know the pair {{ vars.pairs | first }} ({{ error ?? 'check it' }})."
+      }
+    ],
+    "success": "Connected to Bitstamp."
+  },
+  "defaults": {
+    "records": "",
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "trading_pairs",
+      "primaryKey": "url_symbol",
+      "request": {
+        "path": "/trading-pairs-info/"
+      },
+      "columns": {
+        "url_symbol": "string",
+        "name": "string",
+        "description": "string",
+        "base_decimals": "integer",
+        "counter_decimals": "integer",
+        "instant_order_counter_decimals": "integer",
+        "minimum_order": "string",
+        "trading": "string",
+        "instant_and_market_orders": "string",
+        "market_type": "string"
+      }
+    },
+    {
+      "name": "currencies",
+      "primaryKey": "currency",
+      "request": {
+        "path": "/currencies/"
+      },
+      "columns": {
+        "currency": "string",
+        "name": "string",
+        "type": "string",
+        "symbol": "string",
+        "decimals": "integer",
+        "available_supply": {
+          "type": "number",
+          "value": "{{ record.available_supply | number }}"
+        },
+        "deposit": "string",
+        "withdrawal": "string",
+        "networks": "json"
+      }
+    },
+    {
+      "name": "tickers",
+      "primaryKey": "pair",
+      "request": {
+        "path": "/ticker/"
+      },
+      "columns": {
+        "pair": "string",
+        "market_type": "string",
+        "timestamp": {
+          "type": "timestamp",
+          "value": "{{ record.timestamp | int }}"
+        },
+        "last": {
+          "type": "number",
+          "value": "{{ record.last | number }}"
+        },
+        "bid": {
+          "type": "number",
+          "value": "{{ record.bid | number }}"
+        },
+        "ask": {
+          "type": "number",
+          "value": "{{ record.ask | number }}"
+        },
+        "open": {
+          "type": "number",
+          "value": "{{ record.open | number }}"
+        },
+        "high": {
+          "type": "number",
+          "value": "{{ record.high | number }}"
+        },
+        "low": {
+          "type": "number",
+          "value": "{{ record.low | number }}"
+        },
+        "vwap": {
+          "type": "number",
+          "value": "{{ record.vwap | number }}"
+        },
+        "volume": {
+          "type": "number",
+          "value": "{{ record.volume | number }}"
+        },
+        "open_24": {
+          "type": "number",
+          "value": "{{ record.open_24 | number }}"
+        },
+        "percent_change_24": {
+          "type": "number",
+          "value": "{{ record.percent_change_24 | number }}"
+        },
+        "side": "string"
+      }
+    },
+    {
+      "name": "ohlc_daily",
+      "primaryKey": [
+        "pair",
+        "time"
+      ],
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.pairs }}"
+      },
+      "request": {
+        "path": "/ohlc/{{ slice.value }}/",
+        "query": {
+          "step": 86400,
+          "limit": 1000,
+          "start": "{{ start | unix }}"
+        }
+      },
+      "records": "data.ohlc",
+      "incremental": {
+        "cursor": "time",
+        "start": "{{ config.start_date or (now | minus('365d') | date) }}",
+        "lookback": "1d"
+      },
+      "columns": {
+        "pair": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "time": {
+          "type": "timestamp",
+          "value": "{{ record.timestamp | int }}"
+        },
+        "open": {
+          "type": "number",
+          "value": "{{ record.open | number }}"
+        },
+        "high": {
+          "type": "number",
+          "value": "{{ record.high | number }}"
+        },
+        "low": {
+          "type": "number",
+          "value": "{{ record.low | number }}"
+        },
+        "close": {
+          "type": "number",
+          "value": "{{ record.close | number }}"
+        },
+        "volume": {
+          "type": "number",
+          "value": "{{ record.volume | number }}"
+        }
+      }
+    }
+  ]
+}
