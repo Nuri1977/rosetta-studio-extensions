@@ -1,0 +1,140 @@
+{
+  "inlet": 1,
+  "type": "source-status-io",
+  "displayName": "Status.io",
+  "description": "Reads the components, incidents and maintenances of a Status.io status page.",
+  "icon": {
+    "badge": "SI",
+    "color": "#3f9ad8"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-status-io",
+  "spec": {
+    "type": "object",
+    "title": "Status.io",
+    "required": [
+      "api_id",
+      "api_key",
+      "statuspage_id"
+    ],
+    "properties": {
+      "api_id": {
+        "type": "string",
+        "title": "API ID",
+        "description": "The API ID from Status.io (status page, API), sent in the x-api-id header.",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "The API key shown next to the API ID, sent in the x-api-key header.",
+        "secret": true,
+        "order": 1
+      },
+      "statuspage_id": {
+        "type": "string",
+        "title": "Status page ID",
+        "description": "The ID of the status page, shown on the same API page.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "id": "{{ (config.api_id ?? '') | trim }}",
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "page": "{{ (config.statuspage_id ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.id or not vars.key or not vars.page }}",
+      "message": "Fill in the API ID, the API key and the status page ID (Status.io, API)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.status.io/v2",
+    "headers": {
+      "x-api-id": "{{ vars.id }}"
+    },
+    "auth": {
+      "type": "header",
+      "name": "x-api-key",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.status.message }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/component/list/{{ vars.page }}"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Status.io refused the API ID and key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to the Status.io status page {{ vars.page }}."
+  },
+  "defaults": {
+    "primaryKey": "_id",
+    "records": {
+      "hook": "allLists"
+    },
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "components",
+      "request": {
+        "path": "/component/list/{{ vars.page }}"
+      },
+      "columns": {
+        "_id": "string",
+        "name": "string",
+        "containers": "json"
+      }
+    },
+    {
+      "name": "incidents",
+      "request": {
+        "path": "/incident/list/{{ vars.page }}"
+      },
+      "columns": {
+        "_id": "string",
+        "name": "string",
+        "list": "string",
+        "components": "json",
+        "containers": "json",
+        "messages": "json",
+        "current_status": "integer",
+        "current_state": "integer",
+        "datetime_open": "timestamp",
+        "datetime_closed": "timestamp"
+      }
+    },
+    {
+      "name": "maintenances",
+      "request": {
+        "path": "/maintenance/list/{{ vars.page }}"
+      },
+      "columns": {
+        "_id": "string",
+        "name": "string",
+        "list": "string",
+        "components": "json",
+        "containers": "json",
+        "messages": "json",
+        "datetime_planned_start": "timestamp",
+        "datetime_planned_end": "timestamp",
+        "datetime_open": "timestamp",
+        "datetime_closed": "timestamp"
+      }
+    }
+  ]
+}
