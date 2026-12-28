@@ -1,0 +1,283 @@
+{
+  "inlet": 1,
+  "type": "source-libraries-io",
+  "displayName": "Libraries.io",
+  "description": "Reads open source packages from many package managers (npm, PyPI, Maven, RubyGems and more): their details, versions and dependencies, and the results of a search, from the Libraries.io API.",
+  "icon": {
+    "badge": "Li",
+    "color": "#4b6584"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-libraries-io",
+  "spec": {
+    "type": "object",
+    "title": "Libraries.io",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "Your Libraries.io API key, 32 letters and digits, from your Libraries.io account settings.",
+        "secret": true,
+        "order": 0
+      },
+      "packages": {
+        "type": "string",
+        "title": "Packages",
+        "description": "Packages to read, as platform/name separated by commas, like npm/react, pypi/requests, npm/@babel/core.",
+        "order": 1
+      },
+      "search": {
+        "type": "string",
+        "title": "Search words",
+        "description": "Also read the packages that match these words, like dataframe. Empty leaves the search stream out.",
+        "order": 2
+      },
+      "platforms": {
+        "type": "string",
+        "title": "Search platforms",
+        "description": "Only search these package managers, separated by commas, like NPM,Pypi.",
+        "order": 3
+      },
+      "max_results": {
+        "type": "integer",
+        "title": "Most search results",
+        "description": "Stop the search once this many packages are read, best match first; it reads 100 a page, so it can read up to 99 more.",
+        "default": 500,
+        "order": 4
+      }
+    }
+  },
+  "vars": {
+    "packages": "{{ config.packages | default('') | replace(' ', '') | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (config.api_key | default('') | trim | matches('^[A-Za-z0-9]{32}$')) }}",
+      "message": "A Libraries.io API key is 32 letters and digits."
+    },
+    {
+      "when": "{{ not (vars.packages | length) and not config.search }}",
+      "message": "Fill in packages to read, a search, or both."
+    },
+    {
+      "when": "{{ (vars.packages | length) and not (vars.packages | join(',') | matches('^[A-Za-z0-9.]+/[^,]+(,[A-Za-z0-9.]+/[^,]+)*$')) }}",
+      "message": "Write each package as platform/name, like npm/react."
+    }
+  ],
+  "requester": {
+    "base": "https://libraries.io/api",
+    "auth": {
+      "type": "query",
+      "name": "api_key",
+      "value": "{{ config.api_key | trim }}"
+    },
+    "error": [
+      "{{ response.error }}",
+      "{{ response.message }}",
+      "{{ response }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/search",
+      "query": {
+        "q": "{{ config.search or (vars.packages | first | after('/')) }}",
+        "per_page": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Libraries.io refused the API key ({{ error ?? \"check it\" }})."
+      }
+    ],
+    "success": "Connected to Libraries.io."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "projects",
+      "primaryKey": [
+        "platform",
+        "name"
+      ],
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.packages }}"
+      },
+      "request": {
+        "path": "/{{ slice.value | before('/') | lower }}/{{ slice.value | after('/') | urlencode }}"
+      },
+      "records": "",
+      "enabled": "{{ vars.packages | length }}",
+      "columns": {
+        "name": "string",
+        "platform": "string",
+        "description": "string",
+        "homepage": "string",
+        "repository_url": "string",
+        "language": "string",
+        "licenses": "string",
+        "normalized_licenses": "json",
+        "latest_release_number": "string",
+        "latest_release_published_at": "timestamp",
+        "latest_stable_release_number": "string",
+        "latest_stable_release_published_at": "timestamp",
+        "stars": "integer",
+        "forks": "integer",
+        "rank": "integer",
+        "dependents_count": "integer",
+        "dependent_repos_count": "integer",
+        "contributions_count": "integer",
+        "status": "string",
+        "keywords": "json",
+        "package_manager_url": "string"
+      }
+    },
+    {
+      "name": "project_versions",
+      "primaryKey": [
+        "platform",
+        "name",
+        "number"
+      ],
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.packages }}"
+      },
+      "request": {
+        "path": "/{{ slice.value | before('/') | lower }}/{{ slice.value | after('/') | urlencode }}"
+      },
+      "records": {
+        "path": "",
+        "each": "versions"
+      },
+      "enabled": "{{ vars.packages | length }}",
+      "columns": {
+        "platform": {
+          "type": "string",
+          "value": "{{ parent.platform }}"
+        },
+        "name": {
+          "type": "string",
+          "value": "{{ parent.name }}"
+        },
+        "number": "string",
+        "published_at": "timestamp",
+        "spdx_expression": "string",
+        "original_license": "string",
+        "researched_at": "timestamp"
+      }
+    },
+    {
+      "name": "dependencies",
+      "primaryKey": [
+        "platform",
+        "name",
+        "dependency_platform",
+        "dependency_name",
+        "kind"
+      ],
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.packages }}"
+      },
+      "request": {
+        "path": "/{{ slice.value | before('/') | lower }}/{{ slice.value | after('/') | urlencode }}/latest/dependencies"
+      },
+      "records": {
+        "path": "",
+        "each": "dependencies"
+      },
+      "enabled": "{{ vars.packages | length }}",
+      "columns": {
+        "platform": {
+          "type": "string",
+          "value": "{{ parent.platform }}"
+        },
+        "name": {
+          "type": "string",
+          "value": "{{ parent.name }}"
+        },
+        "version": {
+          "type": "string",
+          "value": "{{ parent.dependencies_for_version }}"
+        },
+        "dependency_platform": {
+          "type": "string",
+          "value": "{{ record.platform ?? '' }}"
+        },
+        "dependency_name": {
+          "type": "string",
+          "value": "{{ record.project_name ?? record.name }}"
+        },
+        "kind": {
+          "type": "string",
+          "value": "{{ record.kind ?? '' }}"
+        },
+        "requirements": "string",
+        "latest_stable": "string",
+        "latest": "string",
+        "deprecated": "boolean",
+        "outdated": "boolean",
+        "filepath": "string",
+        "normalized_licenses": "json"
+      }
+    },
+    {
+      "name": "search_results",
+      "primaryKey": [
+        "platform",
+        "name"
+      ],
+      "enabled": "{{ config.search != null and config.search != '' }}",
+      "request": {
+        "path": "/search",
+        "query": {
+          "q": "{{ config.search | trim }}",
+          "platforms": "{{ config.platforms | default('') | replace(' ', '') or null }}",
+          "page": "{{ page.number }}",
+          "per_page": 100
+        }
+      },
+      "records": "",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "stop": "{{ page.number * 100 >= (config.max_results ?? 500) }}"
+      },
+      "columns": {
+        "name": "string",
+        "platform": "string",
+        "description": "string",
+        "homepage": "string",
+        "repository_url": "string",
+        "language": "string",
+        "licenses": "string",
+        "normalized_licenses": "json",
+        "latest_release_number": "string",
+        "latest_release_published_at": "timestamp",
+        "latest_stable_release_number": "string",
+        "latest_stable_release_published_at": "timestamp",
+        "stars": "integer",
+        "forks": "integer",
+        "rank": "integer",
+        "dependents_count": "integer",
+        "dependent_repos_count": "integer",
+        "contributions_count": "integer",
+        "status": "string",
+        "keywords": "json",
+        "package_manager_url": "string"
+      }
+    }
+  ]
+}

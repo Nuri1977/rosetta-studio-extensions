@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-ecb",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: ECB Data Portal",
+  "description": "An ECB Data Portal source for Rosetta Inlet: reads statistical series of the European Central Bank and their observations.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

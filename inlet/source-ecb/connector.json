@@ -1,0 +1,134 @@
+{
+  "inlet": 1,
+  "type": "source-ecb",
+  "displayName": "ECB Data Portal",
+  "description": "Reads statistical series of the European Central Bank (exchange rates, interest rates, inflation, money and more) and their observations from the ECB Data Portal SDMX web service.",
+  "icon": {
+    "badge": "ECB",
+    "color": "#003299"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-ecb",
+  "spec": {
+    "type": "object",
+    "title": "ECB Data Portal",
+    "required": [
+      "series"
+    ],
+    "properties": {
+      "series": {
+        "type": "string",
+        "title": "Series",
+        "default": "EXR/D.USD+GBP+CHF.EUR.SP00.A",
+        "description": "Series to read, as dataflow/key separated by commas, like EXR/D.USD.EUR.SP00.A (daily US dollar rate) or ICP/M.U2.N.000000.4.ANR (euro area inflation). A key can join values with + or leave a part empty to take every value.",
+        "order": 0
+      },
+      "start_period": {
+        "type": "string",
+        "title": "From period",
+        "description": "Read observations from this period on, like 2020, 2024-01 or 2024-01-15. Empty reads the whole history.",
+        "default": "2020-01-01",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "series": "{{ config.series | default('') | replace(' ', '') | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.series | length) }}",
+      "message": "Name at least one series, like EXR/D.USD.EUR.SP00.A."
+    },
+    {
+      "when": "{{ not (vars.series | join(',') | matches('^[A-Za-z0-9_]+/[A-Za-z0-9_.+]+(,[A-Za-z0-9_]+/[A-Za-z0-9_.+]+)*$')) }}",
+      "message": "Write each series as dataflow/key, like EXR/D.USD.EUR.SP00.A."
+    },
+    {
+      "when": "{{ config.start_period and not (config.start_period | trim | matches('^[0-9]{4}(-([0-9]{2}|Q[1-4]|S[12]|W[0-9]{2}))?(-[0-9]{2})?$')) }}",
+      "message": "Write the period as YYYY, YYYY-MM, YYYY-MM-DD or YYYY-Q1."
+    }
+  ],
+  "requester": {
+    "base": "https://data-api.ecb.europa.eu/service",
+    "error": "{{ response.text }}"
+  },
+  "check": {
+    "request": {
+      "path": "/data/{{ vars.series | first | before('/') }}/{{ vars.series | first | after('/') }}",
+      "query": {
+        "format": "jsondata",
+        "lastNObservations": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          400,
+          404
+        ],
+        "message": "The ECB has no data for {{ vars.series | first }} ({{ error ?? \"check the series\" }})."
+      }
+    ],
+    "success": "Connected to the ECB Data Portal."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "slices": {
+      "type": "list",
+      "values": "{{ vars.series }}"
+    },
+    "request": {
+      "path": "/data/{{ slice.value | before('/') }}/{{ slice.value | after('/') }}",
+      "query": {
+        "format": "jsondata",
+        "startPeriod": "{{ config.start_period | default('') | trim or null }}"
+      }
+    }
+  },
+  "streams": [
+    {
+      "name": "observations",
+      "primaryKey": [
+        "series_key",
+        "period"
+      ],
+      "records": {
+        "hook": "ecbObservations"
+      },
+      "columns": {
+        "series_key": "string",
+        "dataflow": "string",
+        "period": "string",
+        "period_start": "date",
+        "value": "number",
+        "obs_status": "string",
+        "obs_conf": "string"
+      }
+    },
+    {
+      "name": "series",
+      "primaryKey": "series_key",
+      "records": {
+        "hook": "ecbSeries"
+      },
+      "columns": {
+        "series_key": "string",
+        "dataflow": "string",
+        "dimensions": "json",
+        "title": "string",
+        "title_complement": "string",
+        "unit": "string",
+        "unit_mult": "string",
+        "decimals": "integer",
+        "collection": "string",
+        "source_agency": "string",
+        "attributes": "json",
+        "observations": "integer",
+        "first_period": "string",
+        "last_period": "string"
+      }
+    }
+  ]
+}

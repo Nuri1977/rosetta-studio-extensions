@@ -1,0 +1,226 @@
+{
+  "inlet": 1,
+  "type": "source-gate-io",
+  "displayName": "Gate",
+  "description": "Reads spot trading pairs with their rules, 24-hour tickers and the daily price candles of chosen pairs from the public Gate (Gate.io) API v4.",
+  "icon": {
+    "badge": "GT",
+    "color": "#2354e6"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-gate-io",
+  "spec": {
+    "type": "object",
+    "title": "Gate",
+    "required": [
+      "pairs"
+    ],
+    "properties": {
+      "pairs": {
+        "type": "string",
+        "title": "Pairs",
+        "default": "BTC_USDT,ETH_USDT",
+        "description": "Gate spot pairs separated by commas, like BTC_USDT or GT_USDT. They pick the pairs, tickers and candles to read.",
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "The first day of candles to read. Empty starts on Jan 1 2024.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "pairs": "{{ (config.pairs ?? '') | replace(' ', '') | replace('/', '_') | replace('-', '_') | upper | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.pairs | length) }}",
+      "message": "Name at least one pair, like BTC_USDT."
+    }
+  ],
+  "requester": {
+    "base": "https://api.gateio.ws/api/v4",
+    "error": [
+      "{{ response.message }}",
+      "{{ response.label }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/spot/tickers",
+      "query": {
+        "currency_pair": "{{ vars.pairs | first }}"
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          400,
+          404
+        ],
+        "message": "Gate refused the pair: {{ error }}"
+      }
+    ],
+    "success": "Connected to Gate ({{ (response | first).currency_pair }} at {{ (response | first).last }})."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "slices": {
+      "type": "list",
+      "values": "{{ vars.pairs }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "currency_pairs",
+      "primaryKey": "id",
+      "request": {
+        "path": "/spot/currency_pairs/{{ slice.value }}"
+      },
+      "records": "",
+      "columns": {
+        "id": "string",
+        "base": "string",
+        "base_name": "string",
+        "quote": "string",
+        "quote_name": "string",
+        "trade_status": "string",
+        "amount_precision": "integer",
+        "precision": "integer",
+        "sell_start": "timestamp",
+        "buy_start": "timestamp",
+        "type": "string",
+        "fee_percent": {
+          "type": "number",
+          "value": "{{ record.fee | number }}"
+        },
+        "min_base_amount": {
+          "type": "number",
+          "value": "{{ record.min_base_amount | number }}"
+        },
+        "min_quote_amount": {
+          "type": "number",
+          "value": "{{ record.min_quote_amount | number }}"
+        },
+        "max_base_amount": {
+          "type": "number",
+          "value": "{{ record.max_base_amount | number }}"
+        },
+        "max_quote_amount": {
+          "type": "number",
+          "value": "{{ record.max_quote_amount | number }}"
+        }
+      }
+    },
+    {
+      "name": "tickers",
+      "primaryKey": "currency_pair",
+      "request": {
+        "path": "/spot/tickers",
+        "query": {
+          "currency_pair": "{{ slice.value }}"
+        }
+      },
+      "records": "",
+      "columns": {
+        "currency_pair": "string",
+        "last": {
+          "type": "number",
+          "value": "{{ record.last | number }}"
+        },
+        "lowest_ask": {
+          "type": "number",
+          "value": "{{ record.lowest_ask | number }}"
+        },
+        "highest_bid": {
+          "type": "number",
+          "value": "{{ record.highest_bid | number }}"
+        },
+        "change_percentage": {
+          "type": "number",
+          "value": "{{ record.change_percentage | number }}"
+        },
+        "base_volume": {
+          "type": "number",
+          "value": "{{ record.base_volume | number }}"
+        },
+        "quote_volume": {
+          "type": "number",
+          "value": "{{ record.quote_volume | number }}"
+        },
+        "high_24h": {
+          "type": "number",
+          "value": "{{ record.high_24h | number }}"
+        },
+        "low_24h": {
+          "type": "number",
+          "value": "{{ record.low_24h | number }}"
+        }
+      }
+    },
+    {
+      "name": "candles_daily",
+      "primaryKey": [
+        "currency_pair",
+        "open_time"
+      ],
+      "request": {
+        "path": "/spot/candlesticks",
+        "query": {
+          "currency_pair": "{{ slice.value }}",
+          "interval": "1d",
+          "from": "{{ page.token ?? (start | unix) }}",
+          "to": "{{ min(now | unix, (page.token ?? (start | unix)) + 999 * 86400) }}"
+        }
+      },
+      "records": {
+        "hook": "gateCandles"
+      },
+      "paginate": {
+        "type": "token",
+        "token": "{{ if((response | length) == 1000 and ((response | last | first) | number) + 86400 < (now | unix), ((response | last | first) | number) + 86400, null) }}"
+      },
+      "incremental": {
+        "cursor": "open_time",
+        "start": "{{ config.start_date or '2024-01-01' }}",
+        "lookback": "1d"
+      },
+      "columns": {
+        "currency_pair": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "open_time": "timestamp",
+        "open": {
+          "type": "number",
+          "value": "{{ record.open | number }}"
+        },
+        "high": {
+          "type": "number",
+          "value": "{{ record.high | number }}"
+        },
+        "low": {
+          "type": "number",
+          "value": "{{ record.low | number }}"
+        },
+        "close": {
+          "type": "number",
+          "value": "{{ record.close | number }}"
+        },
+        "base_volume": {
+          "type": "number",
+          "value": "{{ record.base_volume | number }}"
+        },
+        "quote_volume": {
+          "type": "number",
+          "value": "{{ record.quote_volume | number }}"
+        },
+        "closed": "boolean"
+      }
+    }
+  ]
+}

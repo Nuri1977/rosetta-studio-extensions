@@ -1,0 +1,240 @@
+{
+  "inlet": 1,
+  "type": "source-elexon",
+  "displayName": "Elexon Insights (BMRS)",
+  "description": "Reads Great Britain electricity data, half hour by half hour: generation by fuel type, system buy and sell prices with the net imbalance, and demand outturn, from the Elexon Insights Solution (BMRS) API.",
+  "icon": {
+    "badge": "EX",
+    "color": "#00a19a"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-elexon",
+  "spec": {
+    "type": "object",
+    "title": "Elexon Insights (BMRS)",
+    "required": [],
+    "properties": {
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "Read from this settlement day on (YYYY-MM-DD). Empty reads the last 30 days.",
+        "order": 0
+      },
+      "lookback_days": {
+        "type": "integer",
+        "title": "Days read again",
+        "description": "Each sync reads this many days before the last saved half hour again, as figures are revised.",
+        "default": 2,
+        "order": 1
+      }
+    }
+  },
+  "assert": [
+    {
+      "when": "{{ config.start_date and not (config.start_date | trim | matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')) }}",
+      "message": "Write the start date as YYYY-MM-DD."
+    }
+  ],
+  "requester": {
+    "base": "https://data.elexon.co.uk/bmrs/api/v1",
+    "error": [
+      "{{ response.error }}",
+      "{{ response.title }}",
+      "{{ response.detail }}",
+      "{{ response }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/demand/outturn",
+      "query": {
+        "settlementDateFrom": "{{ now | minus('2d') | date }}",
+        "settlementDateTo": "{{ now | minus('2d') | date }}",
+        "format": "json"
+      }
+    },
+    "success": "Connected to Elexon Insights; {{ response.data | length }} half hours of demand two days ago."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "records": "data",
+    "incremental": {
+      "cursor": "start_time",
+      "start": "{{ config.start_date or (now | minus('30d') | date) }}",
+      "lookback": "{{ config.lookback_days ?? 2 }}d"
+    },
+    "slices": {
+      "type": "time_windows",
+      "from": "{{ start | date }}",
+      "to": "{{ now | plus('1d') | date }}",
+      "step": "7d"
+    }
+  },
+  "streams": [
+    {
+      "name": "generation_by_fuel",
+      "primaryKey": [
+        "start_time",
+        "fuel_type"
+      ],
+      "request": {
+        "path": "/datasets/FUELHH",
+        "query": {
+          "settlementDateFrom": "{{ slice.start | date }}",
+          "settlementDateTo": "{{ slice.end | minus('1d') | date }}",
+          "format": "json"
+        }
+      },
+      "columns": {
+        "settlement_date": {
+          "type": "date",
+          "from": "settlementDate"
+        },
+        "settlement_period": {
+          "type": "integer",
+          "from": "settlementPeriod"
+        },
+        "start_time": {
+          "type": "timestamp",
+          "from": "startTime"
+        },
+        "fuel_type": {
+          "type": "string",
+          "from": "fuelType"
+        },
+        "generation_mw": {
+          "type": "number",
+          "from": "generation"
+        },
+        "publish_time": {
+          "type": "timestamp",
+          "from": "publishTime"
+        }
+      }
+    },
+    {
+      "name": "system_prices",
+      "primaryKey": [
+        "settlement_date",
+        "settlement_period"
+      ],
+      "slices": {
+        "type": "time_windows",
+        "from": "{{ start | date }}",
+        "to": "{{ now | plus('1d') | date }}",
+        "step": "1d"
+      },
+      "request": {
+        "path": "/balancing/settlement/system-prices/{{ slice.start | date }}",
+        "query": {
+          "format": "json"
+        }
+      },
+      "columns": {
+        "settlement_date": {
+          "type": "date",
+          "from": "settlementDate"
+        },
+        "settlement_period": {
+          "type": "integer",
+          "from": "settlementPeriod"
+        },
+        "start_time": {
+          "type": "timestamp",
+          "from": "startTime"
+        },
+        "system_sell_price": {
+          "type": "number",
+          "from": "systemSellPrice"
+        },
+        "system_buy_price": {
+          "type": "number",
+          "from": "systemBuyPrice"
+        },
+        "net_imbalance_volume": {
+          "type": "number",
+          "from": "netImbalanceVolume"
+        },
+        "price_derivation_code": {
+          "type": "string",
+          "from": "priceDerivationCode"
+        },
+        "reserve_scarcity_price": {
+          "type": "number",
+          "from": "reserveScarcityPrice"
+        },
+        "bsad_defaulted": {
+          "type": "boolean",
+          "from": "bsadDefaulted"
+        },
+        "sell_price_adjustment": {
+          "type": "number",
+          "from": "sellPriceAdjustment"
+        },
+        "buy_price_adjustment": {
+          "type": "number",
+          "from": "buyPriceAdjustment"
+        },
+        "replacement_price": {
+          "type": "number",
+          "from": "replacementPrice"
+        },
+        "total_accepted_offer_volume": {
+          "type": "number",
+          "from": "totalAcceptedOfferVolume"
+        },
+        "total_accepted_bid_volume": {
+          "type": "number",
+          "from": "totalAcceptedBidVolume"
+        },
+        "created_date_time": {
+          "type": "timestamp",
+          "from": "createdDateTime"
+        }
+      }
+    },
+    {
+      "name": "demand_outturn",
+      "primaryKey": [
+        "settlement_date",
+        "settlement_period"
+      ],
+      "request": {
+        "path": "/demand/outturn",
+        "query": {
+          "settlementDateFrom": "{{ slice.start | date }}",
+          "settlementDateTo": "{{ slice.end | minus('1d') | date }}",
+          "format": "json"
+        }
+      },
+      "columns": {
+        "settlement_date": {
+          "type": "date",
+          "from": "settlementDate"
+        },
+        "settlement_period": {
+          "type": "integer",
+          "from": "settlementPeriod"
+        },
+        "start_time": {
+          "type": "timestamp",
+          "from": "startTime"
+        },
+        "initial_demand_outturn_mw": {
+          "type": "number",
+          "from": "initialDemandOutturn"
+        },
+        "initial_transmission_demand_outturn_mw": {
+          "type": "number",
+          "from": "initialTransmissionSystemDemandOutturn"
+        },
+        "publish_time": {
+          "type": "timestamp",
+          "from": "publishTime"
+        }
+      }
+    }
+  ]
+}

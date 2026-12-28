@@ -1,0 +1,299 @@
+{
+  "inlet": 1,
+  "type": "source-companies-house",
+  "displayName": "Companies House",
+  "description": "Reads UK company profiles, their officers and filing history for chosen company numbers, and newly incorporated companies, from the Companies House public data API.",
+  "icon": {
+    "badge": "CH",
+    "color": "#0b0c0c"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-companies-house",
+  "spec": {
+    "type": "object",
+    "title": "Companies House",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "A REST API key from a live application on the Companies House developer hub (see Signing in).",
+        "secret": true,
+        "order": 0
+      },
+      "company_numbers": {
+        "type": "string",
+        "title": "Company numbers",
+        "description": "Companies to read, by their 8-character number, separated by commas, like 00445790,SC123456.",
+        "order": 1
+      },
+      "incorporated_from": {
+        "type": "string",
+        "title": "New companies from",
+        "format": "date",
+        "description": "Also read every company incorporated from this day on (YYYY-MM-DD), one day a request. Empty leaves the new companies stream out.",
+        "order": 2
+      },
+      "sic_codes": {
+        "type": "string",
+        "title": "New companies: SIC codes",
+        "description": "Only new companies with one of these SIC codes, separated by commas, like 62012,62020.",
+        "order": 3
+      },
+      "location": {
+        "type": "string",
+        "title": "New companies: location",
+        "description": "Only new companies whose registered office address has this word, like Manchester.",
+        "order": 4
+      }
+    }
+  },
+  "vars": {
+    "numbers": "{{ config.company_numbers | default('') | replace(' ', '') | upper | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (config.api_key | default('') | trim | matches('^[A-Za-z0-9-]{20,}$')) }}",
+      "message": "Paste your Companies House REST API key: letters, digits and dashes."
+    },
+    {
+      "when": "{{ not (vars.numbers | length) and not config.incorporated_from }}",
+      "message": "Fill in company numbers, a day for new companies, or both."
+    },
+    {
+      "when": "{{ (vars.numbers | length) and not (vars.numbers | join(',') | matches('^[A-Z0-9]{8}(,[A-Z0-9]{8})*$')) }}",
+      "message": "Write each company number as its 8 characters, like 00445790 or SC123456."
+    },
+    {
+      "when": "{{ config.incorporated_from and not (config.incorporated_from | trim | matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')) }}",
+      "message": "Write the day for new companies as YYYY-MM-DD."
+    }
+  ],
+  "requester": {
+    "base": "https://api.company-information.service.gov.uk",
+    "auth": {
+      "type": "basic",
+      "username": "{{ config.api_key | trim }}",
+      "password": ""
+    },
+    "error": [
+      "{{ (response.errors | first).error }}",
+      "{{ response.error }}",
+      "{{ response }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "{{ if(vars.numbers | length, concat('/company/', vars.numbers | first), '/advanced-search/companies') }}",
+      "query": {
+        "size": "{{ if(vars.numbers | length, null, 1) }}",
+        "incorporated_from": "{{ if(vars.numbers | length, null, config.incorporated_from | trim) }}"
+      }
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "Companies House refused the API key ({{ error ?? \"check it\" }})."
+      },
+      {
+        "status": 404,
+        "message": "{{ if(vars.numbers | length, concat('Companies House has no company ', vars.numbers | first, '.'), 'Companies House found no company incorporated from that day.') }}"
+      }
+    ],
+    "success": "Connected to Companies House."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "companies",
+      "primaryKey": "company_number",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.numbers }}"
+      },
+      "request": {
+        "path": "/company/{{ slice.value }}"
+      },
+      "records": "",
+      "enabled": "{{ vars.numbers | length }}",
+      "columns": {
+        "company_number": "string",
+        "company_name": "string",
+        "company_status": "string",
+        "company_status_detail": "string",
+        "type": "string",
+        "subtype": "string",
+        "jurisdiction": "string",
+        "date_of_creation": "date",
+        "date_of_cessation": "date",
+        "address_line_1": {
+          "type": "string",
+          "from": "registered_office_address.address_line_1"
+        },
+        "locality": {
+          "type": "string",
+          "from": "registered_office_address.locality"
+        },
+        "postal_code": {
+          "type": "string",
+          "from": "registered_office_address.postal_code"
+        },
+        "country": {
+          "type": "string",
+          "from": "registered_office_address.country"
+        },
+        "registered_office_address": "json",
+        "sic_codes": "json",
+        "has_charges": "boolean",
+        "has_insolvency_history": "boolean",
+        "accounts_next_due": {
+          "type": "date",
+          "from": "accounts.next_due"
+        },
+        "accounts_last_made_up_to": {
+          "type": "date",
+          "from": "accounts.last_accounts.made_up_to"
+        },
+        "confirmation_statement_next_due": {
+          "type": "date",
+          "from": "confirmation_statement.next_due"
+        },
+        "etag": "string"
+      }
+    },
+    {
+      "name": "officers",
+      "primaryKey": [
+        "company_number",
+        "officer_id",
+        "officer_role",
+        "appointed_on"
+      ],
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.numbers }}"
+      },
+      "enabled": "{{ vars.numbers | length }}",
+      "paginate": {
+        "type": "offset",
+        "size": 100,
+        "stop": "{{ (response.start_index ?? 0) + (response.items | length) >= (response.total_results ?? response.total_count ?? 0) }}"
+      },
+      "request": {
+        "path": "/company/{{ slice.value }}/officers",
+        "query": {
+          "items_per_page": 100,
+          "start_index": "{{ page.offset }}"
+        }
+      },
+      "records": "items",
+      "columns": {
+        "company_number": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "officer_id": {
+          "type": "string",
+          "value": "{{ record.links.officer.appointments | match('/officers/([^/]+)/', 1) ?? record.name }}"
+        },
+        "name": "string",
+        "officer_role": "string",
+        "appointed_on": {
+          "type": "date",
+          "value": "{{ record.appointed_on ?? '1900-01-01' }}"
+        },
+        "resigned_on": "date",
+        "nationality": "string",
+        "occupation": "string",
+        "country_of_residence": "string"
+      }
+    },
+    {
+      "name": "filing_history",
+      "primaryKey": [
+        "company_number",
+        "transaction_id"
+      ],
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.numbers }}"
+      },
+      "enabled": "{{ vars.numbers | length }}",
+      "paginate": {
+        "type": "offset",
+        "size": 100,
+        "stop": "{{ (response.start_index ?? 0) + (response.items | length) >= (response.total_results ?? response.total_count ?? 0) }}"
+      },
+      "request": {
+        "path": "/company/{{ slice.value }}/filing-history",
+        "query": {
+          "items_per_page": 100,
+          "start_index": "{{ page.offset }}"
+        }
+      },
+      "records": "items",
+      "columns": {
+        "company_number": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "transaction_id": "string",
+        "category": "string",
+        "subcategory": "string",
+        "type": "string",
+        "date": "date",
+        "action_date": "date",
+        "description": "string",
+        "description_values": "json",
+        "barcode": "string",
+        "pages": "integer",
+        "paper_filed": "boolean",
+        "document_url": {
+          "type": "string",
+          "from": "links.document_metadata"
+        }
+      }
+    },
+    {
+      "name": "new_companies",
+      "primaryKey": "company_number",
+      "enabled": "{{ config.incorporated_from != null and config.incorporated_from != '' }}",
+      "slices": {
+        "type": "time_windows",
+        "from": "{{ start }}",
+        "to": "{{ now }}",
+        "step": "1d"
+      },
+      "incremental": {
+        "cursor": "date_of_creation",
+        "start": "{{ config.incorporated_from | trim }}",
+        "lookback": "2d"
+      },
+      "read": "readNewCompanies",
+      "columns": {
+        "company_number": "string",
+        "company_name": "string",
+        "company_status": "string",
+        "company_type": "string",
+        "company_subtype": "string",
+        "date_of_creation": "date",
+        "date_of_cessation": "date",
+        "locality": {
+          "type": "string",
+          "from": "registered_office_address.locality"
+        },
+        "postal_code": {
+          "type": "string",
+          "from": "registered_office_address.postal_code"
+        },
+        "registered_office_address": "json",
+        "sic_codes": "json"
+      }
+    }
+  ]
+}

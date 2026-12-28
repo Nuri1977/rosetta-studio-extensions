@@ -1,0 +1,216 @@
+{
+  "inlet": 1,
+  "type": "source-gutendex",
+  "displayName": "Gutendex (Project Gutenberg)",
+  "description": "Reads the free ebooks of Project Gutenberg (titles, authors, subjects, bookshelves, languages, download links and counts) for the languages, topic or search you pick, from the Gutendex API.",
+  "icon": {
+    "badge": "PG",
+    "color": "#8c1c13"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-gutendex",
+  "spec": {
+    "type": "object",
+    "title": "Gutendex (Project Gutenberg)",
+    "required": [],
+    "properties": {
+      "base_url": {
+        "type": "string",
+        "title": "Gutendex address",
+        "description": "The Gutendex server to read. Gutendex is open source, so point this at your own copy if you run one.",
+        "default": "https://gutendex.com",
+        "order": 0
+      },
+      "languages": {
+        "type": "string",
+        "title": "Languages",
+        "description": "Two-letter language codes separated by commas, like en,fr. Empty reads books in every language.",
+        "order": 1
+      },
+      "topic": {
+        "type": "string",
+        "title": "Topic",
+        "description": "Only books with this word in a subject or bookshelf, like children or detective.",
+        "order": 2
+      },
+      "search": {
+        "type": "string",
+        "title": "Search words",
+        "description": "Only books with these words in the title or an author name, like dickens great.",
+        "order": 3
+      },
+      "copyright": {
+        "type": "string",
+        "title": "Copyright",
+        "description": "Only books that are free of copyright in the USA (false), only those that are not (true), or both (empty).",
+        "enum": [
+          "false",
+          "true",
+          "false,true"
+        ],
+        "order": 4
+      }
+    }
+  },
+  "vars": {
+    "base": "{{ config.base_url | default('https://gutendex.com') | trim | match('^(https?://[^/?#]+)', 1) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.base }}",
+      "message": "Write the Gutendex address as a link, like https://gutendex.com."
+    },
+    {
+      "when": "{{ config.languages and not (config.languages | replace(' ', '') | lower | matches('^[a-z]{2}(,[a-z]{2})*$')) }}",
+      "message": "Write the languages as two-letter codes separated by commas, like en,fr."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}",
+    "error": [
+      "{{ response.detail }}",
+      "{{ response }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/books/",
+      "query": {
+        "languages": "{{ config.languages | default('') | replace(' ', '') | lower or null }}",
+        "topic": "{{ config.topic | default('') | trim or null }}",
+        "search": "{{ config.search | default('') | trim or null }}",
+        "copyright": "{{ config.copyright or null }}",
+        "sort": null
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          400,
+          404
+        ],
+        "message": "Gutendex refused the request ({{ error ?? \"check the address\" }})."
+      }
+    ],
+    "success": "Connected to Gutendex; {{ response.count ?? 0 }} books match."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "next_url",
+      "url": "{{ response.next }}"
+    },
+    "request": {
+      "path": "/books/",
+      "query": {
+        "languages": "{{ config.languages | default('') | replace(' ', '') | lower or null }}",
+        "topic": "{{ config.topic | default('') | trim or null }}",
+        "search": "{{ config.search | default('') | trim or null }}",
+        "copyright": "{{ config.copyright or null }}",
+        "sort": "ascending"
+      }
+    }
+  },
+  "streams": [
+    {
+      "name": "books",
+      "primaryKey": "id",
+      "records": "results",
+      "columns": {
+        "id": "integer",
+        "title": "string",
+        "languages": "json",
+        "subjects": "json",
+        "bookshelves": "json",
+        "copyright": "boolean",
+        "media_type": "string",
+        "download_count": "integer",
+        "authors": {
+          "type": "json",
+          "value": "{{ record.authors | map('name') }}"
+        },
+        "translators": {
+          "type": "json",
+          "value": "{{ record.translators | map('name') }}"
+        },
+        "formats": "json",
+        "epub_url": {
+          "type": "string",
+          "value": "{{ record.formats['application/epub+zip'] }}"
+        },
+        "text_url": {
+          "type": "string",
+          "value": "{{ record.formats['text/plain; charset=utf-8'] ?? record.formats['text/plain; charset=us-ascii'] ?? record.formats['text/plain'] }}"
+        },
+        "cover_url": {
+          "type": "string",
+          "value": "{{ record.formats['image/jpeg'] }}"
+        }
+      }
+    },
+    {
+      "name": "book_authors",
+      "primaryKey": [
+        "book_id",
+        "name",
+        "role"
+      ],
+      "records": {
+        "path": "results",
+        "each": "authors"
+      },
+      "columns": {
+        "book_id": {
+          "type": "integer",
+          "value": "{{ parent.id }}"
+        },
+        "name": "string",
+        "role": {
+          "type": "string",
+          "value": "author"
+        },
+        "birth_year": "integer",
+        "death_year": "integer"
+      }
+    },
+    {
+      "name": "book_translators",
+      "primaryKey": [
+        "book_id",
+        "name"
+      ],
+      "records": {
+        "path": "results",
+        "each": "translators"
+      },
+      "columns": {
+        "book_id": {
+          "type": "integer",
+          "value": "{{ parent.id }}"
+        },
+        "name": "string",
+        "birth_year": "integer",
+        "death_year": "integer"
+      }
+    },
+    {
+      "name": "book_subjects",
+      "primaryKey": [
+        "book_id",
+        "subject"
+      ],
+      "records": {
+        "path": "results",
+        "each": "subjects"
+      },
+      "columns": {
+        "book_id": {
+          "type": "integer",
+          "value": "{{ parent.id }}"
+        },
+        "subject": {
+          "type": "string",
+          "value": "{{ record }}"
+        }
+      }
+    }
+  ]
+}

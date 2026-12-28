@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-police-uk",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Police UK",
+  "description": "A Police UK source for Rosetta Inlet: reads street-level crimes with outcomes and stop and searches of an area, month by month, and the police forces.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

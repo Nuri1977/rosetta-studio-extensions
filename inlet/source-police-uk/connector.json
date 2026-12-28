@@ -1,0 +1,222 @@
+{
+  "inlet": 1,
+  "type": "source-police-uk",
+  "displayName": "Police UK",
+  "description": "Reads street-level crimes with their outcomes and stop and searches of an area of England, Wales or Northern Ireland, month by month, and the police forces, from the data.police.uk API.",
+  "icon": {
+    "badge": "PU",
+    "color": "#1d4f91"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-police-uk",
+  "spec": {
+    "type": "object",
+    "title": "Police UK",
+    "required": [
+      "area"
+    ],
+    "properties": {
+      "area": {
+        "type": "string",
+        "title": "Area",
+        "description": "A point as latitude,longitude (crimes within a mile of it), like 52.629729,-1.131592, or a shape as points joined by colons, like 52.268,0.543:52.794,0.238:52.130,0.478.",
+        "order": 0
+      },
+      "start_month": {
+        "type": "string",
+        "title": "From month",
+        "description": "Read every published month from this one on (YYYY-MM). Empty reads the last four months that are published.",
+        "order": 1
+      },
+      "stop_and_search": {
+        "type": "boolean",
+        "title": "Stop and searches",
+        "description": "Also read the stop and searches of the area.",
+        "default": true,
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "area": "{{ config.area | default('') | replace(' ', '') }}",
+    "poly": "{{ config.area | default('') | replace(' ', '') | matches(':') }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.area | matches('^-?[0-9]+(\\\\.[0-9]+)?,-?[0-9]+(\\\\.[0-9]+)?(:-?[0-9]+(\\\\.[0-9]+)?,-?[0-9]+(\\\\.[0-9]+)?)*$')) }}",
+      "message": "Write the area as latitude,longitude, or as several of them joined by colons."
+    },
+    {
+      "when": "{{ vars.poly and (vars.area | split(':') | length) < 3 }}",
+      "message": "A shape needs at least three points joined by colons."
+    },
+    {
+      "when": "{{ config.start_month and not (config.start_month | trim | matches('^[0-9]{4}-[0-9]{2}$')) }}",
+      "message": "Write the month as YYYY-MM."
+    }
+  ],
+  "requester": {
+    "base": "https://data.police.uk/api",
+    "error": [
+      "{{ response.error }}",
+      "{{ response.text }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/crimes-street-dates"
+    },
+    "success": "Connected to data.police.uk; the latest month is {{ (response | first).date }}."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "records": ""
+  },
+  "streams": [
+    {
+      "name": "available_months",
+      "primaryKey": "date",
+      "request": {
+        "path": "/crimes-street-dates"
+      },
+      "columns": {
+        "date": "string",
+        "stop_and_search_forces": {
+          "type": "json",
+          "from": "stop-and-search"
+        }
+      }
+    },
+    {
+      "name": "street_crimes",
+      "primaryKey": "id",
+      "slices": {
+        "type": "parent",
+        "stream": "available_months",
+        "where": "{{ record.date >= (config.start_month or (now | minus('130d') | match('^.{7}'))) }}"
+      },
+      "request": {
+        "path": "/crimes-street/all-crime",
+        "query": {
+          "lat": "{{ if(vars.poly, null, vars.area | before(',')) }}",
+          "lng": "{{ if(vars.poly, null, vars.area | after(',')) }}",
+          "poly": "{{ if(vars.poly, vars.area, null) }}",
+          "date": "{{ slice.parent.date }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "persistent_id": {
+          "type": "string",
+          "value": "{{ record.persistent_id or null }}"
+        },
+        "category": "string",
+        "month": "string",
+        "location_type": "string",
+        "location_subtype": {
+          "type": "string",
+          "value": "{{ record.location_subtype or null }}"
+        },
+        "latitude": {
+          "type": "number",
+          "value": "{{ record.location.latitude | number }}"
+        },
+        "longitude": {
+          "type": "number",
+          "value": "{{ record.location.longitude | number }}"
+        },
+        "street_id": {
+          "type": "integer",
+          "from": "location.street.id"
+        },
+        "street_name": {
+          "type": "string",
+          "from": "location.street.name"
+        },
+        "context": {
+          "type": "string",
+          "value": "{{ record.context or null }}"
+        },
+        "outcome_category": {
+          "type": "string",
+          "from": "outcome_status.category"
+        },
+        "outcome_date": {
+          "type": "string",
+          "from": "outcome_status.date"
+        }
+      }
+    },
+    {
+      "name": "stop_and_searches",
+      "primaryKey": "stop_key",
+      "slices": {
+        "type": "parent",
+        "stream": "available_months",
+        "where": "{{ (record.stop_and_search_forces | length) > 0 and record.date >= (config.start_month or (now | minus('130d') | match('^.{7}'))) }}"
+      },
+      "enabled": "{{ config.stop_and_search ?? true }}",
+      "request": {
+        "path": "/stops-street",
+        "query": {
+          "lat": "{{ if(vars.poly, null, vars.area | before(',')) }}",
+          "lng": "{{ if(vars.poly, null, vars.area | after(',')) }}",
+          "poly": "{{ if(vars.poly, vars.area, null) }}",
+          "date": "{{ slice.parent.date }}"
+        }
+      },
+      "columns": {
+        "stop_key": {
+          "type": "string",
+          "value": "{{ concat(record.datetime, '|', record.location.latitude, '|', record.location.longitude, '|', record.type, '|', record.gender, '|', record.age_range, '|', record.self_defined_ethnicity, '|', record.object_of_search, '|', record.legislation, '|', record.outcome) }}"
+        },
+        "month": {
+          "type": "string",
+          "value": "{{ slice.parent.date }}"
+        },
+        "datetime": "timestamp",
+        "type": "string",
+        "latitude": {
+          "type": "number",
+          "value": "{{ record.location.latitude | number }}"
+        },
+        "longitude": {
+          "type": "number",
+          "value": "{{ record.location.longitude | number }}"
+        },
+        "street_id": {
+          "type": "integer",
+          "from": "location.street.id"
+        },
+        "street_name": {
+          "type": "string",
+          "from": "location.street.name"
+        },
+        "gender": "string",
+        "age_range": "string",
+        "self_defined_ethnicity": "string",
+        "officer_defined_ethnicity": "string",
+        "legislation": "string",
+        "object_of_search": "string",
+        "outcome": "string",
+        "outcome_linked_to_object_of_search": "boolean",
+        "removal_of_more_than_outer_clothing": "boolean",
+        "involved_person": "boolean",
+        "operation": "boolean",
+        "operation_name": "string"
+      }
+    },
+    {
+      "name": "forces",
+      "primaryKey": "id",
+      "request": {
+        "path": "/forces"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string"
+      }
+    }
+  ]
+}
