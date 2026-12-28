@@ -1,0 +1,288 @@
+{
+  "inlet": 1,
+  "type": "source-mbta",
+  "displayName": "MBTA",
+  "description": "Reads the routes, stops and current service alerts of chosen kinds of transit from the Massachusetts Bay Transportation Authority (MBTA) V3 API.",
+  "icon": {
+    "badge": "T",
+    "color": "#003DA5"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-mbta",
+  "spec": {
+    "type": "object",
+    "title": "MBTA",
+    "required": [
+      "route_types"
+    ],
+    "properties": {
+      "route_types": {
+        "type": "string",
+        "title": "Route types",
+        "default": "0,1",
+        "description": "GTFS route type numbers separated by commas: 0 light rail (Green Line, Mattapan), 1 subway, 2 commuter rail, 3 bus, 4 ferry.",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "secret": true,
+        "description": "A key from the MBTA V3 API portal (api-v3.mbta.com), for higher rate limits. Empty reads without a key, at the lower anonymous limit.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "types": "{{ (config.route_types ?? '') | replace(' ', '') | split(',') | compact | join(',') }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.types | matches('^[0-4](,[0-4])*$')) }}",
+      "message": "The route types are numbers from 0 to 4 separated by commas, such as 0,1."
+    }
+  ],
+  "requester": {
+    "base": "https://api-v3.mbta.com",
+    "auth": {
+      "type": "query",
+      "name": "api_key",
+      "value": "{{ config.api_key or null }}"
+    },
+    "error": "{{ response.errors | map('detail') | compact | join('; ') or (response.errors | map('code') | join('; ')) }}"
+  },
+  "check": {
+    "request": {
+      "path": "/routes",
+      "query": {
+        "filter[type]": "{{ vars.types }}"
+      }
+    },
+    "errors": [
+      {
+        "status": 403,
+        "message": "The MBTA refused the API key ({{ error }})."
+      },
+      {
+        "status": 400,
+        "message": "The MBTA refused the settings: {{ error }}"
+      }
+    ],
+    "success": "Connected to the MBTA ({{ response.data | length }} routes)."
+  },
+  "defaults": {
+    "records": "data",
+    "paginate": {
+      "type": "offset",
+      "size": 500
+    }
+  },
+  "streams": [
+    {
+      "name": "routes",
+      "primaryKey": "id",
+      "request": {
+        "path": "/routes",
+        "query": {
+          "filter[type]": "{{ vars.types }}",
+          "page[limit]": 500,
+          "page[offset]": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "long_name": {
+          "type": "string",
+          "from": "attributes.long_name"
+        },
+        "short_name": {
+          "type": "string",
+          "from": "attributes.short_name"
+        },
+        "description": {
+          "type": "string",
+          "from": "attributes.description"
+        },
+        "type": {
+          "type": "integer",
+          "from": "attributes.type"
+        },
+        "color": {
+          "type": "string",
+          "from": "attributes.color"
+        },
+        "text_color": {
+          "type": "string",
+          "from": "attributes.text_color"
+        },
+        "sort_order": {
+          "type": "integer",
+          "from": "attributes.sort_order"
+        },
+        "fare_class": {
+          "type": "string",
+          "from": "attributes.fare_class"
+        },
+        "direction_names": {
+          "type": "json",
+          "from": "attributes.direction_names"
+        },
+        "direction_destinations": {
+          "type": "json",
+          "from": "attributes.direction_destinations"
+        },
+        "line_id": {
+          "type": "string",
+          "from": "relationships.line.data.id",
+          "description": "The line the route is part of"
+        }
+      }
+    },
+    {
+      "name": "stops",
+      "primaryKey": "id",
+      "request": {
+        "path": "/stops",
+        "query": {
+          "filter[route_type]": "{{ vars.types }}",
+          "page[limit]": 500,
+          "page[offset]": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": {
+          "type": "string",
+          "from": "attributes.name"
+        },
+        "description": {
+          "type": "string",
+          "from": "attributes.description"
+        },
+        "latitude": {
+          "type": "number",
+          "from": "attributes.latitude"
+        },
+        "longitude": {
+          "type": "number",
+          "from": "attributes.longitude"
+        },
+        "location_type": {
+          "type": "integer",
+          "from": "attributes.location_type"
+        },
+        "platform_code": {
+          "type": "string",
+          "from": "attributes.platform_code"
+        },
+        "platform_name": {
+          "type": "string",
+          "from": "attributes.platform_name"
+        },
+        "municipality": {
+          "type": "string",
+          "from": "attributes.municipality"
+        },
+        "address": {
+          "type": "string",
+          "from": "attributes.address"
+        },
+        "on_street": {
+          "type": "string",
+          "from": "attributes.on_street"
+        },
+        "at_street": {
+          "type": "string",
+          "from": "attributes.at_street"
+        },
+        "wheelchair_boarding": {
+          "type": "integer",
+          "from": "attributes.wheelchair_boarding"
+        },
+        "vehicle_type": {
+          "type": "integer",
+          "from": "attributes.vehicle_type"
+        },
+        "parent_station": {
+          "type": "string",
+          "from": "relationships.parent_station.data.id",
+          "description": "The station a platform or entrance belongs to"
+        },
+        "zone": {
+          "type": "string",
+          "from": "relationships.zone.data.id",
+          "description": "The fare zone (commuter rail)"
+        }
+      }
+    },
+    {
+      "name": "alerts",
+      "primaryKey": "id",
+      "request": {
+        "path": "/alerts",
+        "query": {
+          "filter[route_type]": "{{ vars.types }}",
+          "page[limit]": 500,
+          "page[offset]": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "header": {
+          "type": "string",
+          "from": "attributes.header"
+        },
+        "short_header": {
+          "type": "string",
+          "from": "attributes.short_header"
+        },
+        "description": {
+          "type": "string",
+          "from": "attributes.description"
+        },
+        "effect": {
+          "type": "string",
+          "from": "attributes.effect"
+        },
+        "cause": {
+          "type": "string",
+          "from": "attributes.cause"
+        },
+        "severity": {
+          "type": "integer",
+          "from": "attributes.severity"
+        },
+        "lifecycle": {
+          "type": "string",
+          "from": "attributes.lifecycle"
+        },
+        "service_effect": {
+          "type": "string",
+          "from": "attributes.service_effect"
+        },
+        "timeframe": {
+          "type": "string",
+          "from": "attributes.timeframe"
+        },
+        "url": {
+          "type": "string",
+          "from": "attributes.url"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "attributes.created_at"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "attributes.updated_at"
+        },
+        "active_period": {
+          "type": "json",
+          "from": "attributes.active_period"
+        },
+        "informed_entity": {
+          "type": "json",
+          "from": "attributes.informed_entity"
+        }
+      }
+    }
+  ]
+}
