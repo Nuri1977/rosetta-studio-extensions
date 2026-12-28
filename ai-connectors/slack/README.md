@@ -11,14 +11,14 @@ Lets Studio's AI assistant work in Slack in every chat: search and read messages
 5. **Settings → AI Settings → MCP Servers**, press **Connect** next to Slack. Studio does not connect MCP servers by itself, so do this again after a restart.
 6. Ask in any chat, for example: *Use the Slack tools to sum up this week in #general.*
 
-If Slack refuses a new token, check that **Slack Model Context Protocol (MCP) Server** is on under **Agents** in the Slack app. A bot token (`xoxb-...`) is not a user token.
+If Slack refuses a new token, check that **Slack Model Context Protocol (MCP) Server** is on under **Agents** in the Slack app. Only the user token works: not a bot token (`xoxb-...`), and not an app-level token (`xapp-...`) from **Basic Information**.
 
 ## What it can do
 
-Slack decides which tools it offers. By [its documentation](https://docs.slack.dev/ai/slack-mcp-server/):
+36 tools with all the scopes of the manifest. Slack decides which ones it offers, and may change them.
 
-- **Read**: search messages, files, channels, people and emoji; read channels, threads, files, canvases, lists, to-dos, pins, reactions and profiles.
-- **Change**: send, schedule and draft messages; create channels and conversations; add reactions; pin and unpin; create and update canvases, lists and to-dos; upload files.
+- **17 only read** and run without asking: search messages, files, channels, people and emoji; read channels, threads, files, canvases, lists, to-dos, pins, reactions and profiles.
+- **19 change something**: send, schedule and draft messages; create channels and conversations; add reactions; pin and unpin; create and update canvases, lists and to-dos; upload files.
 
 Uploading a file needs a step outside the MCP server (sending the file to an address Slack gives), which the assistant may not be able to do. Single tools can be switched off under **AI Settings → MCP Servers**, with the arrow next to Slack.
 
@@ -45,6 +45,6 @@ When there is no answer, or the prompt cannot be shown, nothing is changed. When
 
 In the Rosetta Studio 2.0.0 desktop app on Linux; screenshots in [`evidence/`](evidence).
 
-- **With Slack's own server**: a wrong token is refused, with the reason on the settings page.
-- **With a stand-in server on the test machine**, marked as such in the screenshots: connecting, reading without a prompt, and Deny, Allow and Autopilot for sending a message.
-- **Not tested yet**: a real token, so also Slack's real tools, the scopes, and creating the app from the link.
+- With Slack's own server and a real user token: connecting (36 tools), reading a channel without a prompt, and sending a message with Deny (nothing sent), Allow and Autopilot (sent, checked in Slack). A wrong token is refused, with the reason on the settings page.
+- On that machine a proxy put the real token into the requests, so the keystore held a placeholder.
+- Not tested: the other tools that change something, and creating the app from the link.
