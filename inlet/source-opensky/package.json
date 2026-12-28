@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-opensky",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: OpenSky Network",
+  "description": "An OpenSky Network source for Rosetta Inlet: reads live aircraft positions and airport arrivals and departures from the OpenSky REST API.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

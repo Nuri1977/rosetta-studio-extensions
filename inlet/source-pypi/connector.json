@@ -1,0 +1,226 @@
+{
+  "inlet": 1,
+  "type": "source-pypi",
+  "displayName": "PyPI",
+  "description": "Reads project details, every release, every uploaded file and known vulnerabilities of chosen Python packages from the public PyPI JSON API.",
+  "icon": {
+    "badge": "Py",
+    "color": "#3775A9"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-pypi",
+  "spec": {
+    "type": "object",
+    "title": "PyPI",
+    "required": [
+      "projects"
+    ],
+    "properties": {
+      "projects": {
+        "type": "string",
+        "title": "Projects",
+        "default": "requests,pandas",
+        "description": "Project names separated by commas, such as requests or dbt-core.",
+        "order": 0
+      },
+      "index_url": {
+        "type": "string",
+        "title": "Index address",
+        "default": "https://pypi.org",
+        "description": "The package index that answers the PyPI JSON API. Change it only for a mirror that serves /pypi/<project>/json.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "projects": "{{ (config.projects ?? '') | replace(' ', '') | lower | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.projects | length) }}",
+      "message": "Name at least one project, such as requests."
+    }
+  ],
+  "requester": {
+    "base": "{{ config.index_url or 'https://pypi.org' }}",
+    "error": "{{ response.message }}"
+  },
+  "check": {
+    "request": {
+      "path": "/pypi/{{ vars.projects | first }}/json"
+    },
+    "errors": [
+      {
+        "status": 404,
+        "message": "PyPI has no project {{ vars.projects | first }}."
+      }
+    ],
+    "success": "Connected to PyPI ({{ response.info.name }}, latest {{ response.info.version }})."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "slices": {
+      "type": "list",
+      "values": "{{ vars.projects }}"
+    },
+    "request": {
+      "path": "/pypi/{{ slice.value }}/json"
+    }
+  },
+  "streams": [
+    {
+      "name": "projects",
+      "primaryKey": "name",
+      "records": "",
+      "columns": {
+        "name": {
+          "type": "string",
+          "from": "info.name"
+        },
+        "version": {
+          "type": "string",
+          "from": "info.version"
+        },
+        "summary": {
+          "type": "string",
+          "from": "info.summary"
+        },
+        "license": {
+          "type": "string",
+          "from": "info.license"
+        },
+        "author": {
+          "type": "string",
+          "from": "info.author"
+        },
+        "author_email": {
+          "type": "string",
+          "from": "info.author_email"
+        },
+        "maintainer": {
+          "type": "string",
+          "from": "info.maintainer"
+        },
+        "requires_python": {
+          "type": "string",
+          "from": "info.requires_python"
+        },
+        "home_page": {
+          "type": "string",
+          "from": "info.home_page"
+        },
+        "project_urls": {
+          "type": "json",
+          "from": "info.project_urls"
+        },
+        "keywords": {
+          "type": "string",
+          "from": "info.keywords"
+        },
+        "classifiers": {
+          "type": "json",
+          "from": "info.classifiers"
+        },
+        "requires_dist": {
+          "type": "json",
+          "from": "info.requires_dist"
+        },
+        "yanked": {
+          "type": "boolean",
+          "from": "info.yanked"
+        },
+        "package_url": {
+          "type": "string",
+          "from": "info.package_url"
+        },
+        "release_count": {
+          "type": "integer",
+          "value": "{{ record.releases | keys | length }}",
+          "description": "How many versions the project has published"
+        }
+      }
+    },
+    {
+      "name": "releases",
+      "primaryKey": [
+        "project",
+        "version"
+      ],
+      "records": {
+        "hook": "releases"
+      },
+      "columns": {
+        "project": "string",
+        "version": "string",
+        "uploaded": {
+          "type": "timestamp",
+          "description": "When its first file was uploaded"
+        },
+        "file_count": "integer",
+        "total_size": {
+          "type": "integer",
+          "description": "In bytes, all its files"
+        },
+        "yanked": "boolean",
+        "yanked_reason": "string",
+        "requires_python": "string",
+        "has_wheel": "boolean",
+        "has_sdist": "boolean"
+      }
+    },
+    {
+      "name": "files",
+      "primaryKey": [
+        "project",
+        "filename"
+      ],
+      "records": {
+        "hook": "files"
+      },
+      "columns": {
+        "project": "string",
+        "version": "string",
+        "filename": "string",
+        "packagetype": {
+          "type": "string",
+          "description": "bdist_wheel or sdist"
+        },
+        "python_version": "string",
+        "requires_python": "string",
+        "size": {
+          "type": "integer",
+          "description": "In bytes"
+        },
+        "uploaded": "timestamp",
+        "sha256": "string",
+        "md5": "string",
+        "yanked": "boolean",
+        "url": "string"
+      }
+    },
+    {
+      "name": "vulnerabilities",
+      "primaryKey": [
+        "project",
+        "id"
+      ],
+      "records": "vulnerabilities",
+      "columns": {
+        "project": {
+          "type": "string",
+          "value": "{{ slice.value }}",
+          "description": "The project name as written in the settings"
+        },
+        "id": "string",
+        "aliases": "json",
+        "summary": "string",
+        "details": "string",
+        "fixed_in": "json",
+        "link": "string",
+        "source": "string",
+        "withdrawn": "timestamp"
+      }
+    }
+  ]
+}

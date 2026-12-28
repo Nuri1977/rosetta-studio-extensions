@@ -1,0 +1,231 @@
+{
+  "inlet": 1,
+  "type": "source-chembl",
+  "displayName": "ChEMBL",
+  "description": "Reads chosen drug targets with their bioactivity measurements, assays and drug mechanisms, and approved drugs, from the EMBL-EBI ChEMBL web services.",
+  "icon": {
+    "badge": "Ch",
+    "color": "#0A7C86"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-chembl",
+  "spec": {
+    "type": "object",
+    "title": "ChEMBL",
+    "required": [
+      "targets"
+    ],
+    "properties": {
+      "targets": {
+        "type": "string",
+        "title": "Targets",
+        "default": "CHEMBL203",
+        "description": "ChEMBL target ids separated by commas, such as CHEMBL203 (the EGFR protein). Find them on the target pages at ebi.ac.uk/chembl.",
+        "order": 0
+      },
+      "approved_drugs": {
+        "type": "boolean",
+        "title": "Approved drugs",
+        "default": true,
+        "description": "Also read every molecule that reached phase 4 (approved), a few thousand rows.",
+        "order": 1
+      },
+      "page_size": {
+        "type": "integer",
+        "title": "Page size",
+        "default": 1000,
+        "description": "Records per request, at most 1000.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "targets": "{{ (config.targets ?? '') | replace(' ', '') | upper | split(',') | compact }}",
+    "size": "{{ min(config.page_size or 1000, 1000) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.targets | length) }}",
+      "message": "Name at least one ChEMBL target id, such as CHEMBL203."
+    },
+    {
+      "when": "{{ not (vars.targets | join(',') | matches('^CHEMBL[0-9]+(,CHEMBL[0-9]+)*$')) }}",
+      "message": "A ChEMBL target id is CHEMBL and digits, such as CHEMBL203 (got {{ config.targets }})."
+    }
+  ],
+  "requester": {
+    "base": "https://www.ebi.ac.uk/chembl/api/data",
+    "error": "{{ response.error_message }}"
+  },
+  "check": {
+    "request": {
+      "path": "/status.json"
+    },
+    "success": "Connected to ChEMBL ({{ response.chembl_db_version }}, released {{ response.chembl_release_date }}, {{ response.activities }} activities)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "next_url",
+      "url": "{{ response.page_meta.next }}"
+    },
+    "slices": {
+      "type": "list",
+      "values": "{{ vars.targets }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "targets",
+      "primaryKey": "target_chembl_id",
+      "request": {
+        "path": "/target.json",
+        "query": {
+          "target_chembl_id": "{{ slice.value }}"
+        }
+      },
+      "records": "targets",
+      "columns": {
+        "target_chembl_id": "string",
+        "pref_name": "string",
+        "target_type": "string",
+        "organism": "string",
+        "tax_id": "integer",
+        "species_group_flag": "boolean",
+        "target_components": "json",
+        "cross_references": "json"
+      }
+    },
+    {
+      "name": "activities",
+      "primaryKey": "activity_id",
+      "request": {
+        "path": "/activity.json",
+        "query": {
+          "target_chembl_id": "{{ slice.value }}",
+          "limit": "{{ vars.size }}",
+          "order_by": "activity_id"
+        }
+      },
+      "records": "activities",
+      "columns": {
+        "activity_id": "integer",
+        "molecule_chembl_id": "string",
+        "molecule_pref_name": "string",
+        "target_chembl_id": "string",
+        "target_pref_name": "string",
+        "assay_chembl_id": "string",
+        "assay_type": "string",
+        "document_chembl_id": "string",
+        "document_year": "integer",
+        "standard_type": "string",
+        "standard_relation": "string",
+        "standard_value": "number",
+        "standard_units": "string",
+        "pchembl_value": "number",
+        "activity_comment": "string",
+        "data_validity_comment": "string",
+        "potential_duplicate": "boolean",
+        "canonical_smiles": "string",
+        "record_id": "integer"
+      }
+    },
+    {
+      "name": "assays",
+      "primaryKey": "assay_chembl_id",
+      "request": {
+        "path": "/assay.json",
+        "query": {
+          "target_chembl_id": "{{ slice.value }}",
+          "limit": "{{ vars.size }}",
+          "order_by": "assay_chembl_id"
+        }
+      },
+      "records": "assays",
+      "columns": {
+        "assay_chembl_id": "string",
+        "assay_type": "string",
+        "assay_type_description": "string",
+        "description": "string",
+        "target_chembl_id": "string",
+        "document_chembl_id": "string",
+        "assay_organism": "string",
+        "assay_tax_id": "integer",
+        "confidence_score": "integer",
+        "confidence_description": "string",
+        "bao_label": "string",
+        "src_id": "integer"
+      }
+    },
+    {
+      "name": "mechanisms",
+      "primaryKey": "mec_id",
+      "request": {
+        "path": "/mechanism.json",
+        "query": {
+          "target_chembl_id": "{{ slice.value }}",
+          "limit": "{{ vars.size }}"
+        }
+      },
+      "records": "mechanisms",
+      "columns": {
+        "mec_id": "integer",
+        "molecule_chembl_id": "string",
+        "parent_molecule_chembl_id": "string",
+        "target_chembl_id": "string",
+        "mechanism_of_action": "string",
+        "action_type": "string",
+        "max_phase": "number",
+        "direct_interaction": "boolean",
+        "disease_efficacy": "boolean",
+        "mechanism_refs": "json"
+      }
+    },
+    {
+      "name": "approved_drugs",
+      "primaryKey": "molecule_chembl_id",
+      "enabled": "{{ config.approved_drugs ?? true }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ ['all'] }}"
+      },
+      "request": {
+        "path": "/molecule.json",
+        "query": {
+          "max_phase": 4,
+          "limit": "{{ vars.size }}",
+          "order_by": "molecule_chembl_id"
+        }
+      },
+      "records": "molecules",
+      "columns": {
+        "molecule_chembl_id": "string",
+        "pref_name": "string",
+        "max_phase": "number",
+        "molecule_type": "string",
+        "first_approval": "integer",
+        "oral": "boolean",
+        "parenteral": "boolean",
+        "topical": "boolean",
+        "natural_product": "integer",
+        "black_box_warning": "integer",
+        "withdrawn_flag": "boolean",
+        "therapeutic_flag": "boolean",
+        "full_mwt": {
+          "type": "number",
+          "from": "molecule_properties.full_mwt"
+        },
+        "alogp": {
+          "type": "number",
+          "from": "molecule_properties.alogp"
+        },
+        "canonical_smiles": {
+          "type": "string",
+          "from": "molecule_structures.canonical_smiles"
+        },
+        "standard_inchi_key": {
+          "type": "string",
+          "from": "molecule_structures.standard_inchi_key"
+        }
+      }
+    }
+  ]
+}

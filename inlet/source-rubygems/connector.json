@@ -1,0 +1,162 @@
+{
+  "inlet": 1,
+  "type": "source-rubygems",
+  "displayName": "RubyGems",
+  "description": "Reads gem details, every published version and the dependencies of chosen Ruby gems from the public RubyGems.org API.",
+  "icon": {
+    "badge": "RG",
+    "color": "#E9573F"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-rubygems",
+  "spec": {
+    "type": "object",
+    "title": "RubyGems",
+    "required": [
+      "gems"
+    ],
+    "properties": {
+      "gems": {
+        "type": "string",
+        "title": "Gems",
+        "default": "rails,rake",
+        "description": "Gem names separated by commas, such as rails or nokogiri.",
+        "order": 0
+      },
+      "host": {
+        "type": "string",
+        "title": "Host",
+        "default": "https://rubygems.org",
+        "description": "The gem host that answers the RubyGems API. Change it only for a server that serves the same /api/v1 answers.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "gems": "{{ (config.gems ?? '') | replace(' ', '') | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.gems | length) }}",
+      "message": "Name at least one gem, such as rails."
+    }
+  ],
+  "requester": {
+    "base": "{{ config.host or 'https://rubygems.org' }}"
+  },
+  "check": {
+    "request": {
+      "path": "/api/v1/gems/{{ vars.gems | first }}.json"
+    },
+    "errors": [
+      {
+        "status": 404,
+        "message": "RubyGems has no gem {{ vars.gems | first }}."
+      }
+    ],
+    "success": "Connected to RubyGems ({{ response.name }}, latest {{ response.version }})."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "slices": {
+      "type": "list",
+      "values": "{{ vars.gems }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "gems",
+      "primaryKey": "name",
+      "request": {
+        "path": "/api/v1/gems/{{ slice.value }}.json"
+      },
+      "records": "",
+      "columns": {
+        "name": "string",
+        "version": "string",
+        "version_created_at": "timestamp",
+        "platform": "string",
+        "authors": "string",
+        "info": "string",
+        "licenses": "json",
+        "downloads": {
+          "type": "integer",
+          "description": "All downloads of every version"
+        },
+        "version_downloads": {
+          "type": "integer",
+          "description": "Downloads of the latest version"
+        },
+        "sha": "string",
+        "project_uri": "string",
+        "homepage_uri": "string",
+        "source_code_uri": "string",
+        "changelog_uri": "string",
+        "documentation_uri": "string",
+        "metadata": "json"
+      }
+    },
+    {
+      "name": "versions",
+      "primaryKey": [
+        "gem",
+        "number",
+        "platform"
+      ],
+      "request": {
+        "path": "/api/v1/versions/{{ slice.value }}.json"
+      },
+      "records": "",
+      "columns": {
+        "gem": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "number": "string",
+        "platform": "string",
+        "created_at": "timestamp",
+        "built_at": "timestamp",
+        "downloads_count": "integer",
+        "prerelease": "boolean",
+        "summary": "string",
+        "authors": "string",
+        "licenses": "json",
+        "ruby_version": "string",
+        "rubygems_version": "string",
+        "sha": "string",
+        "metadata": "json"
+      }
+    },
+    {
+      "name": "dependencies",
+      "primaryKey": [
+        "gem",
+        "kind",
+        "dependency"
+      ],
+      "request": {
+        "path": "/api/v1/gems/{{ slice.value }}.json"
+      },
+      "records": {
+        "hook": "dependencies"
+      },
+      "columns": {
+        "gem": "string",
+        "version": {
+          "type": "string",
+          "description": "The latest version, whose dependencies these are"
+        },
+        "kind": {
+          "type": "string",
+          "description": "runtime or development"
+        },
+        "dependency": "string",
+        "requirements": {
+          "type": "string",
+          "description": "Like \">= 1.2, < 2\""
+        }
+      }
+    }
+  ]
+}

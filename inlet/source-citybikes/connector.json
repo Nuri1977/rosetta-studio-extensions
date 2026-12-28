@@ -1,0 +1,154 @@
+{
+  "inlet": 1,
+  "type": "source-citybikes",
+  "displayName": "CityBikes",
+  "description": "Reads the bike sharing networks of the world and the stations, free bikes and empty docks of chosen networks from the CityBikes API.",
+  "icon": {
+    "badge": "CB",
+    "color": "#2A9D8F"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-citybikes",
+  "spec": {
+    "type": "object",
+    "title": "CityBikes",
+    "required": [
+      "networks"
+    ],
+    "properties": {
+      "networks": {
+        "type": "string",
+        "title": "Networks",
+        "default": "velib",
+        "description": "CityBikes network ids separated by commas, such as velib or citi-bike-nyc. The networks stream lists them all.",
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "networks": "{{ (config.networks ?? '') | replace(' ', '') | lower | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.networks | length) }}",
+      "message": "Name at least one network id, such as velib."
+    }
+  ],
+  "requester": {
+    "base": "https://api.citybik.es/v2",
+    "error": "{{ response.error }}"
+  },
+  "check": {
+    "request": {
+      "path": "/networks/{{ vars.networks | first }}"
+    },
+    "errors": [
+      {
+        "status": 404,
+        "message": "CityBikes has no network {{ vars.networks | first }}."
+      }
+    ],
+    "success": "Connected to CityBikes ({{ response.network.name }}, {{ response.network.stations | length }} stations)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "networks",
+      "primaryKey": "id",
+      "request": {
+        "path": "/networks"
+      },
+      "records": "networks",
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "company": "json",
+        "city": {
+          "type": "string",
+          "from": "location.city"
+        },
+        "country": {
+          "type": "string",
+          "from": "location.country"
+        },
+        "latitude": {
+          "type": "number",
+          "from": "location.latitude"
+        },
+        "longitude": {
+          "type": "number",
+          "from": "location.longitude"
+        },
+        "href": "string",
+        "gbfs_href": "string",
+        "source": "string"
+      }
+    },
+    {
+      "name": "stations",
+      "primaryKey": [
+        "network",
+        "id",
+        "timestamp"
+      ],
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.networks }}"
+      },
+      "request": {
+        "path": "/networks/{{ slice.value }}"
+      },
+      "records": "network.stations",
+      "incremental": {
+        "cursor": "timestamp",
+        "start": "{{ now | minus('1d') }}",
+        "filter": true
+      },
+      "columns": {
+        "network": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "id": "string",
+        "name": "string",
+        "latitude": "number",
+        "longitude": "number",
+        "free_bikes": "integer",
+        "empty_slots": "integer",
+        "timestamp": "timestamp",
+        "uid": {
+          "type": "string",
+          "from": "extra.uid"
+        },
+        "address": {
+          "type": "string",
+          "from": "extra.address"
+        },
+        "slots": {
+          "type": "integer",
+          "from": "extra.slots"
+        },
+        "ebikes": {
+          "type": "integer",
+          "from": "extra.ebikes"
+        },
+        "normal_bikes": {
+          "type": "integer",
+          "from": "extra.normal_bikes"
+        },
+        "renting": {
+          "type": "integer",
+          "from": "extra.renting"
+        },
+        "returning": {
+          "type": "integer",
+          "from": "extra.returning"
+        },
+        "extra": "json"
+      }
+    }
+  ]
+}

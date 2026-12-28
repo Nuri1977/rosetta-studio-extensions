@@ -1,0 +1,219 @@
+{
+  "inlet": 1,
+  "type": "source-nvd",
+  "displayName": "NVD (CVE API)",
+  "description": "Reads published vulnerabilities (CVEs) and their change history from the US National Vulnerability Database CVE API 2.0.",
+  "icon": {
+    "badge": "NVD",
+    "color": "#1F4E79"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-nvd",
+  "spec": {
+    "type": "object",
+    "title": "NVD (CVE API)",
+    "required": [],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "secret": true,
+        "description": "Optional. A free NVD API key raises the limit from 5 to 50 requests in 30 seconds. Ask for one at nvd.nist.gov/developers/request-an-api-key.",
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "The first day of changes to read. Empty starts 30 days ago; an early day such as 1999-01-01 reads the whole database, in 120-day windows.",
+        "order": 1
+      },
+      "keyword": {
+        "type": "string",
+        "title": "Keyword",
+        "description": "Optional. Only CVEs whose description has these words, such as openssl.",
+        "order": 2
+      }
+    }
+  },
+  "requester": {
+    "base": "https://services.nvd.nist.gov/rest/json",
+    "headers": {
+      "apiKey": "{{ config.api_key or null }}"
+    },
+    "retry": {
+      "when": "{{ status == 403 }}",
+      "max": 5
+    }
+  },
+  "check": {
+    "request": {
+      "path": "/cves/2.0",
+      "query": {
+        "resultsPerPage": 1
+      }
+    },
+    "errors": [
+      {
+        "status": 404,
+        "message": "NVD refused the request; check the API key, or leave it empty."
+      }
+    ],
+    "success": "Connected to the NVD ({{ response.totalResults }} CVEs, format {{ response.format }} {{ response.version }})."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "offset",
+      "size": 2000
+    },
+    "slices": {
+      "type": "time_windows",
+      "from": "{{ start }}",
+      "to": "{{ now }}",
+      "step": "120d"
+    }
+  },
+  "streams": [
+    {
+      "name": "cves",
+      "primaryKey": "id",
+      "request": {
+        "path": "/cves/2.0",
+        "query": {
+          "resultsPerPage": 2000,
+          "startIndex": "{{ page.offset }}",
+          "lastModStartDate": "{{ slice.start | iso }}",
+          "lastModEndDate": "{{ slice.end | iso }}",
+          "keywordSearch": "{{ config.keyword or null }}"
+        }
+      },
+      "records": "vulnerabilities",
+      "incremental": {
+        "cursor": "last_modified",
+        "start": "{{ config.start_date or (now | minus('30d') | date) }}"
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "cve.id"
+        },
+        "source_identifier": {
+          "type": "string",
+          "from": "cve.sourceIdentifier"
+        },
+        "published": {
+          "type": "timestamp",
+          "from": "cve.published"
+        },
+        "last_modified": {
+          "type": "timestamp",
+          "from": "cve.lastModified"
+        },
+        "vuln_status": {
+          "type": "string",
+          "from": "cve.vulnStatus"
+        },
+        "description": {
+          "type": "string",
+          "value": "{{ record.cve.descriptions[0].value }}",
+          "description": "The first description, usually the English one"
+        },
+        "cvss_v31_score": {
+          "type": "number",
+          "value": "{{ record.cve.metrics.cvssMetricV31[0].cvssData.baseScore }}"
+        },
+        "cvss_v31_severity": {
+          "type": "string",
+          "value": "{{ record.cve.metrics.cvssMetricV31[0].cvssData.baseSeverity }}"
+        },
+        "cvss_v31_vector": {
+          "type": "string",
+          "value": "{{ record.cve.metrics.cvssMetricV31[0].cvssData.vectorString }}"
+        },
+        "cvss_v2_score": {
+          "type": "number",
+          "value": "{{ record.cve.metrics.cvssMetricV2[0].cvssData.baseScore }}"
+        },
+        "cvss_v2_severity": {
+          "type": "string",
+          "value": "{{ record.cve.metrics.cvssMetricV2[0].baseSeverity }}"
+        },
+        "cisa_exploit_add": {
+          "type": "date",
+          "from": "cve.cisaExploitAdd"
+        },
+        "cisa_action_due": {
+          "type": "date",
+          "from": "cve.cisaActionDue"
+        },
+        "cisa_vulnerability_name": {
+          "type": "string",
+          "from": "cve.cisaVulnerabilityName"
+        },
+        "metrics": {
+          "type": "json",
+          "from": "cve.metrics"
+        },
+        "weaknesses": {
+          "type": "json",
+          "from": "cve.weaknesses"
+        },
+        "configurations": {
+          "type": "json",
+          "from": "cve.configurations"
+        },
+        "references": {
+          "type": "json",
+          "from": "cve.references"
+        }
+      }
+    },
+    {
+      "name": "cve_history",
+      "primaryKey": "change_id",
+      "request": {
+        "path": "/cvehistory/2.0",
+        "query": {
+          "resultsPerPage": 5000,
+          "startIndex": "{{ page.offset }}",
+          "changeStartDate": "{{ slice.start | iso }}",
+          "changeEndDate": "{{ slice.end | iso }}"
+        }
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 5000
+      },
+      "records": "cveChanges",
+      "incremental": {
+        "cursor": "created",
+        "start": "{{ config.start_date or (now | minus('30d') | date) }}"
+      },
+      "columns": {
+        "change_id": {
+          "type": "string",
+          "from": "change.cveChangeId"
+        },
+        "cve_id": {
+          "type": "string",
+          "from": "change.cveId"
+        },
+        "event_name": {
+          "type": "string",
+          "from": "change.eventName"
+        },
+        "source_identifier": {
+          "type": "string",
+          "from": "change.sourceIdentifier"
+        },
+        "created": {
+          "type": "timestamp",
+          "from": "change.created"
+        },
+        "details": {
+          "type": "json",
+          "from": "change.details"
+        }
+      }
+    }
+  ]
+}

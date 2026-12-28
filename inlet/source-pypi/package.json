@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-pypi",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: PyPI",
+  "description": "A PyPI source for Rosetta Inlet: reads project details, releases, files and known vulnerabilities of chosen Python packages from the PyPI JSON API.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

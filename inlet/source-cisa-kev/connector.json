@@ -1,0 +1,125 @@
+{
+  "inlet": 1,
+  "type": "source-cisa-kev",
+  "displayName": "CISA KEV",
+  "description": "Reads the US CISA Known Exploited Vulnerabilities catalog: every CVE known to be exploited, with the action and due date CISA sets.",
+  "icon": {
+    "badge": "KEV",
+    "color": "#005288"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-cisa-kev",
+  "spec": {
+    "type": "object",
+    "title": "CISA KEV",
+    "required": [],
+    "properties": {
+      "feed_url": {
+        "type": "string",
+        "title": "Feed address",
+        "default": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
+        "description": "The catalog's JSON feed. Change it only for a mirror of the same file.",
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "Optional. An incremental sync keeps only vulnerabilities added on or after this day (then the saved day); a full refresh reads the whole catalog.",
+        "order": 1
+      }
+    }
+  },
+  "requester": {
+    "base": "https://www.cisa.gov"
+  },
+  "check": {
+    "request": {
+      "url": "{{ config.feed_url }}"
+    },
+    "errors": [
+      {
+        "status": 404,
+        "message": "There is no catalog feed at {{ config.feed_url }}."
+      }
+    ],
+    "success": "Read the catalog (version {{ response.catalogVersion }}, {{ response.count }} vulnerabilities)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "request": {
+      "url": "{{ config.feed_url }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "vulnerabilities",
+      "primaryKey": "cve_id",
+      "records": "vulnerabilities",
+      "incremental": {
+        "cursor": "date_added",
+        "start": "{{ config.start_date or '2021-01-01' }}",
+        "filter": true
+      },
+      "columns": {
+        "cve_id": {
+          "type": "string",
+          "from": "cveID"
+        },
+        "vendor_project": {
+          "type": "string",
+          "from": "vendorProject"
+        },
+        "product": "string",
+        "vulnerability_name": {
+          "type": "string",
+          "from": "vulnerabilityName"
+        },
+        "date_added": {
+          "type": "date",
+          "from": "dateAdded"
+        },
+        "short_description": {
+          "type": "string",
+          "from": "shortDescription"
+        },
+        "required_action": {
+          "type": "string",
+          "from": "requiredAction"
+        },
+        "due_date": {
+          "type": "date",
+          "from": "dueDate"
+        },
+        "known_ransomware_campaign_use": {
+          "type": "string",
+          "from": "knownRansomwareCampaignUse",
+          "description": "Known or Unknown"
+        },
+        "notes": "string",
+        "cwes": "json"
+      }
+    },
+    {
+      "name": "catalog",
+      "primaryKey": "catalog_version",
+      "records": {
+        "path": "",
+        "where": "{{ true }}"
+      },
+      "columns": {
+        "title": "string",
+        "catalog_version": {
+          "type": "string",
+          "from": "catalogVersion"
+        },
+        "date_released": {
+          "type": "timestamp",
+          "from": "dateReleased"
+        },
+        "count": "integer"
+      }
+    }
+  ]
+}
