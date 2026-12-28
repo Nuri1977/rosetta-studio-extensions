@@ -1,0 +1,150 @@
+{
+  "inlet": 1,
+  "type": "source-nbp",
+  "displayName": "Narodowy Bank Polski",
+  "description": "Reads the National Bank of Poland's average exchange rates (tables A and B), its buy and sell rates (table C) and the price of gold, against the Polish zloty.",
+  "icon": {
+    "badge": "NBP",
+    "color": "#1D3E6E"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-nbp",
+  "spec": {
+    "type": "object",
+    "title": "Narodowy Bank Polski",
+    "required": [],
+    "properties": {
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "The first day to read. Empty starts 30 days ago; the API keeps rates from 2002 and gold prices from 2013 on (one request per 90 days).",
+        "order": 0
+      },
+      "read_table_b": {
+        "type": "boolean",
+        "title": "Read table B",
+        "default": true,
+        "description": "Off leaves out the weekly average rates of the less traded currencies.",
+        "order": 1
+      }
+    }
+  },
+  "requester": {
+    "base": "https://api.nbp.pl/api"
+  },
+  "check": {
+    "request": {
+      "path": "/exchangerates/tables/A/",
+      "query": {
+        "format": "json"
+      }
+    },
+    "success": "Connected to the NBP API (table {{ response[0].no }} of {{ response[0].effectiveDate }})."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "slices": {
+      "type": "time_windows",
+      "from": "{{ start }}",
+      "to": "{{ now }}",
+      "step": "90d"
+    },
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "exchange_rates",
+      "primaryKey": [
+        "table",
+        "effective_date",
+        "code"
+      ],
+      "read": "readAverage",
+      "incremental": {
+        "cursor": "effective_date",
+        "start": "{{ config.start_date or (now | minus('30d') | date) }}",
+        "filter": true
+      },
+      "columns": {
+        "table": "string",
+        "table_number": {
+          "type": "string",
+          "from": "no"
+        },
+        "effective_date": {
+          "type": "date",
+          "from": "effectiveDate"
+        },
+        "code": "string",
+        "currency": "string",
+        "mid": {
+          "type": "number",
+          "from": "mid",
+          "description": "The average rate, in zloty for one unit of the currency"
+        }
+      }
+    },
+    {
+      "name": "bid_ask_rates",
+      "primaryKey": [
+        "effective_date",
+        "code"
+      ],
+      "read": "readBidAsk",
+      "incremental": {
+        "cursor": "effective_date",
+        "start": "{{ config.start_date or (now | minus('30d') | date) }}",
+        "filter": true
+      },
+      "columns": {
+        "table_number": {
+          "type": "string",
+          "from": "no"
+        },
+        "trading_date": {
+          "type": "date",
+          "from": "tradingDate"
+        },
+        "effective_date": {
+          "type": "date",
+          "from": "effectiveDate"
+        },
+        "code": "string",
+        "currency": "string",
+        "bid": {
+          "type": "number",
+          "from": "bid",
+          "description": "The rate the bank buys at, in zloty"
+        },
+        "ask": {
+          "type": "number",
+          "from": "ask",
+          "description": "The rate the bank sells at, in zloty"
+        }
+      }
+    },
+    {
+      "name": "gold_prices",
+      "primaryKey": "date",
+      "read": "readGold",
+      "incremental": {
+        "cursor": "date",
+        "start": "{{ config.start_date or (now | minus('30d') | date) }}",
+        "filter": true
+      },
+      "columns": {
+        "date": {
+          "type": "date",
+          "from": "data"
+        },
+        "price": {
+          "type": "number",
+          "from": "cena",
+          "description": "The price of 1 gram of gold (fineness 1000), in zloty"
+        }
+      }
+    }
+  ]
+}

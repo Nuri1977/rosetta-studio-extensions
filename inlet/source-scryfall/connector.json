@@ -1,0 +1,210 @@
+{
+  "inlet": 1,
+  "type": "source-scryfall",
+  "displayName": "Scryfall",
+  "description": "Reads Magic: The Gathering cards matching a Scryfall search, every set, the card symbols and the list of bulk data files from the Scryfall API.",
+  "icon": {
+    "badge": "SF",
+    "color": "#5B2A86"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-scryfall",
+  "spec": {
+    "type": "object",
+    "title": "Scryfall",
+    "required": [],
+    "properties": {
+      "query": {
+        "type": "string",
+        "title": "Card search",
+        "default": "game:paper",
+        "description": "A Scryfall search, such as set:dsk, c:red t:dragon or game:paper. Cards are read newest release day first from the saved day on. Empty leaves the cards stream out.",
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "Read cards released from this day on. Empty starts 90 days ago; an early day such as 1993-08-01 reads every card that matches, 175 a page.",
+        "order": 1
+      },
+      "unique": {
+        "type": "string",
+        "title": "One row per",
+        "enum": [
+          "cards",
+          "prints",
+          "art"
+        ],
+        "default": "prints",
+        "description": "cards keeps one printing of each card, art one per artwork, prints every printing.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "q": "{{ (config.query or '') | trim }}"
+  },
+  "requester": {
+    "base": "https://api.scryfall.com",
+    "headers": {
+      "User-Agent": "RosettaInlet/0.1",
+      "accept": "application/json"
+    },
+    "error": "{{ response.details }}"
+  },
+  "check": {
+    "request": {
+      "path": "/sets/lea"
+    },
+    "success": "Connected to Scryfall."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "next_url",
+      "url": "{{ if(response.has_more, response.next_page, null) }}"
+    },
+    "records": "data",
+    "primaryKey": "id"
+  },
+  "streams": [
+    {
+      "name": "cards",
+      "enabled": "{{ vars.q }}",
+      "read": "readCards",
+      "incremental": {
+        "cursor": "released_at",
+        "start": "{{ config.start_date or (now | minus('90d') | date) }}",
+        "filter": true
+      },
+      "columns": {
+        "id": "string",
+        "oracle_id": "string",
+        "name": "string",
+        "lang": "string",
+        "released_at": "date",
+        "set": "string",
+        "set_name": "string",
+        "collector_number": "string",
+        "rarity": "string",
+        "layout": "string",
+        "mana_cost": "string",
+        "cmc": "number",
+        "type_line": "string",
+        "oracle_text": "string",
+        "power": "string",
+        "toughness": "string",
+        "loyalty": "string",
+        "colors": {
+          "type": "json",
+          "from": "colors"
+        },
+        "color_identity": {
+          "type": "json",
+          "from": "color_identity"
+        },
+        "keywords": {
+          "type": "json",
+          "from": "keywords"
+        },
+        "legalities": {
+          "type": "json",
+          "from": "legalities"
+        },
+        "games": {
+          "type": "json",
+          "from": "games"
+        },
+        "digital": "boolean",
+        "reserved": "boolean",
+        "artist": "string",
+        "price_usd": {
+          "type": "number",
+          "from": "prices.usd",
+          "description": "The day's market price in US dollars, from Scryfall's price partners"
+        },
+        "price_usd_foil": {
+          "type": "number",
+          "from": "prices.usd_foil"
+        },
+        "price_eur": {
+          "type": "number",
+          "from": "prices.eur"
+        },
+        "price_tix": {
+          "type": "number",
+          "from": "prices.tix",
+          "description": "The Magic Online price in event tickets"
+        },
+        "edhrec_rank": "integer",
+        "scryfall_uri": "string"
+      }
+    },
+    {
+      "name": "sets",
+      "request": {
+        "path": "/sets"
+      },
+      "columns": {
+        "id": "string",
+        "code": "string",
+        "name": "string",
+        "set_type": "string",
+        "released_at": "date",
+        "card_count": "integer",
+        "digital": "boolean",
+        "foil_only": "boolean",
+        "parent_set_code": "string",
+        "block": "string",
+        "block_code": "string",
+        "mtgo_code": "string",
+        "arena_code": "string",
+        "icon_svg_uri": "string",
+        "scryfall_uri": "string"
+      }
+    },
+    {
+      "name": "symbols",
+      "primaryKey": "symbol",
+      "request": {
+        "path": "/symbology"
+      },
+      "columns": {
+        "symbol": "string",
+        "english": "string",
+        "cmc": {
+          "type": "number",
+          "from": "mana_value"
+        },
+        "represents_mana": "boolean",
+        "appears_in_mana_costs": "boolean",
+        "funny": "boolean",
+        "colors": {
+          "type": "json",
+          "from": "colors"
+        },
+        "svg_uri": "string"
+      }
+    },
+    {
+      "name": "bulk_data",
+      "request": {
+        "path": "/bulk-data"
+      },
+      "columns": {
+        "id": "string",
+        "type": "string",
+        "name": "string",
+        "description": "string",
+        "updated_at": "timestamp",
+        "size": {
+          "type": "integer",
+          "from": "size",
+          "description": "The file size in bytes"
+        },
+        "content_type": "string",
+        "content_encoding": "string",
+        "download_uri": "string"
+      }
+    }
+  ]
+}

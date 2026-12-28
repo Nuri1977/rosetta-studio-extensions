@@ -1,0 +1,263 @@
+{
+  "inlet": 1,
+  "type": "source-riksdagen",
+  "displayName": "Riksdagen open data",
+  "description": "Reads documents (motions, bills, reports and more), members and speeches of the Swedish Parliament from the Riksdag's open data API.",
+  "icon": {
+    "badge": "RD",
+    "color": "#004B87"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-riksdagen",
+  "spec": {
+    "type": "object",
+    "title": "Riksdagen open data",
+    "required": [],
+    "properties": {
+      "document_types": {
+        "type": "string",
+        "title": "Document types",
+        "default": "mot,prop,bet",
+        "description": "Document type codes, separated by commas, such as mot (motions), prop (government bills), bet (committee reports) or ip (interpellations). Empty reads every type.",
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "Read documents dated from this day on. Empty starts 30 days ago.",
+        "order": 1
+      },
+      "session": {
+        "type": "string",
+        "title": "Session",
+        "default": "2025/26",
+        "description": "The parliamentary year (riksmöte) to read speeches of, such as 2025/26. Empty leaves the speeches stream out.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "types": "{{ (config.document_types or '') | replace(' ', '') | lower | split(',') | compact }}",
+    "session": "{{ (config.session or '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.session and not (vars.session | matches('^[0-9]{4}/[0-9]{2}$')) }}",
+      "message": "The session is a parliamentary year written like 2025/26."
+    }
+  ],
+  "requester": {
+    "base": "https://data.riksdagen.se"
+  },
+  "check": {
+    "request": {
+      "path": "/dokumentlista/",
+      "query": {
+        "utformat": "json",
+        "sz": 1
+      }
+    },
+    "success": "Connected to Riksdagen open data ({{ response.dokumentlista['@traffar'] }} documents)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "documents",
+      "primaryKey": "dok_id",
+      "slices": {
+        "type": "list",
+        "values": "{{ if(vars.types | length > 0, vars.types, ['']) }}"
+      },
+      "request": {
+        "path": "/dokumentlista/",
+        "query": {
+          "doktyp": "{{ slice.value or null }}",
+          "from": "{{ start | date }}",
+          "sort": "datum",
+          "sortorder": "asc",
+          "utformat": "json",
+          "sz": 200
+        }
+      },
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response.dokumentlista['@nasta_sida'] }}"
+      },
+      "records": {
+        "hook": "documents"
+      },
+      "incremental": {
+        "cursor": "date",
+        "start": "{{ config.start_date or (now | minus('30d') | date) }}",
+        "filter": true
+      },
+      "columns": {
+        "dok_id": "string",
+        "id": "string",
+        "session": {
+          "type": "string",
+          "from": "rm"
+        },
+        "designation": {
+          "type": "string",
+          "from": "beteckning",
+          "description": "The document's number in its series (beteckning)"
+        },
+        "document_type": {
+          "type": "string",
+          "from": "doktyp"
+        },
+        "type": {
+          "type": "string",
+          "from": "typ"
+        },
+        "subtype": {
+          "type": "string",
+          "from": "subtyp"
+        },
+        "title": {
+          "type": "string",
+          "from": "titel"
+        },
+        "subtitle": {
+          "type": "string",
+          "from": "undertitel"
+        },
+        "date": {
+          "type": "date",
+          "from": "datum"
+        },
+        "published": {
+          "type": "timestamp",
+          "value": "{{ if(record.publicerad, concat(record.publicerad | replace(' ', 'T'), 'Z')) }}",
+          "description": "When it was published (given without a time zone, in Swedish time; kept as if it were UTC)"
+        },
+        "system_date": {
+          "type": "timestamp",
+          "value": "{{ if(record.systemdatum, concat(record.systemdatum | replace(' ', 'T'), 'Z')) }}",
+          "description": "When the record last changed (given without a time zone, in Swedish time; kept as if it were UTC)"
+        },
+        "body": {
+          "type": "string",
+          "from": "organ",
+          "description": "The committee or body behind it"
+        },
+        "status": "string",
+        "html_url": {
+          "type": "string",
+          "value": "{{ if(record.dokument_url_html, if(record.dokument_url_html | matches('^//'), concat('https:', record.dokument_url_html), record.dokument_url_html), null) }}"
+        }
+      }
+    },
+    {
+      "name": "members",
+      "primaryKey": "member_id",
+      "request": {
+        "path": "/personlista/",
+        "query": {
+          "utformat": "json",
+          "rdlstatus": "samtliga"
+        }
+      },
+      "records": {
+        "hook": "members"
+      },
+      "columns": {
+        "member_id": {
+          "type": "string",
+          "from": "intressent_id"
+        },
+        "first_name": {
+          "type": "string",
+          "from": "tilltalsnamn"
+        },
+        "last_name": {
+          "type": "string",
+          "from": "efternamn"
+        },
+        "birth_year": {
+          "type": "integer",
+          "from": "fodd_ar"
+        },
+        "gender": {
+          "type": "string",
+          "from": "kon"
+        },
+        "party": {
+          "type": "string",
+          "from": "parti"
+        },
+        "constituency": {
+          "type": "string",
+          "from": "valkrets"
+        },
+        "status": "string",
+        "image_url": {
+          "type": "string",
+          "from": "bild_url_192"
+        }
+      }
+    },
+    {
+      "name": "speeches",
+      "primaryKey": "speech_id",
+      "enabled": "{{ vars.session }}",
+      "request": {
+        "path": "/anforandelista/",
+        "query": {
+          "rm": "{{ vars.session }}",
+          "utformat": "json",
+          "sz": 10000
+        }
+      },
+      "records": {
+        "hook": "speeches"
+      },
+      "columns": {
+        "speech_id": {
+          "type": "string",
+          "from": "anforande_id"
+        },
+        "dok_id": "string",
+        "speech_number": {
+          "type": "integer",
+          "from": "anforande_nummer"
+        },
+        "speaker": {
+          "type": "string",
+          "from": "talare"
+        },
+        "member_id": {
+          "type": "string",
+          "from": "intressent_id"
+        },
+        "party": {
+          "type": "string",
+          "from": "parti"
+        },
+        "date": {
+          "type": "date",
+          "from": "dok_datum"
+        },
+        "section_heading": {
+          "type": "string",
+          "from": "avsnittsrubrik"
+        },
+        "reply": {
+          "type": "string",
+          "from": "replik",
+          "description": "Whether it is a reply (Y or N)"
+        },
+        "system_date": {
+          "type": "timestamp",
+          "value": "{{ if(record.systemdatum, concat(record.systemdatum | replace(' ', 'T'), 'Z')) }}",
+          "description": "When the record last changed (given without a time zone, in Swedish time; kept as if it were UTC)"
+        }
+      }
+    }
+  ]
+}

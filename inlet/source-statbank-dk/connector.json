@@ -1,0 +1,178 @@
+{
+  "inlet": 1,
+  "type": "source-statbank-dk",
+  "displayName": "Statistics Denmark",
+  "description": "Reads Statistics Denmark's subjects and tables (with when each was last updated), and every figure of the tables you choose, from the StatBank API.",
+  "icon": {
+    "badge": "DST",
+    "color": "#0B3D6B"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-statbank-dk",
+  "spec": {
+    "type": "object",
+    "title": "Statistics Denmark",
+    "required": [],
+    "properties": {
+      "tables": {
+        "type": "string",
+        "title": "Tables",
+        "description": "Table ids, separated by commas, such as FOLK1A (population) or PRIS111 (consumer prices), to read every figure of. Each is read whole on each sync, so pick tables of a size you want. Empty leaves the figures stream out.",
+        "order": 0
+      },
+      "language": {
+        "type": "string",
+        "title": "Language",
+        "enum": [
+          "en",
+          "da"
+        ],
+        "default": "en",
+        "description": "The language of names and labels.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "tables": "{{ (config.tables or '') | replace(' ', '') | upper | split(',') | compact }}",
+    "lang": "{{ config.language or 'en' }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.tables | join(',') | matches('[^A-Z0-9_,]') }}",
+      "message": "Table ids are letters and digits, separated by commas, such as FOLK1A."
+    }
+  ],
+  "requester": {
+    "base": "https://api.statbank.dk/v1",
+    "error": [
+      "{{ response.message }}",
+      "{{ response.errorTypeCode }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/subjects",
+      "query": {
+        "format": "JSON",
+        "lang": "{{ vars.lang }}"
+      }
+    },
+    "success": "Connected to the StatBank API ({{ response | length }} main subjects)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "subjects",
+      "primaryKey": "id",
+      "request": {
+        "path": "/subjects",
+        "query": {
+          "format": "JSON",
+          "lang": "{{ vars.lang }}",
+          "recursive": "true",
+          "omitInactiveSubjects": "true"
+        }
+      },
+      "records": {
+        "hook": "flattenSubjects"
+      },
+      "columns": {
+        "id": "string",
+        "description": "string",
+        "parent_id": "string",
+        "level": "integer",
+        "active": "boolean",
+        "has_subjects": "boolean"
+      }
+    },
+    {
+      "name": "tables",
+      "primaryKey": "id",
+      "request": {
+        "path": "/tables",
+        "query": {
+          "format": "JSON",
+          "lang": "{{ vars.lang }}"
+        }
+      },
+      "records": "",
+      "incremental": {
+        "cursor": "updated",
+        "start": "{{ null }}",
+        "filter": true
+      },
+      "columns": {
+        "id": "string",
+        "text": "string",
+        "unit": "string",
+        "updated": {
+          "type": "timestamp",
+          "value": "{{ if(record.updated, concat(record.updated | replace(' ', 'T'), 'Z')) }}",
+          "description": "When the table was last updated (given without a time zone, in Danish time; kept as if it were UTC)"
+        },
+        "first_period": {
+          "type": "string",
+          "from": "firstPeriod"
+        },
+        "latest_period": {
+          "type": "string",
+          "from": "latestPeriod"
+        },
+        "active": "boolean",
+        "variables": {
+          "type": "json",
+          "from": "variables",
+          "description": "The names of the table's variables"
+        }
+      }
+    },
+    {
+      "name": "figures",
+      "primaryKey": [
+        "table_id",
+        "key"
+      ],
+      "enabled": "{{ vars.tables | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.tables }}"
+      },
+      "read": "readFigures",
+      "columns": {
+        "table_id": {
+          "type": "string",
+          "from": "table"
+        },
+        "key": {
+          "type": "string",
+          "from": "key",
+          "description": "The codes of every variable of the figure, joined by |"
+        },
+        "time": {
+          "type": "string",
+          "from": "time",
+          "description": "The period, such as 2026Q3 or 2026M11"
+        },
+        "dimensions": {
+          "type": "json",
+          "from": "dimensions",
+          "description": "The code of each variable other than time, by variable id"
+        },
+        "value": {
+          "type": "number",
+          "from": "value",
+          "description": "The figure; null where the table shows .. (not available or kept back)"
+        },
+        "value_text": {
+          "type": "string",
+          "from": "valueText",
+          "description": "The figure as the table gives it"
+        }
+      }
+    }
+  ]
+}

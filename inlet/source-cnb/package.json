@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-cnb",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Czech National Bank",
+  "description": "A Czech National Bank source for Rosetta Inlet: reads daily exchange rates and monthly rates of other currencies.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

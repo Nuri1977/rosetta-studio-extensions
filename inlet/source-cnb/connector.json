@@ -1,0 +1,144 @@
+{
+  "inlet": 1,
+  "type": "source-cnb",
+  "displayName": "Czech National Bank",
+  "description": "Reads the Czech National Bank's daily exchange rates of the main currencies and its monthly rates of other currencies, against the Czech koruna.",
+  "icon": {
+    "badge": "CNB",
+    "color": "#00427A"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-cnb",
+  "spec": {
+    "type": "object",
+    "title": "Czech National Bank",
+    "required": [],
+    "properties": {
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "The first day of rates to read. Empty starts 30 days ago; an early day such as 2020-01-01 reads that history too (one request per month).",
+        "order": 0
+      },
+      "read_other_currencies": {
+        "type": "boolean",
+        "title": "Read other currencies",
+        "default": true,
+        "description": "Off leaves out the monthly rates of currencies the bank does not quote every day.",
+        "order": 1
+      }
+    }
+  },
+  "requester": {
+    "base": "https://api.cnb.cz/cnbapi",
+    "error": [
+      "{{ response.description }}",
+      "{{ response.errorCode }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/exrates/daily",
+      "query": {
+        "lang": "EN"
+      }
+    },
+    "success": "Connected to the Czech National Bank API (rates valid for {{ response.rates[0].validFor }})."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "records": "rates",
+    "primaryKey": [
+      "valid_for",
+      "currency_code"
+    ],
+    "slices": {
+      "type": "list",
+      "values": "{{ months(start, now) }}"
+    },
+    "incremental": {
+      "cursor": "valid_for",
+      "start": "{{ config.start_date or (now | minus('30d') | date) }}",
+      "filter": true
+    }
+  },
+  "streams": [
+    {
+      "name": "exchange_rates",
+      "request": {
+        "path": "/exrates/daily-month",
+        "query": {
+          "lang": "EN",
+          "yearMonth": "{{ slice.value }}"
+        }
+      },
+      "columns": {
+        "valid_for": {
+          "type": "date",
+          "from": "validFor"
+        },
+        "currency_code": {
+          "type": "string",
+          "from": "currencyCode"
+        },
+        "country": "string",
+        "currency": "string",
+        "amount": {
+          "type": "integer",
+          "from": "amount",
+          "description": "How many units of the currency the rate is for"
+        },
+        "rate": {
+          "type": "number",
+          "from": "rate",
+          "description": "Czech koruna for that amount of the currency"
+        },
+        "order": {
+          "type": "integer",
+          "from": "order",
+          "description": "The number of the day's list in the year"
+        }
+      }
+    },
+    {
+      "name": "other_rates",
+      "enabled": "{{ config.read_other_currencies != false }}",
+      "request": {
+        "path": "/fxrates/daily-month",
+        "query": {
+          "lang": "EN",
+          "yearMonth": "{{ slice.value }}"
+        }
+      },
+      "columns": {
+        "valid_for": {
+          "type": "date",
+          "from": "validFor"
+        },
+        "currency_code": {
+          "type": "string",
+          "from": "currencyCode"
+        },
+        "country": "string",
+        "currency": "string",
+        "amount": {
+          "type": "integer",
+          "from": "amount",
+          "description": "How many units of the currency the rate is for"
+        },
+        "rate": {
+          "type": "number",
+          "from": "rate",
+          "description": "Czech koruna for that amount of the currency"
+        },
+        "order": {
+          "type": "integer",
+          "from": "order",
+          "description": "The number of the day's list in the year"
+        }
+      }
+    }
+  ]
+}

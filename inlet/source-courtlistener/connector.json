@@ -1,0 +1,230 @@
+{
+  "inlet": 1,
+  "type": "source-courtlistener",
+  "displayName": "CourtListener",
+  "description": "Reads courts, and the dockets, opinion clusters and opinions of the courts you choose, from Free Law Project's CourtListener REST API.",
+  "icon": {
+    "badge": "CL",
+    "color": "#B53C2E"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-courtlistener",
+  "spec": {
+    "type": "object",
+    "title": "CourtListener",
+    "required": [
+      "api_token",
+      "courts"
+    ],
+    "properties": {
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "secret": true,
+        "description": "Your token, from the API page of your CourtListener profile (a free account).",
+        "order": 0
+      },
+      "courts": {
+        "type": "string",
+        "title": "Courts",
+        "default": "scotus",
+        "description": "Court ids, separated by commas, such as scotus (Supreme Court of the United States) or ca9 (Ninth Circuit). The courts stream lists every id.",
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "Read dockets, clusters and opinions changed since this day. Empty starts 30 days ago.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "courts": "{{ (config.courts or '') | replace(' ', '') | lower | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.courts | length == 0 }}",
+      "message": "Name at least one court id, such as scotus."
+    },
+    {
+      "when": "{{ vars.courts | join(',') | matches('[^a-z0-9_,.-]') }}",
+      "message": "Court ids are lowercase letters and digits, separated by commas, such as scotus."
+    }
+  ],
+  "requester": {
+    "base": "https://www.courtlistener.com/api/rest/v4",
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "Token {{ config.api_token }}"
+    },
+    "error": "{{ response.detail }}"
+  },
+  "check": {
+    "request": {
+      "path": "/courts/",
+      "query": {
+        "id": "{{ vars.courts[0] }}"
+      }
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "CourtListener refused the token: {{ error ?? 'check it' }}."
+      }
+    ],
+    "success": "Connected to CourtListener ({{ response.results[0].full_name ?? vars.courts[0] }})."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "next_url",
+      "url": "{{ response.next }}"
+    },
+    "records": "results",
+    "primaryKey": "id"
+  },
+  "streams": [
+    {
+      "name": "courts",
+      "request": {
+        "path": "/courts/"
+      },
+      "columns": {
+        "id": "string",
+        "full_name": "string",
+        "short_name": "string",
+        "citation_string": "string",
+        "jurisdiction": "string",
+        "in_use": "boolean",
+        "has_opinion_scraper": "boolean",
+        "position": "number",
+        "url": "string",
+        "start_date": "date",
+        "end_date": "date",
+        "date_modified": "timestamp"
+      }
+    },
+    {
+      "name": "dockets",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.courts }}"
+      },
+      "request": {
+        "path": "/dockets/",
+        "query": {
+          "court": "{{ slice.value }}",
+          "date_modified__gte": "{{ start | iso }}",
+          "order_by": "date_modified"
+        }
+      },
+      "incremental": {
+        "cursor": "date_modified",
+        "start": "{{ config.start_date or (now | minus('30d') | date) }}",
+        "sorted": true
+      },
+      "columns": {
+        "id": "integer",
+        "court_id": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "case_name": "string",
+        "case_name_short": "string",
+        "docket_number": "string",
+        "date_filed": "date",
+        "date_terminated": "date",
+        "date_argued": "date",
+        "nature_of_suit": "string",
+        "cause": "string",
+        "assigned_to_str": "string",
+        "pacer_case_id": "string",
+        "absolute_url": "string",
+        "date_created": "timestamp",
+        "date_modified": "timestamp"
+      }
+    },
+    {
+      "name": "clusters",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.courts }}"
+      },
+      "request": {
+        "path": "/clusters/",
+        "query": {
+          "docket__court": "{{ slice.value }}",
+          "date_modified__gte": "{{ start | iso }}",
+          "order_by": "date_modified"
+        }
+      },
+      "incremental": {
+        "cursor": "date_modified",
+        "start": "{{ config.start_date or (now | minus('30d') | date) }}",
+        "sorted": true
+      },
+      "columns": {
+        "id": "integer",
+        "court_id": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "docket_id": "integer",
+        "case_name": "string",
+        "case_name_full": "string",
+        "date_filed": "date",
+        "judges": "string",
+        "precedential_status": "string",
+        "citation_count": "integer",
+        "citations": {
+          "type": "json",
+          "from": "citations"
+        },
+        "slug": "string",
+        "absolute_url": "string",
+        "date_created": "timestamp",
+        "date_modified": "timestamp"
+      }
+    },
+    {
+      "name": "opinions",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.courts }}"
+      },
+      "request": {
+        "path": "/opinions/",
+        "query": {
+          "cluster__docket__court": "{{ slice.value }}",
+          "date_modified__gte": "{{ start | iso }}",
+          "order_by": "date_modified"
+        }
+      },
+      "incremental": {
+        "cursor": "date_modified",
+        "start": "{{ config.start_date or (now | minus('30d') | date) }}",
+        "sorted": true
+      },
+      "columns": {
+        "id": "integer",
+        "court_id": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "cluster_id": "integer",
+        "type": "string",
+        "author_id": "integer",
+        "author_str": "string",
+        "per_curiam": "boolean",
+        "joined_by_str": "string",
+        "page_count": "integer",
+        "download_url": "string",
+        "local_path": "string",
+        "sha1": "string",
+        "date_created": "timestamp",
+        "date_modified": "timestamp"
+      }
+    }
+  ]
+}
