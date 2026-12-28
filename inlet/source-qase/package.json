@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-qase",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Qase",
+  "description": "A Qase source for Rosetta Inlet: reads the projects, test cases, suites, runs, results, defects and milestones of a Qase workspace.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

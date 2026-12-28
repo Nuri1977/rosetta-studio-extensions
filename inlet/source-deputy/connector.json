@@ -1,0 +1,576 @@
+{
+  "inlet": 1,
+  "type": "source-deputy",
+  "displayName": "Deputy",
+  "description": "Reads the employees, timesheets, rosters, leave, areas and locations of a Deputy install.",
+  "icon": {
+    "badge": "DP",
+    "color": "#3c64f4"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-deputy",
+  "spec": {
+    "type": "object",
+    "title": "Deputy",
+    "required": [
+      "install",
+      "token"
+    ],
+    "properties": {
+      "install": {
+        "type": "string",
+        "title": "Deputy address",
+        "description": "Your Deputy address, such as acme.au.deputy.com (as in the browser after you sign in).",
+        "order": 0
+      },
+      "token": {
+        "type": "string",
+        "title": "Permanent token",
+        "description": "A permanent access token made for your install (Deputy's developer docs, Permanent token). Sent as a bearer token.",
+        "secret": true,
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read timesheets, rosters and leave changed since this day (YYYY-MM-DD). Empty for one year back.",
+        "format": "date",
+        "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.token ?? '') | trim }}",
+    "host": "{{ (config.install ?? '') | trim | lower | match('^(?:https?://)?([a-z0-9.-]+\\.deputy\\.com)(?:/.*)?$', 1) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.host }}",
+      "message": "Type your Deputy address, such as acme.au.deputy.com."
+    },
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a Deputy permanent token."
+    }
+  ],
+  "requester": {
+    "base": "https://{{ vars.host }}/api/v1",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.error.message }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/me"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Deputy refused the token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Deputy as {{ response.Name }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "",
+    "paginate": {
+      "type": "offset",
+      "size": 500
+    },
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "employees",
+      "request": {
+        "method": "POST",
+        "path": "/resource/Employee/QUERY",
+        "json": {
+          "sort": {
+            "Id": "asc"
+          },
+          "start": "{{ page.offset | int }}",
+          "max": 500
+        }
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "Id"
+        },
+        "company": {
+          "type": "integer",
+          "from": "Company"
+        },
+        "first_name": {
+          "type": "string",
+          "from": "FirstName"
+        },
+        "last_name": {
+          "type": "string",
+          "from": "LastName"
+        },
+        "display_name": {
+          "type": "string",
+          "from": "DisplayName"
+        },
+        "active": {
+          "type": "boolean",
+          "from": "Active"
+        },
+        "start_date": {
+          "type": "string",
+          "from": "StartDate"
+        },
+        "termination_date": {
+          "type": "string",
+          "from": "TerminationDate"
+        },
+        "role": {
+          "type": "integer",
+          "from": "Role"
+        },
+        "position": {
+          "type": "string",
+          "from": "Position"
+        },
+        "contact": {
+          "type": "integer",
+          "from": "Contact"
+        },
+        "created": {
+          "type": "timestamp",
+          "from": "Created"
+        },
+        "modified": {
+          "type": "timestamp",
+          "from": "Modified"
+        }
+      }
+    },
+    {
+      "name": "timesheets",
+      "request": {
+        "method": "POST",
+        "path": "/resource/Timesheet/QUERY",
+        "json": {
+          "search": {
+            "s1": {
+              "field": "Modified",
+              "type": "ge",
+              "data": "{{ start | iso }}"
+            }
+          },
+          "sort": {
+            "Modified": "asc"
+          },
+          "start": "{{ page.offset | int }}",
+          "max": 500
+        }
+      },
+      "incremental": {
+        "cursor": "modified",
+        "start": "{{ config.start_date or (now | minus_days(365) | date) }}",
+        "filter": true,
+        "sorted": true
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "Id"
+        },
+        "employee": {
+          "type": "integer",
+          "from": "Employee"
+        },
+        "date": {
+          "type": "string",
+          "from": "Date"
+        },
+        "start_time": {
+          "type": "timestamp",
+          "from": "StartTime"
+        },
+        "end_time": {
+          "type": "timestamp",
+          "from": "EndTime"
+        },
+        "mealbreak": {
+          "type": "string",
+          "from": "Mealbreak"
+        },
+        "total_time": {
+          "type": "number",
+          "from": "TotalTime"
+        },
+        "cost": {
+          "type": "number",
+          "from": "Cost"
+        },
+        "roster": {
+          "type": "integer",
+          "from": "Roster"
+        },
+        "operational_unit": {
+          "type": "integer",
+          "from": "OperationalUnit"
+        },
+        "employee_comment": {
+          "type": "string",
+          "from": "EmployeeComment"
+        },
+        "supervisor_comment": {
+          "type": "string",
+          "from": "SupervisorComment"
+        },
+        "supervisor": {
+          "type": "integer",
+          "from": "Supervisor"
+        },
+        "disputed": {
+          "type": "boolean",
+          "from": "Disputed"
+        },
+        "time_approved": {
+          "type": "boolean",
+          "from": "TimeApproved"
+        },
+        "time_approver": {
+          "type": "integer",
+          "from": "TimeApprover"
+        },
+        "discarded": {
+          "type": "boolean",
+          "from": "Discarded"
+        },
+        "is_in_progress": {
+          "type": "boolean",
+          "from": "IsInProgress"
+        },
+        "is_leave": {
+          "type": "boolean",
+          "from": "IsLeave"
+        },
+        "leave_id": {
+          "type": "integer",
+          "from": "LeaveId"
+        },
+        "pay_rule_approved": {
+          "type": "boolean",
+          "from": "PayRuleApproved"
+        },
+        "exported": {
+          "type": "boolean",
+          "from": "Exported"
+        },
+        "created": {
+          "type": "timestamp",
+          "from": "Created"
+        },
+        "modified": {
+          "type": "timestamp",
+          "from": "Modified"
+        }
+      }
+    },
+    {
+      "name": "rosters",
+      "request": {
+        "method": "POST",
+        "path": "/resource/Roster/QUERY",
+        "json": {
+          "search": {
+            "s1": {
+              "field": "Modified",
+              "type": "ge",
+              "data": "{{ start | iso }}"
+            }
+          },
+          "sort": {
+            "Modified": "asc"
+          },
+          "start": "{{ page.offset | int }}",
+          "max": 500
+        }
+      },
+      "incremental": {
+        "cursor": "modified",
+        "start": "{{ config.start_date or (now | minus_days(365) | date) }}",
+        "filter": true,
+        "sorted": true
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "Id"
+        },
+        "date": {
+          "type": "string",
+          "from": "Date"
+        },
+        "start_time": {
+          "type": "timestamp",
+          "from": "StartTime"
+        },
+        "end_time": {
+          "type": "timestamp",
+          "from": "EndTime"
+        },
+        "mealbreak": {
+          "type": "string",
+          "from": "Mealbreak"
+        },
+        "total_time": {
+          "type": "number",
+          "from": "TotalTime"
+        },
+        "cost": {
+          "type": "number",
+          "from": "Cost"
+        },
+        "operational_unit": {
+          "type": "integer",
+          "from": "OperationalUnit"
+        },
+        "employee": {
+          "type": "integer",
+          "from": "Employee"
+        },
+        "comment": {
+          "type": "string",
+          "from": "Comment"
+        },
+        "warning": {
+          "type": "string",
+          "from": "Warning"
+        },
+        "open": {
+          "type": "boolean",
+          "from": "Open"
+        },
+        "published": {
+          "type": "boolean",
+          "from": "Published"
+        },
+        "matched_by_timesheet": {
+          "type": "integer",
+          "from": "MatchedByTimesheet"
+        },
+        "created": {
+          "type": "timestamp",
+          "from": "Created"
+        },
+        "modified": {
+          "type": "timestamp",
+          "from": "Modified"
+        }
+      }
+    },
+    {
+      "name": "leave",
+      "request": {
+        "method": "POST",
+        "path": "/resource/Leave/QUERY",
+        "json": {
+          "search": {
+            "s1": {
+              "field": "Modified",
+              "type": "ge",
+              "data": "{{ start | iso }}"
+            }
+          },
+          "sort": {
+            "Modified": "asc"
+          },
+          "start": "{{ page.offset | int }}",
+          "max": 500
+        }
+      },
+      "incremental": {
+        "cursor": "modified",
+        "start": "{{ config.start_date or (now | minus_days(365) | date) }}",
+        "filter": true,
+        "sorted": true
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "Id"
+        },
+        "employee": {
+          "type": "integer",
+          "from": "Employee"
+        },
+        "company": {
+          "type": "integer",
+          "from": "Company"
+        },
+        "leave_rule": {
+          "type": "integer",
+          "from": "LeaveRule"
+        },
+        "date_start": {
+          "type": "string",
+          "from": "DateStart"
+        },
+        "date_end": {
+          "type": "string",
+          "from": "DateEnd"
+        },
+        "days": {
+          "type": "number",
+          "from": "Days"
+        },
+        "total_hours": {
+          "type": "number",
+          "from": "TotalHours"
+        },
+        "status": {
+          "type": "integer",
+          "from": "Status"
+        },
+        "comment": {
+          "type": "string",
+          "from": "Comment"
+        },
+        "approval_comment": {
+          "type": "string",
+          "from": "ApprovalComment"
+        },
+        "created": {
+          "type": "timestamp",
+          "from": "Created"
+        },
+        "modified": {
+          "type": "timestamp",
+          "from": "Modified"
+        }
+      }
+    },
+    {
+      "name": "operational_units",
+      "request": {
+        "method": "POST",
+        "path": "/resource/OperationalUnit/QUERY",
+        "json": {
+          "sort": {
+            "Id": "asc"
+          },
+          "start": "{{ page.offset | int }}",
+          "max": 500
+        }
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "Id"
+        },
+        "company": {
+          "type": "integer",
+          "from": "Company"
+        },
+        "operational_unit_name": {
+          "type": "string",
+          "from": "OperationalUnitName"
+        },
+        "active": {
+          "type": "boolean",
+          "from": "Active"
+        },
+        "parent_operational_unit": {
+          "type": "integer",
+          "from": "ParentOperationalUnit"
+        },
+        "payroll_export_name": {
+          "type": "string",
+          "from": "PayrollExportName"
+        },
+        "colour": {
+          "type": "string",
+          "from": "Colour"
+        },
+        "show_on_roster": {
+          "type": "boolean",
+          "from": "ShowOnRoster"
+        },
+        "created": {
+          "type": "timestamp",
+          "from": "Created"
+        },
+        "modified": {
+          "type": "timestamp",
+          "from": "Modified"
+        }
+      }
+    },
+    {
+      "name": "companies",
+      "request": {
+        "method": "POST",
+        "path": "/resource/Company/QUERY",
+        "json": {
+          "sort": {
+            "Id": "asc"
+          },
+          "start": "{{ page.offset | int }}",
+          "max": 500
+        }
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "Id"
+        },
+        "portfolio": {
+          "type": "string",
+          "from": "Portfolio"
+        },
+        "code": {
+          "type": "string",
+          "from": "Code"
+        },
+        "active": {
+          "type": "boolean",
+          "from": "Active"
+        },
+        "company_name": {
+          "type": "string",
+          "from": "CompanyName"
+        },
+        "trading_name": {
+          "type": "string",
+          "from": "TradingName"
+        },
+        "business_number": {
+          "type": "string",
+          "from": "BusinessNumber"
+        },
+        "is_workplace": {
+          "type": "boolean",
+          "from": "IsWorkplace"
+        },
+        "is_payroll_entity": {
+          "type": "boolean",
+          "from": "IsPayrollEntity"
+        },
+        "created": {
+          "type": "timestamp",
+          "from": "Created"
+        },
+        "modified": {
+          "type": "timestamp",
+          "from": "Modified"
+        }
+      }
+    }
+  ]
+}

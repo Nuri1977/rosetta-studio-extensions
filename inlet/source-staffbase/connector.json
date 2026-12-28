@@ -1,0 +1,209 @@
+{
+  "inlet": 1,
+  "type": "source-staffbase",
+  "displayName": "Staffbase",
+  "description": "Reads the users, posts, channels, spaces and groups of a Staffbase employee app.",
+  "icon": {
+    "badge": "SB",
+    "color": "#00a4fd"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-staffbase",
+  "spec": {
+    "type": "object",
+    "title": "Staffbase",
+    "required": [
+      "token"
+    ],
+    "properties": {
+      "token": {
+        "type": "string",
+        "title": "API token",
+        "description": "A Staffbase API token: Studio → Advanced → API access (administrators). Sent as given after Basic in the Authorization header.",
+        "secret": true,
+        "order": 0
+      },
+      "host": {
+        "type": "string",
+        "title": "Host",
+        "description": "The Staffbase API host for your app's region: app.staffbase.com, or us1.staffbase.com for apps hosted in the US.",
+        "default": "app.staffbase.com",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.token ?? '') | trim | match('^(?:Basic\\s+)?(.*)$', 1) }}",
+    "host": "{{ (config.host or 'app.staffbase.com') | trim | lower | match('^(?:https?://)?([a-z0-9.-]+\\.staffbase\\.com)(?:/.*)?$', 1) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a Staffbase API token."
+    },
+    {
+      "when": "{{ not vars.host }}",
+      "message": "Type a Staffbase host, such as app.staffbase.com."
+    }
+  ],
+  "requester": {
+    "base": "https://{{ vars.host }}/api",
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "Basic {{ vars.token }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/users",
+      "query": {
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Staffbase refused the API token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Staffbase: {{ response.total }} users."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "data",
+    "paginate": {
+      "type": "offset",
+      "size": 100
+    },
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "users",
+      "request": {
+        "path": "/users",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "external_id": {
+          "type": "string",
+          "from": "externalID"
+        },
+        "first_name": {
+          "type": "string",
+          "from": "firstName"
+        },
+        "last_name": {
+          "type": "string",
+          "from": "lastName"
+        },
+        "status": "string",
+        "locale": "string",
+        "email": {
+          "type": "string",
+          "from": "emails.0.value"
+        },
+        "group_ids": {
+          "type": "json",
+          "from": "groupIDs"
+        },
+        "profile": "json",
+        "created": "timestamp",
+        "updated": "timestamp"
+      }
+    },
+    {
+      "name": "posts",
+      "request": {
+        "path": "/posts",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "channel_id": {
+          "type": "string",
+          "from": "channelID"
+        },
+        "author_id": {
+          "type": "string",
+          "from": "authorID"
+        },
+        "published": "timestamp",
+        "contents": "json",
+        "created": "timestamp",
+        "updated": "timestamp"
+      }
+    },
+    {
+      "name": "channels",
+      "request": {
+        "path": "/channels",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "space_id": {
+          "type": "string",
+          "from": "spaceID"
+        },
+        "contents": "json",
+        "created": "timestamp",
+        "updated": "timestamp"
+      }
+    },
+    {
+      "name": "spaces",
+      "request": {
+        "path": "/spaces",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "created": "timestamp",
+        "updated": "timestamp"
+      }
+    },
+    {
+      "name": "groups",
+      "request": {
+        "path": "/groups",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "type": "string",
+        "external_id": {
+          "type": "string",
+          "from": "externalID"
+        },
+        "created": "timestamp",
+        "updated": "timestamp"
+      }
+    }
+  ]
+}

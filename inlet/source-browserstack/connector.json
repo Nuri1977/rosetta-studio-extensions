@@ -1,0 +1,222 @@
+{
+  "inlet": 1,
+  "type": "source-browserstack",
+  "displayName": "BrowserStack",
+  "description": "Reads the projects, builds and test sessions of a BrowserStack Automate account.",
+  "icon": {
+    "badge": "BS",
+    "color": "#e66c2c"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-browserstack",
+  "spec": {
+    "type": "object",
+    "title": "BrowserStack",
+    "required": [
+      "username",
+      "access_key"
+    ],
+    "properties": {
+      "username": {
+        "type": "string",
+        "title": "Username",
+        "description": "Your BrowserStack username: Account → Settings, or the Access key panel in Automate.",
+        "order": 0
+      },
+      "access_key": {
+        "type": "string",
+        "title": "Access key",
+        "description": "Your BrowserStack access key, from the same place. Sent with the username as basic auth.",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "user": "{{ (config.username ?? '') | trim }}",
+    "key": "{{ (config.access_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.user }}",
+      "message": "Type your BrowserStack username."
+    },
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste your BrowserStack access key."
+    }
+  ],
+  "requester": {
+    "base": "https://api.browserstack.com/automate",
+    "auth": {
+      "type": "basic",
+      "username": "{{ vars.user }}",
+      "password": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/plan.json"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "BrowserStack refused the username or access key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to BrowserStack Automate ({{ response.automate_plan }})."
+  },
+  "defaults": {
+    "records": "",
+    "paginate": {
+      "type": "none"
+    },
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "projects",
+      "primaryKey": "id",
+      "request": {
+        "path": "/projects.json"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "group_id": "integer",
+        "sub_group_id": "integer",
+        "user_id": "integer",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "builds",
+      "primaryKey": "hashed_id",
+      "request": {
+        "path": "/builds.json",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "columns": {
+        "hashed_id": {
+          "type": "string",
+          "from": "automation_build.hashed_id"
+        },
+        "name": {
+          "type": "string",
+          "from": "automation_build.name"
+        },
+        "status": {
+          "type": "string",
+          "from": "automation_build.status"
+        },
+        "duration": {
+          "type": "integer",
+          "from": "automation_build.duration"
+        },
+        "build_tag": {
+          "type": "string",
+          "from": "automation_build.build_tag"
+        },
+        "public_url": {
+          "type": "string",
+          "from": "automation_build.public_url"
+        }
+      }
+    },
+    {
+      "name": "sessions",
+      "primaryKey": "hashed_id",
+      "request": {
+        "path": "/builds/{{ slice.parent.hashed_id }}/sessions.json",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "slices": {
+        "type": "parent",
+        "stream": "builds"
+      },
+      "columns": {
+        "build_id": {
+          "type": "string",
+          "value": "{{ slice.parent.hashed_id }}"
+        },
+        "hashed_id": {
+          "type": "string",
+          "from": "automation_session.hashed_id"
+        },
+        "name": {
+          "type": "string",
+          "from": "automation_session.name"
+        },
+        "status": {
+          "type": "string",
+          "from": "automation_session.status"
+        },
+        "reason": {
+          "type": "string",
+          "from": "automation_session.reason"
+        },
+        "duration": {
+          "type": "integer",
+          "from": "automation_session.duration"
+        },
+        "os": {
+          "type": "string",
+          "from": "automation_session.os"
+        },
+        "os_version": {
+          "type": "string",
+          "from": "automation_session.os_version"
+        },
+        "browser": {
+          "type": "string",
+          "from": "automation_session.browser"
+        },
+        "browser_version": {
+          "type": "string",
+          "from": "automation_session.browser_version"
+        },
+        "device": {
+          "type": "string",
+          "from": "automation_session.device"
+        },
+        "build_name": {
+          "type": "string",
+          "from": "automation_session.build_name"
+        },
+        "project_name": {
+          "type": "string",
+          "from": "automation_session.project_name"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "automation_session.created_at"
+        },
+        "public_url": {
+          "type": "string",
+          "from": "automation_session.public_url"
+        }
+      }
+    }
+  ]
+}

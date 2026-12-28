@@ -1,0 +1,240 @@
+{
+  "inlet": 1,
+  "type": "source-tanda",
+  "displayName": "Tanda",
+  "description": "Reads the shifts, rostered schedules, leave, users, locations and teams of a Tanda (Workforce.com) organisation.",
+  "icon": {
+    "badge": "TA",
+    "color": "#ef4c6e"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-tanda",
+  "spec": {
+    "type": "object",
+    "title": "Tanda",
+    "required": [
+      "token"
+    ],
+    "properties": {
+      "token": {
+        "type": "string",
+        "title": "Access token",
+        "description": "A Tanda API access token with the user, roster, timesheet, leave and department scopes: Settings → API in Tanda. Sent as a bearer token.",
+        "secret": true,
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read shifts, schedules and leave from this day (YYYY-MM-DD). Empty for 90 days back.",
+        "format": "date",
+        "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$",
+        "order": 1
+      },
+      "days_ahead": {
+        "type": "integer",
+        "title": "Days ahead",
+        "description": "How many days of future schedules and leave to read.",
+        "default": 60,
+        "minimum": 0,
+        "maximum": 365,
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a Tanda access token."
+    }
+  ],
+  "requester": {
+    "base": "https://my.tanda.co/api/v2",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.error }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/users/me"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Tanda refused the access token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Tanda as {{ response.name }} ({{ response.organisation }})."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "",
+    "paginate": {
+      "type": "none"
+    },
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "shifts",
+      "request": {
+        "path": "/shifts",
+        "query": {
+          "from": "{{ slice.start | date }}",
+          "to": "{{ slice.end | minus_days(1) | date }}"
+        }
+      },
+      "slices": {
+        "type": "time_windows",
+        "from": "{{ start }}",
+        "to": "{{ now | plus_days(1) | date }}",
+        "step": "28d"
+      },
+      "incremental": {
+        "cursor": "date",
+        "start": "{{ config.start_date or (now | minus_days(90) | date) }}",
+        "lookback": "14d"
+      },
+      "columns": {
+        "id": "integer",
+        "timesheet_id": "integer",
+        "user_id": "integer",
+        "date": "date",
+        "start": "timestamp",
+        "finish": "timestamp",
+        "department_id": "integer",
+        "sub_cost_centre": "string",
+        "tag": "string",
+        "status": "string",
+        "leave_request_id": "integer",
+        "approved_by": "integer",
+        "approved_at": "timestamp",
+        "breaks": "json",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "schedules",
+      "request": {
+        "path": "/schedules",
+        "query": {
+          "from": "{{ slice.start | date }}",
+          "to": "{{ slice.end | minus_days(1) | date }}",
+          "show_costs": false
+        }
+      },
+      "slices": {
+        "type": "time_windows",
+        "from": "{{ config.start_date or (now | minus_days(90) | date) }}",
+        "to": "{{ now | plus_days(config.days_ahead ?? 60) | date }}",
+        "step": "28d"
+      },
+      "columns": {
+        "id": "integer",
+        "roster_id": "integer",
+        "user_id": "integer",
+        "start": "timestamp",
+        "finish": "timestamp",
+        "department_id": "integer",
+        "automatic_break_length": "integer",
+        "time_zone": "string",
+        "breaks": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "leave",
+      "request": {
+        "path": "/leave",
+        "query": {
+          "from": "{{ slice.start | date }}",
+          "to": "{{ slice.end | minus_days(1) | date }}"
+        }
+      },
+      "slices": {
+        "type": "time_windows",
+        "from": "{{ config.start_date or (now | minus_days(90) | date) }}",
+        "to": "{{ now | plus_days(config.days_ahead ?? 60) | date }}",
+        "step": "28d"
+      },
+      "columns": {
+        "id": "integer",
+        "user_id": "integer",
+        "department_id": "integer",
+        "leave_type": "string",
+        "start": "date",
+        "finish": "date",
+        "hours": "number",
+        "status": "string",
+        "reason": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "users",
+      "request": {
+        "path": "/users",
+        "query": {
+          "show_wages": false
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "employee_id": "string",
+        "active": "boolean",
+        "email": "string",
+        "time_zone": "string",
+        "department_ids": "json",
+        "preferred_hours": "number",
+        "employment_start_date": "date",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "locations",
+      "request": {
+        "path": "/locations"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "short_name": "string",
+        "address": "string",
+        "latitude": "number",
+        "longitude": "number",
+        "time_zone": "string",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "teams",
+      "request": {
+        "path": "/departments"
+      },
+      "columns": {
+        "id": "integer",
+        "location_id": "integer",
+        "name": "string",
+        "export_name": "string",
+        "colour": "string",
+        "staff": "json",
+        "managers": "json"
+      }
+    }
+  ]
+}

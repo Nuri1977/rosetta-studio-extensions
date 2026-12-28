@@ -1,0 +1,284 @@
+{
+  "inlet": 1,
+  "type": "source-when-i-work",
+  "displayName": "When I Work",
+  "description": "Reads the shifts, clocked times, time-off requests, users, schedules, positions and job sites of a When I Work account.",
+  "icon": {
+    "badge": "WI",
+    "color": "#51a33d"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-when-i-work",
+  "spec": {
+    "type": "object",
+    "title": "When I Work",
+    "required": [
+      "token"
+    ],
+    "properties": {
+      "token": {
+        "type": "string",
+        "title": "API token",
+        "description": "A When I Work API token (the W-Token you get from its login API with your developer key). Sent in the W-Token header.",
+        "secret": true,
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read shifts, times and requests from this day (YYYY-MM-DD). Empty for 90 days back.",
+        "format": "date",
+        "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$",
+        "order": 1
+      },
+      "days_ahead": {
+        "type": "integer",
+        "title": "Days ahead",
+        "description": "How many days of future shifts and requests to read.",
+        "default": 60,
+        "minimum": 0,
+        "maximum": 365,
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a When I Work API token."
+    }
+  ],
+  "requester": {
+    "base": "https://api.wheniwork.com/2",
+    "auth": {
+      "type": "header",
+      "name": "W-Token",
+      "value": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.error }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/locations"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "When I Work refused the token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to When I Work: {{ response.locations | length }} schedules."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "shifts",
+      "records": "shifts",
+      "request": {
+        "path": "/shifts",
+        "query": {
+          "start": "{{ slice.start | iso }}",
+          "end": "{{ slice.end | iso }}",
+          "unpublished": true,
+          "include_allopen": true,
+          "include_deleted": false
+        }
+      },
+      "slices": {
+        "type": "time_windows",
+        "from": "{{ config.start_date or (now | minus_days(90) | date) }}",
+        "to": "{{ now | plus_days(config.days_ahead ?? 60) | date }}",
+        "step": "31d"
+      },
+      "dedupe": true,
+      "columns": {
+        "id": "integer",
+        "account_id": "integer",
+        "user_id": "integer",
+        "location_id": "integer",
+        "position_id": "integer",
+        "site_id": "integer",
+        "start_time": "timestamp",
+        "end_time": "timestamp",
+        "break_time": "number",
+        "color": "string",
+        "notes": "string",
+        "published": "boolean",
+        "published_date": "timestamp",
+        "is_open": "boolean",
+        "acknowledged": "integer",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "times",
+      "records": "times",
+      "request": {
+        "path": "/times",
+        "query": {
+          "start": "{{ slice.start | iso }}",
+          "end": "{{ slice.end | iso }}"
+        }
+      },
+      "dedupe": true,
+      "slices": {
+        "type": "time_windows",
+        "from": "{{ start }}",
+        "to": "{{ now | plus_days(1) | date }}",
+        "step": "31d"
+      },
+      "incremental": {
+        "cursor": "start_time",
+        "start": "{{ config.start_date or (now | minus_days(90) | date) }}",
+        "lookback": "7d"
+      },
+      "columns": {
+        "id": "integer",
+        "account_id": "integer",
+        "user_id": "integer",
+        "creator_id": "integer",
+        "position_id": "integer",
+        "location_id": "integer",
+        "site_id": "integer",
+        "shift_id": "integer",
+        "start_time": "timestamp",
+        "end_time": "timestamp",
+        "length": "number",
+        "notes": "string",
+        "is_approved": "boolean",
+        "hourly_rate": "number",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "requests",
+      "records": "requests",
+      "request": {
+        "path": "/requests",
+        "query": {
+          "start": "{{ slice.start | iso }}",
+          "end": "{{ slice.end | iso }}"
+        }
+      },
+      "slices": {
+        "type": "time_windows",
+        "from": "{{ config.start_date or (now | minus_days(90) | date) }}",
+        "to": "{{ now | plus_days(config.days_ahead ?? 60) | date }}",
+        "step": "31d"
+      },
+      "dedupe": true,
+      "columns": {
+        "id": "integer",
+        "account_id": "integer",
+        "user_id": "integer",
+        "creator_id": "integer",
+        "status": "integer",
+        "type": "integer",
+        "hours": "number",
+        "start_time": "timestamp",
+        "end_time": "timestamp",
+        "canceled_by": "integer",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "users",
+      "records": "users",
+      "request": {
+        "path": "/users",
+        "query": {
+          "show_deleted": true
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "account_id": "integer",
+        "role": "integer",
+        "email": "string",
+        "first_name": "string",
+        "last_name": "string",
+        "employee_code": "string",
+        "activated": "boolean",
+        "is_deleted": "boolean",
+        "hourly_rate": "number",
+        "hours_max": "number",
+        "type": "integer",
+        "positions": "json",
+        "locations": "json",
+        "notes": "string",
+        "last_login": "timestamp",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "locations",
+      "records": "locations",
+      "request": {
+        "path": "/locations"
+      },
+      "columns": {
+        "id": "integer",
+        "account_id": "integer",
+        "name": "string",
+        "address": "string",
+        "sort": "integer",
+        "is_default": "boolean",
+        "is_deleted": "boolean",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "positions",
+      "records": "positions",
+      "request": {
+        "path": "/positions"
+      },
+      "columns": {
+        "id": "integer",
+        "account_id": "integer",
+        "name": "string",
+        "color": "string",
+        "sort": "integer",
+        "is_deleted": "boolean",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "sites",
+      "records": "sites",
+      "request": {
+        "path": "/sites"
+      },
+      "columns": {
+        "id": "integer",
+        "account_id": "integer",
+        "location_id": "integer",
+        "name": "string",
+        "address": "string",
+        "color": "string",
+        "is_deleted": "boolean",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    }
+  ]
+}

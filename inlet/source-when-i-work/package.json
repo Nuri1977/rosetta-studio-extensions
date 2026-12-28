@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-when-i-work",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: When I Work",
+  "description": "A When I Work source for Rosetta Inlet: reads the shifts, clocked times, time-off requests, users, schedules, positions and job sites of a When I Work account.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
