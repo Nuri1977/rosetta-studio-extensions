@@ -1,0 +1,190 @@
+{
+  "inlet": 1,
+  "type": "source-federal-register",
+  "displayName": "Federal Register",
+  "description": "Reads rules, proposed rules, notices and presidential documents, the agencies list and today's public inspection documents from the U.S. Federal Register API.",
+  "icon": {
+    "badge": "FR",
+    "color": "#0b3d91"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-federal-register",
+  "spec": {
+    "type": "object",
+    "title": "Federal Register",
+    "properties": {
+      "agencies": {
+        "type": "string",
+        "title": "Agencies",
+        "description": "Agency short names (the part after federalregister.gov/agencies/), separated by commas, like environmental-protection-agency. Empty reads every agency.",
+        "order": 0
+      },
+      "document_types": {
+        "type": "string",
+        "title": "Document types",
+        "description": "Any of RULE, PRORULE, NOTICE and PRESDOCU, separated by commas. Empty reads every type.",
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read documents published on or after this day (YYYY-MM-DD). Empty reads the last 30 days.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "agencies": "{{ (config.agencies ?? '') | replace(' ', '') | lower | split(',') | compact }}",
+    "types": "{{ (config.document_types ?? '') | replace(' ', '') | upper | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ config.start_date and not (config.start_date | matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')) }}",
+      "message": "The start date is a day written YYYY-MM-DD."
+    }
+  ],
+  "requester": {
+    "base": "https://www.federalregister.gov/api/v1",
+    "error": [
+      "{{ response.message }}",
+      "{{ response.errors }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/documents.json",
+      "query": {
+        "per_page": 1,
+        "conditions[agencies][]": "{{ vars.agencies }}"
+      }
+    },
+    "success": "Connected to the Federal Register; {{ response.count ?? 0 }} documents match."
+  },
+  "streams": [
+    {
+      "name": "documents",
+      "primaryKey": "document_number",
+      "records": "results",
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response.next_page_url }}"
+      },
+      "request": {
+        "path": "/documents.json",
+        "query": {
+          "per_page": 1000,
+          "order": "oldest",
+          "conditions[publication_date][gte]": "{{ slice.start | date }}",
+          "conditions[publication_date][lte]": "{{ slice.end | minus('1s') | date }}",
+          "conditions[agencies][]": "{{ vars.agencies }}",
+          "conditions[type][]": "{{ vars.types }}",
+          "fields[]": [
+            "document_number",
+            "title",
+            "type",
+            "subtype",
+            "abstract",
+            "action",
+            "publication_date",
+            "effective_on",
+            "signing_date",
+            "comments_close_on",
+            "citation",
+            "start_page",
+            "end_page",
+            "page_length",
+            "docket_ids",
+            "regulation_id_numbers",
+            "significant",
+            "topics",
+            "agencies",
+            "html_url",
+            "pdf_url"
+          ]
+        }
+      },
+      "slices": {
+        "type": "time_windows",
+        "from": "{{ start }}",
+        "to": "{{ now }}",
+        "step": "30d"
+      },
+      "incremental": {
+        "cursor": "publication_date",
+        "start": "{{ config.start_date or (now | minus('30d') | date) }}"
+      },
+      "columns": {
+        "document_number": "string",
+        "title": "string",
+        "type": "string",
+        "subtype": "string",
+        "abstract": "string",
+        "action": "string",
+        "publication_date": "date",
+        "effective_on": "date",
+        "signing_date": "date",
+        "comments_close_on": "date",
+        "citation": "string",
+        "start_page": "integer",
+        "end_page": "integer",
+        "page_length": "integer",
+        "docket_ids": "json",
+        "regulation_id_numbers": "json",
+        "significant": "boolean",
+        "topics": "json",
+        "html_url": "string",
+        "pdf_url": "string",
+        "agencies": {
+          "type": "json",
+          "value": "{{ record.agencies | map('name') }}"
+        },
+        "agency_slugs": {
+          "type": "json",
+          "value": "{{ record.agencies | map('slug') }}"
+        }
+      }
+    },
+    {
+      "name": "agencies",
+      "primaryKey": "id",
+      "records": "",
+      "request": {
+        "path": "/agencies.json"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "short_name": "string",
+        "slug": "string",
+        "parent_id": "integer",
+        "url": "string",
+        "description": "string",
+        "child_slugs": "json"
+      }
+    },
+    {
+      "name": "public_inspection_current",
+      "primaryKey": "document_number",
+      "records": "results",
+      "request": {
+        "path": "/public-inspection-documents/current.json"
+      },
+      "columns": {
+        "document_number": "string",
+        "type": "string",
+        "title": "string",
+        "subtype": "string",
+        "filing_type": "string",
+        "filed_at": "timestamp",
+        "publication_date": "date",
+        "num_pages": "integer",
+        "docket_numbers": "json",
+        "html_url": "string",
+        "pdf_url": "string",
+        "agencies": {
+          "type": "json",
+          "value": "{{ record.agencies | map('name') }}"
+        }
+      }
+    }
+  ]
+}
