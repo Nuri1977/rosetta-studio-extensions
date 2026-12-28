@@ -1,0 +1,215 @@
+{
+  "inlet": 1,
+  "type": "source-sinch",
+  "displayName": "Sinch SMS",
+  "description": "Reads the sent batches, inbound messages, delivery reports and groups of a Sinch SMS service plan.",
+  "icon": {
+    "badge": "SI",
+    "color": "#004ad3"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-sinch",
+  "spec": {
+    "type": "object",
+    "title": "Sinch SMS",
+    "required": [
+      "service_plan_id",
+      "api_token"
+    ],
+    "properties": {
+      "region": {
+        "type": "string",
+        "title": "Region",
+        "enum": [
+          "us",
+          "eu",
+          "au",
+          "br",
+          "ca"
+        ],
+        "default": "us",
+        "description": "The region of the service plan, as shown on the SMS, Service APIs page.",
+        "order": 0
+      },
+      "service_plan_id": {
+        "type": "string",
+        "title": "Service plan ID",
+        "description": "The service plan ID from the Sinch dashboard (SMS, Service APIs).",
+        "order": 1
+      },
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "The API token of that service plan, sent as a Bearer token.",
+        "secret": true,
+        "order": 2
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read messages from this time on (ISO, like 2025-01-01T00:00:00Z). Empty reads the last 30 days.",
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "region": "{{ (config.region ?? 'us') | trim | lower }}",
+    "plan": "{{ (config.service_plan_id ?? '') | trim }}",
+    "token": "{{ (config.api_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.plan or not vars.token }}",
+      "message": "Fill in the service plan ID and its API token (Sinch, SMS, Service APIs)."
+    }
+  ],
+  "requester": {
+    "base": "https://{{ vars.region }}.sms.api.sinch.com/xms/v1/{{ vars.plan }}",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.text }}",
+      "{{ response.code }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/groups",
+      "query": {
+        "page_size": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Sinch refused the service plan and token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to the Sinch SMS service plan {{ vars.plan }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "paginate": {
+      "type": "page_number",
+      "size": 100,
+      "startAt": 0
+    },
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "batches",
+      "records": "batches",
+      "request": {
+        "path": "/batches",
+        "query": {
+          "page": "{{ page.number }}",
+          "page_size": 100,
+          "start_date": "{{ start }}"
+        }
+      },
+      "incremental": {
+        "cursor": "created_at",
+        "start": "{{ config.start_date or (now | minus('30d') | iso) }}",
+        "lookback": "1h"
+      },
+      "columns": {
+        "id": "string",
+        "type": "string",
+        "from": "string",
+        "to": "json",
+        "body": "string",
+        "canceled": "boolean",
+        "delivery_report": "string",
+        "client_reference": "string",
+        "send_at": "timestamp",
+        "expire_at": "timestamp",
+        "created_at": "timestamp",
+        "modified_at": "timestamp"
+      }
+    },
+    {
+      "name": "inbounds",
+      "records": "inbounds",
+      "request": {
+        "path": "/inbounds",
+        "query": {
+          "page": "{{ page.number }}",
+          "page_size": 100,
+          "start_date": "{{ start }}"
+        }
+      },
+      "incremental": {
+        "cursor": "received_at",
+        "start": "{{ config.start_date or (now | minus('30d') | iso) }}",
+        "lookback": "1h"
+      },
+      "columns": {
+        "id": "string",
+        "type": "string",
+        "from": "string",
+        "to": "string",
+        "body": "string",
+        "operator_id": "string",
+        "client_reference": "string",
+        "sent_at": "timestamp",
+        "received_at": "timestamp"
+      }
+    },
+    {
+      "name": "delivery_reports",
+      "records": "delivery_reports",
+      "primaryKey": [
+        "batch_id",
+        "recipient"
+      ],
+      "request": {
+        "path": "/delivery_reports",
+        "query": {
+          "page": "{{ page.number }}",
+          "page_size": 100,
+          "start_date": "{{ start }}"
+        }
+      },
+      "incremental": {
+        "cursor": "at",
+        "start": "{{ config.start_date or (now | minus('30d') | iso) }}",
+        "lookback": "1h"
+      },
+      "columns": {
+        "batch_id": "string",
+        "recipient": "string",
+        "code": "integer",
+        "status": "string",
+        "type": "string",
+        "client_reference": "string",
+        "at": "timestamp",
+        "operator_status_at": "timestamp"
+      }
+    },
+    {
+      "name": "groups",
+      "records": "groups",
+      "request": {
+        "path": "/groups",
+        "query": {
+          "page": "{{ page.number }}",
+          "page_size": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "size": "integer",
+        "child_groups": "json",
+        "auto_update": "json",
+        "created_at": "timestamp",
+        "modified_at": "timestamp"
+      }
+    }
+  ]
+}
