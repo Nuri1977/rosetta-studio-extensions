@@ -1,0 +1,306 @@
+{
+  "inlet": 1,
+  "type": "source-uk-parliament",
+  "displayName": "UK Parliament",
+  "description": "Reads Members of Parliament, the parties and bills of the House of Commons and the House of Lords from the UK Parliament's open Members and Bills APIs.",
+  "icon": {
+    "badge": "UKP",
+    "color": "#006548"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-uk-parliament",
+  "spec": {
+    "type": "object",
+    "title": "UK Parliament",
+    "required": [],
+    "properties": {
+      "house": {
+        "type": "string",
+        "title": "House",
+        "default": "Both",
+        "enum": [
+          "Both",
+          "Commons",
+          "Lords"
+        ],
+        "description": "Which house to read members and parties of.",
+        "order": 0
+      },
+      "current_only": {
+        "type": "boolean",
+        "title": "Current members only",
+        "default": true,
+        "description": "Off reads every member since 1801 as well (tens of thousands).",
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Bills since",
+        "format": "date",
+        "description": "Optional. An incremental sync reads bills changed on or after this day (then the saved time). Empty reads every bill.",
+        "order": 2
+      }
+    }
+  },
+  "requester": {
+    "base": "https://members-api.parliament.uk/api",
+    "headers": {
+      "accept": "application/json"
+    }
+  },
+  "check": {
+    "request": {
+      "path": "/Members/Search",
+      "query": {
+        "take": 1,
+        "IsCurrentMember": true
+      }
+    },
+    "success": "Connected to the Members API ({{ response.totalResults }} current members)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "members",
+      "primaryKey": "id",
+      "slices": {
+        "type": "list",
+        "values": "{{ if(config.house == 'Lords', [2], if(config.house == 'Commons', [1], [1, 2])) }}"
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 20
+      },
+      "request": {
+        "path": "/Members/Search",
+        "query": {
+          "House": "{{ slice.value }}",
+          "IsCurrentMember": "{{ if(config.current_only == false, null, true) }}",
+          "skip": "{{ page.offset }}",
+          "take": 20
+        }
+      },
+      "records": "items",
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "value.id"
+        },
+        "name_list_as": {
+          "type": "string",
+          "from": "value.nameListAs"
+        },
+        "name_display_as": {
+          "type": "string",
+          "from": "value.nameDisplayAs"
+        },
+        "name_full_title": {
+          "type": "string",
+          "from": "value.nameFullTitle"
+        },
+        "name_address_as": {
+          "type": "string",
+          "from": "value.nameAddressAs"
+        },
+        "gender": {
+          "type": "string",
+          "from": "value.gender"
+        },
+        "party_id": {
+          "type": "integer",
+          "from": "value.latestParty.id"
+        },
+        "party_name": {
+          "type": "string",
+          "from": "value.latestParty.name"
+        },
+        "party_abbreviation": {
+          "type": "string",
+          "from": "value.latestParty.abbreviation"
+        },
+        "membership_from": {
+          "type": "string",
+          "from": "value.latestHouseMembership.membershipFrom"
+        },
+        "membership_from_id": {
+          "type": "integer",
+          "from": "value.latestHouseMembership.membershipFromId"
+        },
+        "membership_start_date": {
+          "type": "timestamp",
+          "from": "value.latestHouseMembership.membershipStartDate"
+        },
+        "membership_end_date": {
+          "type": "timestamp",
+          "from": "value.latestHouseMembership.membershipEndDate"
+        },
+        "membership_end_reason": {
+          "type": "string",
+          "from": "value.latestHouseMembership.membershipEndReason"
+        },
+        "is_active": {
+          "type": "boolean",
+          "from": "value.latestHouseMembership.membershipStatus.statusIsActive"
+        },
+        "thumbnail_url": {
+          "type": "string",
+          "from": "value.thumbnailUrl"
+        },
+        "house": {
+          "type": "string",
+          "value": "{{ if(slice.value == 1, 'Commons', 'Lords') }}"
+        }
+      }
+    },
+    {
+      "name": "parties",
+      "primaryKey": [
+        "house",
+        "id"
+      ],
+      "slices": {
+        "type": "list",
+        "values": "{{ if(config.house == 'Lords', [2], if(config.house == 'Commons', [1], [1, 2])) }}"
+      },
+      "request": {
+        "path": "/Parties/GetActive/{{ slice.value }}"
+      },
+      "records": "items",
+      "columns": {
+        "house": {
+          "type": "string",
+          "value": "{{ if(slice.value == 1, 'Commons', 'Lords') }}"
+        },
+        "id": {
+          "type": "integer",
+          "from": "value.id"
+        },
+        "name": {
+          "type": "string",
+          "from": "value.name"
+        },
+        "abbreviation": {
+          "type": "string",
+          "from": "value.abbreviation"
+        },
+        "background_colour": {
+          "type": "string",
+          "from": "value.backgroundColour"
+        },
+        "foreground_colour": {
+          "type": "string",
+          "from": "value.foregroundColour"
+        },
+        "is_lords_main_party": {
+          "type": "boolean",
+          "from": "value.isLordsMainParty"
+        },
+        "is_lords_spiritual_party": {
+          "type": "boolean",
+          "from": "value.isLordsSpiritualParty"
+        },
+        "government_type": {
+          "type": "integer",
+          "from": "value.governmentType"
+        },
+        "is_independent_party": {
+          "type": "boolean",
+          "from": "value.isIndependentParty"
+        }
+      }
+    },
+    {
+      "name": "bills",
+      "primaryKey": "bill_id",
+      "paginate": {
+        "type": "offset",
+        "size": 20,
+        "stop": "{{ start and (response.items | last).lastUpdate < (start | iso) }}"
+      },
+      "request": {
+        "url": "https://bills-api.parliament.uk/api/v1/Bills",
+        "query": {
+          "SortOrder": "DateUpdatedDescending",
+          "Skip": "{{ page.offset }}",
+          "Take": 20
+        }
+      },
+      "records": "items",
+      "incremental": {
+        "cursor": "last_update",
+        "start": "{{ config.start_date or null }}",
+        "filter": true
+      },
+      "columns": {
+        "bill_id": {
+          "type": "integer",
+          "from": "billId"
+        },
+        "short_title": {
+          "type": "string",
+          "from": "shortTitle"
+        },
+        "current_house": {
+          "type": "string",
+          "from": "currentHouse"
+        },
+        "originating_house": {
+          "type": "string",
+          "from": "originatingHouse"
+        },
+        "bill_withdrawn": {
+          "type": "timestamp",
+          "from": "billWithdrawn"
+        },
+        "is_defeated": {
+          "type": "boolean",
+          "from": "isDefeated"
+        },
+        "bill_type_id": {
+          "type": "integer",
+          "from": "billTypeId"
+        },
+        "introduced_session_id": {
+          "type": "integer",
+          "from": "introducedSessionId"
+        },
+        "included_session_ids": {
+          "type": "json",
+          "from": "includedSessionIds"
+        },
+        "is_act": {
+          "type": "boolean",
+          "from": "isAct"
+        },
+        "current_stage_id": {
+          "type": "integer",
+          "from": "currentStage.stageId"
+        },
+        "current_stage": {
+          "type": "string",
+          "from": "currentStage.description"
+        },
+        "current_stage_house": {
+          "type": "string",
+          "from": "currentStage.house"
+        },
+        "current_stage_session_id": {
+          "type": "integer",
+          "from": "currentStage.sessionId"
+        },
+        "current_stage_sittings": {
+          "type": "json",
+          "from": "currentStage.stageSittings"
+        },
+        "last_update": {
+          "type": "timestamp",
+          "value": "{{ if(record.lastUpdate, concat(record.lastUpdate | replace(' ', 'T'), 'Z')) }}",
+          "description": "When the bill last changed, kept as given (the API sends no time zone)"
+        }
+      }
+    }
+  ]
+}
