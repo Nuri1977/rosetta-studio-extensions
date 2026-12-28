@@ -1,0 +1,415 @@
+{
+  "inlet": 1,
+  "type": "source-usgs-earthquakes",
+  "displayName": "USGS Earthquakes",
+  "description": "Reads earthquakes with their magnitude, place, depth and alerts from the U.S. Geological Survey earthquake catalog and feeds.",
+  "icon": {
+    "badge": "EQ",
+    "color": "#8c3b1f"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-usgs-earthquakes",
+  "spec": {
+    "type": "object",
+    "title": "USGS Earthquakes",
+    "properties": {
+      "min_magnitude": {
+        "type": "number",
+        "title": "Smallest magnitude",
+        "description": "Read only earthquakes of at least this magnitude. Small ones are many; 2.5 keeps it to a few hundred a day worldwide.",
+        "default": 2.5,
+        "order": 0
+      },
+      "area": {
+        "type": "string",
+        "title": "Area",
+        "description": "Optional box to read, as south,west,north,east in degrees, like 40.8,20.4,42.4,23.1. Empty reads the whole world.",
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read earthquakes from this day on (YYYY-MM-DD). Empty reads the last 30 days.",
+        "order": 2
+      },
+      "lookback_days": {
+        "type": "integer",
+        "title": "Days read again",
+        "description": "Earthquake details are revised for days after they happen, so each sync reads this many days again.",
+        "default": 3,
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "min": "{{ config.min_magnitude ?? 2.5 }}",
+    "box": "{{ (config.area ?? '') | replace(' ', '') | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ (vars.box | length) and (vars.box | length) != 4 }}",
+      "message": "The area is four numbers: south,west,north,east, like 40.8,20.4,42.4,23.1."
+    }
+  ],
+  "requester": {
+    "base": "https://earthquake.usgs.gov",
+    "error": [
+      "{{ response.metadata.error }}",
+      "{{ response }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/fdsnws/event/1/version"
+    },
+    "success": "Connected to the USGS earthquake catalog, version {{ response }}."
+  },
+  "streams": [
+    {
+      "name": "earthquakes",
+      "primaryKey": "id",
+      "records": "features",
+      "request": {
+        "path": "/fdsnws/event/1/query",
+        "query": {
+          "format": "geojson",
+          "starttime": "{{ slice.start }}",
+          "endtime": "{{ slice.end }}",
+          "minmagnitude": "{{ vars.min }}",
+          "minlatitude": "{{ vars.box[0] ?? null }}",
+          "minlongitude": "{{ vars.box[1] ?? null }}",
+          "maxlatitude": "{{ vars.box[2] ?? null }}",
+          "maxlongitude": "{{ vars.box[3] ?? null }}",
+          "orderby": "time-asc",
+          "limit": 20000
+        }
+      },
+      "slices": {
+        "type": "time_windows",
+        "from": "{{ start }}",
+        "to": "{{ now }}",
+        "step": "1d"
+      },
+      "incremental": {
+        "cursor": "time",
+        "start": "{{ config.start_date or (now | minus('30d') | date) }}",
+        "lookback": "{{ config.lookback_days ?? 3 }}d"
+      },
+      "columns": {
+        "id": "string",
+        "magnitude": {
+          "type": "number",
+          "from": "properties.mag"
+        },
+        "magnitude_type": {
+          "type": "string",
+          "from": "properties.magType"
+        },
+        "place": {
+          "type": "string",
+          "from": "properties.place"
+        },
+        "time": {
+          "type": "timestamp",
+          "from": "properties.time"
+        },
+        "updated": {
+          "type": "timestamp",
+          "from": "properties.updated"
+        },
+        "longitude": {
+          "type": "number",
+          "value": "{{ record.geometry.coordinates[0] }}"
+        },
+        "latitude": {
+          "type": "number",
+          "value": "{{ record.geometry.coordinates[1] }}"
+        },
+        "depth_km": {
+          "type": "number",
+          "value": "{{ record.geometry.coordinates[2] }}"
+        },
+        "status": {
+          "type": "string",
+          "from": "properties.status"
+        },
+        "event_type": {
+          "type": "string",
+          "from": "properties.type"
+        },
+        "tsunami": {
+          "type": "integer",
+          "from": "properties.tsunami"
+        },
+        "significance": {
+          "type": "integer",
+          "from": "properties.sig"
+        },
+        "alert": {
+          "type": "string",
+          "from": "properties.alert"
+        },
+        "felt": {
+          "type": "integer",
+          "from": "properties.felt"
+        },
+        "cdi": {
+          "type": "number",
+          "from": "properties.cdi"
+        },
+        "mmi": {
+          "type": "number",
+          "from": "properties.mmi"
+        },
+        "network": {
+          "type": "string",
+          "from": "properties.net"
+        },
+        "code": {
+          "type": "string",
+          "from": "properties.code"
+        },
+        "sources": {
+          "type": "string",
+          "from": "properties.sources"
+        },
+        "stations": {
+          "type": "integer",
+          "from": "properties.nst"
+        },
+        "gap": {
+          "type": "number",
+          "from": "properties.gap"
+        },
+        "rms": {
+          "type": "number",
+          "from": "properties.rms"
+        },
+        "title": {
+          "type": "string",
+          "from": "properties.title"
+        },
+        "url": {
+          "type": "string",
+          "from": "properties.url"
+        }
+      }
+    },
+    {
+      "name": "significant_earthquakes",
+      "primaryKey": "id",
+      "records": "features",
+      "request": {
+        "path": "/earthquakes/feed/v1.0/summary/significant_month.geojson"
+      },
+      "columns": {
+        "id": "string",
+        "magnitude": {
+          "type": "number",
+          "from": "properties.mag"
+        },
+        "magnitude_type": {
+          "type": "string",
+          "from": "properties.magType"
+        },
+        "place": {
+          "type": "string",
+          "from": "properties.place"
+        },
+        "time": {
+          "type": "timestamp",
+          "from": "properties.time"
+        },
+        "updated": {
+          "type": "timestamp",
+          "from": "properties.updated"
+        },
+        "longitude": {
+          "type": "number",
+          "value": "{{ record.geometry.coordinates[0] }}"
+        },
+        "latitude": {
+          "type": "number",
+          "value": "{{ record.geometry.coordinates[1] }}"
+        },
+        "depth_km": {
+          "type": "number",
+          "value": "{{ record.geometry.coordinates[2] }}"
+        },
+        "status": {
+          "type": "string",
+          "from": "properties.status"
+        },
+        "event_type": {
+          "type": "string",
+          "from": "properties.type"
+        },
+        "tsunami": {
+          "type": "integer",
+          "from": "properties.tsunami"
+        },
+        "significance": {
+          "type": "integer",
+          "from": "properties.sig"
+        },
+        "alert": {
+          "type": "string",
+          "from": "properties.alert"
+        },
+        "felt": {
+          "type": "integer",
+          "from": "properties.felt"
+        },
+        "cdi": {
+          "type": "number",
+          "from": "properties.cdi"
+        },
+        "mmi": {
+          "type": "number",
+          "from": "properties.mmi"
+        },
+        "network": {
+          "type": "string",
+          "from": "properties.net"
+        },
+        "code": {
+          "type": "string",
+          "from": "properties.code"
+        },
+        "sources": {
+          "type": "string",
+          "from": "properties.sources"
+        },
+        "stations": {
+          "type": "integer",
+          "from": "properties.nst"
+        },
+        "gap": {
+          "type": "number",
+          "from": "properties.gap"
+        },
+        "rms": {
+          "type": "number",
+          "from": "properties.rms"
+        },
+        "title": {
+          "type": "string",
+          "from": "properties.title"
+        },
+        "url": {
+          "type": "string",
+          "from": "properties.url"
+        }
+      }
+    },
+    {
+      "name": "tsunami_alerts",
+      "primaryKey": "id",
+      "records": {
+        "path": "features",
+        "where": "{{ record.properties.tsunami == 1 }}"
+      },
+      "request": {
+        "path": "/earthquakes/feed/v1.0/summary/4.5_week.geojson"
+      },
+      "columns": {
+        "id": "string",
+        "magnitude": {
+          "type": "number",
+          "from": "properties.mag"
+        },
+        "magnitude_type": {
+          "type": "string",
+          "from": "properties.magType"
+        },
+        "place": {
+          "type": "string",
+          "from": "properties.place"
+        },
+        "time": {
+          "type": "timestamp",
+          "from": "properties.time"
+        },
+        "updated": {
+          "type": "timestamp",
+          "from": "properties.updated"
+        },
+        "longitude": {
+          "type": "number",
+          "value": "{{ record.geometry.coordinates[0] }}"
+        },
+        "latitude": {
+          "type": "number",
+          "value": "{{ record.geometry.coordinates[1] }}"
+        },
+        "depth_km": {
+          "type": "number",
+          "value": "{{ record.geometry.coordinates[2] }}"
+        },
+        "status": {
+          "type": "string",
+          "from": "properties.status"
+        },
+        "event_type": {
+          "type": "string",
+          "from": "properties.type"
+        },
+        "tsunami": {
+          "type": "integer",
+          "from": "properties.tsunami"
+        },
+        "significance": {
+          "type": "integer",
+          "from": "properties.sig"
+        },
+        "alert": {
+          "type": "string",
+          "from": "properties.alert"
+        },
+        "felt": {
+          "type": "integer",
+          "from": "properties.felt"
+        },
+        "cdi": {
+          "type": "number",
+          "from": "properties.cdi"
+        },
+        "mmi": {
+          "type": "number",
+          "from": "properties.mmi"
+        },
+        "network": {
+          "type": "string",
+          "from": "properties.net"
+        },
+        "code": {
+          "type": "string",
+          "from": "properties.code"
+        },
+        "sources": {
+          "type": "string",
+          "from": "properties.sources"
+        },
+        "stations": {
+          "type": "integer",
+          "from": "properties.nst"
+        },
+        "gap": {
+          "type": "number",
+          "from": "properties.gap"
+        },
+        "rms": {
+          "type": "number",
+          "from": "properties.rms"
+        },
+        "title": {
+          "type": "string",
+          "from": "properties.title"
+        },
+        "url": {
+          "type": "string",
+          "from": "properties.url"
+        }
+      }
+    }
+  ]
+}
