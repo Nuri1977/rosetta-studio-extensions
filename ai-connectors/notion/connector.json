@@ -1,0 +1,19 @@
+{
+  "id": "notion",
+  "name": "Notion",
+  "description": "Search and read pages, databases and comments in Notion, and create or change them as you. Before a change it asks you in the chat, unless the chat is on Autopilot.",
+  "upstream": {
+    "name": "Notion's official MCP server, hosted by Notion",
+    "repository": "https://developers.notion.com/guides/mcp/overview",
+    "license": "Notion's terms"
+  },
+  "signIn": true,
+  "server": {
+    "url": "https://mcp.notion.com/mcp",
+    "headers": {
+      "Authorization": "Bearer {token}"
+    }
+  },
+  "target": "{page_id}",
+  "settings": []
+}
