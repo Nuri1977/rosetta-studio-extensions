@@ -9,7 +9,7 @@ const P = '/v1';
 
 const createBitflyerApi = () => {
   const execs = [];
-  for (let i = 1; i <= 503; i += 1) execs.push({ id: 39287000 + i, side: i % 2 ? 'BUY' : 'SELL', price: 15000000 + i, size: 0.01, exec_date: `2026-12-27T09:${String(i % 60).padStart(2, '0')}:00.5`, buy_child_order_acceptance_id: `JRF20261227-10000${i}-111111`, sell_child_order_acceptance_id: `JRF20261227-10000${i}-222222` });
+  for (let i = 1; i <= 503; i += 1) execs.push({ id: 39287000 + i, side: i % 2 ? 'BUY' : 'SELL', price: 15000000 + i, size: 0.01, exec_date: new Date(Date.UTC(2026, 11, 27, 9) + i * 1000).toISOString().slice(0, -1), buy_child_order_acceptance_id: `JRF20261227-10000${i}-111111`, sell_child_order_acceptance_id: `JRF20261227-10000${i}-222222` });
   const handler = (req) => {
     const op = req.path.slice(P.length);
     const code = req.query.get('product_code');
@@ -28,7 +28,7 @@ const createBitflyerApi = () => {
     }
     return { status: 404, json: { status: -1, error_message: 'Not found' } };
   };
-  return { handler, advance: () => { execs.push({ id: 39288000, side: 'BUY', price: 15001000, size: 0.5, exec_date: '2026-12-27T10:10:00', buy_child_order_acceptance_id: 'JRF20261227-101000-333333', sell_child_order_acceptance_id: 'JRF20261227-101000-444444' }); } };
+  return { handler, advance: () => { execs.push({ id: 39288000, side: 'BUY', price: 15001000, size: 0.5, exec_date: '2026-12-27T10:10:00.0', buy_child_order_acceptance_id: 'JRF20261227-101000-333333', sell_child_order_acceptance_id: 'JRF20261227-101000-444444' }); } };
 };
 
 module.exports = { createBitflyerApi, ORIGIN };

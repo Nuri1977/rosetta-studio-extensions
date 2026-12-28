@@ -19,6 +19,13 @@
         "default": "BTC_JPY,ETH_JPY",
         "description": "Product codes, separated by commas, such as BTC_JPY or FX_BTC_JPY, to read tickers, executions and board states of. Empty leaves those streams out.",
         "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Executions start",
+        "format": "date",
+        "description": "The first day of executions to read. Empty starts 24 hours ago. bitFlyer keeps only recent executions, and a busy product has many, so an early day makes a long first sync.",
+        "order": 1
       }
     }
   },
@@ -122,19 +129,19 @@
         "query": {
           "product_code": "{{ slice.value }}",
           "count": 500,
-          "before": "{{ page.token or null }}",
-          "after": "{{ start or null }}"
+          "before": "{{ page.token or null }}"
         }
       },
       "paginate": {
         "type": "token",
         "token": "{{ page.lastRecord.id }}",
-        "stop": "{{ response | length < 500 }}",
-        "maxPages": 20
+        "stop": "{{ response | length < 500 or (concat(page.lastRecord.exec_date, 'Z') | unix) < (start | unix) }}",
+        "maxPages": 5000
       },
       "incremental": {
-        "cursor": "id",
-        "start": "{{ null }}"
+        "cursor": "exec_date",
+        "start": "{{ config.start_date or (now | minus('1d')) }}",
+        "filter": true
       },
       "columns": {
         "product_code": {

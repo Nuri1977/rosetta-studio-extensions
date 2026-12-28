@@ -23,6 +23,7 @@ Nothing: these are public endpoints and need no key.
 | Field | Default | Notes |
 |---|---|---|
 | Products | `BTC_JPY,ETH_JPY` | Product codes, separated by commas, such as BTC_JPY or FX_BTC_JPY, to read tickers, executions and board states of. Empty leaves those streams out. |
+| Executions start | none | The first day of executions to read. Empty starts 24 hours ago. bitFlyer keeps only recent executions, and a busy product has many, so an early day makes a long first sync. |
 
 ## Streams
 
@@ -30,10 +31,10 @@ Nothing: these are public endpoints and need no key.
 |---|---|---|---|
 | `markets` | `product_code` |  | One row per product: code, alias and market type (Spot, FX or Futures) |
 | `tickers` | `product_code`, `tick_id` |  | One row per product and tick: best bid and ask with sizes, depths, last price and volumes |
-| `executions` | `product_code`, `id` | `id` | One row per execution of a chosen product: id, side, price, size, time and the order ids |
+| `executions` | `product_code`, `id` | `exec_date` | One row per execution of a chosen product: id, side, price, size, time and the order ids |
 | `board_states` | `product_code` |  | One row per product: health, state and settlement price near expiry |
 
-executions pages back from the newest, 500 at a time, to the saved execution id, and stops after 20 pages (10,000 executions) a product per sync; the API keeps only recent executions, so a long first read or a long gap stops there. Times come without a time zone and are kept as UTC, as bitFlyer documents.
+executions pages back from the newest, 500 at a time, until it reaches the saved execution time (or Executions start on the first sync) and reads that time again. Times come without a time zone and are kept as UTC, as bitFlyer documents.
 
 ## Tests
 

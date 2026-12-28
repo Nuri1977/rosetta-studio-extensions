@@ -19,6 +19,13 @@
         "default": "btc_jpy,eth_jpy",
         "description": "Pairs, separated by commas, such as btc_jpy or eth_jpy, to read tickers, rates and trades of. Empty leaves those streams out.",
         "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Trades start",
+        "format": "date",
+        "description": "The first day of trades to read. Empty starts 24 hours ago. Coincheck keeps only recent trades in this list.",
+        "order": 1
       }
     }
   },
@@ -154,19 +161,19 @@
           "pair": "{{ slice.value }}",
           "limit": 100,
           "order": "desc",
-          "starting_after": "{{ page.token or null }}",
-          "ending_before": "{{ start or null }}"
+          "starting_after": "{{ page.token or null }}"
         }
       },
       "paginate": {
         "type": "token",
         "token": "{{ page.lastRecord.id }}",
-        "stop": "{{ response.data | length < 100 }}",
-        "maxPages": 20
+        "stop": "{{ response.data | length < 100 or (page.lastRecord.created_at | unix) < (start | unix) }}",
+        "maxPages": 5000
       },
       "incremental": {
-        "cursor": "id",
-        "start": "{{ null }}"
+        "cursor": "created_at",
+        "start": "{{ config.start_date or (now | minus('1d')) }}",
+        "filter": true
       },
       "columns": {
         "id": "integer",

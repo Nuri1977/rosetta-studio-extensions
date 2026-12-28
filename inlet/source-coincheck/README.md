@@ -23,6 +23,7 @@ Nothing: these are public endpoints and need no key.
 | Field | Default | Notes |
 |---|---|---|
 | Pairs | `btc_jpy,eth_jpy` | Pairs, separated by commas, such as btc_jpy or eth_jpy, to read tickers, rates and trades of. Empty leaves those streams out. |
+| Trades start | none | The first day of trades to read. Empty starts 24 hours ago. Coincheck keeps only recent trades in this list. |
 
 ## Streams
 
@@ -31,9 +32,9 @@ Nothing: these are public endpoints and need no key.
 | `exchange_status` | `pair` |  | One row per pair: status, when it was read, and whether orders, market orders and cancels are open |
 | `tickers` | `pair`, `timestamp` |  | One row per pair and read: last, bid, ask, high, low and volume |
 | `rates` | `pair` |  | One row per pair: its current rate |
-| `trades` | `id` | `id` | One row per trade of a chosen pair: id, side, rate, amount and time |
+| `trades` | `id` | `created_at` | One row per trade of a chosen pair: id, side, rate, amount and time |
 
-trades pages back from the newest, 100 at a time, to the saved trade id, and stops after 20 pages (2,000 trades) a pair per sync; Coincheck keeps only recent trades in this list, so a long gap leaves out the oldest. Rates and amounts come as text and are read as numbers.
+trades pages back from the newest, 100 at a time, until it reaches the saved trade time (or Trades start on the first sync) and reads that time again; Coincheck keeps only recent trades in this list, so a long gap leaves out the oldest. Rates and amounts come as text and are read as numbers.
 
 ## Tests
 
