@@ -1,0 +1,193 @@
+{
+  "inlet": 1,
+  "type": "source-coincheck",
+  "displayName": "Coincheck",
+  "description": "Reads Coincheck's exchange status, and the tickers, rates and recent trades of chosen pairs, from the public Coincheck API.",
+  "icon": {
+    "badge": "CC",
+    "color": "#1A9B8C"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-coincheck",
+  "spec": {
+    "type": "object",
+    "title": "Coincheck",
+    "required": [],
+    "properties": {
+      "pairs": {
+        "type": "string",
+        "title": "Pairs",
+        "default": "btc_jpy,eth_jpy",
+        "description": "Pairs, separated by commas, such as btc_jpy or eth_jpy, to read tickers, rates and trades of. Empty leaves those streams out.",
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "pairs": "{{ (config.pairs or '') | replace(' ', '') | lower | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.pairs | join(',') | matches('[^a-z0-9_,]') }}",
+      "message": "Pairs are written like btc_jpy, separated by commas."
+    }
+  ],
+  "requester": {
+    "base": "https://coincheck.com/api",
+    "error": [
+      "{{ response.error }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/exchange_status"
+    },
+    "success": "Connected to Coincheck ({{ response.exchange_status | length }} pairs listed)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "records": ""
+  },
+  "streams": [
+    {
+      "name": "exchange_status",
+      "primaryKey": "pair",
+      "request": {
+        "path": "/exchange_status"
+      },
+      "records": "exchange_status",
+      "columns": {
+        "pair": "string",
+        "status": "string",
+        "timestamp": {
+          "type": "timestamp",
+          "from": "timestamp",
+          "description": "Sent as Unix seconds"
+        },
+        "order": {
+          "type": "boolean",
+          "from": "availability.order",
+          "description": "Whether orders can be placed"
+        },
+        "market_order": {
+          "type": "boolean",
+          "from": "availability.market_order"
+        },
+        "cancel": {
+          "type": "boolean",
+          "from": "availability.cancel"
+        }
+      }
+    },
+    {
+      "name": "tickers",
+      "primaryKey": [
+        "pair",
+        "timestamp"
+      ],
+      "enabled": "{{ vars.pairs | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.pairs }}"
+      },
+      "request": {
+        "path": "/ticker",
+        "query": {
+          "pair": "{{ slice.value }}"
+        }
+      },
+      "columns": {
+        "pair": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "timestamp": {
+          "type": "timestamp",
+          "from": "timestamp",
+          "description": "Sent as Unix seconds"
+        },
+        "last": "number",
+        "bid": "number",
+        "ask": "number",
+        "high": "number",
+        "low": "number",
+        "volume": "number"
+      }
+    },
+    {
+      "name": "rates",
+      "primaryKey": "pair",
+      "enabled": "{{ vars.pairs | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.pairs }}"
+      },
+      "request": {
+        "path": "/rate/{{ slice.value }}"
+      },
+      "columns": {
+        "pair": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "rate": {
+          "type": "number",
+          "from": "rate",
+          "description": "The pair's current rate (sent as text)"
+        }
+      }
+    },
+    {
+      "name": "trades",
+      "primaryKey": "id",
+      "enabled": "{{ vars.pairs | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.pairs }}"
+      },
+      "records": "data",
+      "request": {
+        "path": "/trades",
+        "query": {
+          "pair": "{{ slice.value }}",
+          "limit": 100,
+          "order": "desc",
+          "starting_after": "{{ page.token or null }}",
+          "ending_before": "{{ start or null }}"
+        }
+      },
+      "paginate": {
+        "type": "token",
+        "token": "{{ page.lastRecord.id }}",
+        "stop": "{{ response.data | length < 100 }}",
+        "maxPages": 20
+      },
+      "incremental": {
+        "cursor": "id",
+        "start": "{{ null }}"
+      },
+      "columns": {
+        "id": "integer",
+        "pair": "string",
+        "order_type": {
+          "type": "string",
+          "from": "order_type",
+          "description": "buy or sell"
+        },
+        "rate": {
+          "type": "number",
+          "from": "rate",
+          "description": "The price (sent as text)"
+        },
+        "amount": {
+          "type": "number",
+          "from": "amount",
+          "description": "The amount (sent as text)"
+        },
+        "created_at": "timestamp"
+      }
+    }
+  ]
+}
