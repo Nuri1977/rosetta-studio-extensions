@@ -1,0 +1,174 @@
+{
+  "inlet": 1,
+  "type": "source-coindcx",
+  "displayName": "CoinDCX",
+  "description": "Reads the markets, 24-hour tickers of every market and the latest public trades of chosen pairs from the public CoinDCX API.",
+  "icon": {
+    "badge": "CD",
+    "color": "#3067F0"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-coindcx",
+  "spec": {
+    "type": "object",
+    "title": "CoinDCX",
+    "required": [],
+    "properties": {
+      "pairs": {
+        "type": "string",
+        "title": "Pairs for trades",
+        "default": "B-BTC_USDT,I-BTC_INR",
+        "description": "Pairs as CoinDCX writes them in a market's pair field, separated by commas, like B-BTC_USDT or I-BTC_INR. Empty leaves the trades stream out.",
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "pairs": "{{ (config.pairs ?? '') | replace(' ', '') | upper | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.pairs | join(',') | matches('[^A-Z0-9_,-]') }}",
+      "message": "Pairs look like B-BTC_USDT."
+    }
+  ],
+  "requester": {
+    "base": "https://api.coindcx.com",
+    "error": [
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "url": "https://public.coindcx.com/market_data/trade_history",
+      "query": {
+        "pair": "{{ vars.pairs | first or 'B-BTC_USDT' }}",
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          400,
+          404,
+          422
+        ],
+        "message": "CoinDCX refused the pair: {{ error }}"
+      }
+    ],
+    "success": "Connected to CoinDCX."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "records": ""
+  },
+  "streams": [
+    {
+      "name": "markets",
+      "primaryKey": "coindcx_name",
+      "request": {
+        "path": "/exchange/v1/markets_details"
+      },
+      "columns": {
+        "coindcx_name": "string",
+        "symbol": "string",
+        "pair": "string",
+        "status": "string",
+        "ecode": "string",
+        "base_currency_short_name": "string",
+        "base_currency_name": "string",
+        "target_currency_short_name": "string",
+        "target_currency_name": "string",
+        "base_currency_precision": "integer",
+        "target_currency_precision": "integer",
+        "min_quantity": "number",
+        "max_quantity": "number",
+        "max_quantity_market": "number",
+        "min_price": "number",
+        "max_price": "number",
+        "min_notional": "number",
+        "step": "number",
+        "max_leverage": "number",
+        "max_leverage_short": "number",
+        "order_types": "json"
+      }
+    },
+    {
+      "name": "tickers",
+      "primaryKey": "market",
+      "request": {
+        "path": "/exchange/ticker"
+      },
+      "columns": {
+        "market": "string",
+        "change_24_hour": "number",
+        "high": "number",
+        "low": "number",
+        "volume": "number",
+        "last_price": "number",
+        "bid": "number",
+        "ask": "number",
+        "timestamp": {
+          "type": "timestamp",
+          "description": "When CoinDCX made the ticker (sent as Unix seconds)"
+        }
+      }
+    },
+    {
+      "name": "trades",
+      "primaryKey": [
+        "pair",
+        "time",
+        "price",
+        "quantity",
+        "buyer_is_maker"
+      ],
+      "enabled": "{{ vars.pairs | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.pairs }}"
+      },
+      "dedupe": true,
+      "request": {
+        "url": "https://public.coindcx.com/market_data/trade_history",
+        "query": {
+          "pair": "{{ slice.value }}",
+          "limit": 500
+        }
+      },
+      "incremental": {
+        "cursor": "time",
+        "start": "{{ now | minus_days(7) | date }}",
+        "filter": true
+      },
+      "columns": {
+        "pair": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "symbol": {
+          "type": "string",
+          "from": "s"
+        },
+        "time": {
+          "type": "timestamp",
+          "from": "T",
+          "description": "When the trade happened (sent as Unix milliseconds)"
+        },
+        "price": {
+          "type": "number",
+          "from": "p"
+        },
+        "quantity": {
+          "type": "number",
+          "from": "q"
+        },
+        "buyer_is_maker": {
+          "type": "boolean",
+          "from": "m"
+        }
+      }
+    }
+  ]
+}
