@@ -1,0 +1,273 @@
+{
+  "inlet": 1,
+  "type": "source-dexscreener",
+  "displayName": "DEX Screener",
+  "description": "Reads DEX Screener's latest token profiles and boosts, and the decentralized exchange pairs that chosen searches find, from its public API.",
+  "icon": {
+    "badge": "DS",
+    "color": "#111111"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-dexscreener",
+  "spec": {
+    "type": "object",
+    "title": "DEX Screener",
+    "required": [],
+    "properties": {
+      "searches": {
+        "type": "string",
+        "title": "Pair searches",
+        "default": "SOL/USDC,WETH/USDC",
+        "description": "Searches, separated by commas, such as SOL/USDC, a token symbol or a token address, whose pairs to read. Empty leaves pairs out.",
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "searches": "{{ (config.searches or '') | trim | replace(', ', ',') | replace(' ,', ',') | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.searches | length > 20 }}",
+      "message": "Give at most 20 pair searches."
+    }
+  ],
+  "requester": {
+    "base": "https://api.dexscreener.com"
+  },
+  "check": {
+    "request": {
+      "path": "/token-profiles/latest/v1"
+    },
+    "success": "Connected to DEX Screener ({{ response | length }} latest token profiles)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "records": ""
+  },
+  "streams": [
+    {
+      "name": "token_profiles",
+      "primaryKey": [
+        "chain_id",
+        "token_address"
+      ],
+      "dedupe": true,
+      "request": {
+        "path": "/token-profiles/latest/v1"
+      },
+      "columns": {
+        "url": "string",
+        "chain_id": {
+          "type": "string",
+          "from": "chainId"
+        },
+        "token_address": {
+          "type": "string",
+          "from": "tokenAddress"
+        },
+        "description": "string",
+        "icon": "string",
+        "header": "string",
+        "links": "json"
+      }
+    },
+    {
+      "name": "token_boosts",
+      "primaryKey": [
+        "chain_id",
+        "token_address"
+      ],
+      "dedupe": true,
+      "request": {
+        "path": "/token-boosts/latest/v1"
+      },
+      "columns": {
+        "url": "string",
+        "chain_id": {
+          "type": "string",
+          "from": "chainId"
+        },
+        "token_address": {
+          "type": "string",
+          "from": "tokenAddress"
+        },
+        "description": "string",
+        "icon": "string",
+        "header": "string",
+        "links": "json",
+        "amount": {
+          "type": "number",
+          "value": "{{ record.amount | number }}",
+          "description": "The boosts active now"
+        },
+        "total_amount": {
+          "type": "number",
+          "value": "{{ record.totalAmount | number }}",
+          "description": "All boosts so far"
+        }
+      }
+    },
+    {
+      "name": "top_token_boosts",
+      "primaryKey": [
+        "chain_id",
+        "token_address"
+      ],
+      "dedupe": true,
+      "request": {
+        "path": "/token-boosts/top/v1"
+      },
+      "columns": {
+        "url": "string",
+        "chain_id": {
+          "type": "string",
+          "from": "chainId"
+        },
+        "token_address": {
+          "type": "string",
+          "from": "tokenAddress"
+        },
+        "description": "string",
+        "icon": "string",
+        "header": "string",
+        "links": "json",
+        "amount": {
+          "type": "number",
+          "value": "{{ record.amount | number }}",
+          "description": "The boosts active now"
+        },
+        "total_amount": {
+          "type": "number",
+          "value": "{{ record.totalAmount | number }}",
+          "description": "All boosts so far"
+        }
+      }
+    },
+    {
+      "name": "pairs",
+      "primaryKey": [
+        "chain_id",
+        "pair_address"
+      ],
+      "dedupe": true,
+      "enabled": "{{ vars.searches | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.searches }}"
+      },
+      "request": {
+        "path": "/latest/dex/search",
+        "query": {
+          "q": "{{ slice.value }}"
+        }
+      },
+      "records": "pairs",
+      "columns": {
+        "chain_id": {
+          "type": "string",
+          "from": "chainId"
+        },
+        "pair_address": {
+          "type": "string",
+          "from": "pairAddress"
+        },
+        "dex_id": {
+          "type": "string",
+          "from": "dexId"
+        },
+        "url": "string",
+        "base_token_address": {
+          "type": "string",
+          "from": "baseToken.address"
+        },
+        "base_token_symbol": {
+          "type": "string",
+          "from": "baseToken.symbol"
+        },
+        "base_token_name": {
+          "type": "string",
+          "from": "baseToken.name"
+        },
+        "quote_token_address": {
+          "type": "string",
+          "from": "quoteToken.address"
+        },
+        "quote_token_symbol": {
+          "type": "string",
+          "from": "quoteToken.symbol"
+        },
+        "labels": "json",
+        "search": {
+          "type": "string",
+          "value": "{{ slice.value }}",
+          "description": "The search that found the pair first"
+        },
+        "price_native": {
+          "type": "number",
+          "value": "{{ record.priceNative | number }}",
+          "description": "In the quote token"
+        },
+        "price_usd": {
+          "type": "number",
+          "value": "{{ record.priceUsd | number }}"
+        },
+        "buys_24h": {
+          "type": "integer",
+          "from": "txns.h24.buys"
+        },
+        "sells_24h": {
+          "type": "integer",
+          "from": "txns.h24.sells"
+        },
+        "volume_24h": {
+          "type": "number",
+          "value": "{{ record.volume.h24 | number }}",
+          "description": "In USD"
+        },
+        "volume_1h": {
+          "type": "number",
+          "value": "{{ record.volume.h1 | number }}",
+          "description": "In USD"
+        },
+        "price_change_24h": {
+          "type": "number",
+          "value": "{{ record.priceChange.h24 | number }}",
+          "description": "In percent"
+        },
+        "price_change_1h": {
+          "type": "number",
+          "value": "{{ record.priceChange.h1 | number }}",
+          "description": "In percent"
+        },
+        "liquidity_usd": {
+          "type": "number",
+          "value": "{{ record.liquidity.usd | number }}"
+        },
+        "liquidity_base": {
+          "type": "number",
+          "value": "{{ record.liquidity.base | number }}"
+        },
+        "liquidity_quote": {
+          "type": "number",
+          "value": "{{ record.liquidity.quote | number }}"
+        },
+        "fdv": {
+          "type": "number",
+          "value": "{{ record.fdv | number }}",
+          "description": "Fully diluted value, in USD"
+        },
+        "market_cap": {
+          "type": "number",
+          "value": "{{ record.marketCap | number }}",
+          "description": "In USD"
+        },
+        "pair_created_at": {
+          "type": "timestamp",
+          "from": "pairCreatedAt"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,239 @@
+{
+  "inlet": 1,
+  "type": "source-one-trading",
+  "displayName": "One Trading",
+  "description": "Reads One Trading's currencies, instruments and market ticker, and the daily candles of chosen instruments, from its public REST API.",
+  "icon": {
+    "badge": "OT",
+    "color": "#0B2F47"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-one-trading",
+  "spec": {
+    "type": "object",
+    "title": "One Trading",
+    "required": [],
+    "properties": {
+      "instruments": {
+        "type": "string",
+        "title": "Instruments",
+        "default": "BTC_EUR,ETH_EUR",
+        "description": "Instruments, separated by commas, such as BTC_EUR, to read daily candles of. Empty leaves candles out.",
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "The first day (YYYY-MM-DD) to read daily candles from. Empty reads the last 365 days.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "instruments": "{{ (config.instruments or '') | replace(' ', '') | upper | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.instruments | join(',') | matches('[^A-Z0-9_,]') }}",
+      "message": "Instruments are written like BTC_EUR, separated by commas."
+    },
+    {
+      "when": "{{ config.start_date and not (config.start_date | trim | matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')) }}",
+      "message": "Start date is written YYYY-MM-DD."
+    }
+  ],
+  "requester": {
+    "base": "https://api.onetrading.com/fast/v1",
+    "error": [
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/currencies"
+    },
+    "success": "Connected to One Trading ({{ response | length }} currencies)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "records": ""
+  },
+  "streams": [
+    {
+      "name": "currencies",
+      "primaryKey": "code",
+      "request": {
+        "path": "/currencies"
+      },
+      "columns": {
+        "code": "string",
+        "precision": "integer"
+      }
+    },
+    {
+      "name": "instruments",
+      "primaryKey": "instrument_code",
+      "request": {
+        "path": "/instruments"
+      },
+      "columns": {
+        "instrument_code": {
+          "type": "string",
+          "value": "{{ concat(record.base.code, '_', record.quote.code) }}"
+        },
+        "base": {
+          "type": "string",
+          "from": "base.code"
+        },
+        "quote": {
+          "type": "string",
+          "from": "quote.code"
+        },
+        "base_precision": {
+          "type": "integer",
+          "from": "base.precision"
+        },
+        "quote_precision": {
+          "type": "integer",
+          "from": "quote.precision"
+        },
+        "state": "string",
+        "amount_precision": {
+          "type": "integer",
+          "from": "amount_precision"
+        },
+        "market_precision": {
+          "type": "integer",
+          "from": "market_precision"
+        },
+        "min_size": {
+          "type": "number",
+          "value": "{{ record.min_size | number }}",
+          "description": "The smallest order, in the quote currency"
+        }
+      }
+    },
+    {
+      "name": "market_ticker",
+      "primaryKey": "instrument_code",
+      "request": {
+        "path": "/market-ticker"
+      },
+      "columns": {
+        "instrument_code": "string",
+        "state": "string",
+        "is_frozen": {
+          "type": "boolean",
+          "value": "{{ record.is_frozen == 1 or record.is_frozen == true }}"
+        },
+        "sequence": "integer",
+        "last_price": {
+          "type": "number",
+          "value": "{{ record.last_price | number }}"
+        },
+        "best_bid": {
+          "type": "number",
+          "value": "{{ record.best_bid | number }}"
+        },
+        "best_ask": {
+          "type": "number",
+          "value": "{{ record.best_ask | number }}"
+        },
+        "high": {
+          "type": "number",
+          "value": "{{ record.high | number }}",
+          "description": "Over 24 hours"
+        },
+        "low": {
+          "type": "number",
+          "value": "{{ record.low | number }}",
+          "description": "Over 24 hours"
+        },
+        "price_change": {
+          "type": "number",
+          "value": "{{ record.price_change | number }}",
+          "description": "Over 24 hours"
+        },
+        "price_change_percentage": {
+          "type": "number",
+          "value": "{{ record.price_change_percentage | number }}"
+        },
+        "base_volume": {
+          "type": "number",
+          "value": "{{ record.base_volume | number }}",
+          "description": "Over 24 hours"
+        },
+        "quote_volume": {
+          "type": "number",
+          "value": "{{ record.quote_volume | number }}",
+          "description": "Over 24 hours"
+        }
+      }
+    },
+    {
+      "name": "candles_daily",
+      "primaryKey": [
+        "instrument_code",
+        "time"
+      ],
+      "enabled": "{{ vars.instruments | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.instruments }}"
+      },
+      "request": {
+        "path": "/candlesticks/{{ slice.value }}",
+        "query": {
+          "unit": "DAYS",
+          "period": 1,
+          "from": "{{ start | iso }}",
+          "to": "{{ now | iso }}"
+        }
+      },
+      "incremental": {
+        "cursor": "time",
+        "start": "{{ config.start_date or (now | minus('365d') | date) }}",
+        "lookback": "1d"
+      },
+      "columns": {
+        "instrument_code": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "time": {
+          "type": "timestamp",
+          "from": "time",
+          "description": "When the day ends"
+        },
+        "open": {
+          "type": "number",
+          "value": "{{ record.open | number }}"
+        },
+        "high": {
+          "type": "number",
+          "value": "{{ record.high | number }}"
+        },
+        "low": {
+          "type": "number",
+          "value": "{{ record.low | number }}"
+        },
+        "close": {
+          "type": "number",
+          "value": "{{ record.close | number }}"
+        },
+        "volume": {
+          "type": "number",
+          "value": "{{ record.volume | number }}",
+          "description": "In the quote currency"
+        },
+        "total_amount": {
+          "type": "number",
+          "value": "{{ record.total_amount | number }}",
+          "description": "In the base currency"
+        },
+        "last_sequence": "integer"
+      }
+    }
+  ]
+}

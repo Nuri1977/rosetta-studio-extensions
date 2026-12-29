@@ -1,0 +1,246 @@
+{
+  "inlet": 1,
+  "type": "source-ndax",
+  "displayName": "NDAX",
+  "description": "Reads NDAX's products, instruments and tickers, and the recent trades of chosen markets, from the public NDAX APIs.",
+  "icon": {
+    "badge": "ND",
+    "color": "#0B1F3A"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-ndax",
+  "spec": {
+    "type": "object",
+    "title": "NDAX",
+    "required": [],
+    "properties": {
+      "markets": {
+        "type": "string",
+        "title": "Markets",
+        "default": "BTC_CAD,ETH_CAD",
+        "description": "Markets, separated by commas, such as BTC_CAD, to read recent trades of. Empty leaves that stream out.",
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "markets": "{{ (config.markets or '') | replace(' ', '') | upper | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.markets | join(',') | matches('[^A-Z0-9_,]') }}",
+      "message": "Markets are written like BTC_CAD, separated by commas."
+    }
+  ],
+  "requester": {
+    "base": "https://api.ndax.io:8443/AP",
+    "error": [
+      "{{ response.errormsg }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/GetProducts",
+      "query": {
+        "OMSId": 1
+      }
+    },
+    "success": "Connected to NDAX ({{ response | length }} products)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "records": ""
+  },
+  "streams": [
+    {
+      "name": "products",
+      "primaryKey": "product_id",
+      "request": {
+        "path": "/GetProducts",
+        "query": {
+          "OMSId": 1
+        }
+      },
+      "columns": {
+        "product_id": {
+          "type": "integer",
+          "from": "ProductId"
+        },
+        "product": {
+          "type": "string",
+          "from": "Product"
+        },
+        "product_full_name": {
+          "type": "string",
+          "from": "ProductFullName"
+        },
+        "product_type": {
+          "type": "string",
+          "from": "ProductType"
+        },
+        "decimal_places": {
+          "type": "integer",
+          "from": "DecimalPlaces"
+        },
+        "tick_size": {
+          "type": "number",
+          "from": "TickSize"
+        },
+        "no_fees": {
+          "type": "boolean",
+          "from": "NoFees"
+        },
+        "is_disabled": {
+          "type": "boolean",
+          "from": "IsDisabled"
+        },
+        "margin_enabled": {
+          "type": "boolean",
+          "from": "MarginEnabled"
+        }
+      }
+    },
+    {
+      "name": "instruments",
+      "primaryKey": "instrument_id",
+      "request": {
+        "path": "/GetInstruments",
+        "query": {
+          "OMSId": 1
+        }
+      },
+      "columns": {
+        "instrument_id": {
+          "type": "integer",
+          "from": "InstrumentId"
+        },
+        "symbol": {
+          "type": "string",
+          "from": "Symbol"
+        },
+        "product1": {
+          "type": "integer",
+          "from": "Product1"
+        },
+        "product1_symbol": {
+          "type": "string",
+          "from": "Product1Symbol"
+        },
+        "product2": {
+          "type": "integer",
+          "from": "Product2"
+        },
+        "product2_symbol": {
+          "type": "string",
+          "from": "Product2Symbol"
+        },
+        "instrument_type": {
+          "type": "string",
+          "from": "InstrumentType"
+        },
+        "session_status": {
+          "type": "string",
+          "from": "SessionStatus"
+        },
+        "quantity_increment": {
+          "type": "number",
+          "from": "QuantityIncrement"
+        },
+        "price_increment": {
+          "type": "number",
+          "from": "PriceIncrement"
+        },
+        "minimum_quantity": {
+          "type": "number",
+          "from": "MinimumQuantity"
+        },
+        "minimum_price": {
+          "type": "number",
+          "from": "MinimumPrice"
+        },
+        "is_disable": {
+          "type": "boolean",
+          "from": "IsDisable"
+        },
+        "sort_index": {
+          "type": "integer",
+          "from": "SortIndex"
+        }
+      }
+    },
+    {
+      "name": "tickers",
+      "primaryKey": "market",
+      "request": {
+        "url": "https://core.ndax.io/v1/ticker"
+      },
+      "records": {
+        "hook": "byKey"
+      },
+      "columns": {
+        "market": {
+          "type": "string",
+          "from": "key",
+          "description": "The market, such as BTC_CAD"
+        },
+        "base_id": "integer",
+        "quote_id": "integer",
+        "last_price": "number",
+        "base_volume": "number",
+        "quote_volume": "number",
+        "is_frozen": {
+          "type": "boolean",
+          "from": "isFrozen"
+        }
+      }
+    },
+    {
+      "name": "trades",
+      "primaryKey": [
+        "market",
+        "trade_id"
+      ],
+      "enabled": "{{ vars.markets | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.markets }}"
+      },
+      "request": {
+        "url": "https://core.ndax.io/v1/trades",
+        "query": {
+          "market_pair": "{{ slice.value }}"
+        }
+      },
+      "incremental": {
+        "cursor": "timestamp",
+        "start": "{{ null }}",
+        "filter": true
+      },
+      "columns": {
+        "market": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "trade_id": {
+          "type": "integer",
+          "from": "trade_id"
+        },
+        "price": "number",
+        "base_volume": "number",
+        "quote_volume": "number",
+        "timestamp": {
+          "type": "timestamp",
+          "from": "timestamp",
+          "description": "Sent as Unix milliseconds"
+        },
+        "type": {
+          "type": "string",
+          "from": "type",
+          "description": "buy or sell"
+        }
+      }
+    }
+  ]
+}

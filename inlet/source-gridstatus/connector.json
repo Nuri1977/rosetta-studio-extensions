@@ -1,0 +1,174 @@
+{
+  "inlet": 1,
+  "type": "source-gridstatus",
+  "displayName": "Grid Status",
+  "description": "Reads the list of power grid datasets and the rows of chosen datasets, such as load, fuel mix and prices of US and Canadian grid operators, from the Grid Status API.",
+  "icon": {
+    "badge": "GS",
+    "color": "#16A34A"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-gridstatus",
+  "spec": {
+    "type": "object",
+    "title": "Grid Status",
+    "required": [
+      "api_key",
+      "datasets"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "secret": true,
+        "description": "Your Grid Status API key, from the settings page of your Grid Status account. It is sent in the x-api-key header.",
+        "order": 0
+      },
+      "datasets": {
+        "type": "string",
+        "title": "Datasets",
+        "default": "ercot_fuel_mix,caiso_load",
+        "description": "Dataset ids separated by commas, like ercot_fuel_mix, caiso_load or pjm_lmp_real_time_5_min. The datasets list always has every dataset.",
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "The first day of rows to read. Empty starts 7 days ago. Large datasets use up the monthly row allowance of a plan quickly.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "datasets": "{{ (config.datasets ?? '') | replace(' ', '') | lower | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.datasets | length) }}",
+      "message": "Name at least one dataset, like ercot_fuel_mix."
+    },
+    {
+      "when": "{{ vars.datasets | join(',') | matches('[^a-z0-9_,]') }}",
+      "message": "Dataset ids are lowercase letters, digits and underscores, like ercot_fuel_mix."
+    }
+  ],
+  "requester": {
+    "base": "https://api.gridstatus.io/v1",
+    "headers": {
+      "x-api-key": "{{ config.api_key }}"
+    },
+    "error": [
+      "{{ response.detail }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/datasets/{{ vars.datasets | first }}/query",
+      "query": {
+        "limit": 1,
+        "start_time": "{{ now | minus_days(1) | iso }}"
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Grid Status refused the API key: {{ error }}"
+      },
+      {
+        "status": [
+          400,
+          404
+        ],
+        "message": "Grid Status does not know the dataset {{ vars.datasets | first }}: {{ error }}"
+      }
+    ],
+    "success": "Connected to Grid Status."
+  },
+  "streams": [
+    {
+      "name": "datasets",
+      "primaryKey": "id",
+      "request": {
+        "path": "/datasets",
+        "query": {
+          "page": "{{ page.number }}",
+          "page_size": 100
+        }
+      },
+      "records": "data",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "startAt": 1,
+        "stop": "{{ not response.meta.hasNextPage }}"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "description": "string",
+        "source": "string",
+        "earliest_available_time_utc": "timestamp",
+        "latest_available_time_utc": "timestamp",
+        "last_checked_time_utc": "timestamp",
+        "primary_key_columns": "json",
+        "time_index_column": "string",
+        "publish_time_column": "string",
+        "data_frequency": "string",
+        "all_columns": "json"
+      }
+    },
+    {
+      "name": "rows",
+      "primaryKey": [
+        "dataset",
+        "interval_start_utc",
+        "row_key"
+      ],
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.datasets }}"
+      },
+      "request": {
+        "path": "/datasets/{{ slice.value }}/query",
+        "query": {
+          "start_time": "{{ start | iso }}",
+          "end_time": "{{ now | iso }}",
+          "page_size": 1000,
+          "cursor": "{{ page.token }}",
+          "timezone": "UTC"
+        }
+      },
+      "records": {
+        "hook": "rows"
+      },
+      "paginate": {
+        "type": "token",
+        "token": "{{ if(response.meta.hasNextPage, response.meta.cursor, null) }}"
+      },
+      "incremental": {
+        "cursor": "interval_start_utc",
+        "start": "{{ config.start_date or (now | minus_days(7) | date) }}"
+      },
+      "columns": {
+        "dataset": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "interval_start_utc": "timestamp",
+        "interval_end_utc": "timestamp",
+        "row_key": {
+          "type": "string",
+          "description": "The text columns of the row (such as location or market), joined with |, so rows of one interval stay apart"
+        },
+        "values": {
+          "type": "json",
+          "description": "Every column of the row, as Grid Status gives it"
+        }
+      }
+    }
+  ]
+}

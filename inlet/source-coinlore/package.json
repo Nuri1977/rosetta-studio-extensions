@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-coinlore",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Coinlore",
+  "description": "A Coinlore source for Rosetta Inlet: reads coin tickers, global crypto market figures, exchanges and the markets of chosen coins.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
