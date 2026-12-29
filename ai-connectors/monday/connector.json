@@ -1,0 +1,19 @@
+{
+  "id": "monday",
+  "name": "Monday.com",
+  "description": "Read boards and items in monday.com, and create or update them. Before a change it asks you in the chat, unless the chat is on Autopilot.",
+  "upstream": {
+    "name": "Monday.com's official MCP server, hosted by Monday.com",
+    "repository": "https://github.com/mondaycom/mcp",
+    "license": "Monday.com's terms"
+  },
+  "signIn": true,
+  "server": {
+    "url": "https://mcp.monday.com/mcp",
+    "headers": {
+      "Authorization": "Bearer {token}"
+    }
+  },
+  "target": "{single_call}",
+  "settings": []
+}
