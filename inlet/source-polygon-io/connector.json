@@ -1,0 +1,273 @@
+{
+  "inlet": 1,
+  "type": "source-polygon-io",
+  "displayName": "Polygon.io",
+  "description": "Reads Polygon.io's tickers and exchanges, and the daily bars and dividends of chosen tickers, from its REST API.",
+  "icon": {
+    "badge": "PG",
+    "color": "#5F5CFF"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-polygon-io",
+  "spec": {
+    "type": "object",
+    "title": "Polygon.io",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "The API key from the dashboard of your Polygon.io account (the free plan works, with 5 requests a minute). Sent as Authorization: Bearer ....",
+        "secret": true,
+        "order": 0
+      },
+      "market": {
+        "type": "string",
+        "title": "Market",
+        "enum": [
+          "stocks",
+          "crypto",
+          "fx",
+          "otc",
+          "indices"
+        ],
+        "default": "stocks",
+        "description": "The market whose tickers to list.",
+        "order": 1
+      },
+      "tickers": {
+        "type": "string",
+        "title": "Tickers",
+        "default": "AAPL,MSFT",
+        "description": "Tickers, separated by commas, such as AAPL or X:BTCUSD, to read daily bars and dividends of. Empty leaves those out.",
+        "order": 2
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "The first day (YYYY-MM-DD) to read daily bars and dividends from. Empty reads the last 2 years (what the free plan gives).",
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ config.api_key | trim }}",
+    "tickers": "{{ (config.tickers or '') | replace(' ', '') | upper | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.tickers | join(',') | matches('[^A-Z0-9:.,-]') }}",
+      "message": "Tickers are written like AAPL or X:BTCUSD, separated by commas."
+    },
+    {
+      "when": "{{ config.start_date and not (config.start_date | trim | matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')) }}",
+      "message": "Start date is written YYYY-MM-DD."
+    }
+  ],
+  "requester": {
+    "base": "https://api.polygon.io",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.error }}",
+      "{{ if(response.status != 'OK' and response.status != 'DELAYED', response.message) }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/v3/reference/exchanges",
+      "query": {
+        "asset_class": "stocks"
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Polygon.io refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Polygon.io."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "records": "results"
+  },
+  "streams": [
+    {
+      "name": "tickers",
+      "primaryKey": [
+        "ticker",
+        "market"
+      ],
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response.next_url }}"
+      },
+      "request": {
+        "path": "/v3/reference/tickers",
+        "query": {
+          "market": "{{ config.market or 'stocks' }}",
+          "active": "true",
+          "limit": 1000
+        }
+      },
+      "columns": {
+        "ticker": "string",
+        "name": "string",
+        "market": "string",
+        "locale": "string",
+        "type": "string",
+        "active": "boolean",
+        "currency_symbol": "string",
+        "base_currency_symbol": "string",
+        "cik": "string",
+        "primary_exchange": "string",
+        "currency_name": "string",
+        "composite_figi": "string",
+        "share_class_figi": "string",
+        "last_updated_utc": "timestamp"
+      }
+    },
+    {
+      "name": "exchanges",
+      "primaryKey": "id",
+      "request": {
+        "path": "/v3/reference/exchanges"
+      },
+      "columns": {
+        "id": "integer",
+        "type": "string",
+        "name": "string",
+        "acronym": "string",
+        "mic": "string",
+        "locale": "string",
+        "url": "string",
+        "asset_class": {
+          "type": "string",
+          "from": "asset_class"
+        },
+        "operating_mic": {
+          "type": "string",
+          "from": "operating_mic"
+        },
+        "participant_id": {
+          "type": "string",
+          "from": "participant_id"
+        }
+      }
+    },
+    {
+      "name": "daily_bars",
+      "primaryKey": [
+        "ticker",
+        "day"
+      ],
+      "enabled": "{{ vars.tickers | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.tickers }}"
+      },
+      "request": {
+        "path": "/v2/aggs/ticker/{{ slice.value }}/range/1/day/{{ start | date }}/{{ now | date }}",
+        "query": {
+          "adjusted": "true",
+          "sort": "asc",
+          "limit": 50000
+        }
+      },
+      "incremental": {
+        "cursor": "day",
+        "start": "{{ config.start_date or (now | minus('730d') | date) }}",
+        "lookback": "1d"
+      },
+      "columns": {
+        "ticker": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "day": {
+          "type": "timestamp",
+          "from": "t",
+          "description": "The start of the day, in UTC for crypto and New York time for stocks"
+        },
+        "open": {
+          "type": "number",
+          "from": "o"
+        },
+        "high": {
+          "type": "number",
+          "from": "h"
+        },
+        "low": {
+          "type": "number",
+          "from": "l"
+        },
+        "close": {
+          "type": "number",
+          "from": "c"
+        },
+        "volume": {
+          "type": "number",
+          "from": "v"
+        },
+        "vwap": {
+          "type": "number",
+          "from": "vw",
+          "description": "Volume weighted average price"
+        },
+        "transactions": {
+          "type": "integer",
+          "from": "n"
+        }
+      }
+    },
+    {
+      "name": "dividends",
+      "primaryKey": "id",
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response.next_url }}"
+      },
+      "enabled": "{{ vars.tickers | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.tickers }}"
+      },
+      "request": {
+        "path": "/v3/reference/dividends",
+        "query": {
+          "ticker": "{{ slice.value }}",
+          "ex_dividend_date.gte": "{{ config.start_date or (now | minus('730d') | date) }}",
+          "limit": 1000
+        }
+      },
+      "columns": {
+        "id": "string",
+        "ticker": "string",
+        "currency": "string",
+        "frequency": "integer",
+        "cash_amount": {
+          "type": "number",
+          "from": "cash_amount"
+        },
+        "dividend_type": {
+          "type": "string",
+          "from": "dividend_type",
+          "description": "CD regular cash, SC special cash, LT or ST capital gain"
+        },
+        "declaration_date": "date",
+        "ex_dividend_date": "date",
+        "record_date": "date",
+        "pay_date": "date"
+      }
+    }
+  ]
+}

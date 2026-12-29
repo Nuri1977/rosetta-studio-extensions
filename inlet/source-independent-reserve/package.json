@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-independent-reserve",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Independent Reserve",
+  "description": "An Independent Reserve source for Rosetta Inlet: reads currency codes, FX rates, market summaries, recent trades and hourly trade history.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
