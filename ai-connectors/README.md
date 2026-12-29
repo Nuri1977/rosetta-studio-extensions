@@ -15,6 +15,7 @@ Connectors for Studio's built-in AI assistant. Each one is an extension that add
 | [Grafana](grafana) | `ai-connectors/grafana` | no (browser sign-in, or none for a Grafana on your computer) |
 | [Hugging Face](hugging-face) | `ai-connectors/hugging-face` | no (browser sign-in optional), or a Hugging Face token |
 | [Metabase](metabase) | `ai-connectors/metabase` | no (browser sign-in) |
+| [Prefect](prefect) | `ai-connectors/prefect` | no (browser sign-in, or none for a Prefect server of your own) |
 | [Slack](slack) | `ai-connectors/slack` | Slack User OAuth Token (xoxp) |
 | [Supabase](supabase) | `ai-connectors/supabase` | no (browser sign-in, or none for a Supabase on your computer) |
 <!-- ai-connector-list end -->
