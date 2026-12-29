@@ -1,7 +1,17 @@
 # Changelog
 
+## 0.3.0
+
+- Browser sign-in also where an app cannot register itself, such as GitHub and Google: with the client ID of the user's own app, by a short code or by coming back from the browser, on a port that is always the same where the service needs that.
+- Asks for the permissions the server names, so a sign-in can also write.
+- A pasted token can stand next to the sign-in.
+- Tools whose settings may be a list or nothing, such as Metabase's, now work with Gemini models too.
+- Checks a key also with servers that greet everyone and look at the key only later, as Google's do.
+
 ## 0.2.0
 
+- The address of a hosted server can be a setting, for services with one per region or customer. A new address forgets the saved keys and sign-in, so they never go to another server.
+- A header whose setting is not filled in is left out, so a key can be optional.
 - Browser sign-in for hosted servers (`"signIn": true`): no key to copy. The tokens are kept in Studio's keystore and renewed by themselves.
 
 ## 0.1.0

@@ -18,7 +18,7 @@ const { checkServer } = require('./lib/bridge');
 const { createConnectors } = require('./lib/connectors');
 const { renew, runsOut, startSignIn } = require('./lib/signin');
 
-const API_VERSION = 2; // 2: "signIn"
+const API_VERSION = 3; // 2: "signIn"; 3: "signIn" with the user's own app
 
 // Secret settings (API keys, tokens) go to Studio's keystore, never to a file.
 const createSecrets = (api) => {
@@ -64,7 +64,7 @@ exports.activate = (api) => {
     execPath: process.execPath,
     approvals,
     check: checkServer,
-    signIn: { start: ({ url }) => startSignIn({ url, openBrowser }), renew, runsOut },
+    signIn: { start: ({ url, own }) => startSignIn({ url, own, openBrowser }), renew, runsOut },
     log: api.log || console,
   });
 
@@ -73,6 +73,7 @@ exports.activate = (api) => {
   handle('ai-connectors:save', (id, change) => core.save(id, change));
   handle('ai-connectors:forget', (id) => core.forget(id));
   handle('ai-connectors:sign-in', (id) => core.signIn(id));
+  handle('ai-connectors:sign-in-code', (id) => core.signInCode(id));
   handle('ai-connectors:cancel-sign-in', (id) => core.cancelSignIn(id));
   handle('ai-connectors:pick-folders', () => pickFolders(api));
 

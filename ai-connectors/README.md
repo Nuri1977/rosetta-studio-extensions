@@ -32,7 +32,7 @@ A definition that plugs into the [core](core), as an Inlet source does. The core
 }
 ```
 
-- `server.url` is a hosted MCP server. `server.script` is a server file in the connector's folder, run on the Node inside Studio's Electron (Node 20), so users need no Node or npx. `server.command` runs a program instead. The last two take `args` and `env`.
+- `server.url` is a hosted MCP server. Where the address differs by region or customer, it is one setting alone, such as `"{address}"`, of the type `text` and `required`; its `default` is filled in. A new address forgets the saved keys and sign-in. A header whose setting is empty is left out. `server.script` is a server file in the connector's folder, run on the Node inside Studio's Electron (Node 20), so users need no Node or npx. `server.command` runs a program instead. The last two take `args` and `env`.
 - Setting types are `text`, `secret` (kept in Studio's keystore) and `folders`. `{key}` in `headers`, `args` or `env` is replaced by the setting's value; `{folders}` alone in an argument becomes one argument per folder. A secret may not be in `args`.
 - `target` names the arguments that say what a tool changes. "Allow for this chat" covers the same tool on the same target; without them, only the one call.
 
@@ -41,7 +41,7 @@ A definition that plugs into the [core](core), as an Inlet source does. The core
 - Keys and tokens go in Studio's keystore. They are in the server entry only while the server starts, because Studio shows that entry to its window. A key of a hosted server is checked with the server before it is saved.
 - **Studio itself asks nothing before an MCP tool runs, in Ask mode as well.** For a hosted server the core asks first, with Studio's own Allow or Deny prompt, before every tool the server does not mark as read-only. It does not ask in Autopilot.
 - For `server.script` and `server.command` the core does **not** ask. Use them only for tools that change nothing, or have the server ask itself.
-- `"signIn": true` is for a hosted server that signs in with the browser (OAuth 2.0 with PKCE, where an app can register itself). The token takes the place of `{token}` in `headers`, so no setting is needed. In `main.js`, check that the core's `apiVersion` is at least 2.
+- `"signIn": true` is for a hosted server that signs in with the browser (OAuth 2.0 with PKCE, where an app can register itself). The token takes the place of `{token}` in `headers`, so no setting is needed. To let the user paste a token instead, add a `secret` setting with the key `token` that is not `required`. Where an app cannot register itself, `signIn` is an object with `clientId`, `scopes`, `tokenUrl`, and `deviceUrl` (the user types a short code; no secret) or `authorizeUrl` (with `clientSecret`, `issuer`, extra `params`, and a `port` when the return address must be `http://localhost:<port>/callback`); see [`github`](github/connector.json). In `main.js`, check that the core's `apiVersion` is at least 2, or 3 for the object.
 
 ## Testing
 

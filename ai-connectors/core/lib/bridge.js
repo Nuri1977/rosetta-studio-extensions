@@ -9,6 +9,7 @@ const https = require('node:https');
 const readline = require('node:readline');
 const tls = require('node:tls');
 const { ask, askForHeaders } = require('./approvals.js');
+const { oneTypeEach } = require('./schemas.js');
 
 // What the bridge process is given: one JSON object with `connector`, `name`,
 // `url`, `headers` and `approvals`, and `renews` with a `key` when the user
@@ -115,7 +116,7 @@ const createBridge = ({ connector, name, url: address, headers: given = {}, send
     .filter((tool) => !tool._meta?.ui?.visibility || tool._meta.ui.visibility.includes('model'))
     .map(({ icons, ...tool }) => {
       tools.set(tool.name, tool.annotations?.readOnlyHint === true);
-      return tool;
+      return tool.inputSchema ? { ...tool, inputSchema: oneTypeEach(tool.inputSchema) } : tool;
     });
 
   return async (message) => {
@@ -192,6 +193,10 @@ const checkServer = async (server) => {
     params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'rosetta-studio-ai-connectors', version: '0.1.0' } },
   });
   if (!answer?.result) throw new Error(answer?.error?.message || `${server.name} did not answer`);
+  // Google's servers greet everyone, and look at the token only here.
+  await handle({ jsonrpc: '2.0', method: 'notifications/initialized' });
+  await handle({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
+  if (!answer?.result) throw new Error(answer?.error?.message || `${server.name} did not list its tools`);
 };
 
 module.exports = { VARIABLE, checkServer, createBridge, proxyAgent };

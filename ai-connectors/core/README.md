@@ -20,4 +20,4 @@ const connectors = api.extensions.getExports('rosetta-studio.ai-connectors');
 api.subscriptions.push(connectors.registerConnector(require('./connector.json'), { baseDir: __dirname }));
 ```
 
-`registerConnector` checks the definition and names every problem; the same id cannot be registered twice. `apiVersion` is 2; 2 added `signIn`.
+`registerConnector` checks the definition and names every problem; the same id cannot be registered twice. `apiVersion` is 3; 2 added `signIn`, and 3 `signIn` with the user's own app.

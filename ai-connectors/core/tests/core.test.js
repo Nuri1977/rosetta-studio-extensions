@@ -161,7 +161,7 @@ test('activate wires the channels and exports registerConnector', async () => {
   };
   const exported = core.activate(api);
   assert.equal(typeof exported.registerConnector, 'function');
-  assert.deepEqual([...handlers.keys()].sort(), ['ai-connectors:cancel-sign-in', 'ai-connectors:forget', 'ai-connectors:list', 'ai-connectors:pick-folders', 'ai-connectors:save', 'ai-connectors:sign-in']);
+  assert.deepEqual([...handlers.keys()].sort(), ['ai-connectors:cancel-sign-in', 'ai-connectors:forget', 'ai-connectors:list', 'ai-connectors:pick-folders', 'ai-connectors:save', 'ai-connectors:sign-in', 'ai-connectors:sign-in-code']);
   await exported.registerConnector(definition, { baseDir: '/ext' }).ready;
   const saved = await handlers.get('ai-connectors:save')(null, 'demo', { enabled: true, values: { folders: ['/a'], token: 'k' } });
   assert.equal(saved.running, true);
@@ -210,4 +210,60 @@ test('a secret may not be in the arguments, and a hosted server needs https', ()
   const text = validateDefinition({ ...definition, server: { script: 'x.mjs', args: ['--token={token}'] } }).join();
   assert.match(text, /may not be in "args"/);
   assert.match(validateDefinition({ ...hostedDefinition, server: { url: 'http://x' } }).join(), /https/);
+});
+
+test('an address of the user\'s own: https only, and a new one forgets the keys and the sign-in', async () => {
+  const own = {
+    ...hostedDefinition,
+    signIn: true,
+    server: { url: '{address}', headers: { Authorization: 'Bearer {token}', 'X-Extra': '{extra}' } },
+    settings: [
+      { key: 'address', type: 'text', required: true, default: 'https://us.example/mcp' },
+      { key: 'token', type: 'secret', required: false },
+      { key: 'extra', type: 'text', required: false },
+    ],
+  };
+  assert.deepEqual(validateDefinition(own), []);
+  assert.match(validateDefinition({ ...own, settings: own.settings.slice(1) }).join(), /must be a required setting/);
+  assert.match(validateDefinition({ ...own, server: { ...own.server, url: 'https://{address}/mcp' } }).join(), /one setting alone/);
+
+  const secrets = fakeSecrets();
+  const seen = [];
+  let finish;
+  const connectors = createConnectors({
+    storagePath: tmp(), mcp: fakeMcp(), secrets, execPath: '/Studio', check: async (server) => { seen.push(server); },
+    signIn: { start: async ({ url }) => { seen.push({ start: url }); let cancel; const done = new Promise((resolve, reject) => { finish = () => resolve({ token: 'signed', refresh: 'r', session: 's' }); cancel = () => reject(new Error('cancelled')); }); return { cancel, done }; }, runsOut: () => false },
+  });
+  const id = own.id;
+  await connectors.registerConnector(own).ready;
+  await connectors.save(id, { enabled: true, values: { address: 'https://us.example/mcp', token: 'us-key' } });
+  assert.equal(seen[0].url, 'https://us.example/mcp');
+  assert.deepEqual(seen[0].headers, { Authorization: 'Bearer us-key' });
+  assert.equal(await secrets.get(id, 'token'), 'us-key');
+
+  for (const bad of ['http://eu.example/mcp', 'eu.example', 'https://a:b@eu.example/']) await assert.rejects(connectors.save(id, { values: { address: bad } }), /must start with https/); // eslint-disable-line no-await-in-loop
+  assert.equal(await secrets.get(id, 'token'), 'us-key');
+
+  seen.length = 0;
+  const [moved] = [await connectors.save(id, { values: { address: 'https://eu.example/mcp' } })];
+  assert.equal(await secrets.get(id, 'token'), null);
+  assert.equal(moved.running, false);
+  assert.deepEqual(seen, []);
+
+  const signing = connectors.signIn(id);
+  while (!finish) await new Promise(setImmediate); // eslint-disable-line no-await-in-loop
+  finish();
+  assert.equal((await signing).signIn.signedIn, true);
+  assert.equal(seen[0].start, 'https://eu.example/mcp');
+  assert.equal(seen[1].url, 'https://eu.example/mcp');
+  assert.equal((await connectors.save(id, { values: { address: 'https://eu.example/mcp', token: '' } })).signIn.signedIn, true);
+  assert.equal((await connectors.save(id, { values: { address: 'https://us.example/mcp' } })).signIn.signedIn, false);
+  assert.equal(await secrets.get(id, 'token'), null);
+
+  // A sign-in that is still open when the address changes comes too late.
+  finish = null;
+  const late = connectors.signIn(id);
+  while (!finish) await new Promise(setImmediate); // eslint-disable-line no-await-in-loop
+  await Promise.all([assert.rejects(late, /cancelled/), connectors.save(id, { values: { address: 'https://eu.example/mcp' } })]);
+  assert.equal(await secrets.get(id, 'token'), null);
 });

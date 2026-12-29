@@ -29,7 +29,7 @@ const signInServer = async (t, change = {}) => {
       const { origin } = state;
       const json = (status, value, headers = {}) => response.writeHead(status, { 'Content-Type': 'application/json', ...headers }).end(JSON.stringify(value));
       const url = new URL(request.url, origin);
-      if (url.pathname === '/.well-known/oauth-protected-resource/mcp') return json(200, { resource: `${origin}/mcp`, authorization_servers: [origin] });
+      if (url.pathname === '/.well-known/oauth-protected-resource/mcp') return json(200, { resource: state.resource ?? `${origin}/mcp`, authorization_servers: [origin] });
       if (url.pathname === '/.well-known/oauth-authorization-server') {
         return json(200, {
           issuer: origin, authorization_endpoint: `${origin}/authorize`, token_endpoint: `${origin}/token`, registration_endpoint: `${origin}/register`,
@@ -43,7 +43,7 @@ const signInServer = async (t, change = {}) => {
       if (url.pathname === '/token') {
         const fields = Object.fromEntries(new URLSearchParams(body));
         assert.equal(fields.client_id, 'client-1');
-        assert.equal(fields.resource, `${origin}/mcp`);
+        assert.equal(fields.resource, state.resource ?? `${origin}/mcp`);
         if (fields.grant_type === 'authorization_code') {
           assert.equal(fields.code, 'the-code');
           assert.equal(crypto.createHash('sha256').update(fields.code_verifier).digest('base64url'), state.challenge);
@@ -53,7 +53,7 @@ const signInServer = async (t, change = {}) => {
         if (state.over || fields.refresh_token !== state.refresh) return json(400, { error: 'invalid_grant', error_description: fields.refresh_token });
         return json(200, issue());
       }
-      if (request.headers.authorization !== `Bearer ${state.access}`) return json(401, {}, { 'WWW-Authenticate': `Bearer resource_metadata="${origin}/.well-known/oauth-protected-resource/mcp"` });
+      if (request.headers.authorization !== `Bearer ${state.access}`) return json(401, {}, { 'WWW-Authenticate': `Bearer resource_metadata="${origin}/.well-known/oauth-protected-resource/mcp", scope="read write"` });
       const message = JSON.parse(body);
       return message.id === undefined ? response.writeHead(202).end() : json(200, { jsonrpc: '2.0', id: message.id, result: { ok: message.method } });
     });
@@ -65,6 +65,7 @@ const signInServer = async (t, change = {}) => {
   state.browser = (answer = {}) => async (address) => {
     const asked = new URL(address).searchParams;
     state.challenge = asked.get('code_challenge');
+    state.scope = asked.get('scope');
     assert.equal(asked.get('code_challenge_method'), 'S256');
     const back = new URL(asked.get('redirect_uri'));
     Object.entries({ code: 'the-code', state: asked.get('state'), ...(state.iss ? { iss: state.origin } : {}), ...answer }).forEach(([key, value]) => value && back.searchParams.set(key, value));
@@ -82,6 +83,7 @@ test('signs in with the browser, as an app that registers itself', async (t) => 
   assert.equal(kept.refresh, 'refresh-1');
   assert.equal(kept.account, 'Acme');
   assert.equal(server.registered.token_endpoint_auth_method, 'none');
+  assert.equal(server.scope, 'read write'); // as the server asks when it refuses
   assert.match(server.registered.redirect_uris[0], /^http:\/\/127\.0\.0\.1:\d+\/callback$/);
   assert.equal(runsOut(kept), false);
   assert.equal(runsOut({ expiresAt: Date.now() + 1000 }), true);
@@ -105,6 +107,16 @@ test('an answer with the wrong state changes nothing, and the wait can end', asy
   await assert.rejects(started.done, /was cancelled/);
 });
 
+test('a server may name its whole site, but not another place', async (t) => {
+  const server = await signInServer(t);
+  server.resource = server.origin;
+  assert.equal((await signInWith(server)).resource, server.origin);
+  for (const other of ['https://evil.example/mcp', `${server.origin}/mc`, `${server.origin}/mcp/more`]) {
+    server.resource = other;
+    await assert.rejects(signInWith(server), /for another server/); // eslint-disable-line no-await-in-loop
+  }
+});
+
 test('does not sign in where the server is not safe or not the right one', async (t) => {
   const start = async (meta) => { const s = await signInServer(t, { meta }); return startSignIn({ url: `${s.origin}/mcp`, openBrowser: async () => assert.fail('opened the browser') }); };
   await assert.rejects(start({ code_challenge_methods_supported: ['plain'] }), /PKCE/);
@@ -113,7 +125,7 @@ test('does not sign in where the server is not safe or not the right one', async
 });
 
 // The core with a connector that signs in to `server`.
-const setup = async (t, server, answer) => {
+const setup = async (t, server, answer, settings = []) => {
   const storagePath = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-signin-'));
   const store = new Map();
   const secrets = { get: async (id, key) => store.get(`${id}-${key}`) || null, set: async (id, key, value) => { assert.ok(value); store.set(`${id}-${key}`, value); }, remove: async (id, key) => store.delete(`${id}-${key}`) };
@@ -128,7 +140,7 @@ const setup = async (t, server, answer) => {
   });
   listener = await listen(async () => true, (id) => core.renewedHeaders(id));
   t.after(() => listener.dispose());
-  const definition = { id: 'demo', name: 'Demo', signIn: true, server: { url: 'https://mcp.example.com/mcp', headers: { Authorization: 'Bearer {token}' } } };
+  const definition = { id: 'demo', name: 'Demo', signIn: true, settings, server: { url: 'https://mcp.example.com/mcp', headers: { Authorization: 'Bearer {token}' } } };
   assert.deepEqual(validateDefinition(definition), []);
   const { ready } = core.registerConnector(definition, { baseDir: '/x' });
   await ready;
@@ -191,4 +203,19 @@ test('when the sign-in is over, it says to sign in again and forgets the tokens'
   assert.equal(sent[0].error.message, 'Sign in to Demo again under Settings > AI connectors');
   assert.equal(store.size, 0);
   assert.equal((await core.list())[0].signIn.signedIn, false);
+});
+
+test('a pasted token works instead of a sign-in, and each takes the place of the other', async (t) => {
+  const server = await signInServer(t);
+  const { core, connect, store } = await setup(t, server, {}, [{ key: 'token', label: 'Demo token', type: 'secret' }]);
+  const state = ({ running, signIn, settings }) => [running, signIn.signedIn, settings[0].isSet];
+  assert.equal((await core.save('demo', { enabled: true })).error, 'Sign in first');
+  assert.deepEqual(state(await core.signIn('demo')), [true, true, false]);
+  await assert.rejects(core.save('demo', { values: { token: 'wrong' } }));
+  assert.deepEqual(state((await core.list())[0]), [true, true, false]); // a refused token changes nothing
+  server.access = 'pasted';
+  assert.deepEqual(state(await core.save('demo', { values: { token: 'pasted' } })), [true, false, true]);
+  const given = await connect();
+  assert.deepEqual([given.headers.Authorization, given.renews, store.has('demo-tokenRefresh')], ['Bearer pasted', false, false]);
+  assert.deepEqual(state(await core.signIn('demo')), [true, true, false]);
 });
