@@ -1,0 +1,19 @@
+{
+  "id": "grafana",
+  "name": "Grafana",
+  "description": "Look into dashboards, metrics, logs and alerts in Grafana Cloud, and create or change them. Before a change it asks you in the chat, unless the chat is on Autopilot.",
+  "upstream": {
+    "name": "Grafana's official MCP server, hosted by Grafana",
+    "repository": "https://grafana.com/docs/grafana-cloud/ai-tools/mcp-servers/cloud-mcp/",
+    "license": "Grafana's terms"
+  },
+  "signIn": true,
+  "server": {
+    "url": "https://mcp.grafana.com/mcp",
+    "headers": {
+      "Authorization": "Bearer {token}"
+    }
+  },
+  "target": "{single_call}",
+  "settings": []
+}
