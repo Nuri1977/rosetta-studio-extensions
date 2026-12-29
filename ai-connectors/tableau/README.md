@@ -29,3 +29,7 @@ Lets Studio's AI assistant look into Tableau in every chat: find workbooks, view
 - **Not yet tested with a real Tableau**: the token and what the tools find.
 
 The licenses of the included server and its parts are in [`server/THIRD_PARTY_LICENSES.txt`](server/THIRD_PARTY_LICENSES.txt); `tools/build.mjs` makes the files again.
+
+## Logo
+
+`assets/logo.svg` is the Tableau logo as packaged by [SVG Logos](https://github.com/gilbarbara/logos) (CC0). It is Salesforce's trademark and is used only to name the connector.
