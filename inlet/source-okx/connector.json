@@ -1,0 +1,264 @@
+{
+  "inlet": 1,
+  "type": "source-okx",
+  "displayName": "OKX",
+  "description": "Reads spot instruments, tickers and the daily price candles of chosen instruments from the public OKX market data API.",
+  "icon": {
+    "badge": "OK",
+    "color": "#121212"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-okx",
+  "spec": {
+    "type": "object",
+    "title": "OKX",
+    "required": [
+      "instruments"
+    ],
+    "properties": {
+      "instruments": {
+        "type": "string",
+        "title": "Instruments",
+        "default": "BTC-USDT,ETH-USDT",
+        "description": "OKX spot instrument IDs separated by commas, such as BTC-USDT or ETH-USDC (the inst_id column of the instruments stream). They pick the daily candles to read.",
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "The first day of candles to read. Empty starts on Jan 1 2024.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "instruments": "{{ (config.instruments ?? '') | replace(' ', '') | upper | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.instruments | length) }}",
+      "message": "Name at least one instrument, such as BTC-USDT."
+    }
+  ],
+  "requester": {
+    "base": "https://www.okx.com/api/v5",
+    "error": "{{ response.msg }}",
+    "retry": {
+      "when": "{{ response.code == '50011' }}",
+      "max": 5
+    }
+  },
+  "check": {
+    "request": {
+      "path": "/market/ticker",
+      "query": {
+        "instId": "{{ vars.instruments | first }}"
+      }
+    },
+    "fail": [
+      {
+        "when": "{{ response.code != '0' }}",
+        "message": "OKX refused the request: {{ response.msg }}"
+      }
+    ],
+    "success": "Connected to OKX (last {{ vars.instruments | first }} price {{ response.data[0].last }})."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "instruments",
+      "primaryKey": "inst_id",
+      "request": {
+        "path": "/public/instruments",
+        "query": {
+          "instType": "SPOT"
+        }
+      },
+      "records": {
+        "hook": "data"
+      },
+      "columns": {
+        "inst_id": {
+          "type": "string",
+          "from": "instId"
+        },
+        "inst_type": {
+          "type": "string",
+          "from": "instType"
+        },
+        "base_ccy": {
+          "type": "string",
+          "from": "baseCcy"
+        },
+        "quote_ccy": {
+          "type": "string",
+          "from": "quoteCcy"
+        },
+        "state": "string",
+        "tick_size": {
+          "type": "number",
+          "value": "{{ record.tickSz | number }}"
+        },
+        "lot_size": {
+          "type": "number",
+          "value": "{{ record.lotSz | number }}"
+        },
+        "min_size": {
+          "type": "number",
+          "value": "{{ record.minSz | number }}"
+        },
+        "max_limit_size": {
+          "type": "number",
+          "value": "{{ record.maxLmtSz | number }}"
+        },
+        "max_market_size": {
+          "type": "number",
+          "value": "{{ record.maxMktSz | number }}"
+        },
+        "list_time": {
+          "type": "timestamp",
+          "value": "{{ record.listTime | number }}"
+        }
+      }
+    },
+    {
+      "name": "tickers",
+      "primaryKey": "inst_id",
+      "request": {
+        "path": "/market/tickers",
+        "query": {
+          "instType": "SPOT"
+        }
+      },
+      "records": {
+        "hook": "data"
+      },
+      "columns": {
+        "inst_id": {
+          "type": "string",
+          "from": "instId"
+        },
+        "last": {
+          "type": "number",
+          "value": "{{ record.last | number }}"
+        },
+        "last_size": {
+          "type": "number",
+          "value": "{{ record.lastSz | number }}"
+        },
+        "ask_price": {
+          "type": "number",
+          "value": "{{ record.askPx | number }}"
+        },
+        "bid_price": {
+          "type": "number",
+          "value": "{{ record.bidPx | number }}"
+        },
+        "open_24h": {
+          "type": "number",
+          "value": "{{ record.open24h | number }}"
+        },
+        "high_24h": {
+          "type": "number",
+          "value": "{{ record.high24h | number }}"
+        },
+        "low_24h": {
+          "type": "number",
+          "value": "{{ record.low24h | number }}"
+        },
+        "volume_24h": {
+          "type": "number",
+          "value": "{{ record.vol24h | number }}"
+        },
+        "volume_currency_24h": {
+          "type": "number",
+          "value": "{{ record.volCcy24h | number }}"
+        },
+        "open_utc0": {
+          "type": "number",
+          "value": "{{ record.sodUtc0 | number }}"
+        },
+        "ts": {
+          "type": "timestamp",
+          "value": "{{ record.ts | number }}"
+        }
+      }
+    },
+    {
+      "name": "candles_daily",
+      "primaryKey": [
+        "inst_id",
+        "ts"
+      ],
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.instruments }}"
+      },
+      "request": {
+        "path": "/market/history-candles",
+        "query": {
+          "instId": "{{ slice.value }}",
+          "bar": "1Dutc",
+          "limit": 100,
+          "before": "{{ (start | unix_ms) - 1 }}",
+          "after": "{{ page.token }}"
+        }
+      },
+      "records": {
+        "hook": "candles"
+      },
+      "paginate": {
+        "type": "token",
+        "token": "{{ if((response.data | length) == 100, response.data | last | first, null) }}"
+      },
+      "incremental": {
+        "cursor": "ts",
+        "start": "{{ config.start_date or '2024-01-01' }}",
+        "lookback": "1d"
+      },
+      "columns": {
+        "inst_id": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "ts": "timestamp",
+        "open": {
+          "type": "number",
+          "value": "{{ record.open | number }}"
+        },
+        "high": {
+          "type": "number",
+          "value": "{{ record.high | number }}"
+        },
+        "low": {
+          "type": "number",
+          "value": "{{ record.low | number }}"
+        },
+        "close": {
+          "type": "number",
+          "value": "{{ record.close | number }}"
+        },
+        "volume": {
+          "type": "number",
+          "value": "{{ record.volume | number }}"
+        },
+        "volume_currency": {
+          "type": "number",
+          "value": "{{ record.volume_currency | number }}"
+        },
+        "volume_quote": {
+          "type": "number",
+          "value": "{{ record.volume_quote | number }}"
+        },
+        "confirmed": {
+          "type": "boolean",
+          "value": "{{ record.confirm == '1' }}"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,231 @@
+{
+  "inlet": 1,
+  "type": "source-lbank",
+  "displayName": "LBank",
+  "description": "Reads LBank's trading pairs and their accuracy, 24 hour tickers, and the trades and daily candles of chosen pairs, from its public API.",
+  "icon": {
+    "badge": "LB",
+    "color": "#F5A623"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-lbank",
+  "spec": {
+    "type": "object",
+    "title": "LBank",
+    "required": [],
+    "properties": {
+      "symbols": {
+        "type": "string",
+        "title": "Pairs",
+        "default": "btc_usdt,eth_usdt",
+        "description": "Pairs, separated by commas, such as btc_usdt or eth_usdt, to read trades and candles of. Empty leaves those streams out.",
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "The first day of trades and daily candles to read. Empty starts 1 day ago for trades and 30 days ago for candles.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "symbols": "{{ (config.symbols or '') | replace(' ', '') | lower | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.symbols | join(',') | matches('[^a-z0-9_,]') }}",
+      "message": "Pairs are names such as btc_usdt, separated by commas."
+    }
+  ],
+  "requester": {
+    "base": "https://api.lbkex.com",
+    "error": [
+      "{{ if(response.error_code, concat('LBank error code ', response.error_code, ' ', response.msg ?? '')) }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/v2/currencyPairs.do"
+    },
+    "success": "Connected to LBank ({{ response.data | length }} pairs)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "records": "data"
+  },
+  "streams": [
+    {
+      "name": "pairs",
+      "primaryKey": "symbol",
+      "request": {
+        "path": "/v2/accuracy.do"
+      },
+      "columns": {
+        "symbol": "string",
+        "quantity_accuracy": {
+          "type": "integer",
+          "from": "quantityAccuracy",
+          "description": "Decimal places of a quantity"
+        },
+        "min_tran_qua": {
+          "type": "number",
+          "from": "minTranQua",
+          "description": "The smallest quantity of an order"
+        },
+        "price_accuracy": {
+          "type": "integer",
+          "from": "priceAccuracy",
+          "description": "Decimal places of a price"
+        }
+      }
+    },
+    {
+      "name": "tickers",
+      "primaryKey": [
+        "symbol",
+        "timestamp"
+      ],
+      "request": {
+        "path": "/v2/ticker/24hr.do",
+        "query": {
+          "symbol": "all"
+        }
+      },
+      "columns": {
+        "symbol": "string",
+        "latest": {
+          "type": "number",
+          "from": "ticker.latest",
+          "description": "The last price"
+        },
+        "high": {
+          "type": "number",
+          "from": "ticker.high"
+        },
+        "low": {
+          "type": "number",
+          "from": "ticker.low"
+        },
+        "vol": {
+          "type": "number",
+          "from": "ticker.vol",
+          "description": "24 hour volume"
+        },
+        "turnover": {
+          "type": "number",
+          "from": "ticker.turnover",
+          "description": "24 hour turnover"
+        },
+        "change": {
+          "type": "number",
+          "from": "ticker.change",
+          "description": "24 hour change in percent"
+        },
+        "timestamp": {
+          "type": "timestamp",
+          "from": "timestamp",
+          "description": "When the ticker was made"
+        }
+      }
+    },
+    {
+      "name": "trades",
+      "primaryKey": [
+        "symbol",
+        "id"
+      ],
+      "enabled": "{{ vars.symbols | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.symbols }}"
+      },
+      "request": {
+        "path": "/v2/supplement/trades.do",
+        "query": {
+          "symbol": "{{ slice.value }}",
+          "size": 600,
+          "time": "{{ start | unix_ms }}"
+        }
+      },
+      "incremental": {
+        "cursor": "time",
+        "start": "{{ config.start_date or (now | minus('1d') | date) }}",
+        "filter": true
+      },
+      "columns": {
+        "symbol": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "id": {
+          "type": "string",
+          "from": "id",
+          "description": "The trade id"
+        },
+        "price": "number",
+        "qty": "number",
+        "quote_qty": {
+          "type": "number",
+          "from": "quoteQty"
+        },
+        "is_buyer_maker": {
+          "type": "boolean",
+          "from": "isBuyerMaker"
+        },
+        "time": {
+          "type": "timestamp",
+          "from": "time",
+          "description": "When the trade was made"
+        }
+      }
+    },
+    {
+      "name": "candles",
+      "primaryKey": [
+        "symbol",
+        "time"
+      ],
+      "enabled": "{{ vars.symbols | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.symbols }}"
+      },
+      "request": {
+        "path": "/v2/kline.do",
+        "query": {
+          "symbol": "{{ slice.value }}",
+          "size": 200,
+          "type": "day1",
+          "time": "{{ start | unix }}"
+        }
+      },
+      "records": {
+        "hook": "klines"
+      },
+      "incremental": {
+        "cursor": "time",
+        "start": "{{ config.start_date or (now | minus('30d') | date) }}",
+        "filter": true
+      },
+      "columns": {
+        "symbol": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "time": {
+          "type": "timestamp",
+          "from": "time",
+          "description": "The start of the day"
+        },
+        "open": "number",
+        "high": "number",
+        "low": "number",
+        "close": "number",
+        "volume": "number"
+      }
+    }
+  ]
+}
