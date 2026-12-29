@@ -41,6 +41,7 @@ When there is no answer, or the prompt cannot be shown, nothing is changed. When
 
 - Unit tests for the definition here, and for the sign-in, the connection, the prompt and refused changes in the [core](../core).
 - In the Rosetta Studio 2.0.0 desktop app on Linux, against Supabase's real server without an account: the sign-in registers Rosetta Studio and Supabase accepts the request and sends the browser on to its login, which could not be opened on that machine. Screenshots in [`evidence/`](evidence).
+- In the same app, with the final build, against **Supabase's own server in Docker** (Supabase's Studio, database and database API images, without the gateway in front): switched on without a sign-in, 14 tools listed, a question answered with the right numbers from a table, a new table refused with Deny (nothing was made) and one made with Allow. Checked in the database.
 - **Not yet tested with a real Supabase account**: a finished sign-in, and the tools.
 
 ## Logo
