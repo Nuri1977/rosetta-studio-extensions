@@ -161,7 +161,7 @@ test('activate wires the channels and exports registerConnector', async () => {
   };
   const exported = core.activate(api);
   assert.equal(typeof exported.registerConnector, 'function');
-  assert.deepEqual([...handlers.keys()].sort(), ['ai-connectors:forget', 'ai-connectors:list', 'ai-connectors:pick-folders', 'ai-connectors:save']);
+  assert.deepEqual([...handlers.keys()].sort(), ['ai-connectors:cancel-sign-in', 'ai-connectors:forget', 'ai-connectors:list', 'ai-connectors:pick-folders', 'ai-connectors:save', 'ai-connectors:sign-in']);
   await exported.registerConnector(definition, { baseDir: '/ext' }).ready;
   const saved = await handlers.get('ai-connectors:save')(null, 'demo', { enabled: true, values: { folders: ['/a'], token: 'k' } });
   assert.equal(saved.running, true);
@@ -179,7 +179,7 @@ const hostedDefinition = {
 
 test('a hosted connector starts the bridge, which gets the token only at the start', async () => {
   const mcp = fakeMcp();
-  const connectors = createConnectors({ storagePath: tmp(), mcp, secrets: fakeSecrets(), execPath: '/Studio', approvals: async () => '/socket' });
+  const connectors = createConnectors({ storagePath: tmp(), mcp, secrets: fakeSecrets(), execPath: '/Studio', approvals: async () => ({ approvals: '/socket', key: 'k' }) });
   await connectors.registerConnector(hostedDefinition, {}).ready;
   const view = await connectors.save('cloud', { enabled: true, values: { token: ' s3cret \n' } });
   assert.equal(view.running, true);
@@ -187,7 +187,7 @@ test('a hosted connector starts the bridge, which gets the token only at the sta
   assert.match(entry.args[0], /bridge\.js$/);
   assert.ok(!JSON.stringify(entry).includes('s3cret'));
   await mcp.commands.get(`${SERVER_PREFIX}cloud`)();
-  assert.deepEqual(JSON.parse(entry.env.ROSETTA_AI_CONNECTOR), { connector: 'cloud', name: 'Cloud', url: 'https://mcp.example.com/', headers: { Authorization: 'Bearer s3cret' }, approvals: '/socket' });
+  assert.deepEqual(JSON.parse(entry.env.ROSETTA_AI_CONNECTOR), { connector: 'cloud', name: 'Cloud', url: 'https://mcp.example.com/', headers: { Authorization: 'Bearer s3cret' }, renews: false, approvals: '/socket', key: 'k' });
   await new Promise((done) => { setImmediate(done); });
   assert.ok(!JSON.stringify(entry).includes('s3cret'));
 

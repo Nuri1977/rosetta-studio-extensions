@@ -41,7 +41,7 @@ A definition that plugs into the [core](core), as an Inlet source does. The core
 - Keys and tokens go in Studio's keystore. They are in the server entry only while the server starts, because Studio shows that entry to its window. A key of a hosted server is checked with the server before it is saved.
 - **Studio itself asks nothing before an MCP tool runs, in Ask mode as well.** For a hosted server the core asks first, with Studio's own Allow or Deny prompt, before every tool the server does not mark as read-only. It does not ask in Autopilot.
 - For `server.script` and `server.command` the core does **not** ask. Use them only for tools that change nothing, or have the server ask itself.
-- Hosted servers that need an OAuth sign-in wait for OAuth support.
+- `"signIn": true` is for a hosted server that signs in with the browser (OAuth 2.0 with PKCE, where an app can register itself). The token takes the place of `{token}` in `headers`, so no setting is needed. In `main.js`, check that the core's `apiVersion` is at least 2.
 
 ## Testing
 
