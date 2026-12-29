@@ -1,0 +1,193 @@
+{
+  "inlet": 1,
+  "type": "source-bart",
+  "displayName": "BART",
+  "description": "Reads BART's (Bay Area Rapid Transit) stations, routes, real-time departures and service advisories from the BART Legacy API.",
+  "icon": {
+    "badge": "BA",
+    "color": "#0099D8"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-bart",
+  "spec": {
+    "type": "object",
+    "title": "BART",
+    "required": [],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "secret": true,
+        "description": "Your own key from api.bart.gov. Empty uses the public key that BART publishes for everyone.",
+        "order": 0
+      },
+      "station": {
+        "type": "string",
+        "title": "Departures from",
+        "default": "ALL",
+        "description": "A station abbreviation, such as 12TH or EMBR, for real-time departures, or ALL for every station.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ config.api_key or 'MW9S-E7SL-26DU-VV8V' }}",
+    "station": "{{ (config.station or 'ALL') | replace(' ', '') | upper }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.station | matches('[^A-Z0-9]') }}",
+      "message": "The station is an abbreviation such as 12TH, or ALL."
+    }
+  ],
+  "requester": {
+    "base": "https://api.bart.gov/api",
+    "error": [
+      "{{ response.root.message.error.text1 }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/stn.aspx",
+      "query": {
+        "cmd": "stns",
+        "key": "{{ vars.key }}",
+        "json": "y"
+      }
+    },
+    "success": "Connected to BART ({{ response.root.stations.station | length }} stations)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "stations",
+      "primaryKey": "abbr",
+      "request": {
+        "path": "/stn.aspx",
+        "query": {
+          "cmd": "stns",
+          "key": "{{ vars.key }}",
+          "json": "y"
+        }
+      },
+      "records": "root.stations.station",
+      "columns": {
+        "abbr": {
+          "type": "string",
+          "from": "abbr",
+          "description": "The station abbreviation, such as 12TH"
+        },
+        "name": "string",
+        "gtfs_latitude": "number",
+        "gtfs_longitude": "number",
+        "address": "string",
+        "city": "string",
+        "county": "string",
+        "state": "string",
+        "zipcode": "string"
+      }
+    },
+    {
+      "name": "routes",
+      "primaryKey": "route_id",
+      "request": {
+        "path": "/route.aspx",
+        "query": {
+          "cmd": "routes",
+          "key": "{{ vars.key }}",
+          "json": "y"
+        }
+      },
+      "records": "root.routes.route",
+      "columns": {
+        "route_id": {
+          "type": "string",
+          "from": "routeID"
+        },
+        "name": "string",
+        "abbr": "string",
+        "number": "integer",
+        "hexcolor": "string",
+        "color": "string"
+      }
+    },
+    {
+      "name": "departures",
+      "primaryKey": [
+        "station_abbr",
+        "destination_abbr"
+      ],
+      "request": {
+        "path": "/etd.aspx",
+        "query": {
+          "cmd": "etd",
+          "orig": "{{ vars.station }}",
+          "key": "{{ vars.key }}",
+          "json": "y"
+        }
+      },
+      "records": {
+        "path": "root.station",
+        "each": "etd"
+      },
+      "columns": {
+        "station_abbr": {
+          "type": "string",
+          "value": "{{ parent.abbr }}"
+        },
+        "station_name": {
+          "type": "string",
+          "value": "{{ parent.name }}"
+        },
+        "destination": "string",
+        "destination_abbr": {
+          "type": "string",
+          "from": "abbreviation"
+        },
+        "limited": {
+          "type": "boolean",
+          "value": "{{ record.limited == '1' }}"
+        },
+        "estimates": {
+          "type": "json",
+          "from": "estimate",
+          "description": "The next trains: minutes, platform, direction, cars, color, bike flag and delay"
+        }
+      }
+    },
+    {
+      "name": "advisories",
+      "primaryKey": [
+        "id",
+        "station"
+      ],
+      "request": {
+        "path": "/bsa.aspx",
+        "query": {
+          "cmd": "bsa",
+          "key": "{{ vars.key }}",
+          "json": "y"
+        }
+      },
+      "records": {
+        "hook": "advisories"
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "id",
+          "description": "Empty when BART reports no delays"
+        },
+        "station": "string",
+        "type": "string",
+        "description": "string",
+        "sms_text": "string",
+        "posted": "string",
+        "expires": "string"
+      }
+    }
+  ]
+}

@@ -1,0 +1,188 @@
+{
+  "inlet": 1,
+  "type": "source-africas-talking",
+  "displayName": "Africa's Talking",
+  "description": "Reads the account balance, the incoming SMS inbox and premium SMS subscriptions from the Africa's Talking API.",
+  "icon": {
+    "badge": "AT",
+    "color": "#F68B1F"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-africas-talking",
+  "spec": {
+    "type": "object",
+    "title": "Africa's Talking",
+    "required": [
+      "username",
+      "api_key"
+    ],
+    "properties": {
+      "username": {
+        "type": "string",
+        "title": "Username",
+        "description": "The username of your Africa's Talking app (sandbox for the sandbox).",
+        "order": 0
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "secret": true,
+        "description": "The API key of that app, from Settings → API Key in the Africa's Talking dashboard.",
+        "order": 1
+      },
+      "environment": {
+        "type": "string",
+        "title": "Environment",
+        "default": "live",
+        "enum": [
+          "live",
+          "sandbox"
+        ],
+        "description": "live reads your real account; sandbox reads the test account of the sandbox app.",
+        "order": 2
+      },
+      "short_code": {
+        "type": "string",
+        "title": "Premium short code",
+        "description": "Optional: the premium SMS short code to read subscriptions of, such as 12345. Needs the keyword too.",
+        "order": 3
+      },
+      "keyword": {
+        "type": "string",
+        "title": "Premium keyword",
+        "description": "Optional: the keyword on that short code.",
+        "order": 4
+      }
+    }
+  },
+  "requester": {
+    "base": "{{ if(config.environment == 'sandbox', 'https://api.sandbox.africastalking.com', 'https://api.africastalking.com') }}/version1",
+    "headers": {
+      "apiKey": "{{ config.api_key }}"
+    }
+  },
+  "check": {
+    "request": {
+      "path": "/user",
+      "query": {
+        "username": "{{ config.username }}"
+      }
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "Africa's Talking refused the username or API key: {{ error ?? 'check both' }}"
+      }
+    ],
+    "success": "Connected to Africa's Talking (balance {{ response.UserData.balance }})."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "balance",
+      "primaryKey": "username",
+      "request": {
+        "path": "/user",
+        "query": {
+          "username": "{{ config.username }}"
+        }
+      },
+      "records": "UserData",
+      "columns": {
+        "username": {
+          "type": "string",
+          "value": "{{ config.username }}"
+        },
+        "currency": {
+          "type": "string",
+          "value": "{{ record.balance | split(' ') | first }}"
+        },
+        "amount": {
+          "type": "number",
+          "value": "{{ record.balance | split(' ') | last | number }}"
+        },
+        "balance": "string",
+        "read_at": {
+          "type": "timestamp",
+          "value": "{{ now }}",
+          "description": "When the balance was read"
+        }
+      }
+    },
+    {
+      "name": "messages",
+      "primaryKey": "id",
+      "request": {
+        "path": "/messaging",
+        "query": {
+          "username": "{{ config.username }}",
+          "lastReceivedId": "{{ page.token ?? start }}"
+        }
+      },
+      "records": "SMSMessageData.Messages",
+      "paginate": {
+        "type": "token",
+        "token": "{{ page.lastRecord.id }}"
+      },
+      "incremental": {
+        "cursor": "id",
+        "start": "{{ 0 }}",
+        "sorted": true
+      },
+      "columns": {
+        "id": "integer",
+        "link_id": {
+          "type": "string",
+          "from": "linkId"
+        },
+        "from": "string",
+        "to": "string",
+        "text": "string",
+        "date": "timestamp"
+      }
+    },
+    {
+      "name": "subscriptions",
+      "primaryKey": "id",
+      "enabled": "{{ config.short_code and config.keyword }}",
+      "request": {
+        "path": "/subscription",
+        "query": {
+          "username": "{{ config.username }}",
+          "shortCode": "{{ config.short_code }}",
+          "keyword": "{{ config.keyword }}",
+          "lastReceivedId": "{{ page.token ?? start }}"
+        }
+      },
+      "records": "responses",
+      "paginate": {
+        "type": "token",
+        "token": "{{ page.lastRecord.id }}"
+      },
+      "incremental": {
+        "cursor": "id",
+        "start": "{{ 0 }}",
+        "sorted": true
+      },
+      "columns": {
+        "id": "integer",
+        "phone_number": {
+          "type": "string",
+          "from": "phoneNumber"
+        },
+        "date": "timestamp",
+        "short_code": {
+          "type": "string",
+          "value": "{{ config.short_code }}"
+        },
+        "keyword": {
+          "type": "string",
+          "value": "{{ config.keyword }}"
+        }
+      }
+    }
+  ]
+}

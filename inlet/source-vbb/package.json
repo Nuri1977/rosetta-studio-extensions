@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-vbb",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: VBB (Berlin-Brandenburg transit)",
+  "description": "A VBB source for Rosetta Inlet: reads Berlin and Brandenburg transit stops, departures and arrivals.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

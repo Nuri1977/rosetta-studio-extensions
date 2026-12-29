@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-usaspending",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: USAspending",
+  "description": "A USAspending source for Rosetta Inlet: reads U.S. federal awards with their recipient, agency and amounts, the agencies and spending by state.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
