@@ -1,0 +1,276 @@
+{
+  "inlet": 1,
+  "type": "source-nobel-prize",
+  "displayName": "Nobel Prize",
+  "description": "Reads Nobel Prizes, their laureates with shares and motivations, and laureate details, from the Nobel Prize API.",
+  "icon": {
+    "badge": "NP",
+    "color": "#b8860b"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-nobel-prize",
+  "spec": {
+    "type": "object",
+    "title": "Nobel Prize",
+    "properties": {
+      "from_year": {
+        "type": "integer",
+        "title": "From year",
+        "description": "Read prizes awarded from this year on. Empty reads every year since 1901.",
+        "order": 0
+      },
+      "category": {
+        "type": "string",
+        "title": "Category",
+        "description": "Only one prize category: che (chemistry), eco (economic sciences), lit (literature), pea (peace), phy (physics) or med (physiology or medicine). Empty reads all.",
+        "enum": [
+          "che",
+          "eco",
+          "lit",
+          "pea",
+          "phy",
+          "med"
+        ],
+        "order": 1
+      }
+    }
+  },
+  "assert": [
+    {
+      "when": "{{ config.from_year and (config.from_year < 1901 or config.from_year > (now | date | before('-') | int)) }}",
+      "message": "The first Nobel Prizes were awarded in 1901; pick a year from 1901 to this year."
+    }
+  ],
+  "requester": {
+    "base": "https://api.nobelprize.org/2.1",
+    "error": [
+      "{{ response.description }}",
+      "{{ response.message }}",
+      "{{ response }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/nobelPrizes",
+      "query": {
+        "nobelPrizeYear": "{{ config.from_year or null }}",
+        "yearTo": "{{ if(config.from_year, now | date | before('-'), null) }}",
+        "nobelPrizeCategory": "{{ config.category or null }}",
+        "limit": 1
+      }
+    },
+    "success": "Connected to the Nobel Prize API; {{ response.meta.count ?? 0 }} prizes match."
+  },
+  "streams": [
+    {
+      "name": "nobel_prizes",
+      "primaryKey": [
+        "award_year",
+        "category_code"
+      ],
+      "records": "nobelPrizes",
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "request": {
+        "path": "/nobelPrizes",
+        "query": {
+          "nobelPrizeYear": "{{ config.from_year or null }}",
+          "yearTo": "{{ if(config.from_year, now | date | before('-'), null) }}",
+          "nobelPrizeCategory": "{{ config.category or null }}",
+          "sort": "asc",
+          "offset": "{{ page.offset }}",
+          "limit": 100
+        }
+      },
+      "columns": {
+        "award_year": {
+          "type": "integer",
+          "from": "awardYear"
+        },
+        "category": {
+          "type": "string",
+          "from": "category.en"
+        },
+        "category_full_name": {
+          "type": "string",
+          "from": "categoryFullName.en"
+        },
+        "date_awarded": {
+          "type": "date",
+          "from": "dateAwarded"
+        },
+        "prize_amount": {
+          "type": "integer",
+          "from": "prizeAmount"
+        },
+        "prize_amount_adjusted": {
+          "type": "integer",
+          "from": "prizeAmountAdjusted"
+        },
+        "top_motivation": {
+          "type": "string",
+          "from": "topMotivation.en"
+        },
+        "category_code": {
+          "type": "string",
+          "value": "{{ npCode(record.category.en) }}"
+        },
+        "laureate_count": {
+          "type": "integer",
+          "value": "{{ (record.laureates ?? []) | length }}"
+        }
+      }
+    },
+    {
+      "name": "prize_laureates",
+      "primaryKey": [
+        "award_year",
+        "category_code",
+        "laureate_id"
+      ],
+      "records": {
+        "path": "nobelPrizes",
+        "each": "laureates"
+      },
+      "paginate": {
+        "type": "page_number",
+        "startAt": 0,
+        "stop": "{{ response.meta.offset + response.meta.limit >= response.meta.count }}"
+      },
+      "request": {
+        "path": "/nobelPrizes",
+        "query": {
+          "nobelPrizeYear": "{{ config.from_year or null }}",
+          "yearTo": "{{ if(config.from_year, now | date | before('-'), null) }}",
+          "nobelPrizeCategory": "{{ config.category or null }}",
+          "sort": "asc",
+          "offset": "{{ page.number * 100 }}",
+          "limit": 100
+        }
+      },
+      "columns": {
+        "award_year": {
+          "type": "integer",
+          "value": "{{ parent.awardYear | int }}"
+        },
+        "category_code": {
+          "type": "string",
+          "value": "{{ npCode(parent.category.en) }}"
+        },
+        "laureate_id": {
+          "type": "string",
+          "from": "id"
+        },
+        "known_name": {
+          "type": "string",
+          "from": "knownName.en"
+        },
+        "org_name": {
+          "type": "string",
+          "from": "orgName.en"
+        },
+        "portion": "string",
+        "sort_order": {
+          "type": "integer",
+          "from": "sortOrder"
+        },
+        "motivation": {
+          "type": "string",
+          "from": "motivation.en"
+        }
+      }
+    },
+    {
+      "name": "laureates",
+      "primaryKey": "id",
+      "records": "laureates",
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "request": {
+        "path": "/laureates",
+        "query": {
+          "nobelPrizeYear": "{{ config.from_year or null }}",
+          "yearTo": "{{ if(config.from_year, now | date | before('-'), null) }}",
+          "nobelPrizeCategory": "{{ config.category or null }}",
+          "offset": "{{ page.offset }}",
+          "limit": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "known_name": {
+          "type": "string",
+          "from": "knownName.en"
+        },
+        "given_name": {
+          "type": "string",
+          "from": "givenName.en"
+        },
+        "family_name": {
+          "type": "string",
+          "from": "familyName.en"
+        },
+        "full_name": {
+          "type": "string",
+          "from": "fullName.en"
+        },
+        "org_name": {
+          "type": "string",
+          "from": "orgName.en"
+        },
+        "gender": "string",
+        "birth_date": {
+          "type": "string",
+          "from": "birth.date"
+        },
+        "birth_city": {
+          "type": "string",
+          "from": "birth.place.city.en"
+        },
+        "birth_country": {
+          "type": "string",
+          "from": "birth.place.country.en"
+        },
+        "birth_country_now": {
+          "type": "string",
+          "from": "birth.place.countryNow.en"
+        },
+        "birth_continent": {
+          "type": "string",
+          "from": "birth.place.continent.en"
+        },
+        "death_date": {
+          "type": "string",
+          "from": "death.date"
+        },
+        "death_country": {
+          "type": "string",
+          "from": "death.place.country.en"
+        },
+        "founded_date": {
+          "type": "string",
+          "from": "founded.date"
+        },
+        "founded_country": {
+          "type": "string",
+          "from": "founded.place.country.en"
+        },
+        "wikipedia_url": {
+          "type": "string",
+          "from": "wikipedia.english"
+        },
+        "nobel_prizes": {
+          "type": "json",
+          "from": "nobelPrizes"
+        },
+        "kind": {
+          "type": "string",
+          "value": "{{ if(record.orgName, 'organization', 'person') }}"
+        }
+      }
+    }
+  ]
+}

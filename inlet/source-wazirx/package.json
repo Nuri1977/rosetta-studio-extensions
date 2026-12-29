@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-wazirx",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: WazirX",
+  "description": "A WazirX source for Rosetta Inlet: reads the trading pairs, 24-hour tickers of every pair and the latest public trades of chosen pairs from the public WazirX API.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
