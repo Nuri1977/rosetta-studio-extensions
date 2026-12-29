@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-hitbtc",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: HitBTC",
+  "description": "A HitBTC source for Rosetta Inlet: reads currencies, symbols, tickers and trades.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

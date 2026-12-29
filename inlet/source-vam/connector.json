@@ -1,0 +1,292 @@
+{
+  "inlet": 1,
+  "type": "source-vam",
+  "displayName": "V&A Collections",
+  "description": "Reads museum objects with their maker, date, place, location and images, object details and search facets from the Victoria and Albert Museum Collections API.",
+  "icon": {
+    "badge": "V&A",
+    "color": "#1a1a1a"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-vam",
+  "spec": {
+    "type": "object",
+    "title": "V&A Collections",
+    "properties": {
+      "query": {
+        "type": "string",
+        "title": "Search",
+        "description": "Search words for the objects, like teapot.",
+        "order": 0
+      },
+      "object_type": {
+        "type": "string",
+        "title": "Object type",
+        "description": "Only objects of this type, like Poster or Teapot.",
+        "order": 1
+      },
+      "maker": {
+        "type": "string",
+        "title": "Maker",
+        "description": "Only objects by this maker (a person or organization), like William Morris.",
+        "order": 2
+      },
+      "year_from": {
+        "type": "integer",
+        "title": "Made from year",
+        "description": "Only objects made in or after this year.",
+        "order": 3
+      },
+      "year_to": {
+        "type": "integer",
+        "title": "Made until year",
+        "description": "Only objects made in or before this year.",
+        "order": 4
+      },
+      "with_images": {
+        "type": "boolean",
+        "title": "Only with images",
+        "description": "Only objects that have an image.",
+        "default": false,
+        "order": 5
+      },
+      "system_numbers": {
+        "type": "string",
+        "title": "System numbers",
+        "description": "Objects to read in full in object_details (the O number in a collections.vam.ac.uk/item/ address, like O1234), separated by commas.",
+        "order": 6
+      }
+    }
+  },
+  "vars": {
+    "numbers": "{{ (config.system_numbers ?? '') | replace(' ', '') | upper | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not config.query and not config.object_type and not config.maker }}",
+      "message": "Fill in a search, an object type or a maker, so the whole collection is not read."
+    }
+  ],
+  "requester": {
+    "base": "https://api.vam.ac.uk/v2",
+    "error": [
+      "{{ response.detail[0].msg }}",
+      "{{ response.detail }}",
+      "{{ response }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/objects/search",
+      "query": {
+        "q": "{{ config.query or null }}",
+        "q_object_type": "{{ config.object_type or null }}",
+        "q_actor": "{{ config.maker or null }}",
+        "year_made_from": "{{ config.year_from or null }}",
+        "year_made_to": "{{ config.year_to or null }}",
+        "images_exist": "{{ if(config.with_images, 'true', null) }}",
+        "page_size": 1
+      }
+    },
+    "success": "Connected to the V&A Collections API; {{ response.info.record_count ?? 0 }} objects match."
+  },
+  "streams": [
+    {
+      "name": "objects",
+      "primaryKey": "system_number",
+      "records": "records",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "startAt": 1,
+        "stop": "{{ response.info.page >= response.info.pages }}"
+      },
+      "request": {
+        "path": "/objects/search",
+        "query": {
+          "q": "{{ config.query or null }}",
+          "q_object_type": "{{ config.object_type or null }}",
+          "q_actor": "{{ config.maker or null }}",
+          "year_made_from": "{{ config.year_from or null }}",
+          "year_made_to": "{{ config.year_to or null }}",
+          "images_exist": "{{ if(config.with_images, 'true', null) }}",
+          "page": "{{ page.number }}",
+          "page_size": 100,
+          "order_by": "system_number",
+          "order_sort": "asc"
+        }
+      },
+      "columns": {
+        "system_number": {
+          "type": "string",
+          "from": "systemNumber"
+        },
+        "accession_number": {
+          "type": "string",
+          "from": "accessionNumber"
+        },
+        "object_type": {
+          "type": "string",
+          "from": "objectType"
+        },
+        "title": {
+          "type": "string",
+          "from": "_primaryTitle"
+        },
+        "maker": {
+          "type": "string",
+          "from": "_primaryMaker.name"
+        },
+        "maker_role": {
+          "type": "string",
+          "from": "_primaryMaker.association"
+        },
+        "date": {
+          "type": "string",
+          "from": "_primaryDate"
+        },
+        "place": {
+          "type": "string",
+          "from": "_primaryPlace"
+        },
+        "location": {
+          "type": "string",
+          "from": "_currentLocation.displayName"
+        },
+        "site": {
+          "type": "string",
+          "from": "_currentLocation.site"
+        },
+        "on_display": {
+          "type": "boolean",
+          "from": "_currentLocation.onDisplay"
+        },
+        "image_id": {
+          "type": "string",
+          "from": "_primaryImageId"
+        },
+        "thumbnail_url": {
+          "type": "string",
+          "from": "_images._primary_thumbnail"
+        },
+        "iiif_image_base_url": {
+          "type": "string",
+          "from": "_images._iiif_image_base_url"
+        },
+        "warning_types": {
+          "type": "json",
+          "from": "_warningTypes"
+        }
+      }
+    },
+    {
+      "name": "object_details",
+      "primaryKey": "system_number",
+      "records": "record",
+      "enabled": "{{ vars.numbers | length }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.numbers }}"
+      },
+      "request": {
+        "path": "/museumobject/{{ slice.value }}"
+      },
+      "columns": {
+        "system_number": {
+          "type": "string",
+          "from": "systemNumber"
+        },
+        "accession_number": {
+          "type": "string",
+          "from": "accessionNumber"
+        },
+        "object_type": {
+          "type": "string",
+          "from": "objectType"
+        },
+        "titles": "json",
+        "brief_description": {
+          "type": "string",
+          "from": "briefDescription"
+        },
+        "summary_description": {
+          "type": "string",
+          "from": "summaryDescription"
+        },
+        "physical_description": {
+          "type": "string",
+          "from": "physicalDescription"
+        },
+        "artist_maker_person": {
+          "type": "json",
+          "from": "artistMakerPerson"
+        },
+        "artist_maker_organisations": {
+          "type": "json",
+          "from": "artistMakerOrganisations"
+        },
+        "materials_and_techniques": {
+          "type": "string",
+          "from": "materialsAndTechniques"
+        },
+        "materials": "json",
+        "techniques": "json",
+        "production_dates": {
+          "type": "json",
+          "from": "productionDates"
+        },
+        "places_of_origin": {
+          "type": "json",
+          "from": "placesOfOrigin"
+        },
+        "dimensions": "json",
+        "credit_line": {
+          "type": "string",
+          "from": "creditLine"
+        },
+        "gallery_labels": {
+          "type": "json",
+          "from": "galleryLabels"
+        },
+        "categories": "json",
+        "styles": "json",
+        "record_modification_date": {
+          "type": "string",
+          "from": "recordModificationDate"
+        },
+        "record_creation_date": {
+          "type": "string",
+          "from": "recordCreationDate"
+        }
+      }
+    },
+    {
+      "name": "facets",
+      "primaryKey": [
+        "facet",
+        "id"
+      ],
+      "records": {
+        "hook": "vamFacets"
+      },
+      "request": {
+        "path": "/objects/search",
+        "query": {
+          "q": "{{ config.query or null }}",
+          "q_object_type": "{{ config.object_type or null }}",
+          "q_actor": "{{ config.maker or null }}",
+          "year_made_from": "{{ config.year_from or null }}",
+          "year_made_to": "{{ config.year_to or null }}",
+          "images_exist": "{{ if(config.with_images, 'true', null) }}",
+          "page_size": 1,
+          "cluster_size": 100
+        }
+      },
+      "columns": {
+        "facet": "string",
+        "id": "string",
+        "value": "string",
+        "count": "integer"
+      }
+    }
+  ]
+}

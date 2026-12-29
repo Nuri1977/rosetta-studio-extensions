@@ -7,6 +7,15 @@
     "repository": "https://github.com/github/github-mcp-server",
     "license": "MIT"
   },
+  "signIn": {
+    "clientId": "{clientId}",
+    "scopes": [
+      "repo",
+      "read:org"
+    ],
+    "deviceUrl": "https://github.com/login/device/code",
+    "tokenUrl": "https://github.com/login/oauth/access_token"
+  },
   "server": {
     "url": "https://api.githubcopilot.com/mcp/",
     "headers": {
@@ -17,11 +26,19 @@
   "target": "{owner}/{repo}",
   "settings": [
     {
+      "key": "clientId",
+      "label": "Client ID of your GitHub OAuth app (for the browser sign-in)",
+      "type": "text",
+      "required": false,
+      "help": "Create an OAuth app once, with any homepage and callback address, and switch on Enable Device Flow. Then copy its Client ID here; it is not a secret. No client secret is needed.",
+      "link": "https://github.com/settings/applications/new"
+    },
+    {
       "key": "token",
-      "label": "GitHub token",
+      "label": "GitHub token (only without the browser sign-in)",
       "type": "secret",
-      "required": true,
-      "help": "A fine-grained token for the repositories the assistant may use, with Contents, Issues and Pull requests set to Read and write (Read-only if it should never change anything).",
+      "required": false,
+      "help": "Not needed when you sign in with the browser. A fine-grained token for the repositories the assistant may use, with Contents, Issues and Pull requests set to Read and write (Read-only if it should never change anything).",
       "link": "https://github.com/settings/personal-access-tokens/new"
     }
   ]
