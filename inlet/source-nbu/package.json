@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-nbu",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: National Bank of Ukraine",
+  "description": "A National Bank of Ukraine source for Rosetta Inlet: reads today's official exchange rates and their day-by-day history.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

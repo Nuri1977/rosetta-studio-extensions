@@ -1,0 +1,255 @@
+{
+  "inlet": 1,
+  "type": "source-mercado-bitcoin",
+  "displayName": "Mercado Bitcoin",
+  "description": "Reads Mercado Bitcoin's symbols, the tickers, trades and daily candles of chosen symbols, from its public API v4.",
+  "icon": {
+    "badge": "MB",
+    "color": "#4B2A86"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-mercado-bitcoin",
+  "spec": {
+    "type": "object",
+    "title": "Mercado Bitcoin",
+    "required": [],
+    "properties": {
+      "symbols": {
+        "type": "string",
+        "title": "Symbols",
+        "default": "BTC-BRL,ETH-BRL",
+        "description": "Symbols, separated by commas, such as BTC-BRL or ETH-BRL, to read tickers, trades and candles of. Empty leaves those streams out.",
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "The first day of trades and daily candles to read. Empty starts 1 day ago for trades and 30 days ago for candles.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "symbols": "{{ (config.symbols or '') | replace(' ', '') | upper | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.symbols | join(',') | matches('[^A-Z0-9,-]') }}",
+      "message": "Symbols are names such as BTC-BRL, separated by commas."
+    }
+  ],
+  "requester": {
+    "base": "https://api.mercadobitcoin.net/api/v4",
+    "error": [
+      "{{ response.message }}",
+      "{{ response.code }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/symbols"
+    },
+    "success": "Connected to Mercado Bitcoin ({{ response.symbol | length }} symbols)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "records": ""
+  },
+  "streams": [
+    {
+      "name": "symbols",
+      "primaryKey": "symbol",
+      "request": {
+        "path": "/symbols"
+      },
+      "records": {
+        "hook": "columns"
+      },
+      "columns": {
+        "symbol": "string",
+        "description": "string",
+        "currency": {
+          "type": "string",
+          "from": "currency",
+          "description": "The quote currency"
+        },
+        "base_currency": {
+          "type": "string",
+          "from": "base-currency"
+        },
+        "exchange_listed": {
+          "type": "boolean",
+          "from": "exchange-listed"
+        },
+        "exchange_traded": {
+          "type": "boolean",
+          "from": "exchange-traded"
+        },
+        "minmovement": {
+          "type": "number",
+          "from": "minmovement"
+        },
+        "pricescale": {
+          "type": "integer",
+          "from": "pricescale"
+        },
+        "type": "string",
+        "timezone": "string",
+        "session_regular": {
+          "type": "string",
+          "from": "session-regular"
+        },
+        "withdrawal_fee": {
+          "type": "number",
+          "from": "withdrawal-fee"
+        },
+        "withdraw_minimum": {
+          "type": "number",
+          "from": "withdraw-minimum"
+        },
+        "deposit_minimum": {
+          "type": "number",
+          "from": "deposit-minimum"
+        }
+      }
+    },
+    {
+      "name": "tickers",
+      "primaryKey": [
+        "pair",
+        "date"
+      ],
+      "enabled": "{{ vars.symbols | length > 0 }}",
+      "request": {
+        "path": "/tickers",
+        "query": {
+          "symbols": "{{ vars.symbols | join(',') }}"
+        }
+      },
+      "columns": {
+        "pair": "string",
+        "last": "number",
+        "buy": "number",
+        "sell": "number",
+        "open": "number",
+        "high": "number",
+        "low": "number",
+        "vol": "number",
+        "date": {
+          "type": "timestamp",
+          "from": "date",
+          "description": "When the ticker was made"
+        }
+      }
+    },
+    {
+      "name": "trades",
+      "primaryKey": [
+        "symbol",
+        "tid"
+      ],
+      "enabled": "{{ vars.symbols | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.symbols }}"
+      },
+      "request": {
+        "path": "/{{ slice.value }}/trades",
+        "query": {
+          "from": "{{ start | unix }}",
+          "limit": 1000
+        }
+      },
+      "incremental": {
+        "cursor": "date",
+        "start": "{{ config.start_date or (now | minus('1d') | date) }}",
+        "filter": true
+      },
+      "columns": {
+        "symbol": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "tid": {
+          "type": "integer",
+          "from": "tid",
+          "description": "The trade id"
+        },
+        "type": {
+          "type": "string",
+          "from": "type",
+          "description": "buy or sell"
+        },
+        "price": "number",
+        "amount": "number",
+        "date": {
+          "type": "timestamp",
+          "from": "date",
+          "description": "When the trade was made"
+        }
+      }
+    },
+    {
+      "name": "candles",
+      "primaryKey": [
+        "symbol",
+        "time"
+      ],
+      "enabled": "{{ vars.symbols | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.symbols }}"
+      },
+      "request": {
+        "path": "/candles",
+        "query": {
+          "symbol": "{{ slice.value }}",
+          "resolution": "1d",
+          "from": "{{ start | unix }}",
+          "to": "{{ now | unix }}"
+        }
+      },
+      "records": {
+        "hook": "columns"
+      },
+      "incremental": {
+        "cursor": "time",
+        "start": "{{ config.start_date or (now | minus('30d') | date) }}",
+        "filter": true
+      },
+      "columns": {
+        "symbol": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "time": {
+          "type": "timestamp",
+          "from": "t",
+          "description": "The start of the day"
+        },
+        "open": {
+          "type": "number",
+          "from": "o"
+        },
+        "high": {
+          "type": "number",
+          "from": "h"
+        },
+        "low": {
+          "type": "number",
+          "from": "l"
+        },
+        "close": {
+          "type": "number",
+          "from": "c"
+        },
+        "volume": {
+          "type": "number",
+          "from": "v"
+        }
+      }
+    }
+  ]
+}
