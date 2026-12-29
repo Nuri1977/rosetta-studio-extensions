@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.0
+
+- Where the address is a setting, it can be a server on this computer (`http://localhost:<port>/…`), which needs no sign-in.
+
 ## 0.5.0
 
 - The AI connectors page shows each connector's logo.
