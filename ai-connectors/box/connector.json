@@ -1,0 +1,43 @@
+{
+  "id": "box",
+  "name": "Box",
+  "description": "Search and read files in Box, ask about them, and create or change files and folders. Before a change it asks you in the chat, unless the chat is on Autopilot.",
+  "upstream": {
+    "name": "Box's official MCP server, hosted by Box",
+    "repository": "https://developer.box.com/guides/box-mcp/remote",
+    "license": "Box's terms"
+  },
+  "signIn": {
+    "clientId": "{clientId}",
+    "clientSecret": "{clientSecret}",
+    "scopes": [],
+    "issuer": "https://api.box.com",
+    "authorizeUrl": "https://account.box.com/api/oauth2/authorize",
+    "tokenUrl": "https://api.box.com/oauth2/token",
+    "port": 47813
+  },
+  "server": {
+    "url": "https://mcp.box.com",
+    "headers": {
+      "Authorization": "Bearer {token}"
+    }
+  },
+  "target": "{single_call}",
+  "settings": [
+    {
+      "key": "clientId",
+      "label": "Client ID",
+      "type": "text",
+      "required": true,
+      "help": "Of integration credentials that a Box admin makes, with the redirect URI http://localhost:47813/callback. The README has the steps.",
+      "link": "https://developer.box.com/guides/box-mcp/remote"
+    },
+    {
+      "key": "clientSecret",
+      "label": "Client secret",
+      "type": "secret",
+      "required": true,
+      "help": "Of the same app. It is kept in the system's keystore."
+    }
+  ]
+}
