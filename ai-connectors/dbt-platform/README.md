@@ -44,3 +44,7 @@ When there is no answer, or the prompt cannot be shown, nothing is changed. When
 - Unit tests for the definition here, and for the sign-in, the connection, the prompt and refused changes in the [core](../core).
 - In the Rosetta Studio 2.0.0 desktop app on Linux: the settings. In that app, dbt's real server refused a wrong token. The sign-in needs an address of an account, and was not tried. Screenshots in [`evidence/`](evidence).
 - **Not yet tested with a real dbt Platform**: the sign-in, and the tools.
+
+## Logo
+
+`assets/logo.svg` is the dbt Platform logo as packaged by [SVG Logos](https://github.com/gilbarbara/logos) (CC0). It is dbt Labs' trademark and is used only to name the connector.
