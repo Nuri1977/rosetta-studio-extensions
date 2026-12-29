@@ -116,7 +116,7 @@ window.rosettaStudio.define('rosetta-studio.ai-connectors', ['react', '@mui/mate
         h(
           Mui.Typography,
           { variant: 'body2', color: 'text.secondary', 'data-testid': `ai-connector-signed-in-${connector.id}` },
-          signingIn ? (code ? h(React.Fragment, null, 'Type this code in your browser: ', h('strong', { style: { fontFamily: 'monospace', fontSize: '1.2em', userSelect: 'all' }, 'data-testid': `ai-connector-code-${connector.id}` }, code)) : 'Finish in your browser, then come back here.') : signedIn ? `Signed in${connector.signIn.account ? ` to ${connector.signIn.account}` : ''}.` : 'Opens your browser.',
+          signingIn ? (code ? h(React.Fragment, null, 'Type this code in your browser: ', h('strong', { style: { fontFamily: 'monospace', fontSize: '1.2em', userSelect: 'all' }, 'data-testid': `ai-connector-code-${connector.id}` }, code)) : 'Finish in your browser, then come back here.') : signedIn ? `Signed in${connector.signIn.account ? ` to ${connector.signIn.account}` : ''}.` : `Opens your browser.${connector.signIn.optional ? ' Not needed to start.' : ''}`,
         ),
       )
       : null;

@@ -159,7 +159,7 @@ test('a sign-in switches the connector on, and its tokens are only in the keysto
   const { core, store, storagePath, servers, connect } = await setup(t, server);
   assert.equal((await core.save('demo', { enabled: true })).error, 'Sign in first');
   const view = await core.signIn('demo');
-  assert.deepEqual([view.enabled, view.running, view.signIn], [true, true, { signedIn: true, account: 'Acme' }]);
+  assert.deepEqual([view.enabled, view.running, view.signIn], [true, true, { signedIn: true, account: 'Acme', optional: false }]);
   assert.doesNotMatch(JSON.stringify(view) + JSON.stringify(servers) + fs.readFileSync(path.join(storagePath, 'settings.json'), 'utf8'), /access-1|refresh-1/);
   assert.equal((await connect()).headers.Authorization, 'Bearer access-1');
   const out = await core.forget('demo');

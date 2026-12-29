@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.0
+
+- A sign-in can be optional (`"signInOptional": true`), for services that also work without an account, such as Hugging Face.
+- The server can be one of an app on this computer (`http://127.0.0.1:<port>/…`), such as Figma's desktop app.
+
 ## 0.3.0
 
 - Browser sign-in also where an app cannot register itself, such as GitHub and Google: with the client ID of the user's own app, by a short code or by coming back from the browser, on a port that is always the same where the service needs that.

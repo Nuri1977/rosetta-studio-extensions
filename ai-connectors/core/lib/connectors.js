@@ -45,13 +45,14 @@ const validateDefinition = (def) => {
   if (ADDRESS) {
     const field = (def.settings || []).find((one) => one.key === ADDRESS[1]);
     if (!field || field.type !== 'text' || !field.required) problems.push(`"server.url" is a setting, so "${ADDRESS[1]}" must be a required setting of the type "text"`);
-  } else if (server.url && !/^https:\/\/[^{}]+$/.test(server.url)) problems.push('"server.url" must be a https address, or one setting alone, such as "{address}"');
+  } else if (server.url && !/^(https:\/\/|http:\/\/127\.0\.0\.1:\d+\/)[^{}]+$/.test(server.url)) problems.push('"server.url" must be a https address, an app on this computer ("http://127.0.0.1:<port>/…"), or one setting alone, such as "{address}"');
   if (server.script && path.isAbsolute(server.script)) problems.push('"server.script" must be a path inside the connector\'s folder');
   const keys = new Set();
   if (def.signIn) {
     if (!server.url) problems.push('"signIn" is only for a hosted server ("server.url")');
     if (!JSON.stringify(server.headers || {}).includes('{token}')) problems.push('"signIn" needs "{token}" in "server.headers"');
   }
+  if (def.signInOptional && !def.signIn) problems.push('"signInOptional" needs "signIn"');
   if (def.signIn && typeof def.signIn === 'object') {
     const { clientId, clientSecret, scopes, tokenUrl, authorizeUrl, deviceUrl, port } = def.signIn;
     if (port != null && !(Number.isInteger(port) && port > 1023 && port < 65536)) problems.push('"signIn.port" must be a number from 1024 to 65535');
@@ -85,7 +86,7 @@ const SIGN_IN = 'the sign-in';
 
 // The settings that still need a value before the connector can start.
 const missingSettings = (def, values) => (def.settings || []).filter((f) => f.required && !isFilled(f, values[f.key])).map((f) => f.label || f.key)
-  .concat(def.signIn && !values.token ? [SIGN_IN] : []);
+  .concat(def.signIn && !def.signInOptional && !values.token ? [SIGN_IN] : []);
 
 const toDo = (missing) => (missing.includes(SIGN_IN) ? `Sign in${missing.length > 1 ? ` and fill in ${missing.filter((label) => label !== SIGN_IN).join(', ')}` : ''}` : `Fill in ${missing.join(', ')}`);
 
@@ -312,7 +313,7 @@ const createConnectors = ({ storagePath, mcp, secrets, execPath, approvals = asy
       enabled: !!record.enabled,
       running: !!item.active,
       hosted: !!item.def.server.url,
-      signIn: item.def.signIn ? { signedIn: !!(record.signIn && values.token), account: (record.signIn && record.signIn.account) || '' } : null,
+      signIn: item.def.signIn ? { signedIn: !!(record.signIn && values.token), account: (record.signIn && record.signIn.account) || '', optional: !!item.def.signInOptional } : null,
       error: item.error,
       missing: missingSettings(item.def, values),
       settings: (item.def.settings || []).map((field) => ({
