@@ -1,0 +1,319 @@
+{
+  "inlet": 1,
+  "type": "source-zotero",
+  "displayName": "Zotero",
+  "description": "Reads the items (papers, books, notes, attachments), collections, saved searches and tags of a Zotero user or group library, from the Zotero Web API.",
+  "icon": {
+    "badge": "Z",
+    "color": "#cc2936"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-zotero",
+  "spec": {
+    "type": "object",
+    "title": "Zotero",
+    "required": [
+      "library_id"
+    ],
+    "properties": {
+      "library_type": {
+        "type": "string",
+        "title": "Library",
+        "description": "user for your own library, group for a group library.",
+        "enum": [
+          "user",
+          "group"
+        ],
+        "default": "user",
+        "order": 0
+      },
+      "library_id": {
+        "type": "string",
+        "title": "Library ID",
+        "description": "Your user ID (shown on zotero.org under Settings, Security, Applications) or the group ID (in the group address).",
+        "order": 1
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "secret": true,
+        "description": "A Zotero API key with read access to the library (zotero.org, Settings, Security, Create new private key); it is sent in the Zotero-API-Key header. A public group needs none.",
+        "order": 2
+      },
+      "include_trashed": {
+        "type": "boolean",
+        "title": "Trash too",
+        "description": "Also read items in the trash.",
+        "default": false,
+        "order": 3
+      }
+    }
+  },
+  "assert": [
+    {
+      "when": "{{ not (config.library_id | string | trim | matches('^\\\\d+$')) }}",
+      "message": "The library ID is a number: your user ID or the group ID."
+    }
+  ],
+  "requester": {
+    "base": "https://api.zotero.org",
+    "headers": {
+      "zotero-api-version": "3",
+      "zotero-api-key": "{{ config.api_key or null }}"
+    },
+    "error": [
+      "{{ response }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/{{ if(config.library_type == 'group', 'groups', 'users') }}/{{ config.library_id }}/collections/top",
+      "query": {
+        "format": "json",
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          403
+        ],
+        "message": "Zotero refused the API key or the library is private."
+      },
+      {
+        "status": [
+          404
+        ],
+        "message": "Zotero has no such library."
+      }
+    ],
+    "success": "Connected to the Zotero library."
+  },
+  "streams": [
+    {
+      "name": "items",
+      "primaryKey": "key",
+      "records": "",
+      "paginate": {
+        "type": "link_header"
+      },
+      "request": {
+        "path": "/{{ if(config.library_type == 'group', 'groups', 'users') }}/{{ config.library_id }}/items",
+        "query": {
+          "format": "json",
+          "since": "{{ start }}",
+          "limit": 100,
+          "includeTrashed": "{{ if(config.include_trashed, '1', '0') }}"
+        }
+      },
+      "incremental": {
+        "cursor": "version",
+        "start": "0"
+      },
+      "columns": {
+        "key": "string",
+        "version": "integer",
+        "library_name": {
+          "type": "string",
+          "from": "library.name"
+        },
+        "item_type": {
+          "type": "string",
+          "from": "data.itemType"
+        },
+        "title": {
+          "type": "string",
+          "from": "data.title"
+        },
+        "creator_summary": {
+          "type": "string",
+          "from": "meta.creatorSummary"
+        },
+        "creators": {
+          "type": "json",
+          "from": "data.creators"
+        },
+        "abstract": {
+          "type": "string",
+          "from": "data.abstractNote"
+        },
+        "date": {
+          "type": "string",
+          "from": "data.date"
+        },
+        "parsed_date": {
+          "type": "string",
+          "from": "meta.parsedDate"
+        },
+        "publication": {
+          "type": "string",
+          "from": "data.publicationTitle"
+        },
+        "publisher": {
+          "type": "string",
+          "from": "data.publisher"
+        },
+        "doi": {
+          "type": "string",
+          "from": "data.DOI"
+        },
+        "isbn": {
+          "type": "string",
+          "from": "data.ISBN"
+        },
+        "url": {
+          "type": "string",
+          "from": "data.url"
+        },
+        "language": {
+          "type": "string",
+          "from": "data.language"
+        },
+        "tags": {
+          "type": "json",
+          "from": "data.tags"
+        },
+        "collections": {
+          "type": "json",
+          "from": "data.collections"
+        },
+        "parent_item": {
+          "type": "string",
+          "from": "data.parentItem"
+        },
+        "note": {
+          "type": "string",
+          "from": "data.note"
+        },
+        "content_type": {
+          "type": "string",
+          "from": "data.contentType"
+        },
+        "filename": {
+          "type": "string",
+          "from": "data.filename"
+        },
+        "num_children": {
+          "type": "integer",
+          "from": "meta.numChildren"
+        },
+        "deleted": {
+          "type": "boolean",
+          "from": "data.deleted"
+        },
+        "date_added": {
+          "type": "timestamp",
+          "from": "data.dateAdded"
+        },
+        "date_modified": {
+          "type": "timestamp",
+          "from": "data.dateModified"
+        },
+        "data": {
+          "type": "json",
+          "from": "data"
+        }
+      }
+    },
+    {
+      "name": "collections",
+      "primaryKey": "key",
+      "records": "",
+      "paginate": {
+        "type": "link_header"
+      },
+      "request": {
+        "path": "/{{ if(config.library_type == 'group', 'groups', 'users') }}/{{ config.library_id }}/collections",
+        "query": {
+          "format": "json",
+          "since": "{{ start }}",
+          "limit": 100
+        }
+      },
+      "incremental": {
+        "cursor": "version",
+        "start": "0"
+      },
+      "columns": {
+        "key": "string",
+        "version": "integer",
+        "name": {
+          "type": "string",
+          "from": "data.name"
+        },
+        "num_items": {
+          "type": "integer",
+          "from": "meta.numItems"
+        },
+        "num_collections": {
+          "type": "integer",
+          "from": "meta.numCollections"
+        },
+        "parent_collection": {
+          "type": "string",
+          "value": "{{ record.data.parentCollection or null }}"
+        }
+      }
+    },
+    {
+      "name": "searches",
+      "primaryKey": "key",
+      "records": "",
+      "paginate": {
+        "type": "link_header"
+      },
+      "request": {
+        "path": "/{{ if(config.library_type == 'group', 'groups', 'users') }}/{{ config.library_id }}/searches",
+        "query": {
+          "format": "json",
+          "since": "{{ start }}",
+          "limit": 100
+        }
+      },
+      "incremental": {
+        "cursor": "version",
+        "start": "0"
+      },
+      "columns": {
+        "key": "string",
+        "version": "integer",
+        "name": {
+          "type": "string",
+          "from": "data.name"
+        },
+        "conditions": {
+          "type": "json",
+          "from": "data.conditions"
+        }
+      }
+    },
+    {
+      "name": "tags",
+      "primaryKey": [
+        "tag",
+        "type"
+      ],
+      "records": "",
+      "paginate": {
+        "type": "link_header"
+      },
+      "request": {
+        "path": "/{{ if(config.library_type == 'group', 'groups', 'users') }}/{{ config.library_id }}/tags",
+        "query": {
+          "format": "json",
+          "limit": 100
+        }
+      },
+      "columns": {
+        "tag": "string",
+        "type": {
+          "type": "integer",
+          "value": "{{ record.meta.type ?? 0 }}"
+        },
+        "num_items": {
+          "type": "integer",
+          "from": "meta.numItems"
+        }
+      }
+    }
+  ]
+}
