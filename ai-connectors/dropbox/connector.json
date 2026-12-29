@@ -1,0 +1,19 @@
+{
+  "id": "dropbox",
+  "name": "Dropbox",
+  "description": "Find and read files in Dropbox, and organize, create or share them. Before a change it asks you in the chat, unless the chat is on Autopilot.",
+  "upstream": {
+    "name": "Dropbox's official MCP server, hosted by Dropbox",
+    "repository": "https://help.dropbox.com/integrations/connect-dropbox-mcp-server",
+    "license": "Dropbox's terms"
+  },
+  "signIn": true,
+  "server": {
+    "url": "https://mcp.dropbox.com/mcp",
+    "headers": {
+      "Authorization": "Bearer {token}"
+    }
+  },
+  "target": "{single_call}",
+  "settings": []
+}
