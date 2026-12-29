@@ -1,0 +1,295 @@
+{
+  "inlet": 1,
+  "type": "source-europe-pmc",
+  "displayName": "Europe PMC",
+  "description": "Reads life science articles and preprints that match a search, with abstracts, authors, journals, grants and citation counts, from the Europe PMC REST API.",
+  "icon": {
+    "badge": "ePMC",
+    "color": "#20699c"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-europe-pmc",
+  "spec": {
+    "type": "object",
+    "title": "Europe PMC",
+    "required": [
+      "query"
+    ],
+    "properties": {
+      "query": {
+        "type": "string",
+        "title": "Search",
+        "description": "A Europe PMC search, like malaria AND OPEN_ACCESS:y, or AFF:\"Skopje\", or GRANT_AGENCY:\"Wellcome Trust\".",
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read records first indexed on or after this day (YYYY-MM-DD). Empty reads the last 90 days.",
+        "order": 1
+      }
+    }
+  },
+  "assert": [
+    {
+      "when": "{{ not (config.query | trim) }}",
+      "message": "Fill in a search, like malaria AND OPEN_ACCESS:y."
+    }
+  ],
+  "requester": {
+    "base": "https://www.ebi.ac.uk/europepmc/webservices/rest",
+    "error": [
+      "{{ response.errMsg }}",
+      "{{ response }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/search",
+      "query": {
+        "query": "{{ config.query }}",
+        "format": "json",
+        "resultType": "idlist",
+        "pageSize": 1
+      }
+    },
+    "success": "Connected to Europe PMC; {{ response.hitCount ?? 0 }} records match the search."
+  },
+  "streams": [
+    {
+      "name": "articles",
+      "primaryKey": "id",
+      "records": "resultList.result",
+      "request": {
+        "path": "/search",
+        "query": {
+          "query": "{{ concat('(', config.query, ') AND FIRST_IDATE:[', start | date, ' TO ', now | date, ']') }}",
+          "format": "json",
+          "resultType": "core",
+          "pageSize": 1000,
+          "cursorMark": "{{ page.token ?? '*' }}"
+        }
+      },
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.nextCursorMark }}",
+        "stop": "{{ (response.resultList.result | length) < 1000 }}",
+        "stopOnEmpty": false
+      },
+      "incremental": {
+        "cursor": "first_index_date",
+        "start": "{{ config.start_date or (now | minus('90d') | date) }}",
+        "filter": true
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "value": "{{ record.source }}:{{ record.id }}"
+        },
+        "source_id": {
+          "type": "string",
+          "from": "id"
+        },
+        "source": "string",
+        "pmid": "string",
+        "pmcid": "string",
+        "doi": "string",
+        "title": "string",
+        "author_string": {
+          "type": "string",
+          "from": "authorString"
+        },
+        "abstract_text": {
+          "type": "string",
+          "from": "abstractText"
+        },
+        "journal_title": {
+          "type": "string",
+          "from": "journalInfo.journal.title"
+        },
+        "journal_issn": {
+          "type": "string",
+          "from": "journalInfo.journal.issn"
+        },
+        "journal_volume": {
+          "type": "string",
+          "from": "journalInfo.volume"
+        },
+        "journal_issue": {
+          "type": "string",
+          "from": "journalInfo.issue"
+        },
+        "pub_year": {
+          "type": "integer",
+          "from": "pubYear"
+        },
+        "page_info": {
+          "type": "string",
+          "from": "pageInfo"
+        },
+        "pub_types": {
+          "type": "json",
+          "from": "pubTypeList.pubType"
+        },
+        "keywords": {
+          "type": "json",
+          "from": "keywordList.keyword"
+        },
+        "mesh_headings": {
+          "type": "json",
+          "from": "meshHeadingList.meshHeading"
+        },
+        "language": "string",
+        "is_open_access": {
+          "type": "string",
+          "from": "isOpenAccess"
+        },
+        "in_epmc": {
+          "type": "string",
+          "from": "inEPMC"
+        },
+        "in_pmc": {
+          "type": "string",
+          "from": "inPMC"
+        },
+        "has_pdf": {
+          "type": "string",
+          "from": "hasPDF"
+        },
+        "license": "string",
+        "cited_by_count": {
+          "type": "integer",
+          "from": "citedByCount"
+        },
+        "first_index_date": {
+          "type": "date",
+          "from": "firstIndexDate"
+        },
+        "first_publication_date": {
+          "type": "date",
+          "from": "firstPublicationDate"
+        },
+        "date_of_revision": {
+          "type": "date",
+          "from": "dateOfRevision"
+        }
+      }
+    },
+    {
+      "name": "article_authors",
+      "primaryKey": [
+        "article_id",
+        "position"
+      ],
+      "records": {
+        "path": "resultList.result",
+        "each": "authorList.author"
+      },
+      "request": {
+        "path": "/search",
+        "query": {
+          "query": "{{ concat('(', config.query, ') AND FIRST_IDATE:[', start | date, ' TO ', now | date, ']') }}",
+          "format": "json",
+          "resultType": "core",
+          "pageSize": 1000,
+          "cursorMark": "{{ page.token ?? '*' }}"
+        }
+      },
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.nextCursorMark }}",
+        "stop": "{{ (response.resultList.result | length) < 1000 }}",
+        "stopOnEmpty": false
+      },
+      "incremental": {
+        "cursor": "first_index_date",
+        "start": "{{ config.start_date or (now | minus('90d') | date) }}",
+        "filter": true
+      },
+      "columns": {
+        "article_id": {
+          "type": "string",
+          "value": "{{ parent.source }}:{{ parent.id }}"
+        },
+        "first_index_date": {
+          "type": "date",
+          "value": "{{ parent.firstIndexDate }}"
+        },
+        "position": {
+          "type": "integer",
+          "value": "{{ epmcPosition(parent.authorList.author, record) }}"
+        },
+        "full_name": {
+          "type": "string",
+          "from": "fullName"
+        },
+        "first_name": {
+          "type": "string",
+          "from": "firstName"
+        },
+        "last_name": {
+          "type": "string",
+          "from": "lastName"
+        },
+        "initials": "string",
+        "orcid": {
+          "type": "string",
+          "from": "authorId.value"
+        },
+        "affiliations": {
+          "type": "json",
+          "from": "authorAffiliationDetailsList.authorAffiliation"
+        }
+      }
+    },
+    {
+      "name": "article_grants",
+      "primaryKey": [
+        "article_id",
+        "agency",
+        "grant_id"
+      ],
+      "records": {
+        "path": "resultList.result",
+        "each": "grantsList.grant"
+      },
+      "request": {
+        "path": "/search",
+        "query": {
+          "query": "{{ concat('(', config.query, ') AND FIRST_IDATE:[', start | date, ' TO ', now | date, ']') }}",
+          "format": "json",
+          "resultType": "core",
+          "pageSize": 1000,
+          "cursorMark": "{{ page.token ?? '*' }}"
+        }
+      },
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.nextCursorMark }}",
+        "stop": "{{ (response.resultList.result | length) < 1000 }}",
+        "stopOnEmpty": false
+      },
+      "incremental": {
+        "cursor": "first_index_date",
+        "start": "{{ config.start_date or (now | minus('90d') | date) }}",
+        "filter": true
+      },
+      "columns": {
+        "article_id": {
+          "type": "string",
+          "value": "{{ parent.source }}:{{ parent.id }}"
+        },
+        "first_index_date": {
+          "type": "date",
+          "value": "{{ parent.firstIndexDate }}"
+        },
+        "agency": "string",
+        "grant_id": {
+          "type": "string",
+          "value": "{{ record.grantId ?? '' }}"
+        },
+        "acronym": "string",
+        "orderIn": "integer"
+      }
+    }
+  ]
+}

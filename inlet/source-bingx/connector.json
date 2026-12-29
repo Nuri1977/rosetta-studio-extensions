@@ -1,0 +1,278 @@
+{
+  "inlet": 1,
+  "type": "source-bingx",
+  "displayName": "BingX",
+  "description": "Reads the spot pairs, 24-hour spot tickers, perpetual contracts and the latest public trades of chosen pairs from the public BingX API.",
+  "icon": {
+    "badge": "BX",
+    "color": "#2A54FF"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-bingx",
+  "spec": {
+    "type": "object",
+    "title": "BingX",
+    "required": [],
+    "properties": {
+      "symbols": {
+        "type": "string",
+        "title": "Pairs for trades",
+        "default": "BTC-USDT,ETH-USDT",
+        "description": "Spot pairs separated by commas, base first, like BTC-USDT. Empty leaves the trades stream out.",
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "symbols": "{{ (config.symbols ?? '') | replace(' ', '') | replace('_', '-') | replace('/', '-') | upper | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.symbols | join(',') | matches('[^A-Z0-9,-]') }}",
+      "message": "Pairs look like BTC-USDT."
+    }
+  ],
+  "requester": {
+    "base": "https://open-api.bingx.com/openApi",
+    "error": [
+      "{{ response.msg }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/spot/v1/market/trades",
+      "query": {
+        "symbol": "{{ vars.symbols | first or 'BTC-USDT' }}",
+        "limit": 1
+      }
+    },
+    "fail": [
+      {
+        "when": "{{ response.code != 0 }}",
+        "message": "BingX refused the request: {{ response.msg }} ({{ response.code }})"
+      }
+    ],
+    "success": "Connected to BingX."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "records": {
+      "hook": "data"
+    }
+  },
+  "streams": [
+    {
+      "name": "symbols",
+      "primaryKey": "symbol",
+      "request": {
+        "path": "/spot/v1/common/symbols"
+      },
+      "columns": {
+        "symbol": "string",
+        "status": "integer",
+        "min_qty": {
+          "type": "number",
+          "from": "minQty"
+        },
+        "max_qty": {
+          "type": "number",
+          "from": "maxQty"
+        },
+        "min_notional": {
+          "type": "number",
+          "from": "minNotional"
+        },
+        "max_notional": {
+          "type": "number",
+          "from": "maxNotional"
+        },
+        "tick_size": {
+          "type": "number",
+          "from": "tickSize"
+        },
+        "step_size": {
+          "type": "number",
+          "from": "stepSize"
+        },
+        "api_state_sell": {
+          "type": "boolean",
+          "from": "apiStateSell"
+        },
+        "api_state_buy": {
+          "type": "boolean",
+          "from": "apiStateBuy"
+        },
+        "time_online": {
+          "type": "timestamp",
+          "from": "timeOnline"
+        },
+        "off_time": {
+          "type": "timestamp",
+          "from": "offTime"
+        },
+        "maintain_time": {
+          "type": "timestamp",
+          "from": "maintainTime"
+        }
+      }
+    },
+    {
+      "name": "tickers",
+      "primaryKey": "symbol",
+      "request": {
+        "path": "/spot/v1/ticker/24hr",
+        "query": {
+          "timestamp": "{{ now | unix_ms }}"
+        }
+      },
+      "columns": {
+        "symbol": "string",
+        "open_price": {
+          "type": "number",
+          "from": "openPrice"
+        },
+        "high_price": {
+          "type": "number",
+          "from": "highPrice"
+        },
+        "low_price": {
+          "type": "number",
+          "from": "lowPrice"
+        },
+        "last_price": {
+          "type": "number",
+          "from": "lastPrice"
+        },
+        "price_change": {
+          "type": "number",
+          "from": "priceChange"
+        },
+        "price_change_percent": {
+          "type": "string",
+          "from": "priceChangePercent"
+        },
+        "volume": "number",
+        "quote_volume": {
+          "type": "number",
+          "from": "quoteVolume"
+        },
+        "open_time": {
+          "type": "timestamp",
+          "from": "openTime"
+        },
+        "close_time": {
+          "type": "timestamp",
+          "from": "closeTime"
+        },
+        "ask_price": {
+          "type": "number",
+          "from": "askPrice"
+        },
+        "ask_qty": {
+          "type": "number",
+          "from": "askQty"
+        },
+        "bid_price": {
+          "type": "number",
+          "from": "bidPrice"
+        },
+        "bid_qty": {
+          "type": "number",
+          "from": "bidQty"
+        }
+      }
+    },
+    {
+      "name": "contracts",
+      "primaryKey": "symbol",
+      "request": {
+        "path": "/swap/v2/quote/contracts"
+      },
+      "columns": {
+        "contract_id": {
+          "type": "string",
+          "from": "contractId"
+        },
+        "symbol": "string",
+        "asset": "string",
+        "currency": "string",
+        "status": "integer",
+        "quantity_precision": {
+          "type": "integer",
+          "from": "quantityPrecision"
+        },
+        "price_precision": {
+          "type": "integer",
+          "from": "pricePrecision"
+        },
+        "taker_fee_rate": {
+          "type": "number",
+          "from": "takerFeeRate"
+        },
+        "maker_fee_rate": {
+          "type": "number",
+          "from": "makerFeeRate"
+        },
+        "trade_min_quantity": {
+          "type": "number",
+          "from": "tradeMinQuantity"
+        },
+        "trade_min_usdt": {
+          "type": "number",
+          "from": "tradeMinUSDT"
+        },
+        "api_state_open": {
+          "type": "string",
+          "from": "apiStateOpen"
+        },
+        "api_state_close": {
+          "type": "string",
+          "from": "apiStateClose"
+        },
+        "launch_time": {
+          "type": "timestamp",
+          "from": "launchTime"
+        }
+      }
+    },
+    {
+      "name": "trades",
+      "primaryKey": [
+        "symbol",
+        "id"
+      ],
+      "enabled": "{{ vars.symbols | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.symbols }}"
+      },
+      "request": {
+        "path": "/spot/v1/market/trades",
+        "query": {
+          "symbol": "{{ slice.value }}",
+          "limit": 100
+        }
+      },
+      "incremental": {
+        "cursor": "time",
+        "start": "{{ now | minus_days(7) | date }}",
+        "filter": true
+      },
+      "columns": {
+        "symbol": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "id": "string",
+        "price": "number",
+        "qty": "number",
+        "time": "timestamp",
+        "buyer_maker": {
+          "type": "boolean",
+          "from": "buyerMaker"
+        }
+      }
+    }
+  ]
+}

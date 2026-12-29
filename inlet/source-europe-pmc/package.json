@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-europe-pmc",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Europe PMC",
+  "description": "A Europe PMC source for Rosetta Inlet: reads life science articles and preprints matching a search, with abstracts, authors, journals, grants and citation counts.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

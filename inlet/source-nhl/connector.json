@@ -1,0 +1,362 @@
+{
+  "inlet": 1,
+  "type": "source-nhl",
+  "displayName": "NHL",
+  "description": "Reads NHL standings, this week's schedule, game scores day by day, and the rosters of chosen teams, from the NHL's public web API.",
+  "icon": {
+    "badge": "NHL",
+    "color": "#111111"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-nhl",
+  "spec": {
+    "type": "object",
+    "title": "NHL",
+    "required": [],
+    "properties": {
+      "start_date": {
+        "type": "string",
+        "title": "Scores start date",
+        "format": "date",
+        "description": "The first day of game scores to read. Empty starts 7 days ago; an early day reads that history too (one request per day).",
+        "order": 0
+      },
+      "teams": {
+        "type": "string",
+        "title": "Teams",
+        "default": "TOR,MTL",
+        "description": "Team abbreviations, separated by commas, such as TOR or BOS, to read the current rosters of. Empty leaves rosters out.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "teams": "{{ (config.teams or '') | replace(' ', '') | upper | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.teams | join(',') | matches('[^A-Z,]') }}",
+      "message": "Teams are abbreviations such as TOR, separated by commas."
+    }
+  ],
+  "requester": {
+    "base": "https://api-web.nhle.com/v1",
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/standings/now"
+    },
+    "success": "Connected to the NHL web API (standings of {{ response.standings[0].date }})."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "standings",
+      "primaryKey": [
+        "date",
+        "team"
+      ],
+      "request": {
+        "path": "/standings/now"
+      },
+      "records": "standings",
+      "columns": {
+        "date": "date",
+        "season_id": {
+          "type": "integer",
+          "from": "seasonId"
+        },
+        "team": {
+          "type": "string",
+          "from": "teamAbbrev.default",
+          "description": "The team abbreviation"
+        },
+        "team_name": {
+          "type": "string",
+          "from": "teamName.default"
+        },
+        "conference": {
+          "type": "string",
+          "from": "conferenceName"
+        },
+        "division": {
+          "type": "string",
+          "from": "divisionName"
+        },
+        "games_played": {
+          "type": "integer",
+          "from": "gamesPlayed"
+        },
+        "wins": "integer",
+        "losses": "integer",
+        "ot_losses": {
+          "type": "integer",
+          "from": "otLosses"
+        },
+        "regulation_wins": {
+          "type": "integer",
+          "from": "regulationWins"
+        },
+        "points": "integer",
+        "point_pctg": {
+          "type": "number",
+          "from": "pointPctg"
+        },
+        "goal_for": {
+          "type": "integer",
+          "from": "goalFor"
+        },
+        "goal_against": {
+          "type": "integer",
+          "from": "goalAgainst"
+        },
+        "goal_differential": {
+          "type": "integer",
+          "from": "goalDifferential"
+        },
+        "league_sequence": {
+          "type": "integer",
+          "from": "leagueSequence"
+        },
+        "streak_code": {
+          "type": "string",
+          "from": "streakCode"
+        },
+        "streak_count": {
+          "type": "integer",
+          "from": "streakCount"
+        }
+      }
+    },
+    {
+      "name": "schedule",
+      "primaryKey": "id",
+      "request": {
+        "path": "/schedule/now"
+      },
+      "records": {
+        "path": "gameWeek",
+        "each": "games"
+      },
+      "columns": {
+        "date": {
+          "type": "date",
+          "value": "{{ parent.date }}",
+          "description": "The day of the game, as the NHL lists it"
+        },
+        "id": {
+          "type": "integer",
+          "from": "id",
+          "description": "The game id"
+        },
+        "season": "integer",
+        "game_type": {
+          "type": "integer",
+          "from": "gameType",
+          "description": "1 preseason, 2 regular season, 3 playoffs"
+        },
+        "start_time_utc": {
+          "type": "timestamp",
+          "from": "startTimeUTC"
+        },
+        "game_state": {
+          "type": "string",
+          "from": "gameState",
+          "description": "FUT, PRE, LIVE, CRIT, FINAL or OFF"
+        },
+        "game_schedule_state": {
+          "type": "string",
+          "from": "gameScheduleState"
+        },
+        "venue": {
+          "type": "string",
+          "from": "venue.default"
+        },
+        "home_team_id": {
+          "type": "integer",
+          "from": "homeTeam.id"
+        },
+        "home_team": {
+          "type": "string",
+          "from": "homeTeam.abbrev"
+        },
+        "home_score": {
+          "type": "integer",
+          "from": "homeTeam.score"
+        },
+        "away_team_id": {
+          "type": "integer",
+          "from": "awayTeam.id"
+        },
+        "away_team": {
+          "type": "string",
+          "from": "awayTeam.abbrev"
+        },
+        "away_score": {
+          "type": "integer",
+          "from": "awayTeam.score"
+        }
+      }
+    },
+    {
+      "name": "scores",
+      "primaryKey": "id",
+      "slices": {
+        "type": "time_windows",
+        "step": "1d"
+      },
+      "request": {
+        "path": "/score/{{ slice.start | date }}"
+      },
+      "records": "games",
+      "incremental": {
+        "cursor": "game_date",
+        "start": "{{ config.start_date or (now | minus('7d') | date) }}"
+      },
+      "columns": {
+        "game_date": {
+          "type": "date",
+          "from": "gameDate"
+        },
+        "id": {
+          "type": "integer",
+          "from": "id",
+          "description": "The game id"
+        },
+        "season": "integer",
+        "game_type": {
+          "type": "integer",
+          "from": "gameType",
+          "description": "1 preseason, 2 regular season, 3 playoffs"
+        },
+        "start_time_utc": {
+          "type": "timestamp",
+          "from": "startTimeUTC"
+        },
+        "game_state": {
+          "type": "string",
+          "from": "gameState",
+          "description": "FUT, PRE, LIVE, CRIT, FINAL or OFF"
+        },
+        "game_schedule_state": {
+          "type": "string",
+          "from": "gameScheduleState"
+        },
+        "venue": {
+          "type": "string",
+          "from": "venue.default"
+        },
+        "home_team_id": {
+          "type": "integer",
+          "from": "homeTeam.id"
+        },
+        "home_team": {
+          "type": "string",
+          "from": "homeTeam.abbrev"
+        },
+        "home_score": {
+          "type": "integer",
+          "from": "homeTeam.score"
+        },
+        "away_team_id": {
+          "type": "integer",
+          "from": "awayTeam.id"
+        },
+        "away_team": {
+          "type": "string",
+          "from": "awayTeam.abbrev"
+        },
+        "away_score": {
+          "type": "integer",
+          "from": "awayTeam.score"
+        },
+        "period": {
+          "type": "integer",
+          "from": "period",
+          "description": "The last period played"
+        }
+      }
+    },
+    {
+      "name": "rosters",
+      "primaryKey": [
+        "team",
+        "id"
+      ],
+      "enabled": "{{ vars.teams | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.teams }}"
+      },
+      "request": {
+        "path": "/roster/{{ slice.value }}/current"
+      },
+      "records": {
+        "hook": "roster"
+      },
+      "columns": {
+        "team": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "id": {
+          "type": "integer",
+          "from": "id",
+          "description": "The player id"
+        },
+        "group": {
+          "type": "string",
+          "from": "group",
+          "description": "forwards, defensemen or goalies"
+        },
+        "first_name": {
+          "type": "string",
+          "from": "firstName.default"
+        },
+        "last_name": {
+          "type": "string",
+          "from": "lastName.default"
+        },
+        "sweater_number": {
+          "type": "integer",
+          "from": "sweaterNumber"
+        },
+        "position_code": {
+          "type": "string",
+          "from": "positionCode"
+        },
+        "shoots_catches": {
+          "type": "string",
+          "from": "shootsCatches"
+        },
+        "height_in_inches": {
+          "type": "integer",
+          "from": "heightInInches"
+        },
+        "weight_in_pounds": {
+          "type": "integer",
+          "from": "weightInPounds"
+        },
+        "birth_date": {
+          "type": "date",
+          "from": "birthDate"
+        },
+        "birth_city": {
+          "type": "string",
+          "from": "birthCity.default"
+        },
+        "birth_country": {
+          "type": "string",
+          "from": "birthCountry"
+        }
+      }
+    }
+  ]
+}

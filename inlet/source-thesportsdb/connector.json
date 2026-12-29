@@ -1,0 +1,318 @@
+{
+  "inlet": 1,
+  "type": "source-thesportsdb",
+  "displayName": "TheSportsDB",
+  "description": "Reads leagues, and the seasons, teams and events with scores of chosen leagues from TheSportsDB API.",
+  "icon": {
+    "badge": "SD",
+    "color": "#0B6E4F"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-thesportsdb",
+  "spec": {
+    "type": "object",
+    "title": "TheSportsDB",
+    "required": [
+      "league_ids"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "secret": true,
+        "default": "123",
+        "description": "Your TheSportsDB key (Patreon members get their own). The free test key is 123, with fewer results a call.",
+        "order": 0
+      },
+      "league_ids": {
+        "type": "string",
+        "title": "League IDs",
+        "default": "4328",
+        "description": "TheSportsDB league IDs separated by commas, such as 4328 (English Premier League) or 4387 (NBA): the id_league column of the leagues stream.",
+        "order": 1
+      },
+      "season": {
+        "type": "string",
+        "title": "Season",
+        "default": "2025-2026",
+        "description": "The season of events to read, as TheSportsDB names it: 2025-2026 for leagues that span two years, 2026 for others (the seasons stream lists them).",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "leagues": "{{ (config.league_ids ?? '') | replace(' ', '') | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.leagues | length) }}",
+      "message": "Name at least one league ID, such as 4328."
+    }
+  ],
+  "requester": {
+    "base": "https://www.thesportsdb.com/api/v1/json/{{ config.api_key or '123' }}",
+    "error": "{{ response.message ?? response.error }}"
+  },
+  "check": {
+    "request": {
+      "path": "/all_leagues.php"
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "TheSportsDB refused the key."
+      },
+      {
+        "status": 404,
+        "message": "TheSportsDB refused the key."
+      }
+    ],
+    "fail": [
+      {
+        "when": "{{ not (response.leagues | length) }}",
+        "message": "TheSportsDB gave no leagues; check the API key."
+      }
+    ],
+    "success": "Connected to TheSportsDB ({{ response.leagues | length }} leagues)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "leagues",
+      "primaryKey": "id_league",
+      "request": {
+        "path": "/all_leagues.php"
+      },
+      "records": "leagues",
+      "columns": {
+        "id_league": {
+          "type": "string",
+          "from": "idLeague"
+        },
+        "str_league": {
+          "type": "string",
+          "from": "strLeague"
+        },
+        "str_sport": {
+          "type": "string",
+          "from": "strSport"
+        },
+        "str_league_alternate": {
+          "type": "string",
+          "from": "strLeagueAlternate"
+        }
+      }
+    },
+    {
+      "name": "seasons",
+      "primaryKey": [
+        "id_league",
+        "season"
+      ],
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.leagues }}"
+      },
+      "request": {
+        "path": "/search_all_seasons.php",
+        "query": {
+          "id": "{{ slice.value }}"
+        }
+      },
+      "records": "seasons",
+      "columns": {
+        "id_league": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "season": {
+          "type": "string",
+          "from": "strSeason"
+        }
+      }
+    },
+    {
+      "name": "teams",
+      "primaryKey": "id_team",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.leagues }}"
+      },
+      "request": {
+        "path": "/lookup_all_teams.php",
+        "query": {
+          "id": "{{ slice.value }}"
+        }
+      },
+      "records": "teams",
+      "columns": {
+        "id_team": {
+          "type": "string",
+          "from": "idTeam"
+        },
+        "str_team": {
+          "type": "string",
+          "from": "strTeam"
+        },
+        "str_team_short": {
+          "type": "string",
+          "from": "strTeamShort"
+        },
+        "str_alternate": {
+          "type": "string",
+          "from": "strAlternate"
+        },
+        "str_sport": {
+          "type": "string",
+          "from": "strSport"
+        },
+        "str_league": {
+          "type": "string",
+          "from": "strLeague"
+        },
+        "id_league": {
+          "type": "string",
+          "from": "idLeague"
+        },
+        "str_stadium": {
+          "type": "string",
+          "from": "strStadium"
+        },
+        "str_location": {
+          "type": "string",
+          "from": "strLocation"
+        },
+        "str_country": {
+          "type": "string",
+          "from": "strCountry"
+        },
+        "str_gender": {
+          "type": "string",
+          "from": "strGender"
+        },
+        "str_website": {
+          "type": "string",
+          "from": "strWebsite"
+        },
+        "str_badge": {
+          "type": "string",
+          "from": "strBadge"
+        },
+        "str_logo": {
+          "type": "string",
+          "from": "strLogo"
+        },
+        "formed_year": {
+          "type": "integer",
+          "value": "{{ record.intFormedYear | int }}"
+        },
+        "stadium_capacity": {
+          "type": "integer",
+          "value": "{{ record.intStadiumCapacity | int }}"
+        }
+      }
+    },
+    {
+      "name": "events",
+      "primaryKey": "id_event",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.leagues }}"
+      },
+      "request": {
+        "path": "/eventsseason.php",
+        "query": {
+          "id": "{{ slice.value }}",
+          "s": "{{ config.season or '2025-2026' }}"
+        }
+      },
+      "records": "events",
+      "columns": {
+        "id_event": {
+          "type": "string",
+          "from": "idEvent"
+        },
+        "str_event": {
+          "type": "string",
+          "from": "strEvent"
+        },
+        "str_season": {
+          "type": "string",
+          "from": "strSeason"
+        },
+        "id_league": {
+          "type": "string",
+          "from": "idLeague"
+        },
+        "str_league": {
+          "type": "string",
+          "from": "strLeague"
+        },
+        "id_home_team": {
+          "type": "string",
+          "from": "idHomeTeam"
+        },
+        "str_home_team": {
+          "type": "string",
+          "from": "strHomeTeam"
+        },
+        "id_away_team": {
+          "type": "string",
+          "from": "idAwayTeam"
+        },
+        "str_away_team": {
+          "type": "string",
+          "from": "strAwayTeam"
+        },
+        "date_event": {
+          "type": "date",
+          "from": "dateEvent"
+        },
+        "str_time": {
+          "type": "string",
+          "from": "strTime"
+        },
+        "str_timestamp": {
+          "type": "timestamp",
+          "value": "{{ if(record.strTimestamp, concat(record.strTimestamp, if(record.strTimestamp | matches('(Z|[+-]\\\\d\\\\d:?\\\\d\\\\d)$'), '', 'Z')), null) }}",
+          "description": "The start time, kept as UTC"
+        },
+        "str_venue": {
+          "type": "string",
+          "from": "strVenue"
+        },
+        "str_country": {
+          "type": "string",
+          "from": "strCountry"
+        },
+        "str_status": {
+          "type": "string",
+          "from": "strStatus"
+        },
+        "str_postponed": {
+          "type": "string",
+          "from": "strPostponed"
+        },
+        "home_score": {
+          "type": "integer",
+          "value": "{{ record.intHomeScore | int }}"
+        },
+        "away_score": {
+          "type": "integer",
+          "value": "{{ record.intAwayScore | int }}"
+        },
+        "round": {
+          "type": "integer",
+          "value": "{{ record.intRound | int }}"
+        },
+        "spectators": {
+          "type": "integer",
+          "value": "{{ record.intSpectators | int }}"
+        }
+      }
+    }
+  ]
+}

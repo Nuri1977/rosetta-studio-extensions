@@ -1,0 +1,27 @@
+{
+  "id": "exa",
+  "name": "Exa",
+  "description": "Search the web with Exa and read the pages it finds. Before a change it asks you in the chat, unless the chat is on Autopilot.",
+  "upstream": {
+    "name": "Exa's official MCP server, hosted by Exa",
+    "repository": "https://exa.ai/docs/reference/exa-mcp",
+    "license": "Exa's terms"
+  },
+  "server": {
+    "url": "https://mcp.exa.ai/mcp",
+    "headers": {
+      "x-api-key": "{token}"
+    }
+  },
+  "target": "{single_call}",
+  "settings": [
+    {
+      "key": "token",
+      "label": "Exa API key (optional)",
+      "type": "secret",
+      "required": false,
+      "help": "Not needed to start: without a key the free use is limited. A wrong key shows only when a tool is used.",
+      "link": "https://dashboard.exa.ai/api-keys"
+    }
+  ]
+}
