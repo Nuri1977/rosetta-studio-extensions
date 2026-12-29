@@ -1,0 +1,35 @@
+{
+  "id": "datahub",
+  "name": "DataHub",
+  "description": "Search the DataHub catalog, and look at tables, lineage, owners and queries. Before a change it asks you in the chat, unless the chat is on Autopilot.",
+  "upstream": {
+    "name": "DataHub's official MCP server",
+    "repository": "https://docs.datahub.com/docs/features/feature-guides/mcp",
+    "license": "DataHub's terms"
+  },
+  "signIn": true,
+  "server": {
+    "url": "{address}",
+    "headers": {
+      "Authorization": "Bearer {token}"
+    }
+  },
+  "target": "{single_call}",
+  "settings": [
+    {
+      "key": "address",
+      "label": "MCP address",
+      "type": "text",
+      "required": true,
+      "help": "For DataHub Cloud it is https://YOUR-NAME.acryl.io/mcp, or https://YOUR-NAME.acryl.io/integrations/ai/mcp on older versions."
+    },
+    {
+      "key": "token",
+      "label": "DataHub access token (only without the browser sign-in)",
+      "type": "secret",
+      "required": false,
+      "help": "Not needed when you sign in with the browser. The browser sign-in needs DataHub Cloud 1.0.2 or newer; a token also works on older ones. Make it in DataHub under Settings, Access Tokens.",
+      "link": "https://docs.datahub.com/docs/features/feature-guides/mcp"
+    }
+  ]
+}
