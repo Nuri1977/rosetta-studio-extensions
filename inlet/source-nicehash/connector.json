@@ -1,0 +1,240 @@
+{
+  "inlet": 1,
+  "type": "source-nicehash",
+  "displayName": "NiceHash",
+  "description": "Reads NiceHash's mining algorithms and what each pays, its exchange markets, and the recent trades of chosen markets, from its public API v2.",
+  "icon": {
+    "badge": "NH",
+    "color": "#FBC342"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-nicehash",
+  "spec": {
+    "type": "object",
+    "title": "NiceHash",
+    "required": [],
+    "properties": {
+      "markets": {
+        "type": "string",
+        "title": "Exchange markets",
+        "default": "LTCBTC,ETHBTC",
+        "description": "Exchange markets, separated by commas, such as LTCBTC, to read recent trades of. Empty leaves trades out.",
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "markets": "{{ (config.markets or '') | replace(' ', '') | upper | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.markets | join(',') | matches('[^A-Z0-9,]') }}",
+      "message": "Markets are written like LTCBTC, separated by commas."
+    }
+  ],
+  "requester": {
+    "base": "https://api2.nicehash.com",
+    "error": [
+      "{{ response.errors[0].message }}",
+      "{{ response.error_id }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/main/api/v2/mining/algorithms"
+    },
+    "success": "Connected to NiceHash ({{ response.miningAlgorithms | length }} algorithms)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "algorithms",
+      "primaryKey": "algorithm",
+      "request": {
+        "path": "/main/api/v2/mining/algorithms"
+      },
+      "records": "miningAlgorithms",
+      "columns": {
+        "algorithm": "string",
+        "title": "string",
+        "enabled": "boolean",
+        "order": "integer",
+        "display_mining_factor": {
+          "type": "string",
+          "from": "displayMiningFactor"
+        },
+        "mining_factor": {
+          "type": "number",
+          "from": "miningFactor"
+        },
+        "display_market_factor": {
+          "type": "string",
+          "from": "displayMarketFactor"
+        },
+        "market_factor": {
+          "type": "number",
+          "from": "marketFactor"
+        },
+        "minimal_order_amount": {
+          "type": "number",
+          "from": "minimalOrderAmount"
+        },
+        "min_speed_limit": {
+          "type": "number",
+          "from": "minSpeedLimit"
+        },
+        "max_speed_limit": {
+          "type": "number",
+          "from": "maxSpeedLimit"
+        },
+        "price_down_step": {
+          "type": "number",
+          "from": "priceDownStep"
+        },
+        "minimal_pool_difficulty": {
+          "type": "number",
+          "from": "minimalPoolDifficulty"
+        },
+        "port": "integer",
+        "orders_enabled": {
+          "type": "boolean",
+          "from": "ordersEnabled"
+        },
+        "enabled_markets": {
+          "type": "string",
+          "from": "enabledMarkets"
+        }
+      }
+    },
+    {
+      "name": "paying",
+      "primaryKey": "algorithm",
+      "request": {
+        "path": "/main/api/v2/public/simplemultialgo/info"
+      },
+      "records": "miningAlgorithms",
+      "columns": {
+        "algorithm": "string",
+        "title": "string",
+        "speed": {
+          "type": "number",
+          "from": "speed",
+          "description": "The hash rate being bought"
+        },
+        "paying": {
+          "type": "number",
+          "from": "paying",
+          "description": "What the algorithm pays now, in BTC"
+        }
+      }
+    },
+    {
+      "name": "markets",
+      "primaryKey": "symbol",
+      "request": {
+        "path": "/exchange/api/v2/info/status"
+      },
+      "records": "symbols",
+      "columns": {
+        "symbol": "string",
+        "status": "string",
+        "base_asset": {
+          "type": "string",
+          "from": "baseAsset"
+        },
+        "base_asset_precision": {
+          "type": "integer",
+          "from": "baseAssetPrecision"
+        },
+        "quote_asset": {
+          "type": "string",
+          "from": "quoteAsset"
+        },
+        "quote_precision": {
+          "type": "integer",
+          "from": "quotePrecision"
+        },
+        "price_step": {
+          "type": "number",
+          "from": "priceStep"
+        },
+        "sec_min_amount": {
+          "type": "number",
+          "from": "secMinAmount"
+        },
+        "sec_max_amount": {
+          "type": "number",
+          "from": "secMaxAmount"
+        },
+        "prim_min_amount": {
+          "type": "number",
+          "from": "primMinAmount"
+        },
+        "prim_max_amount": {
+          "type": "number",
+          "from": "primMaxAmount"
+        }
+      }
+    },
+    {
+      "name": "trades",
+      "primaryKey": [
+        "market",
+        "id"
+      ],
+      "enabled": "{{ vars.markets | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.markets }}"
+      },
+      "request": {
+        "path": "/exchange/api/v2/info/trades",
+        "query": {
+          "market": "{{ slice.value }}",
+          "limit": 100
+        }
+      },
+      "records": "",
+      "incremental": {
+        "cursor": "traded_at",
+        "start": "{{ null }}",
+        "filter": true
+      },
+      "columns": {
+        "market": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "id": {
+          "type": "string",
+          "from": "id",
+          "description": "The trade id"
+        },
+        "traded_at": {
+          "type": "timestamp",
+          "value": "{{ record.time / 1000 }}",
+          "description": "Given in microseconds"
+        },
+        "direction": {
+          "type": "string",
+          "from": "dir",
+          "description": "BUY or SELL (the taker side)"
+        },
+        "price": "number",
+        "quantity": {
+          "type": "number",
+          "from": "qty",
+          "description": "In the base asset"
+        },
+        "quote_quantity": {
+          "type": "number",
+          "from": "sndQty",
+          "description": "In the quote asset"
+        }
+      }
+    }
+  ]
+}

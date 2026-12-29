@@ -1,0 +1,172 @@
+{
+  "inlet": 1,
+  "type": "source-yobit",
+  "displayName": "YoBit",
+  "description": "Reads YoBit's trading pairs, and the tickers and recent trades of chosen pairs, from its public API v3.",
+  "icon": {
+    "badge": "YB",
+    "color": "#2F80ED"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-yobit",
+  "spec": {
+    "type": "object",
+    "title": "YoBit",
+    "required": [],
+    "properties": {
+      "pairs": {
+        "type": "string",
+        "title": "Pairs",
+        "default": "btc_usd,eth_btc",
+        "description": "Pairs, separated by commas, such as btc_usd or eth_btc, to read the tickers and trades of. Empty leaves those streams out.",
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "pairs": "{{ (config.pairs or '') | replace(' ', '') | lower | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.pairs | join(',') | matches('[^a-z0-9_,]') }}",
+      "message": "Pairs are written like btc_usd, separated by commas."
+    }
+  ],
+  "requester": {
+    "base": "https://yobit.net/api/3",
+    "error": [
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/info"
+    },
+    "success": "Connected to YoBit ({{ response.pairs | keys | length }} pairs)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "pairs",
+      "primaryKey": "pair",
+      "request": {
+        "path": "/info"
+      },
+      "records": {
+        "hook": "pairs"
+      },
+      "columns": {
+        "pair": {
+          "type": "string",
+          "from": "key",
+          "description": "The pair, such as btc_usd"
+        },
+        "decimal_places": "integer",
+        "min_price": "number",
+        "max_price": "number",
+        "min_amount": "number",
+        "min_total": "number",
+        "hidden": "integer",
+        "fee": "number",
+        "fee_buyer": "number",
+        "fee_seller": "number"
+      }
+    },
+    {
+      "name": "tickers",
+      "primaryKey": [
+        "pair",
+        "updated"
+      ],
+      "enabled": "{{ vars.pairs | length > 0 }}",
+      "request": {
+        "path": "/ticker/{{ vars.pairs | join('-') }}",
+        "query": {
+          "ignore_invalid": 1
+        }
+      },
+      "records": {
+        "hook": "byKey"
+      },
+      "columns": {
+        "pair": {
+          "type": "string",
+          "from": "key",
+          "description": "The pair, such as btc_usd"
+        },
+        "last": "number",
+        "buy": "number",
+        "sell": "number",
+        "high": "number",
+        "low": "number",
+        "avg": "number",
+        "volume_quote": {
+          "type": "number",
+          "from": "vol",
+          "description": "Volume over 24 hours in the second currency"
+        },
+        "volume": {
+          "type": "number",
+          "from": "vol_cur",
+          "description": "Volume over 24 hours in the first currency"
+        },
+        "updated": {
+          "type": "timestamp",
+          "from": "updated",
+          "description": "When the ticker was made"
+        }
+      }
+    },
+    {
+      "name": "trades",
+      "primaryKey": [
+        "pair",
+        "tid"
+      ],
+      "enabled": "{{ vars.pairs | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.pairs }}"
+      },
+      "request": {
+        "path": "/trades/{{ slice.value }}",
+        "query": {
+          "limit": 2000
+        }
+      },
+      "records": {
+        "hook": "trades"
+      },
+      "incremental": {
+        "cursor": "traded_at",
+        "start": "{{ null }}",
+        "filter": true
+      },
+      "columns": {
+        "pair": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "tid": {
+          "type": "integer",
+          "from": "tid",
+          "description": "The trade id"
+        },
+        "traded_at": {
+          "type": "timestamp",
+          "from": "timestamp"
+        },
+        "type": {
+          "type": "string",
+          "from": "type",
+          "description": "bid (a buy) or ask (a sell)"
+        },
+        "price": "number",
+        "amount": "number"
+      }
+    }
+  ]
+}

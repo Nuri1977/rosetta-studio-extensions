@@ -42,3 +42,7 @@ When there is no answer, or the prompt cannot be shown, nothing is changed. When
 - Unit tests for the definition here, and for the sign-in, the connection, the prompt and refused changes in the [core](../core).
 - In the Rosetta Studio 2.0.0 desktop app on Linux, against a real DataHub 1.10.0 from its official Docker images: a wrong token is refused, then with an access token the list of tools, finding a dataset, Deny (nothing was made) and Allow (it made a tag, also checked in DataHub itself). Screenshots in [`evidence/`](evidence).
 - **Not yet tested**: the browser sign-in, which only DataHub Cloud has.
+
+## Logo
+
+`assets/logo.svg` is the DataHub logo from [DataHub's own repository](https://github.com/datahub-project/datahub) (Apache-2.0). It is DataHub's trademark and is used only to name the connector.

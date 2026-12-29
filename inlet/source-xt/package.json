@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-xt",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: XT.com",
+  "description": "An XT.com source for Rosetta Inlet: reads the exchange's spot symbols, currencies, tickers, recent trades and daily candles.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

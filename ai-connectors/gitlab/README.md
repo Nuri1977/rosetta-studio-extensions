@@ -40,3 +40,7 @@ When there is no answer, or the prompt cannot be shown, nothing is changed. When
 - Unit tests for the definition here, and for the sign-in, the connection, the prompt and refused changes in the [core](../core).
 - In the Rosetta Studio 2.0.0 desktop app on Linux, against a real GitLab 19.7.0 (Community Edition) from its official Docker image: signing in with the browser, the list of tools, finding issues of a project, Deny (nothing was made) and Allow (it made an issue, also checked in GitLab itself). Screenshots in [`evidence/`](evidence).
 - Not tested with an account at gitlab.com, only with GitLab's own image.
+
+## Logo
+
+`assets/logo.svg` is the GitLab logo as packaged by [SVG Logos](https://github.com/gilbarbara/logos) (CC0). It is GitLab's trademark and is used only to name the connector.

@@ -1,0 +1,333 @@
+{
+  "inlet": 1,
+  "type": "source-xt",
+  "displayName": "XT.com",
+  "description": "Reads XT.com's spot symbols, currencies and 24 hour tickers, and the recent trades and daily candles of chosen symbols, from its public API v4.",
+  "icon": {
+    "badge": "XT",
+    "color": "#0E6BFF"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-xt",
+  "spec": {
+    "type": "object",
+    "title": "XT.com",
+    "required": [],
+    "properties": {
+      "symbols": {
+        "type": "string",
+        "title": "Symbols",
+        "default": "btc_usdt,eth_usdt",
+        "description": "Spot symbols, separated by commas, such as btc_usdt, to read trades and candles of. Empty leaves those streams out.",
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "The first day of daily candles to read. Empty starts 30 days ago.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "symbols": "{{ (config.symbols or '') | replace(' ', '') | lower | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.symbols | join(',') | matches('[^a-z0-9_,]') }}",
+      "message": "Symbols are names such as btc_usdt, separated by commas."
+    }
+  ],
+  "requester": {
+    "base": "https://sapi.xt.com",
+    "error": [
+      "{{ if(response.rc != 0, coalesce(response.mc, 'XT.com refused the request')) }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/v4/public/symbol"
+    },
+    "success": "Connected to XT.com ({{ response.result.symbols | length }} symbols)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "records": "result"
+  },
+  "streams": [
+    {
+      "name": "symbols",
+      "primaryKey": "symbol",
+      "request": {
+        "path": "/v4/public/symbol"
+      },
+      "records": "result.symbols",
+      "columns": {
+        "id": "integer",
+        "symbol": "string",
+        "state": "string",
+        "trading_enabled": {
+          "type": "boolean",
+          "from": "tradingEnabled"
+        },
+        "openapi_enabled": {
+          "type": "boolean",
+          "from": "openapiEnabled"
+        },
+        "base_currency": {
+          "type": "string",
+          "from": "baseCurrency"
+        },
+        "base_currency_precision": {
+          "type": "integer",
+          "from": "baseCurrencyPrecision"
+        },
+        "quote_currency": {
+          "type": "string",
+          "from": "quoteCurrency"
+        },
+        "quote_currency_precision": {
+          "type": "integer",
+          "from": "quoteCurrencyPrecision"
+        },
+        "price_precision": {
+          "type": "integer",
+          "from": "pricePrecision"
+        },
+        "quantity_precision": {
+          "type": "integer",
+          "from": "quantityPrecision"
+        },
+        "display_level": {
+          "type": "string",
+          "from": "displayLevel"
+        },
+        "order_types": {
+          "type": "json",
+          "from": "orderTypes"
+        },
+        "filters": "json"
+      }
+    },
+    {
+      "name": "currencies",
+      "primaryKey": "currency",
+      "request": {
+        "path": "/v4/public/currencies"
+      },
+      "columns": {
+        "id": "integer",
+        "currency": "string",
+        "full_name": {
+          "type": "string",
+          "from": "fullName"
+        },
+        "weight": "integer",
+        "max_precision": {
+          "type": "integer",
+          "from": "maxPrecision"
+        },
+        "deposit_status": {
+          "type": "integer",
+          "from": "depositStatus"
+        },
+        "withdraw_status": {
+          "type": "integer",
+          "from": "withdrawStatus"
+        },
+        "convert_enabled": {
+          "type": "integer",
+          "from": "convertEnabled"
+        },
+        "transfer_enabled": {
+          "type": "integer",
+          "from": "transferEnabled"
+        },
+        "cmc_link": {
+          "type": "string",
+          "from": "cmcLink"
+        }
+      }
+    },
+    {
+      "name": "tickers",
+      "primaryKey": [
+        "symbol",
+        "time"
+      ],
+      "request": {
+        "path": "/v4/public/ticker/24h"
+      },
+      "columns": {
+        "symbol": {
+          "type": "string",
+          "from": "s"
+        },
+        "time": {
+          "type": "timestamp",
+          "from": "t",
+          "description": "When the ticker was made"
+        },
+        "change": {
+          "type": "number",
+          "from": "cv",
+          "description": "The price change over 24 hours"
+        },
+        "change_rate": {
+          "type": "number",
+          "from": "cr",
+          "description": "The change as a fraction"
+        },
+        "open": {
+          "type": "number",
+          "from": "o"
+        },
+        "low": {
+          "type": "number",
+          "from": "l"
+        },
+        "high": {
+          "type": "number",
+          "from": "h"
+        },
+        "close": {
+          "type": "number",
+          "from": "c",
+          "description": "The last price"
+        },
+        "quantity": {
+          "type": "number",
+          "from": "q",
+          "description": "Volume in the base currency"
+        },
+        "value": {
+          "type": "number",
+          "from": "v",
+          "description": "Volume in the quote currency"
+        }
+      }
+    },
+    {
+      "name": "trades",
+      "primaryKey": [
+        "symbol",
+        "id"
+      ],
+      "enabled": "{{ vars.symbols | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.symbols }}"
+      },
+      "request": {
+        "path": "/v4/public/trade/recent",
+        "query": {
+          "symbol": "{{ slice.value }}",
+          "limit": 1000
+        }
+      },
+      "incremental": {
+        "cursor": "time",
+        "start": "{{ null }}",
+        "filter": true
+      },
+      "columns": {
+        "symbol": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "id": {
+          "type": "integer",
+          "from": "i",
+          "description": "The trade id"
+        },
+        "time": {
+          "type": "timestamp",
+          "from": "t"
+        },
+        "price": {
+          "type": "number",
+          "from": "p"
+        },
+        "quantity": {
+          "type": "number",
+          "from": "q"
+        },
+        "value": {
+          "type": "number",
+          "from": "v",
+          "description": "Price times quantity"
+        },
+        "buyer_maker": {
+          "type": "boolean",
+          "from": "b",
+          "description": "true when the buyer was the maker"
+        }
+      }
+    },
+    {
+      "name": "candles",
+      "primaryKey": [
+        "symbol",
+        "time"
+      ],
+      "enabled": "{{ vars.symbols | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.symbols }}"
+      },
+      "request": {
+        "path": "/v4/public/kline",
+        "query": {
+          "symbol": "{{ slice.value }}",
+          "interval": "1d",
+          "startTime": "{{ start | unix_ms }}",
+          "limit": 1000
+        }
+      },
+      "incremental": {
+        "cursor": "time",
+        "start": "{{ config.start_date or (now | minus('30d') | date) }}",
+        "filter": true
+      },
+      "columns": {
+        "symbol": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "time": {
+          "type": "timestamp",
+          "from": "t",
+          "description": "The start of the day"
+        },
+        "open": {
+          "type": "number",
+          "from": "o"
+        },
+        "close": {
+          "type": "number",
+          "from": "c"
+        },
+        "high": {
+          "type": "number",
+          "from": "h"
+        },
+        "low": {
+          "type": "number",
+          "from": "l"
+        },
+        "quantity": {
+          "type": "number",
+          "from": "q",
+          "description": "Volume in the base currency"
+        },
+        "value": {
+          "type": "number",
+          "from": "v",
+          "description": "Volume in the quote currency"
+        }
+      }
+    }
+  ]
+}
