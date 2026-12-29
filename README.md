@@ -1286,9 +1286,11 @@ Each one adds an MCP server to **Settings → AI → MCP Servers** while it is s
 | [Firecrawl](ai-connectors/firecrawl) | `rosetta-studio.firecrawl` | official | Search the web and turn pages and documents into clean text with Firecrawl (Firecrawl's official MCP server); asks before changes except in Autopilot, no account needed |
 | [GitHub](ai-connectors/github) | `rosetta-studio.github` | official | Read and change repositories, files, issues and pull requests (GitHub's official MCP server); asks before changes except in Autopilot, needs a GitHub token or a browser sign-in |
 | [GitLab](ai-connectors/gitlab) | `rosetta-studio.gitlab` | official | Read and work on GitLab projects, issues, merge requests and pipelines (GitLab's official MCP server); asks before changes except in Autopilot, signs in with the browser |
+| [Grafana](ai-connectors/grafana) | `rosetta-studio.grafana` | official | Look into dashboards, metrics, logs and alerts in Grafana, and create or change them (Grafana's official MCP server); asks before changes except in Autopilot, signs in with the browser |
 | [Hugging Face](ai-connectors/hugging-face) | `rosetta-studio.hugging-face` | official | Find and look into models, datasets, Spaces and papers on Hugging Face, and use the tools you choose there (Hugging Face's official MCP server); asks before changes except in Autopilot, works without an account, or signs in with the browser |
 | [Metabase](ai-connectors/metabase) | `rosetta-studio.metabase` | official | Ask questions about your data in Metabase, and find or make questions and dashboards (Metabase's official MCP server); asks before changes except in Autopilot, signs in with the browser |
 | [Slack](ai-connectors/slack) | `rosetta-studio.slack` | official | Search and read messages, files, canvases and people in Slack, send messages and make other changes (Slack's official MCP server); asks before changes except in Autopilot, needs a Slack User OAuth Token (xoxp) |
+| [Supabase](ai-connectors/supabase) | `rosetta-studio.supabase-assistant` | official | Manage Supabase projects, look at databases and run SQL (Supabase's official MCP server); asks before changes except in Autopilot, signs in with the browser |
 <!-- ai-connector-list end -->
 
 ### Test evidence

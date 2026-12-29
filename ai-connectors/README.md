@@ -11,9 +11,11 @@ Connectors for Studio's built-in AI assistant. Each one is an extension that add
 | [Firecrawl](firecrawl) | `ai-connectors/firecrawl` | no (a key is optional) |
 | [GitHub](github) | `ai-connectors/github` | GitHub token, or a browser sign-in |
 | [GitLab](gitlab) | `ai-connectors/gitlab` | no (browser sign-in) |
+| [Grafana](grafana) | `ai-connectors/grafana` | no (browser sign-in, or none for a Grafana on your computer) |
 | [Hugging Face](hugging-face) | `ai-connectors/hugging-face` | no (browser sign-in optional), or a Hugging Face token |
 | [Metabase](metabase) | `ai-connectors/metabase` | no (browser sign-in) |
 | [Slack](slack) | `ai-connectors/slack` | Slack User OAuth Token (xoxp) |
+| [Supabase](supabase) | `ai-connectors/supabase` | no (browser sign-in, or none for a Supabase on your computer) |
 <!-- ai-connector-list end -->
 
 ## Adding a connector
