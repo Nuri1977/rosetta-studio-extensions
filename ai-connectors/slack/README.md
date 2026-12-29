@@ -63,3 +63,7 @@ In the Rosetta Studio 2.0.0 desktop app on Linux; screenshots in [`evidence/`](e
 - With Slack's own server and a real user token: connecting (36 tools), reading a channel without a prompt, and sending a message with Deny (nothing sent), Allow and Autopilot (sent, checked in Slack). A wrong token is refused, with the reason on the settings page.
 - On that machine a proxy put the real token into the requests, so the keystore held a placeholder.
 - Not tested: the other tools that change something, and creating the app from the link.
+
+## Logo
+
+`assets/logo.svg` is the Slack logo as packaged by [SVG Logos](https://github.com/gilbarbara/logos) (CC0). It is Slack's trademark and is used only to name the connector.
