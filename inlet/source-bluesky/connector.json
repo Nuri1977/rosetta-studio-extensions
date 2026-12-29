@@ -1,0 +1,278 @@
+{
+  "inlet": 1,
+  "type": "source-bluesky",
+  "displayName": "Bluesky",
+  "description": "Reads the profiles, posts and followers of chosen Bluesky accounts from the public Bluesky AppView API.",
+  "icon": {
+    "badge": "BS",
+    "color": "#1185FE"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-bluesky",
+  "spec": {
+    "type": "object",
+    "title": "Bluesky",
+    "required": [
+      "actors"
+    ],
+    "properties": {
+      "actors": {
+        "type": "string",
+        "title": "Accounts",
+        "description": "Bluesky handles or DIDs separated by commas, such as bsky.app or did:plc:z72i7hdynmk6r22z27h6tvur (25 at most).",
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "The first day of posts to read. Empty starts 90 days ago.",
+        "order": 1
+      },
+      "followers": {
+        "type": "boolean",
+        "title": "Read followers",
+        "default": true,
+        "description": "Read every follower of each account (100 a call). Off for accounts with many followers.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "actors": "{{ (config.actors ?? '') | replace(' ', '') | replace('@', '') | lower | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.actors | length) }}",
+      "message": "Name at least one Bluesky handle, such as bsky.app."
+    },
+    {
+      "when": "{{ (vars.actors | length) > 25 }}",
+      "message": "Name 25 accounts at most."
+    }
+  ],
+  "requester": {
+    "base": "https://public.api.bsky.app/xrpc",
+    "error": "{{ response.message ?? response.error }}"
+  },
+  "check": {
+    "request": {
+      "path": "/app.bsky.actor.getProfile",
+      "query": {
+        "actor": "{{ vars.actors | first }}"
+      }
+    },
+    "errors": [
+      {
+        "status": 400,
+        "message": "Bluesky does not know {{ vars.actors | first }}: {{ error }}"
+      }
+    ],
+    "success": "Connected to Bluesky ({{ response.handle }} found)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "profiles",
+      "primaryKey": "did",
+      "request": {
+        "path": "/app.bsky.actor.getProfiles",
+        "query": {
+          "actors": "{{ vars.actors }}"
+        }
+      },
+      "records": "profiles",
+      "columns": {
+        "did": "string",
+        "handle": "string",
+        "display_name": {
+          "type": "string",
+          "from": "displayName"
+        },
+        "description": "string",
+        "avatar": "string",
+        "banner": "string",
+        "followers_count": {
+          "type": "integer",
+          "from": "followersCount"
+        },
+        "follows_count": {
+          "type": "integer",
+          "from": "followsCount"
+        },
+        "posts_count": {
+          "type": "integer",
+          "from": "postsCount"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "indexed_at": {
+          "type": "timestamp",
+          "from": "indexedAt"
+        },
+        "labels": {
+          "type": "json",
+          "value": "{{ record.labels | map('val') }}",
+          "description": "Its moderation label values"
+        }
+      }
+    },
+    {
+      "name": "posts",
+      "primaryKey": [
+        "actor",
+        "uri"
+      ],
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.actors }}"
+      },
+      "request": {
+        "path": "/app.bsky.feed.getAuthorFeed",
+        "query": {
+          "actor": "{{ slice.value }}",
+          "limit": 100,
+          "cursor": "{{ page.token }}"
+        }
+      },
+      "records": "feed",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.cursor }}",
+        "stop": "{{ not response.cursor or oldestFeedTime(response.feed) < start }}"
+      },
+      "incremental": {
+        "cursor": "feed_time",
+        "start": "{{ config.start_date or (now | minus('90d') | date) }}",
+        "lookback": "1h",
+        "filter": true
+      },
+      "columns": {
+        "actor": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "uri": {
+          "type": "string",
+          "from": "post.uri"
+        },
+        "cid": {
+          "type": "string",
+          "from": "post.cid"
+        },
+        "feed_time": {
+          "type": "timestamp",
+          "value": "{{ record.reason.indexedAt ?? record.post.indexedAt }}",
+          "description": "When it came into the account's feed: the repost time for a repost, else when the post was indexed"
+        },
+        "is_repost": {
+          "type": "boolean",
+          "value": "{{ record.reason['$type'] == 'app.bsky.feed.defs#reasonRepost' }}"
+        },
+        "author_did": {
+          "type": "string",
+          "from": "post.author.did"
+        },
+        "author_handle": {
+          "type": "string",
+          "from": "post.author.handle"
+        },
+        "text": {
+          "type": "string",
+          "from": "post.record.text"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "post.record.createdAt"
+        },
+        "indexed_at": {
+          "type": "timestamp",
+          "from": "post.indexedAt"
+        },
+        "reply_count": {
+          "type": "integer",
+          "from": "post.replyCount"
+        },
+        "repost_count": {
+          "type": "integer",
+          "from": "post.repostCount"
+        },
+        "like_count": {
+          "type": "integer",
+          "from": "post.likeCount"
+        },
+        "quote_count": {
+          "type": "integer",
+          "from": "post.quoteCount"
+        },
+        "langs": {
+          "type": "json",
+          "from": "post.record.langs"
+        },
+        "reply_parent": {
+          "type": "string",
+          "from": "post.record.reply.parent.uri"
+        },
+        "reply_root": {
+          "type": "string",
+          "from": "post.record.reply.root.uri"
+        },
+        "embed_type": {
+          "type": "string",
+          "value": "{{ record.post.embed['$type'] }}",
+          "description": "The kind of embed (images, link, quote), if any"
+        }
+      }
+    },
+    {
+      "name": "followers",
+      "primaryKey": [
+        "actor",
+        "did"
+      ],
+      "enabled": "{{ config.followers ?? true }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.actors }}"
+      },
+      "request": {
+        "path": "/app.bsky.graph.getFollowers",
+        "query": {
+          "actor": "{{ slice.value }}",
+          "limit": 100,
+          "cursor": "{{ page.token }}"
+        }
+      },
+      "records": "followers",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.cursor }}"
+      },
+      "columns": {
+        "actor": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "did": "string",
+        "handle": "string",
+        "display_name": {
+          "type": "string",
+          "from": "displayName"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "indexed_at": {
+          "type": "timestamp",
+          "from": "indexedAt"
+        }
+      }
+    }
+  ]
+}

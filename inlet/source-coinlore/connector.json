@@ -1,0 +1,189 @@
+{
+  "inlet": 1,
+  "type": "source-coinlore",
+  "displayName": "Coinlore",
+  "description": "Reads Coinlore's coin tickers, global market figures and exchanges, and the markets of chosen coins, from its free public API.",
+  "icon": {
+    "badge": "CL",
+    "color": "#2E7D32"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-coinlore",
+  "spec": {
+    "type": "object",
+    "title": "Coinlore",
+    "required": [],
+    "properties": {
+      "coin_ids": {
+        "type": "string",
+        "title": "Coin ids",
+        "default": "90,80",
+        "description": "Coinlore coin ids, separated by commas (90 is Bitcoin, 80 is Ethereum; the tickers stream lists them), to read the markets of. Empty leaves coin markets out.",
+        "order": 0
+      },
+      "max_coins": {
+        "type": "integer",
+        "title": "Most coins",
+        "default": 500,
+        "minimum": 100,
+        "description": "How many coins, by rank, the tickers stream reads (100 a page).",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "coin_ids": "{{ (config.coin_ids or '') | string | replace(' ', '') | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.coin_ids | join(',') | matches('[^0-9,]') }}",
+      "message": "Coin ids are numbers such as 90, separated by commas."
+    }
+  ],
+  "requester": {
+    "base": "https://api.coinlore.net/api"
+  },
+  "check": {
+    "request": {
+      "path": "/global/"
+    },
+    "success": "Connected to Coinlore ({{ response[0].coins_count }} coins)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "records": ""
+  },
+  "streams": [
+    {
+      "name": "tickers",
+      "primaryKey": [
+        "id",
+        "read_at"
+      ],
+      "request": {
+        "path": "/tickers/",
+        "query": {
+          "start": "{{ page.offset }}",
+          "limit": 100
+        }
+      },
+      "records": "data",
+      "paginate": {
+        "type": "offset",
+        "size": 100,
+        "stop": "{{ (page.offset ?? 0) + 100 >= (config.max_coins ?? 500) }}"
+      },
+      "columns": {
+        "id": "string",
+        "symbol": "string",
+        "name": "string",
+        "nameid": "string",
+        "rank": "integer",
+        "price_usd": "number",
+        "percent_change_1h": "number",
+        "percent_change_24h": "number",
+        "percent_change_7d": "number",
+        "price_btc": "number",
+        "market_cap_usd": "number",
+        "volume24": "number",
+        "volume24a": "number",
+        "csupply": "number",
+        "tsupply": "number",
+        "msupply": "number",
+        "read_at": {
+          "type": "timestamp",
+          "value": "{{ now }}",
+          "description": "When the sync read the ticker"
+        }
+      }
+    },
+    {
+      "name": "global",
+      "primaryKey": "read_at",
+      "request": {
+        "path": "/global/"
+      },
+      "columns": {
+        "coins_count": "integer",
+        "active_markets": "integer",
+        "total_mcap": "number",
+        "total_volume": "number",
+        "btc_d": "number",
+        "eth_d": "number",
+        "mcap_change": "number",
+        "volume_change": "number",
+        "avg_change_percent": "number",
+        "volume_ath": "number",
+        "mcap_ath": "number",
+        "read_at": {
+          "type": "timestamp",
+          "value": "{{ now }}",
+          "description": "When the sync read the figures"
+        }
+      }
+    },
+    {
+      "name": "exchanges",
+      "primaryKey": "id",
+      "request": {
+        "path": "/exchanges/"
+      },
+      "records": {
+        "hook": "exchanges"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "name_id": "string",
+        "volume_usd": "number",
+        "active_pairs": "integer",
+        "url": "string",
+        "country": "string"
+      }
+    },
+    {
+      "name": "coin_markets",
+      "primaryKey": [
+        "coin_id",
+        "name",
+        "base",
+        "quote",
+        "time"
+      ],
+      "enabled": "{{ vars.coin_ids | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.coin_ids }}"
+      },
+      "request": {
+        "path": "/coin/markets/",
+        "query": {
+          "id": "{{ slice.value }}"
+        }
+      },
+      "columns": {
+        "coin_id": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "name": {
+          "type": "string",
+          "from": "name",
+          "description": "The exchange"
+        },
+        "base": "string",
+        "quote": "string",
+        "price": "number",
+        "price_usd": "number",
+        "volume": "number",
+        "volume_usd": "number",
+        "time": {
+          "type": "timestamp",
+          "from": "time",
+          "description": "When the exchange last reported"
+        }
+      }
+    }
+  ]
+}

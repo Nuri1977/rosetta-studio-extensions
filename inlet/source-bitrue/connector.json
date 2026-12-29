@@ -1,0 +1,218 @@
+{
+  "inlet": 1,
+  "type": "source-bitrue",
+  "displayName": "Bitrue",
+  "description": "Reads Bitrue's spot symbols and 24-hour tickers, and the recent trades of chosen symbols, from the public Bitrue spot API.",
+  "icon": {
+    "badge": "BR",
+    "color": "#1A2A44"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-bitrue",
+  "spec": {
+    "type": "object",
+    "title": "Bitrue",
+    "required": [],
+    "properties": {
+      "symbols": {
+        "type": "string",
+        "title": "Symbols",
+        "default": "BTCUSDT,ETHUSDT",
+        "description": "Symbols, separated by commas, such as BTCUSDT, to read recent trades of. Empty leaves that stream out.",
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "symbols": "{{ (config.symbols or '') | replace(' ', '') | upper | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.symbols | join(',') | matches('[^A-Z0-9,]') }}",
+      "message": "Symbols are written like BTCUSDT, separated by commas."
+    }
+  ],
+  "requester": {
+    "base": "https://openapi.bitrue.com/api/v1",
+    "error": [
+      "{{ response.msg }}",
+      "{{ response.code }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/time"
+    },
+    "success": "Connected to Bitrue."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "records": ""
+  },
+  "streams": [
+    {
+      "name": "symbols",
+      "primaryKey": "symbol",
+      "request": {
+        "path": "/exchangeInfo"
+      },
+      "records": "symbols",
+      "columns": {
+        "symbol": "string",
+        "status": "string",
+        "base_asset": {
+          "type": "string",
+          "from": "baseAsset"
+        },
+        "base_asset_precision": {
+          "type": "integer",
+          "from": "baseAssetPrecision"
+        },
+        "quote_asset": {
+          "type": "string",
+          "from": "quoteAsset"
+        },
+        "quote_precision": {
+          "type": "integer",
+          "from": "quotePrecision"
+        },
+        "iceberg_allowed": {
+          "type": "boolean",
+          "from": "icebergAllowed"
+        },
+        "order_types": {
+          "type": "json",
+          "from": "orderTypes"
+        },
+        "filters": "json"
+      }
+    },
+    {
+      "name": "tickers",
+      "primaryKey": "symbol",
+      "request": {
+        "path": "/ticker/24hr"
+      },
+      "columns": {
+        "symbol": "string",
+        "price_change": {
+          "type": "number",
+          "from": "priceChange"
+        },
+        "price_change_percent": {
+          "type": "number",
+          "from": "priceChangePercent"
+        },
+        "weighted_avg_price": {
+          "type": "number",
+          "from": "weightedAvgPrice"
+        },
+        "prev_close_price": {
+          "type": "number",
+          "from": "prevClosePrice"
+        },
+        "last_price": {
+          "type": "number",
+          "from": "lastPrice"
+        },
+        "last_qty": {
+          "type": "number",
+          "from": "lastQty"
+        },
+        "bid_price": {
+          "type": "number",
+          "from": "bidPrice"
+        },
+        "ask_price": {
+          "type": "number",
+          "from": "askPrice"
+        },
+        "open_price": {
+          "type": "number",
+          "from": "openPrice"
+        },
+        "high_price": {
+          "type": "number",
+          "from": "highPrice"
+        },
+        "low_price": {
+          "type": "number",
+          "from": "lowPrice"
+        },
+        "volume": "number",
+        "quote_volume": {
+          "type": "number",
+          "from": "quoteVolume"
+        },
+        "open_time": {
+          "type": "timestamp",
+          "from": "openTime"
+        },
+        "close_time": {
+          "type": "timestamp",
+          "from": "closeTime"
+        },
+        "first_id": {
+          "type": "integer",
+          "from": "firstId"
+        },
+        "last_id": {
+          "type": "integer",
+          "from": "lastId"
+        },
+        "count": "integer"
+      }
+    },
+    {
+      "name": "trades",
+      "primaryKey": [
+        "symbol",
+        "id"
+      ],
+      "enabled": "{{ vars.symbols | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.symbols }}"
+      },
+      "request": {
+        "path": "/trades",
+        "query": {
+          "symbol": "{{ slice.value }}",
+          "limit": 1000
+        }
+      },
+      "incremental": {
+        "cursor": "time",
+        "start": "{{ null }}",
+        "filter": true
+      },
+      "columns": {
+        "symbol": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "id": {
+          "type": "integer",
+          "from": "id",
+          "description": "The trade id"
+        },
+        "price": "number",
+        "qty": "number",
+        "is_buyer_maker": {
+          "type": "boolean",
+          "from": "isBuyerMaker"
+        },
+        "is_best_match": {
+          "type": "boolean",
+          "from": "isBestMatch"
+        },
+        "time": {
+          "type": "timestamp",
+          "from": "time",
+          "description": "Sent as Unix milliseconds"
+        }
+      }
+    }
+  ]
+}
