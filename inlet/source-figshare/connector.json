@@ -1,0 +1,240 @@
+{
+  "inlet": 1,
+  "type": "source-figshare",
+  "displayName": "Figshare",
+  "description": "Reads public research items (datasets, figures, papers, code), collections and projects of an institution or group, with categories and licenses, from the Figshare API.",
+  "icon": {
+    "badge": "fs",
+    "color": "#c74d5a"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-figshare",
+  "spec": {
+    "type": "object",
+    "title": "Figshare",
+    "properties": {
+      "institution_id": {
+        "type": "integer",
+        "title": "Institution ID",
+        "description": "The Figshare institution ID whose public items to read (in the institution's portal search address, institution=).",
+        "order": 0
+      },
+      "group_id": {
+        "type": "integer",
+        "title": "Group ID",
+        "description": "Or a Figshare group ID (a department or lab of an institution).",
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read items published on or after this day (YYYY-MM-DD). Empty reads the last 365 days.",
+        "order": 2
+      },
+      "token": {
+        "type": "string",
+        "title": "Personal token",
+        "secret": true,
+        "description": "Optional Figshare personal token (Applications and tokens) for higher rate limits; it is sent in the Authorization header. Public items need none.",
+        "order": 3
+      }
+    }
+  },
+  "assert": [
+    {
+      "when": "{{ not config.institution_id and not config.group_id }}",
+      "message": "Fill in an institution ID or a group ID, so all of Figshare is not read."
+    }
+  ],
+  "requester": {
+    "base": "https://api.figshare.com/v2",
+    "headers": {
+      "authorization": "{{ if(config.token, concat('token ', config.token), null) }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/articles",
+      "query": {
+        "institution": "{{ config.institution_id or null }}",
+        "group": "{{ config.group_id or null }}",
+        "page": 1,
+        "page_size": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Figshare refused the personal token ({{ error ?? \"unauthorized\" }})."
+      }
+    ],
+    "success": "Connected to Figshare."
+  },
+  "streams": [
+    {
+      "name": "articles",
+      "primaryKey": "id",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "startAt": 1
+      },
+      "records": "",
+      "request": {
+        "path": "/articles",
+        "query": {
+          "institution": "{{ config.institution_id or null }}",
+          "group": "{{ config.group_id or null }}",
+          "published_since": "{{ start | date }}",
+          "order": "published_date",
+          "order_direction": "asc",
+          "page": "{{ page.number }}",
+          "page_size": 100
+        }
+      },
+      "incremental": {
+        "cursor": "published_date",
+        "start": "{{ config.start_date or (now | minus('365d') | date) }}",
+        "filter": true
+      },
+      "columns": {
+        "id": "integer",
+        "title": "string",
+        "doi": "string",
+        "handle": "string",
+        "url_public_html": "string",
+        "url_public_api": "string",
+        "published_date": "timestamp",
+        "defined_type": "integer",
+        "defined_type_name": "string",
+        "group_id": "integer",
+        "resource_doi": "string",
+        "resource_title": "string",
+        "posted": {
+          "type": "timestamp",
+          "from": "timeline.posted"
+        },
+        "first_online": {
+          "type": "timestamp",
+          "from": "timeline.firstOnline"
+        },
+        "revision": {
+          "type": "timestamp",
+          "from": "timeline.revision"
+        },
+        "thumb": "string"
+      }
+    },
+    {
+      "name": "collections",
+      "primaryKey": "id",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "startAt": 1
+      },
+      "records": "",
+      "request": {
+        "path": "/collections",
+        "query": {
+          "institution": "{{ config.institution_id or null }}",
+          "group": "{{ config.group_id or null }}",
+          "published_since": "{{ start | date }}",
+          "order": "published_date",
+          "order_direction": "asc",
+          "page": "{{ page.number }}",
+          "page_size": 100
+        }
+      },
+      "incremental": {
+        "cursor": "published_date",
+        "start": "{{ config.start_date or (now | minus('365d') | date) }}",
+        "filter": true
+      },
+      "columns": {
+        "id": "integer",
+        "title": "string",
+        "doi": "string",
+        "handle": "string",
+        "url": "string",
+        "published_date": "timestamp",
+        "posted": {
+          "type": "timestamp",
+          "from": "timeline.posted"
+        },
+        "revision": {
+          "type": "timestamp",
+          "from": "timeline.revision"
+        }
+      }
+    },
+    {
+      "name": "projects",
+      "primaryKey": "id",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "startAt": 1
+      },
+      "records": "",
+      "request": {
+        "path": "/projects",
+        "query": {
+          "institution": "{{ config.institution_id or null }}",
+          "group": "{{ config.group_id or null }}",
+          "published_since": "{{ start | date }}",
+          "order": "published_date",
+          "order_direction": "asc",
+          "page": "{{ page.number }}",
+          "page_size": 100
+        }
+      },
+      "incremental": {
+        "cursor": "published_date",
+        "start": "{{ config.start_date or (now | minus('365d') | date) }}",
+        "filter": true
+      },
+      "columns": {
+        "id": "integer",
+        "title": "string",
+        "url": "string",
+        "published_date": "timestamp"
+      }
+    },
+    {
+      "name": "categories",
+      "primaryKey": "id",
+      "records": "",
+      "request": {
+        "path": "/categories"
+      },
+      "columns": {
+        "id": "integer",
+        "title": "string",
+        "parent_id": "integer",
+        "path": "string",
+        "source_id": "string",
+        "taxonomy_id": "integer"
+      }
+    },
+    {
+      "name": "licenses",
+      "primaryKey": "value",
+      "records": "",
+      "request": {
+        "path": "/licenses"
+      },
+      "columns": {
+        "value": "integer",
+        "name": "string",
+        "url": "string"
+      }
+    }
+  ]
+}

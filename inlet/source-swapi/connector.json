@@ -1,0 +1,287 @@
+{
+  "inlet": 1,
+  "type": "source-swapi",
+  "displayName": "SWAPI",
+  "description": "Reads the films, people, planets, species, starships and vehicles of SWAPI, the free Star Wars API.",
+  "icon": {
+    "badge": "SW",
+    "color": "#FFE81F"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-swapi",
+  "spec": {
+    "type": "object",
+    "title": "SWAPI",
+    "required": [],
+    "properties": {
+      "base_url": {
+        "type": "string",
+        "title": "API address",
+        "default": "https://swapi.dev/api",
+        "description": "The SWAPI server to read. Mirrors that answer the same way, such as https://swapi.py4e.com/api, work too.",
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "base": "{{ (config.base_url or 'https://swapi.dev/api') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.base | matches('^https://[^/ ]+')) }}",
+      "message": "The API address starts with https://, such as https://swapi.dev/api."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}",
+    "error": [
+      "{{ response.detail }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/films/"
+    },
+    "success": "Connected to SWAPI ({{ response.count }} films)."
+  },
+  "defaults": {
+    "records": "results",
+    "paginate": {
+      "type": "next_url",
+      "url": "{{ response.next }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "films",
+      "primaryKey": "id",
+      "request": {
+        "path": "/films/"
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "value": "{{ record.url | match('/([0-9]+)/?$', 1) | int }}",
+          "description": "The id in the address"
+        },
+        "url": "string",
+        "title": "string",
+        "episode_id": "integer",
+        "opening_crawl": "string",
+        "director": "string",
+        "producer": "string",
+        "release_date": "date",
+        "characters": {
+          "type": "json",
+          "description": "Addresses of the people in it"
+        },
+        "planets": {
+          "type": "json",
+          "description": "Addresses of its planets"
+        },
+        "starships": {
+          "type": "json",
+          "description": "Addresses of its starships"
+        },
+        "vehicles": {
+          "type": "json",
+          "description": "Addresses of its vehicles"
+        },
+        "species": {
+          "type": "json",
+          "description": "Addresses of its species"
+        },
+        "created": "timestamp",
+        "edited": "timestamp"
+      }
+    },
+    {
+      "name": "people",
+      "primaryKey": "id",
+      "request": {
+        "path": "/people/"
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "value": "{{ record.url | match('/([0-9]+)/?$', 1) | int }}",
+          "description": "The id in the address"
+        },
+        "url": "string",
+        "name": "string",
+        "height": "string",
+        "mass": "string",
+        "hair_color": "string",
+        "skin_color": "string",
+        "eye_color": "string",
+        "birth_year": "string",
+        "gender": "string",
+        "homeworld": "string",
+        "films": {
+          "type": "json",
+          "description": "Addresses of their films"
+        },
+        "species": {
+          "type": "json",
+          "description": "Addresses of their species"
+        },
+        "vehicles": {
+          "type": "json",
+          "description": "Addresses of their vehicles"
+        },
+        "starships": {
+          "type": "json",
+          "description": "Addresses of their starships"
+        },
+        "created": "timestamp",
+        "edited": "timestamp"
+      }
+    },
+    {
+      "name": "planets",
+      "primaryKey": "id",
+      "request": {
+        "path": "/planets/"
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "value": "{{ record.url | match('/([0-9]+)/?$', 1) | int }}",
+          "description": "The id in the address"
+        },
+        "url": "string",
+        "name": "string",
+        "rotation_period": "string",
+        "orbital_period": "string",
+        "diameter": "string",
+        "climate": "string",
+        "gravity": "string",
+        "terrain": "string",
+        "surface_water": "string",
+        "population": "string",
+        "residents": {
+          "type": "json",
+          "description": "Addresses of its residents"
+        },
+        "films": {
+          "type": "json",
+          "description": "Addresses of its films"
+        },
+        "created": "timestamp",
+        "edited": "timestamp"
+      }
+    },
+    {
+      "name": "species",
+      "primaryKey": "id",
+      "request": {
+        "path": "/species/"
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "value": "{{ record.url | match('/([0-9]+)/?$', 1) | int }}",
+          "description": "The id in the address"
+        },
+        "url": "string",
+        "name": "string",
+        "classification": "string",
+        "designation": "string",
+        "average_height": "string",
+        "skin_colors": "string",
+        "hair_colors": "string",
+        "eye_colors": "string",
+        "average_lifespan": "string",
+        "homeworld": "string",
+        "language": "string",
+        "people": {
+          "type": "json",
+          "description": "Addresses of its people"
+        },
+        "films": {
+          "type": "json",
+          "description": "Addresses of its films"
+        },
+        "created": "timestamp",
+        "edited": "timestamp"
+      }
+    },
+    {
+      "name": "starships",
+      "primaryKey": "id",
+      "request": {
+        "path": "/starships/"
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "value": "{{ record.url | match('/([0-9]+)/?$', 1) | int }}",
+          "description": "The id in the address"
+        },
+        "url": "string",
+        "name": "string",
+        "model": "string",
+        "manufacturer": "string",
+        "cost_in_credits": "string",
+        "length": "string",
+        "max_atmosphering_speed": "string",
+        "crew": "string",
+        "passengers": "string",
+        "cargo_capacity": "string",
+        "consumables": "string",
+        "hyperdrive_rating": "string",
+        "mglt": {
+          "type": "string",
+          "from": "MGLT",
+          "description": "Megalights per hour"
+        },
+        "starship_class": "string",
+        "pilots": {
+          "type": "json",
+          "description": "Addresses of its pilots"
+        },
+        "films": {
+          "type": "json",
+          "description": "Addresses of its films"
+        },
+        "created": "timestamp",
+        "edited": "timestamp"
+      }
+    },
+    {
+      "name": "vehicles",
+      "primaryKey": "id",
+      "request": {
+        "path": "/vehicles/"
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "value": "{{ record.url | match('/([0-9]+)/?$', 1) | int }}",
+          "description": "The id in the address"
+        },
+        "url": "string",
+        "name": "string",
+        "model": "string",
+        "manufacturer": "string",
+        "cost_in_credits": "string",
+        "length": "string",
+        "max_atmosphering_speed": "string",
+        "crew": "string",
+        "passengers": "string",
+        "cargo_capacity": "string",
+        "consumables": "string",
+        "vehicle_class": "string",
+        "pilots": {
+          "type": "json",
+          "description": "Addresses of its pilots"
+        },
+        "films": {
+          "type": "json",
+          "description": "Addresses of its films"
+        },
+        "created": "timestamp",
+        "edited": "timestamp"
+      }
+    }
+  ]
+}

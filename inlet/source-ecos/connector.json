@@ -1,0 +1,238 @@
+{
+  "inlet": 1,
+  "type": "source-ecos",
+  "displayName": "Bank of Korea (ECOS)",
+  "description": "Reads the statistic tables, the 100 key statistics and the observations of chosen series from the Bank of Korea's ECOS Open API.",
+  "icon": {
+    "badge": "BK",
+    "color": "#0F4C81"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-ecos",
+  "spec": {
+    "type": "object",
+    "title": "Bank of Korea (ECOS)",
+    "required": [
+      "api_key",
+      "series"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "secret": true,
+        "description": "The authentication key from the ECOS Open API service (ask for one for free after signing up there).",
+        "order": 0
+      },
+      "series": {
+        "type": "string",
+        "title": "Series",
+        "default": "722Y001/D/0101000,731Y001/D/0000001",
+        "description": "Series as table code / cycle / item codes, separated by commas, like 722Y001/D/0101000 (base rate, daily) or 731Y001/D/0000001 (won per US dollar). Cycle is D, M, Q, S or A.",
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "The first day of observations to read; monthly, quarterly and yearly series start at its period. Empty starts on Jan 1 2020.",
+        "order": 2
+      },
+      "language": {
+        "type": "string",
+        "title": "Language",
+        "default": "en",
+        "enum": [
+          "en",
+          "kr"
+        ],
+        "description": "The language of names in the answers.",
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "series": "{{ (config.series ?? '') | replace(' ', '') | upper | split(',') | compact }}",
+    "lang": "{{ config.language or 'en' }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.series | length) }}",
+      "message": "Name at least one series, like 722Y001/D/0101000."
+    },
+    {
+      "when": "{{ not (vars.series | join(',') | matches('^[A-Z0-9]+/[DMQSA]/[^,]+(,[A-Z0-9]+/[DMQSA]/[^,]+)*$')) }}",
+      "message": "Write each series as table code / cycle / item codes, like 722Y001/D/0101000."
+    }
+  ],
+  "requester": {
+    "base": "https://ecos.bok.or.kr/api",
+    "error": [
+      "{{ response.RESULT.MESSAGE }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/StatisticTableList/{{ config.api_key }}/json/{{ vars.lang }}/1/1"
+    },
+    "fail": [
+      {
+        "when": "{{ response.RESULT }}",
+        "message": "ECOS refused the request: {{ response.RESULT.MESSAGE }} ({{ response.RESULT.CODE }})"
+      }
+    ],
+    "success": "Connected to the ECOS Open API ({{ response.StatisticTableList.list_total_count }} statistic tables)."
+  },
+  "defaults": {
+    "records": {
+      "hook": "rows"
+    }
+  },
+  "streams": [
+    {
+      "name": "statistic_tables",
+      "primaryKey": "stat_code",
+      "paginate": {
+        "type": "offset",
+        "size": 1000
+      },
+      "request": {
+        "path": "/StatisticTableList/{{ config.api_key }}/json/{{ vars.lang }}/{{ page.offset + 1 }}/{{ page.offset + 1000 }}"
+      },
+      "columns": {
+        "parent_stat_code": {
+          "type": "string",
+          "from": "P_STAT_CODE"
+        },
+        "stat_code": {
+          "type": "string",
+          "from": "STAT_CODE"
+        },
+        "stat_name": {
+          "type": "string",
+          "from": "STAT_NAME"
+        },
+        "cycle": {
+          "type": "string",
+          "from": "CYCLE"
+        },
+        "searchable": {
+          "type": "string",
+          "from": "SRCH_YN"
+        },
+        "org_name": {
+          "type": "string",
+          "from": "ORG_NAME"
+        }
+      }
+    },
+    {
+      "name": "key_statistics",
+      "primaryKey": "keystat_name",
+      "paginate": {
+        "type": "none"
+      },
+      "request": {
+        "path": "/KeyStatisticList/{{ config.api_key }}/json/{{ vars.lang }}/1/100"
+      },
+      "columns": {
+        "class_name": {
+          "type": "string",
+          "from": "CLASS_NAME"
+        },
+        "keystat_name": {
+          "type": "string",
+          "from": "KEYSTAT_NAME"
+        },
+        "data_value": {
+          "type": "number",
+          "from": "DATA_VALUE"
+        },
+        "time": {
+          "type": "string",
+          "from": "CYCLE"
+        },
+        "unit_name": {
+          "type": "string",
+          "from": "UNIT_NAME"
+        }
+      }
+    },
+    {
+      "name": "observations",
+      "primaryKey": [
+        "series",
+        "time"
+      ],
+      "paginate": {
+        "type": "offset",
+        "size": 1000
+      },
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.series }}"
+      },
+      "request": {
+        "path": "/StatisticSearch/{{ config.api_key }}/json/{{ vars.lang }}/{{ page.offset + 1 }}/{{ page.offset + 1000 }}/{{ slice.value | match('^([^/]+)/([^/]+)/(.+)$', 1) }}/{{ slice.value | match('^([^/]+)/([^/]+)/(.+)$', 2) }}/{{ ecosTime(start, slice.value | match('^([^/]+)/([^/]+)/(.+)$', 2)) }}/{{ ecosTime(now, slice.value | match('^([^/]+)/([^/]+)/(.+)$', 2)) }}/{{ slice.value | match('^([^/]+)/([^/]+)/(.+)$', 3) }}"
+      },
+      "incremental": {
+        "cursor": "period_start",
+        "start": "{{ config.start_date or '2020-01-01' }}"
+      },
+      "columns": {
+        "series": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "cycle": {
+          "type": "string",
+          "value": "{{ slice.value | match('^([^/]+)/([^/]+)/(.+)$', 2) }}"
+        },
+        "period_start": {
+          "type": "date",
+          "value": "{{ ecosDay(record.TIME) }}",
+          "description": "The first day of the period"
+        },
+        "time": {
+          "type": "string",
+          "from": "TIME"
+        },
+        "stat_code": {
+          "type": "string",
+          "from": "STAT_CODE"
+        },
+        "stat_name": {
+          "type": "string",
+          "from": "STAT_NAME"
+        },
+        "item_code1": {
+          "type": "string",
+          "from": "ITEM_CODE1"
+        },
+        "item_name1": {
+          "type": "string",
+          "from": "ITEM_NAME1"
+        },
+        "item_code2": {
+          "type": "string",
+          "from": "ITEM_CODE2"
+        },
+        "item_name2": {
+          "type": "string",
+          "from": "ITEM_NAME2"
+        },
+        "unit_name": {
+          "type": "string",
+          "from": "UNIT_NAME"
+        },
+        "weight": {
+          "type": "number",
+          "from": "WGT"
+        },
+        "data_value": {
+          "type": "number",
+          "from": "DATA_VALUE"
+        }
+      }
+    }
+  ]
+}
