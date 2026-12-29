@@ -1,0 +1,215 @@
+{
+  "inlet": 1,
+  "type": "source-bigone",
+  "displayName": "BigONE",
+  "description": "Reads BigONE's asset pairs and tickers, and the recent trades and daily candles of chosen pairs, from its public API.",
+  "icon": {
+    "badge": "B1",
+    "color": "#00A8E8"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-bigone",
+  "spec": {
+    "type": "object",
+    "title": "BigONE",
+    "required": [],
+    "properties": {
+      "pairs": {
+        "type": "string",
+        "title": "Asset pairs",
+        "default": "BTC-USDT,ETH-USDT",
+        "description": "Pairs, separated by commas, such as BTC-USDT, to read the trades and candles of. Empty leaves those out.",
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "The first day of candles to keep on later syncs. The first sync reads up to the latest 500 days. Empty starts 30 days ago.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "pairs": "{{ (config.pairs or '') | replace(' ', '') | upper | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.pairs | join(',') | matches('[^A-Z0-9,-]') }}",
+      "message": "Asset pairs are names such as BTC-USDT, separated by commas."
+    }
+  ],
+  "requester": {
+    "base": "https://big.one/api/v3",
+    "error": [
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/asset_pairs"
+    },
+    "success": "Connected to BigONE ({{ response.data | length }} asset pairs)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "records": "data"
+  },
+  "streams": [
+    {
+      "name": "asset_pairs",
+      "primaryKey": "id",
+      "request": {
+        "path": "/asset_pairs"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "base_asset": {
+          "type": "string",
+          "from": "base_asset.symbol"
+        },
+        "quote_asset": {
+          "type": "string",
+          "from": "quote_asset.symbol"
+        },
+        "base_scale": {
+          "type": "integer",
+          "from": "base_scale"
+        },
+        "quote_scale": {
+          "type": "integer",
+          "from": "quote_scale"
+        },
+        "min_quote_value": {
+          "type": "number",
+          "from": "min_quote_value"
+        },
+        "max_quote_value": {
+          "type": "number",
+          "from": "max_quote_value"
+        }
+      }
+    },
+    {
+      "name": "tickers",
+      "primaryKey": [
+        "asset_pair_name",
+        "read_at"
+      ],
+      "request": {
+        "path": "/asset_pairs/tickers"
+      },
+      "columns": {
+        "asset_pair_name": "string",
+        "open": "number",
+        "high": "number",
+        "low": "number",
+        "close": "number",
+        "volume": "number",
+        "daily_change": "number",
+        "bid_price": {
+          "type": "number",
+          "from": "bid.price"
+        },
+        "bid_quantity": {
+          "type": "number",
+          "from": "bid.quantity"
+        },
+        "ask_price": {
+          "type": "number",
+          "from": "ask.price"
+        },
+        "ask_quantity": {
+          "type": "number",
+          "from": "ask.quantity"
+        },
+        "read_at": {
+          "type": "timestamp",
+          "value": "{{ now }}",
+          "description": "When the sync read the ticker"
+        }
+      }
+    },
+    {
+      "name": "trades",
+      "primaryKey": [
+        "asset_pair_name",
+        "id"
+      ],
+      "enabled": "{{ vars.pairs | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.pairs }}"
+      },
+      "request": {
+        "path": "/asset_pairs/{{ slice.value }}/trades"
+      },
+      "incremental": {
+        "cursor": "created_at",
+        "start": "{{ null }}",
+        "filter": true
+      },
+      "columns": {
+        "asset_pair_name": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "id": {
+          "type": "string",
+          "from": "id",
+          "description": "The trade id"
+        },
+        "price": "number",
+        "amount": "number",
+        "taker_side": {
+          "type": "string",
+          "from": "taker_side",
+          "description": "BID or ASK"
+        },
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "name": "candles",
+      "primaryKey": [
+        "asset_pair_name",
+        "time"
+      ],
+      "enabled": "{{ vars.pairs | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.pairs }}"
+      },
+      "request": {
+        "path": "/asset_pairs/{{ slice.value }}/candles",
+        "query": {
+          "period": "day1",
+          "limit": 500
+        }
+      },
+      "incremental": {
+        "cursor": "time",
+        "start": "{{ config.start_date or (now | minus('30d') | date) }}",
+        "filter": true
+      },
+      "columns": {
+        "asset_pair_name": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "time": {
+          "type": "timestamp",
+          "from": "time",
+          "description": "The start of the day"
+        },
+        "open": "number",
+        "high": "number",
+        "low": "number",
+        "close": "number",
+        "volume": "number"
+      }
+    }
+  ]
+}

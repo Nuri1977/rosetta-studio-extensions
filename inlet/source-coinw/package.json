@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-coinw",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: CoinW",
+  "description": "A CoinW source for Rosetta Inlet: reads the exchange's spot symbols, currencies, tickers and recent public trades.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
