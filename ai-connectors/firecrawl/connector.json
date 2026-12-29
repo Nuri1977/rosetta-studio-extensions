@@ -1,0 +1,27 @@
+{
+  "id": "firecrawl",
+  "name": "Firecrawl",
+  "description": "Search the web and turn pages and documents into clean text with Firecrawl. Before a change it asks you in the chat, unless the chat is on Autopilot.",
+  "upstream": {
+    "name": "Firecrawl's official MCP server, hosted by Firecrawl",
+    "repository": "https://docs.firecrawl.dev/mcp-server/connect",
+    "license": "Firecrawl's terms"
+  },
+  "server": {
+    "url": "https://mcp.firecrawl.dev/v2/mcp",
+    "headers": {
+      "Authorization": "Bearer {token}"
+    }
+  },
+  "target": "{single_call}",
+  "settings": [
+    {
+      "key": "token",
+      "label": "Firecrawl API key (optional)",
+      "type": "secret",
+      "required": false,
+      "help": "Not needed to start: without a key the free use is limited. A wrong key shows only when a tool is used.",
+      "link": "https://www.firecrawl.dev/app/api-keys"
+    }
+  ]
+}
