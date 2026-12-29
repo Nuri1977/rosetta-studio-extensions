@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-irail",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: iRail",
+  "description": "An iRail source for Rosetta Inlet: reads Belgian railway stations, disturbances and departure boards.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

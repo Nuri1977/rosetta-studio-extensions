@@ -1,0 +1,297 @@
+{
+  "inlet": 1,
+  "type": "source-independent-reserve",
+  "displayName": "Independent Reserve",
+  "description": "Reads Independent Reserve's currency codes and FX rates, and the market summaries, recent trades and hourly trade history of chosen markets, from its public API.",
+  "icon": {
+    "badge": "IR",
+    "color": "#0B2545"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-independent-reserve",
+  "spec": {
+    "type": "object",
+    "title": "Independent Reserve",
+    "required": [],
+    "properties": {
+      "markets": {
+        "type": "string",
+        "title": "Markets",
+        "default": "xbt/aud,eth/aud",
+        "description": "Markets as primary/secondary currency codes, separated by commas, such as xbt/aud or eth/nzd. Empty leaves the market streams out.",
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "markets": "{{ (config.markets or '') | replace(' ', '') | lower | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.markets | length > 0 and not (vars.markets | join(',') | matches('^[a-z0-9]+/[a-z0-9]+(,[a-z0-9]+/[a-z0-9]+)*$')) }}",
+      "message": "Markets are written like xbt/aud, separated by commas."
+    }
+  ],
+  "requester": {
+    "base": "https://api.independentreserve.com/Public",
+    "error": [
+      "{{ response.Message }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/GetValidPrimaryCurrencyCodes"
+    },
+    "success": "Connected to Independent Reserve ({{ response | length }} currencies to trade)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "records": ""
+  },
+  "streams": [
+    {
+      "name": "currencies",
+      "primaryKey": [
+        "kind",
+        "code"
+      ],
+      "slices": {
+        "type": "list",
+        "values": [
+          "primary",
+          "secondary"
+        ]
+      },
+      "request": {
+        "path": "/GetValid{{ if(slice.value == 'primary', 'Primary', 'Secondary') }}CurrencyCodes"
+      },
+      "columns": {
+        "kind": {
+          "type": "string",
+          "value": "{{ slice.value }}",
+          "description": "primary (can be bought and sold, such as Xbt) or secondary (prices are given in it, such as Aud)"
+        },
+        "code": {
+          "type": "string",
+          "value": "{{ record }}"
+        }
+      }
+    },
+    {
+      "name": "fx_rates",
+      "primaryKey": [
+        "currency_code_a",
+        "currency_code_b"
+      ],
+      "request": {
+        "path": "/GetFxRates"
+      },
+      "columns": {
+        "currency_code_a": {
+          "type": "string",
+          "from": "CurrencyCodeA"
+        },
+        "currency_code_b": {
+          "type": "string",
+          "from": "CurrencyCodeB"
+        },
+        "rate": {
+          "type": "number",
+          "from": "Rate"
+        }
+      }
+    },
+    {
+      "name": "market_summaries",
+      "primaryKey": [
+        "market",
+        "created_timestamp_utc"
+      ],
+      "enabled": "{{ vars.markets | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.markets }}"
+      },
+      "request": {
+        "path": "/GetMarketSummary",
+        "query": {
+          "primaryCurrencyCode": "{{ slice.value | before('/') }}",
+          "secondaryCurrencyCode": "{{ slice.value | after('/') }}"
+        }
+      },
+      "columns": {
+        "market": {
+          "type": "string",
+          "value": "{{ slice.value }}",
+          "description": "The market as primary/secondary, such as xbt/aud"
+        },
+        "created_timestamp_utc": {
+          "type": "timestamp",
+          "from": "CreatedTimestampUtc"
+        },
+        "primary_currency_code": {
+          "type": "string",
+          "from": "PrimaryCurrencyCode"
+        },
+        "secondary_currency_code": {
+          "type": "string",
+          "from": "SecondaryCurrencyCode"
+        },
+        "last_price": {
+          "type": "number",
+          "from": "LastPrice"
+        },
+        "current_highest_bid_price": {
+          "type": "number",
+          "from": "CurrentHighestBidPrice"
+        },
+        "current_lowest_offer_price": {
+          "type": "number",
+          "from": "CurrentLowestOfferPrice"
+        },
+        "day_highest_price": {
+          "type": "number",
+          "from": "DayHighestPrice"
+        },
+        "day_lowest_price": {
+          "type": "number",
+          "from": "DayLowestPrice"
+        },
+        "day_avg_price": {
+          "type": "number",
+          "from": "DayAvgPrice"
+        },
+        "day_volume_xbt": {
+          "type": "number",
+          "from": "DayVolumeXbt"
+        },
+        "day_volume_in_secondary_currency": {
+          "type": "number",
+          "from": "DayVolumeXbtInSecondaryCurrrency"
+        }
+      }
+    },
+    {
+      "name": "recent_trades",
+      "primaryKey": [
+        "market",
+        "trade_timestamp_utc",
+        "secondary_currency_trade_price",
+        "primary_currency_amount"
+      ],
+      "enabled": "{{ vars.markets | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.markets }}"
+      },
+      "request": {
+        "path": "/GetRecentTrades",
+        "query": {
+          "primaryCurrencyCode": "{{ slice.value | before('/') }}",
+          "secondaryCurrencyCode": "{{ slice.value | after('/') }}",
+          "numberOfRecentTradesToRetrieve": 50
+        }
+      },
+      "records": "Trades",
+      "incremental": {
+        "cursor": "trade_timestamp_utc",
+        "start": "{{ null }}",
+        "filter": true
+      },
+      "columns": {
+        "market": {
+          "type": "string",
+          "value": "{{ slice.value }}",
+          "description": "The market as primary/secondary, such as xbt/aud"
+        },
+        "trade_timestamp_utc": {
+          "type": "timestamp",
+          "from": "TradeTimestampUtc"
+        },
+        "primary_currency_amount": {
+          "type": "number",
+          "from": "PrimaryCurrencyAmount"
+        },
+        "secondary_currency_trade_price": {
+          "type": "number",
+          "from": "SecondaryCurrencyTradePrice"
+        }
+      }
+    },
+    {
+      "name": "trade_history_hourly",
+      "primaryKey": [
+        "market",
+        "start_timestamp_utc"
+      ],
+      "enabled": "{{ vars.markets | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.markets }}"
+      },
+      "request": {
+        "path": "/GetTradeHistorySummary",
+        "query": {
+          "primaryCurrencyCode": "{{ slice.value | before('/') }}",
+          "secondaryCurrencyCode": "{{ slice.value | after('/') }}",
+          "numberOfHoursInThePastToRetrieve": 240
+        }
+      },
+      "records": "HistorySummaryItems",
+      "incremental": {
+        "cursor": "start_timestamp_utc",
+        "start": "{{ null }}",
+        "filter": true
+      },
+      "columns": {
+        "market": {
+          "type": "string",
+          "value": "{{ slice.value }}",
+          "description": "The market as primary/secondary, such as xbt/aud"
+        },
+        "start_timestamp_utc": {
+          "type": "timestamp",
+          "from": "StartTimestampUtc"
+        },
+        "end_timestamp_utc": {
+          "type": "timestamp",
+          "from": "EndTimestampUtc"
+        },
+        "number_of_trades": {
+          "type": "integer",
+          "from": "NumberOfTrades"
+        },
+        "primary_currency_volume": {
+          "type": "number",
+          "from": "PrimaryCurrencyVolume"
+        },
+        "secondary_currency_volume": {
+          "type": "number",
+          "from": "SecondaryCurrencyVolume"
+        },
+        "opening_secondary_currency_price": {
+          "type": "number",
+          "from": "OpeningSecondaryCurrencyPrice"
+        },
+        "closing_secondary_currency_price": {
+          "type": "number",
+          "from": "ClosingSecondaryCurrencyPrice"
+        },
+        "highest_secondary_currency_price": {
+          "type": "number",
+          "from": "HighestSecondaryCurrencyPrice"
+        },
+        "lowest_secondary_currency_price": {
+          "type": "number",
+          "from": "LowestSecondaryCurrencyPrice"
+        },
+        "average_secondary_currency_price": {
+          "type": "number",
+          "from": "AverageSecondaryCurrencyPrice"
+        }
+      }
+    }
+  ]
+}
