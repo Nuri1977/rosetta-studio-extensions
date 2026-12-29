@@ -1,0 +1,274 @@
+{
+  "inlet": 1,
+  "type": "source-nrel",
+  "displayName": "NREL Developer Network",
+  "description": "Reads alternative fuel stations, utility electricity rates and solar resource averages from the NREL Developer Network APIs.",
+  "icon": {
+    "badge": "NR",
+    "color": "#0079C1"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-nrel",
+  "spec": {
+    "type": "object",
+    "title": "NREL Developer Network",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "secret": true,
+        "description": "Your key from developer.nrel.gov/signup (free).",
+        "order": 0
+      },
+      "state": {
+        "type": "string",
+        "title": "State",
+        "description": "Two-letter US state codes, separated by commas, such as CO,CA, to read the fuel stations of. Empty reads every state.",
+        "order": 1
+      },
+      "fuel_type": {
+        "type": "string",
+        "title": "Fuel types",
+        "default": "ELEC",
+        "description": "Fuel type codes, separated by commas: ELEC, E85, LPG, CNG, LNG, BD, HY, RD. all reads every type.",
+        "order": 2
+      },
+      "locations": {
+        "type": "string",
+        "title": "Places",
+        "description": "Places to read utility rates and solar resource for, as latitude,longitude, separated by semicolons, such as 39.74,-105.17; 40.01,-105.27. Empty leaves those streams out.",
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "locations": "{{ (config.locations or '') | replace(' ', '') | split(';') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.locations | join(';') | matches('[^0-9.,;-]') }}",
+      "message": "Places are latitude,longitude pairs such as 39.74,-105.17, separated by semicolons."
+    }
+  ],
+  "requester": {
+    "base": "https://developer.nrel.gov",
+    "auth": {
+      "type": "query",
+      "name": "api_key",
+      "value": "{{ config.api_key }}"
+    },
+    "error": [
+      "{{ response.error.message }}",
+      "{{ response.errors[0] }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/api/alt-fuel-stations/v1/last-updated.json"
+    },
+    "errors": [
+      {
+        "status": 403,
+        "message": "The API key was refused ({{ error ?? \"check it\" }})"
+      }
+    ],
+    "success": "Connected to NREL (fuel stations last updated {{ response.last_updated }})."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "fuel_stations",
+      "primaryKey": "id",
+      "request": {
+        "path": "/api/alt-fuel-stations/v1.json",
+        "query": {
+          "fuel_type": "{{ config.fuel_type or 'ELEC' }}",
+          "state": "{{ (config.state or '') | replace(' ', '') | upper or null }}",
+          "limit": 200,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "records": "fuel_stations",
+      "paginate": {
+        "type": "offset",
+        "size": 200
+      },
+      "columns": {
+        "id": "integer",
+        "city": "string",
+        "state": "string",
+        "zip": "string",
+        "country": "string",
+        "latitude": "number",
+        "longitude": "number",
+        "station_name": {
+          "type": "string",
+          "from": "station_name"
+        },
+        "fuel_type_code": {
+          "type": "string",
+          "from": "fuel_type_code"
+        },
+        "status_code": {
+          "type": "string",
+          "from": "status_code",
+          "description": "E available, P planned, T temporarily unavailable"
+        },
+        "access_code": {
+          "type": "string",
+          "from": "access_code"
+        },
+        "owner_type_code": {
+          "type": "string",
+          "from": "owner_type_code"
+        },
+        "facility_type": {
+          "type": "string",
+          "from": "facility_type"
+        },
+        "street_address": {
+          "type": "string",
+          "from": "street_address"
+        },
+        "station_phone": {
+          "type": "string",
+          "from": "station_phone"
+        },
+        "ev_level1_evse_num": {
+          "type": "integer",
+          "from": "ev_level1_evse_num"
+        },
+        "ev_level2_evse_num": {
+          "type": "integer",
+          "from": "ev_level2_evse_num"
+        },
+        "ev_dc_fast_num": {
+          "type": "integer",
+          "from": "ev_dc_fast_num"
+        },
+        "ev_network": {
+          "type": "string",
+          "from": "ev_network"
+        },
+        "ev_connector_types": {
+          "type": "json",
+          "from": "ev_connector_types"
+        },
+        "open_date": {
+          "type": "date",
+          "from": "open_date"
+        },
+        "date_last_confirmed": {
+          "type": "date",
+          "from": "date_last_confirmed"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updated_at"
+        }
+      }
+    },
+    {
+      "name": "utility_rates",
+      "primaryKey": "location",
+      "enabled": "{{ vars.locations | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ (config.locations or '') | replace(' ', '') | split(';') | compact }}"
+      },
+      "request": {
+        "path": "/api/utility_rates/v3.json",
+        "query": {
+          "lat": "{{ slice.value | split(',') | first }}",
+          "lon": "{{ slice.value | split(',') | last }}"
+        }
+      },
+      "records": "",
+      "columns": {
+        "location": {
+          "type": "string",
+          "value": "{{ slice.value }}",
+          "description": "The chosen place, as latitude,longitude"
+        },
+        "company_id": {
+          "type": "string",
+          "from": "outputs.company_id"
+        },
+        "utility_name": {
+          "type": "string",
+          "from": "outputs.utility_name"
+        },
+        "residential": {
+          "type": "number",
+          "from": "outputs.residential",
+          "description": "Average residential rate, US dollars per kWh"
+        },
+        "commercial": {
+          "type": "number",
+          "from": "outputs.commercial"
+        },
+        "industrial": {
+          "type": "number",
+          "from": "outputs.industrial"
+        }
+      }
+    },
+    {
+      "name": "solar_resource",
+      "primaryKey": "location",
+      "enabled": "{{ vars.locations | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ (config.locations or '') | replace(' ', '') | split(';') | compact }}"
+      },
+      "request": {
+        "path": "/api/solar/solar_resource/v1.json",
+        "query": {
+          "lat": "{{ slice.value | split(',') | first }}",
+          "lon": "{{ slice.value | split(',') | last }}"
+        }
+      },
+      "records": "",
+      "columns": {
+        "location": {
+          "type": "string",
+          "value": "{{ slice.value }}",
+          "description": "The chosen place, as latitude,longitude"
+        },
+        "avg_dni_annual": {
+          "type": "number",
+          "from": "outputs.avg_dni.annual"
+        },
+        "avg_dni_monthly": {
+          "type": "json",
+          "from": "outputs.avg_dni.monthly",
+          "description": "An average for each month, jan to dec"
+        },
+        "avg_ghi_annual": {
+          "type": "number",
+          "from": "outputs.avg_ghi.annual"
+        },
+        "avg_ghi_monthly": {
+          "type": "json",
+          "from": "outputs.avg_ghi.monthly",
+          "description": "An average for each month, jan to dec"
+        },
+        "avg_lat_tilt_annual": {
+          "type": "number",
+          "from": "outputs.avg_lat_tilt.annual"
+        },
+        "avg_lat_tilt_monthly": {
+          "type": "json",
+          "from": "outputs.avg_lat_tilt.monthly",
+          "description": "An average for each month, jan to dec"
+        }
+      }
+    }
+  ]
+}

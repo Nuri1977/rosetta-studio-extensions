@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-dydx",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: dYdX",
+  "description": "A dYdX source for Rosetta Inlet: reads dYdX Chain's perpetual markets, recent trades, daily candles and funding history from its indexer.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
