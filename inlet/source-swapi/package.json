@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-swapi",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: SWAPI",
+  "description": "A SWAPI source for Rosetta Inlet: reads the films, people, planets, species, starships and vehicles of the free Star Wars API.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

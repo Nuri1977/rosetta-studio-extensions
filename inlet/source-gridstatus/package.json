@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-gridstatus",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Grid Status",
+  "description": "A Grid Status source for Rosetta Inlet: reads the list of power grid datasets and the rows of chosen datasets, such as load, fuel mix and prices of US and Canadian grid operators, from the Grid Status API.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

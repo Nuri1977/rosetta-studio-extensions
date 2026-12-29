@@ -1,0 +1,211 @@
+{
+  "inlet": 1,
+  "type": "source-nager-date",
+  "displayName": "Nager.Date",
+  "description": "Reads public holidays and long weekends of chosen countries and years, with country details, from the Nager.Date API.",
+  "icon": {
+    "badge": "ND",
+    "color": "#c0392b"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-nager-date",
+  "spec": {
+    "type": "object",
+    "title": "Nager.Date",
+    "required": [
+      "countries"
+    ],
+    "properties": {
+      "countries": {
+        "type": "string",
+        "title": "Countries",
+        "description": "Two-letter country codes (ISO 3166-1), separated by commas, like MK,DE,US.",
+        "order": 0
+      },
+      "from_year": {
+        "type": "integer",
+        "title": "First year",
+        "description": "The first year to read. Empty reads from last year.",
+        "order": 1
+      },
+      "years_ahead": {
+        "type": "integer",
+        "title": "Years ahead",
+        "description": "How many years after this one to read too, 0 to 5.",
+        "default": 1,
+        "order": 2
+      },
+      "base_url": {
+        "type": "string",
+        "title": "API address",
+        "description": "For a self-hosted Nager.Date, its address up to /api/v3. Empty uses the public API.",
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "countries": "{{ (config.countries ?? '') | replace(' ', '') | upper | split(',') | compact }}",
+    "first": "{{ config.from_year ?? ((now | date | before('-') | int) - 1) }}",
+    "last": "{{ (now | date | before('-') | int) + (config.years_ahead ?? 1) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not ndCountriesOk(vars.countries) }}",
+      "message": "Write the countries as two-letter codes separated by commas, like MK,DE."
+    },
+    {
+      "when": "{{ (config.years_ahead ?? 1) < 0 or (config.years_ahead ?? 1) > 5 or vars.first > vars.last or vars.first < 1900 }}",
+      "message": "Pick a first year after 1900 and no later than the last year, and 0 to 5 years ahead."
+    }
+  ],
+  "requester": {
+    "base": "{{ config.base_url | default('https://date.nager.at/api/v3') | replace(' ', '') }}",
+    "error": [
+      "{{ response.title }}",
+      "{{ response }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/CountryInfo/{{ vars.countries[0] }}"
+    },
+    "errors": [
+      {
+        "status": [
+          404
+        ],
+        "message": "Nager.Date does not know the country {{ vars.countries[0] }}."
+      }
+    ],
+    "success": "Connected to Nager.Date; {{ response.commonName }} is known."
+  },
+  "streams": [
+    {
+      "name": "public_holidays",
+      "primaryKey": [
+        "country_code",
+        "date",
+        "name"
+      ],
+      "records": "",
+      "slices": {
+        "type": "list",
+        "values": "{{ ndSlices(vars.countries, vars.first, vars.last) }}"
+      },
+      "request": {
+        "path": "/PublicHolidays/{{ slice.value.year }}/{{ slice.value.country }}"
+      },
+      "columns": {
+        "country_code": {
+          "type": "string",
+          "from": "countryCode"
+        },
+        "date": "date",
+        "local_name": {
+          "type": "string",
+          "from": "localName"
+        },
+        "name": "string",
+        "fixed": "boolean",
+        "global": "boolean",
+        "counties": "json",
+        "launch_year": {
+          "type": "integer",
+          "from": "launchYear"
+        },
+        "types": "json",
+        "year": {
+          "type": "integer",
+          "value": "{{ slice.value.year }}"
+        }
+      }
+    },
+    {
+      "name": "long_weekends",
+      "primaryKey": [
+        "country_code",
+        "start_date"
+      ],
+      "records": "",
+      "slices": {
+        "type": "list",
+        "values": "{{ ndSlices(vars.countries, vars.first, vars.last) }}"
+      },
+      "request": {
+        "path": "/LongWeekend/{{ slice.value.year }}/{{ slice.value.country }}"
+      },
+      "columns": {
+        "country_code": {
+          "type": "string",
+          "value": "{{ slice.value.country }}"
+        },
+        "year": {
+          "type": "integer",
+          "value": "{{ slice.value.year }}"
+        },
+        "start_date": {
+          "type": "date",
+          "from": "startDate"
+        },
+        "end_date": {
+          "type": "date",
+          "from": "endDate"
+        },
+        "day_count": {
+          "type": "integer",
+          "from": "dayCount"
+        },
+        "need_bridge_day": {
+          "type": "boolean",
+          "from": "needBridgeDay"
+        },
+        "bridge_days": {
+          "type": "json",
+          "from": "bridgeDays"
+        }
+      }
+    },
+    {
+      "name": "countries",
+      "primaryKey": "country_code",
+      "records": "",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.countries }}"
+      },
+      "request": {
+        "path": "/CountryInfo/{{ slice.value }}"
+      },
+      "columns": {
+        "country_code": {
+          "type": "string",
+          "from": "countryCode"
+        },
+        "common_name": {
+          "type": "string",
+          "from": "commonName"
+        },
+        "official_name": {
+          "type": "string",
+          "from": "officialName"
+        },
+        "region": "string",
+        "borders": "json"
+      }
+    },
+    {
+      "name": "available_countries",
+      "primaryKey": "country_code",
+      "records": "",
+      "request": {
+        "path": "/AvailableCountries"
+      },
+      "columns": {
+        "country_code": {
+          "type": "string",
+          "from": "countryCode"
+        },
+        "name": "string"
+      }
+    }
+  ]
+}

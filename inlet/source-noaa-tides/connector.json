@@ -1,0 +1,287 @@
+{
+  "inlet": 1,
+  "type": "source-noaa-tides",
+  "displayName": "NOAA Tides and Currents",
+  "description": "Reads water level stations, observed water levels, high and low tide predictions and meteorological readings from NOAA CO-OPS Tides and Currents.",
+  "icon": {
+    "badge": "TC",
+    "color": "#0A4595"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-noaa-tides",
+  "spec": {
+    "type": "object",
+    "title": "NOAA Tides and Currents",
+    "required": [
+      "station"
+    ],
+    "properties": {
+      "station": {
+        "type": "string",
+        "title": "Station",
+        "default": "9414290",
+        "description": "The 7-digit station id, such as 9414290 (San Francisco). The stations stream has every id.",
+        "order": 0
+      },
+      "datum": {
+        "type": "string",
+        "title": "Datum",
+        "default": "MLLW",
+        "enum": [
+          "MLLW",
+          "MLW",
+          "MSL",
+          "MTL",
+          "MHW",
+          "MHHW",
+          "NAVD",
+          "STND"
+        ],
+        "description": "The level water heights are given from.",
+        "order": 1
+      },
+      "units": {
+        "type": "string",
+        "title": "Units",
+        "default": "metric",
+        "enum": [
+          "metric",
+          "english"
+        ],
+        "description": "Metres and Celsius, or feet and Fahrenheit.",
+        "order": 2
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "The first day of water levels and air temperatures to read. Empty starts 7 days ago.",
+        "order": 3
+      },
+      "days_ahead": {
+        "type": "integer",
+        "title": "Days of predictions",
+        "default": 7,
+        "minimum": 1,
+        "maximum": 365,
+        "description": "How many days of high and low tide predictions to read, from today.",
+        "order": 4
+      }
+    }
+  },
+  "vars": {
+    "station": "{{ config.station | trim }}",
+    "datum": "{{ config.datum or 'MLLW' }}",
+    "units": "{{ config.units or 'metric' }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.station | matches('^[0-9]{7}$')) }}",
+      "message": "The station is a 7-digit id, such as 9414290."
+    }
+  ],
+  "requester": {
+    "base": "https://api.tidesandcurrents.noaa.gov",
+    "error": "{{ response.error.message }}"
+  },
+  "check": {
+    "request": {
+      "path": "/mdapi/prod/webapi/stations/{{ vars.station }}.json"
+    },
+    "fail": [
+      {
+        "when": "{{ not response.stations }}",
+        "message": "Station {{ vars.station }} was not found."
+      }
+    ],
+    "success": "Connected to NOAA Tides and Currents ({{ response.stations[0].name }}, station {{ vars.station }})."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "stations",
+      "primaryKey": "id",
+      "request": {
+        "path": "/mdapi/prod/webapi/stations.json",
+        "query": {
+          "type": "waterlevels"
+        }
+      },
+      "records": "stations",
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "state": "string",
+        "lat": "number",
+        "lng": "number",
+        "timezone": "string",
+        "timezonecorr": "integer",
+        "tidal": "boolean",
+        "greatlakes": "boolean",
+        "shefcode": "string",
+        "affiliations": "string",
+        "portscode": "string"
+      }
+    },
+    {
+      "name": "water_levels",
+      "primaryKey": [
+        "station",
+        "time"
+      ],
+      "slices": {
+        "type": "time_windows",
+        "step": "30d"
+      },
+      "request": {
+        "path": "/api/prod/datagetter",
+        "query": {
+          "product": "water_level",
+          "station": "{{ vars.station }}",
+          "datum": "{{ vars.datum }}",
+          "units": "{{ vars.units }}",
+          "time_zone": "gmt",
+          "format": "json",
+          "application": "RosettaStudio-Inlet",
+          "begin_date": "{{ slice.start | date | replace('-', '') }}",
+          "end_date": "{{ slice.end | date | replace('-', '') }}"
+        }
+      },
+      "records": "data",
+      "incremental": {
+        "cursor": "time",
+        "start": "{{ config.start_date or (now | minus('7d') | date) }}",
+        "filter": true
+      },
+      "columns": {
+        "station": {
+          "type": "string",
+          "value": "{{ vars.station }}"
+        },
+        "time": {
+          "type": "timestamp",
+          "value": "{{ if(record.t, concat(record.t | replace(' ', 'T'), ':00Z')) }}",
+          "description": "The six-minute reading time, in UTC"
+        },
+        "value": {
+          "type": "number",
+          "value": "{{ if(record.v != '', record.v | number) }}",
+          "description": "The water level from the datum"
+        },
+        "sigma": {
+          "type": "number",
+          "value": "{{ if(record.s != '', record.s | number) }}",
+          "description": "The standard deviation of the 1-second samples"
+        },
+        "flags": {
+          "type": "string",
+          "from": "f",
+          "description": "Data flags, separated by commas"
+        },
+        "quality": {
+          "type": "string",
+          "from": "q",
+          "description": "p for preliminary, v for verified"
+        }
+      }
+    },
+    {
+      "name": "tide_predictions",
+      "primaryKey": [
+        "station",
+        "time"
+      ],
+      "request": {
+        "path": "/api/prod/datagetter",
+        "query": {
+          "product": "predictions",
+          "station": "{{ vars.station }}",
+          "datum": "{{ vars.datum }}",
+          "units": "{{ vars.units }}",
+          "time_zone": "gmt",
+          "format": "json",
+          "application": "RosettaStudio-Inlet",
+          "interval": "hilo",
+          "begin_date": "{{ now | date | replace('-', '') }}",
+          "end_date": "{{ now | plus_days(config.days_ahead ?? 7) | date | replace('-', '') }}"
+        }
+      },
+      "records": "predictions",
+      "columns": {
+        "station": {
+          "type": "string",
+          "value": "{{ vars.station }}"
+        },
+        "time": {
+          "type": "timestamp",
+          "value": "{{ if(record.t, concat(record.t | replace(' ', 'T'), ':00Z')) }}",
+          "description": "The time of the high or low tide, in UTC"
+        },
+        "value": {
+          "type": "number",
+          "value": "{{ if(record.v != '', record.v | number) }}",
+          "description": "The predicted water level from the datum"
+        },
+        "type": {
+          "type": "string",
+          "from": "type",
+          "description": "H for high tide, L for low tide"
+        }
+      }
+    },
+    {
+      "name": "air_temperature",
+      "primaryKey": [
+        "station",
+        "time"
+      ],
+      "slices": {
+        "type": "time_windows",
+        "step": "30d"
+      },
+      "request": {
+        "path": "/api/prod/datagetter",
+        "query": {
+          "product": "air_temperature",
+          "station": "{{ vars.station }}",
+          "datum": "{{ vars.datum }}",
+          "units": "{{ vars.units }}",
+          "time_zone": "gmt",
+          "format": "json",
+          "application": "RosettaStudio-Inlet",
+          "begin_date": "{{ slice.start | date | replace('-', '') }}",
+          "end_date": "{{ slice.end | date | replace('-', '') }}"
+        }
+      },
+      "records": "data",
+      "incremental": {
+        "cursor": "time",
+        "start": "{{ config.start_date or (now | minus('7d') | date) }}",
+        "filter": true
+      },
+      "columns": {
+        "station": {
+          "type": "string",
+          "value": "{{ vars.station }}"
+        },
+        "time": {
+          "type": "timestamp",
+          "value": "{{ if(record.t, concat(record.t | replace(' ', 'T'), ':00Z')) }}",
+          "description": "The reading time, in UTC"
+        },
+        "value": {
+          "type": "number",
+          "value": "{{ if(record.v != '', record.v | number) }}",
+          "description": "The air temperature"
+        },
+        "flags": {
+          "type": "string",
+          "from": "f"
+        }
+      }
+    }
+  ]
+}

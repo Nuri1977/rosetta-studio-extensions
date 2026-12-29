@@ -1,0 +1,216 @@
+{
+  "inlet": 1,
+  "type": "source-ror",
+  "displayName": "ROR",
+  "description": "Reads research organizations (universities, institutes, funders, companies) with their names, places, links, identifiers and relationships, from the Research Organization Registry (ROR) API.",
+  "icon": {
+    "badge": "ROR",
+    "color": "#53baa1"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-ror",
+  "spec": {
+    "type": "object",
+    "title": "ROR",
+    "properties": {
+      "countries": {
+        "type": "string",
+        "title": "Countries",
+        "description": "Two-letter country codes, separated by commas, like MK,AL.",
+        "order": 0
+      },
+      "types": {
+        "type": "string",
+        "title": "Types",
+        "description": "Organization types, separated by commas: education, funder, healthcare, company, archive, nonprofit, government, facility or other. Empty reads all types.",
+        "order": 1
+      },
+      "search": {
+        "type": "string",
+        "title": "Search",
+        "description": "Only organizations whose names match these words.",
+        "order": 2
+      },
+      "include_inactive": {
+        "type": "boolean",
+        "title": "Inactive too",
+        "description": "Also read organizations that are inactive or withdrawn.",
+        "default": false,
+        "order": 3
+      },
+      "client_id": {
+        "type": "string",
+        "title": "Client ID",
+        "secret": true,
+        "description": "Optional ROR client ID (free, from the ROR website) for a higher rate limit; it is sent in the Client-Id header.",
+        "order": 4
+      }
+    }
+  },
+  "assert": [
+    {
+      "when": "{{ not config.countries and not config.search }}",
+      "message": "Fill in countries or a search; ROR answers at most 10,000 organizations a query."
+    },
+    {
+      "when": "{{ config.countries and not (config.countries | replace(' ', '') | matches('^[A-Za-z]{2}(,[A-Za-z]{2})*$')) }}",
+      "message": "Write the countries as two-letter codes separated by commas, like MK,AL."
+    }
+  ],
+  "requester": {
+    "base": "https://api.ror.org/v2",
+    "headers": {
+      "client-id": "{{ config.client_id or null }}"
+    },
+    "error": [
+      "{{ response.errors[0] }}",
+      "{{ response.errors }}",
+      "{{ response }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/organizations",
+      "query": {
+        "query": "{{ config.search or null }}",
+        "filter": "{{ rorFilter(config.countries, config.types, config.include_inactive) }}",
+        "page": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          400
+        ],
+        "message": "ROR did not take the filter ({{ error ?? \"bad request\" }})."
+      }
+    ],
+    "success": "Connected to ROR; {{ response.number_of_results ?? 0 }} organizations match."
+  },
+  "streams": [
+    {
+      "name": "organizations",
+      "primaryKey": "id",
+      "records": "items",
+      "paginate": {
+        "type": "page_number",
+        "startAt": 1,
+        "stopOnEmpty": false,
+        "stop": "{{ page.number * 20 >= (response.number_of_results ?? 0) }}"
+      },
+      "request": {
+        "path": "/organizations",
+        "query": {
+          "query": "{{ config.search or null }}",
+          "filter": "{{ rorFilter(config.countries, config.types, config.include_inactive) }}",
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "status": "string",
+        "established": "integer",
+        "types": "json",
+        "names": "json",
+        "domains": "json",
+        "links": "json",
+        "locations": "json",
+        "created": {
+          "type": "date",
+          "from": "admin.created.date"
+        },
+        "last_modified": {
+          "type": "date",
+          "from": "admin.last_modified.date"
+        },
+        "name": {
+          "type": "string",
+          "value": "{{ rorName(record.names) }}"
+        },
+        "country_code": {
+          "type": "string",
+          "value": "{{ record.locations[0].geonames_details.country_code }}"
+        },
+        "city": {
+          "type": "string",
+          "value": "{{ record.locations[0].geonames_details.name }}"
+        },
+        "website": {
+          "type": "string",
+          "value": "{{ rorLink(record.links, 'website') }}"
+        }
+      }
+    },
+    {
+      "name": "relationships",
+      "primaryKey": [
+        "organization_id",
+        "related_id",
+        "type"
+      ],
+      "records": {
+        "path": "items",
+        "each": "relationships"
+      },
+      "paginate": {
+        "type": "page_number",
+        "startAt": 1,
+        "stopOnEmpty": false,
+        "stop": "{{ page.number * 20 >= (response.number_of_results ?? 0) }}"
+      },
+      "request": {
+        "path": "/organizations",
+        "query": {
+          "query": "{{ config.search or null }}",
+          "filter": "{{ rorFilter(config.countries, config.types, config.include_inactive) }}",
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "organization_id": {
+          "type": "string",
+          "value": "{{ parent.id }}"
+        },
+        "related_id": {
+          "type": "string",
+          "from": "id"
+        },
+        "type": "string",
+        "label": "string"
+      }
+    },
+    {
+      "name": "external_ids",
+      "primaryKey": [
+        "organization_id",
+        "type"
+      ],
+      "records": {
+        "path": "items",
+        "each": "external_ids"
+      },
+      "paginate": {
+        "type": "page_number",
+        "startAt": 1,
+        "stopOnEmpty": false,
+        "stop": "{{ page.number * 20 >= (response.number_of_results ?? 0) }}"
+      },
+      "request": {
+        "path": "/organizations",
+        "query": {
+          "query": "{{ config.search or null }}",
+          "filter": "{{ rorFilter(config.countries, config.types, config.include_inactive) }}",
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "organization_id": {
+          "type": "string",
+          "value": "{{ parent.id }}"
+        },
+        "type": "string",
+        "preferred": "string",
+        "all": "json"
+      }
+    }
+  ]
+}
