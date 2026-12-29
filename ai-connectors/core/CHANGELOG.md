@@ -9,6 +9,8 @@
 
 ## 0.2.0
 
+- The address of a hosted server can be a setting, for services with one per region or customer. A new address forgets the saved keys and sign-in, so they never go to another server.
+- A header whose setting is not filled in is left out, so a key can be optional.
 - Browser sign-in for hosted servers (`"signIn": true`): no key to copy. The tokens are kept in Studio's keystore and renewed by themselves.
 
 ## 0.1.0

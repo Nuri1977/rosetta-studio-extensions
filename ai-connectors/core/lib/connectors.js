@@ -41,7 +41,11 @@ const validateDefinition = (def) => {
   if (!def.name) problems.push('"name" is missing');
   const server = def.server || {};
   if (!server.script && !server.command && !server.url) problems.push('"server" needs a "url" (a hosted MCP server), a "script" (run with Studio\'s own Node) or a "command"');
-  if (server.url && !/^https:\/\/[^{}]+$/.test(server.url)) problems.push('"server.url" must be a https address without settings in it');
+  const ADDRESS = /^\{([a-zA-Z][a-zA-Z0-9]*)\}$/.exec(server.url || '');
+  if (ADDRESS) {
+    const field = (def.settings || []).find((one) => one.key === ADDRESS[1]);
+    if (!field || field.type !== 'text' || !field.required) problems.push(`"server.url" is a setting, so "${ADDRESS[1]}" must be a required setting of the type "text"`);
+  } else if (server.url && !/^https:\/\/[^{}]+$/.test(server.url)) problems.push('"server.url" must be a https address, or one setting alone, such as "{address}"');
   if (server.script && path.isAbsolute(server.script)) problems.push('"server.script" must be a path inside the connector\'s folder');
   const keys = new Set();
   if (def.signIn) {
@@ -96,6 +100,27 @@ const expandArgs = (args, values) =>
 
 const expandEnv = (env, values) =>
   Object.fromEntries(Object.entries(env || {}).map(([name, text]) => [name, String(text).replace(/\{([a-zA-Z0-9-]+)\}/g, (_m, key) => (values[key] == null ? '' : String(values[key])))]));
+
+// The address of a hosted server, which may be a setting where it differs by
+// region or customer.
+const addressOf = (def, values) => {
+  if (!def.server.url.startsWith('{')) return def.server.url;
+  const text = expandEnv({ url: def.server.url }, values).url.trim();
+  let url;
+  try {
+    url = new URL(text);
+  } catch (error) {
+    url = null;
+  }
+  if (!url || url.protocol !== 'https:' || url.username || url.password || url.hash) throw new Error(`The address of ${def.name} must start with https:// and be the full one`);
+  return text;
+};
+
+// A header is left out when its setting is not filled in, such as an optional key.
+const headersOf = (def, values) => {
+  const filled = Object.entries(def.server.headers || {}).filter(([, text]) => (String(text).match(/\{[a-zA-Z0-9-]+\}/g) || []).every((one) => values[one.slice(1, -1)]));
+  return expandEnv(Object.fromEntries(filled), values);
+};
 
 // The environment variables that are filled from a secret.
 const secretEnv = (def) => {
@@ -219,7 +244,7 @@ const createConnectors = ({ storagePath, mcp, secrets, execPath, approvals = asy
   // The browser a user is signing in with, by connector.
   const waiting = new Map();
 
-  const hosted = (def, values) => ({ connector: def.id, name: def.name, url: def.server.url, headers: expandEnv(def.server.headers, values) });
+  const hosted = (def, values) => ({ connector: def.id, name: def.name, url: addressOf(def, values), headers: headersOf(def, values) });
 
   // The part of `env` that holds secrets. Studio reads `env` right after the
   // command is resolved, and also hands it to its window whenever the list of
@@ -339,9 +364,10 @@ const createConnectors = ({ storagePath, mcp, secrets, execPath, approvals = asy
       const turn = { cancelled: false, cancel() { this.cancelled = true; if (this.started) this.started.cancel(); } };
       waiting.set(id, turn);
       try {
-        const own = ownClient(item.def, await valuesWithSecrets(item));
+        const values = await valuesWithSecrets(item);
+        const own = ownClient(item.def, values);
         if (own && (!own.clientId || (item.def.signIn.clientSecret && !own.clientSecret))) throw new Error(`Fill in the client ID${item.def.signIn.clientSecret ? ' and the client secret' : ''} first`);
-        turn.started = await signIn.start({ url: item.def.server.url, own });
+        turn.started = await signIn.start({ url: addressOf(item.def, values), own });
         if (turn.cancelled) turn.started.cancel();
         const result = await turn.started.done;
         await check(hosted(item.def, { ...(await valuesWithSecrets(item)), token: result.token }));
@@ -392,13 +418,24 @@ const createConnectors = ({ storagePath, mcp, secrets, execPath, approvals = asy
           plain[field.key] = String(value == null ? '' : value);
         }
       }
+      // A key or a sign-in belongs to the server it was given for: with another
+      // address the saved ones are forgotten, and never sent there.
+      const before = await valuesWithSecrets(item);
+      const key = (/^\{(.+)\}$/.exec(item.def.server.url || '') || [])[1];
+      const moved = !!key && key in plain && plain[key].trim() !== String(before[key] || '').trim();
+      if (moved) addressOf(item.def, plain);
       // Studio only logs why a server did not connect, so a wrong key is
       // reported here, where the user sees it, and is not saved.
       if (item.def.server.url && Object.keys(typed).length) {
-        const values = { ...(await valuesWithSecrets(item)), ...plain, ...typed };
+        const kept = moved ? {} : before;
+        const values = { ...kept, ...plain, ...typed };
         if (!missingSettings(item.def, values).length) await check(hosted(item.def, values));
       }
-      if (typed.token && record.signIn) await dropSignIn(id); // a typed token takes its place
+      if (moved) {
+        if (waiting.has(id)) waiting.get(id).cancel();
+        for (const field of item.def.settings || []) if (field.type === 'secret') await secrets.remove(id, field.key); // eslint-disable-line no-await-in-loop
+      }
+      if (record.signIn && (typed.token || moved)) await dropSignIn(id); // a typed token takes its place
       for (const [key, secret] of Object.entries(typed)) await secrets.set(id, key, secret); // eslint-disable-line no-await-in-loop
       save(id, { ...savedFor(id), enabled: enabled == null ? record.enabled : !!enabled, values: plain });
       await apply(id);

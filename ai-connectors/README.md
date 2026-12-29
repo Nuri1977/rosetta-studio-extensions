@@ -31,7 +31,7 @@ A definition that plugs into the [core](core), as an Inlet source does. The core
 }
 ```
 
-- `server.url` is a hosted MCP server. `server.script` is a server file in the connector's folder, run on the Node inside Studio's Electron (Node 20), so users need no Node or npx. `server.command` runs a program instead. The last two take `args` and `env`.
+- `server.url` is a hosted MCP server. Where the address differs by region or customer, it is one setting alone, such as `"{address}"`, of the type `text` and `required`; its `default` is filled in. A new address forgets the saved keys and sign-in. A header whose setting is empty is left out. `server.script` is a server file in the connector's folder, run on the Node inside Studio's Electron (Node 20), so users need no Node or npx. `server.command` runs a program instead. The last two take `args` and `env`.
 - Setting types are `text`, `secret` (kept in Studio's keystore) and `folders`. `{key}` in `headers`, `args` or `env` is replaced by the setting's value; `{folders}` alone in an argument becomes one argument per folder. A secret may not be in `args`.
 - `target` names the arguments that say what a tool changes. "Allow for this chat" covers the same tool on the same target; without them, only the one call.
 
