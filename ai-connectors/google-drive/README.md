@@ -51,3 +51,7 @@ When there is no answer, or the prompt cannot be shown, nothing is changed. When
 - Google's real server, without an account: it lists the 18 tools, and a wrong token is refused.
 - In the Rosetta Studio 2.0.0 desktop app on Linux with a **stand-in** for Google's sign-in and files, and Google's real list of tools: sign-in, renewing a token that runs out, reading without a prompt, and Deny, Allow and Autopilot. Screenshots in [`evidence/`](evidence).
 - **Not yet tested with a real Google account.**
+
+## Logo
+
+`assets/logo.svg` is the Google Drive logo as packaged by [SVG Logos](https://github.com/gilbarbara/logos) (CC0). It is Google's trademark and is used only to name the connector.
