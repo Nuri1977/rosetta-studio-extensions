@@ -31,3 +31,7 @@ Before every tool that Figma does not mark as read-only, the chat shows Studio's
 - Unit tests for the definition here, and for the connection, the prompt and refused changes in the [core](../core).
 - In the Rosetta Studio 2.0.0 desktop app on Linux: switched on. Screenshot in [`evidence/`](evidence).
 - **Not yet tested with Figma**: connecting, and the tools.
+
+## Logo
+
+`assets/logo.svg` is the Figma logo as packaged by [SVG Logos](https://github.com/gilbarbara/logos) (CC0). It is Figma's trademark and is used only to name the connector.
