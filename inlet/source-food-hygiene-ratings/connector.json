@@ -1,0 +1,297 @@
+{
+  "inlet": 1,
+  "type": "source-food-hygiene-ratings",
+  "displayName": "FSA Food Hygiene Ratings",
+  "description": "Reads the Food Standards Agency's food hygiene rating open data for the UK: local authorities, regions, business types, rating values, and the rated establishments of chosen local authorities.",
+  "icon": {
+    "badge": "FSA",
+    "color": "#00843D"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-food-hygiene-ratings",
+  "spec": {
+    "type": "object",
+    "title": "FSA Food Hygiene Ratings",
+    "required": [],
+    "properties": {
+      "local_authorities": {
+        "type": "string",
+        "title": "Local authorities",
+        "description": "Local authority ids, separated by commas, such as 197, to read the establishments of (the authorities stream lists the ids). Empty leaves the establishments stream out.",
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "authorities": "{{ (config.local_authorities or '') | replace(' ', '') | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.authorities | join(',') | matches('[^0-9,]') }}",
+      "message": "Local authorities are number ids such as 197, separated by commas."
+    }
+  ],
+  "requester": {
+    "base": "https://api.ratings.food.gov.uk",
+    "headers": {
+      "x-api-version": "2",
+      "accept": "application/json"
+    },
+    "error": [
+      "{{ response.Message }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/Authorities/basic"
+    },
+    "success": "Connected to the food hygiene rating API ({{ response.authorities | length }} local authorities)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "authorities",
+      "primaryKey": "local_authority_id",
+      "request": {
+        "path": "/Authorities"
+      },
+      "records": "authorities",
+      "columns": {
+        "local_authority_id": {
+          "type": "integer",
+          "from": "LocalAuthorityId"
+        },
+        "local_authority_code": {
+          "type": "string",
+          "from": "LocalAuthorityIdCode"
+        },
+        "name": {
+          "type": "string",
+          "from": "Name"
+        },
+        "friendly_name": {
+          "type": "string",
+          "from": "FriendlyName"
+        },
+        "url": {
+          "type": "string",
+          "from": "Url"
+        },
+        "scheme_url": {
+          "type": "string",
+          "from": "SchemeUrl"
+        },
+        "email": {
+          "type": "string",
+          "from": "Email"
+        },
+        "region_name": {
+          "type": "string",
+          "from": "RegionName"
+        },
+        "establishment_count": {
+          "type": "integer",
+          "from": "EstablishmentCount"
+        },
+        "scheme_type": {
+          "type": "integer",
+          "from": "SchemeType"
+        },
+        "creation_date": {
+          "type": "timestamp",
+          "value": "{{ if(record.CreationDate, concat(record.CreationDate | replace(' ', 'T'), 'Z')) }}",
+          "description": "Given without a time zone; kept as if it were UTC"
+        },
+        "last_published_date": {
+          "type": "timestamp",
+          "value": "{{ if(record.LastPublishedDate, concat(record.LastPublishedDate | replace(' ', 'T'), 'Z')) }}",
+          "description": "Given without a time zone; kept as if it were UTC"
+        }
+      }
+    },
+    {
+      "name": "regions",
+      "primaryKey": "id",
+      "request": {
+        "path": "/Regions"
+      },
+      "records": "regions",
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "name_key": {
+          "type": "string",
+          "from": "nameKey"
+        },
+        "code": "string"
+      }
+    },
+    {
+      "name": "business_types",
+      "primaryKey": "business_type_id",
+      "request": {
+        "path": "/BusinessTypes"
+      },
+      "records": "businessTypes",
+      "columns": {
+        "business_type_id": {
+          "type": "integer",
+          "from": "BusinessTypeId"
+        },
+        "business_type_name": {
+          "type": "string",
+          "from": "BusinessTypeName"
+        }
+      }
+    },
+    {
+      "name": "ratings",
+      "primaryKey": "rating_id",
+      "request": {
+        "path": "/Ratings"
+      },
+      "records": "ratings",
+      "columns": {
+        "rating_id": {
+          "type": "integer",
+          "from": "ratingId"
+        },
+        "rating_name": {
+          "type": "string",
+          "from": "ratingName"
+        },
+        "rating_key": {
+          "type": "string",
+          "from": "ratingKey"
+        },
+        "rating_key_name": {
+          "type": "string",
+          "from": "ratingKeyName"
+        },
+        "scheme_type_id": {
+          "type": "integer",
+          "from": "schemeTypeId"
+        }
+      }
+    },
+    {
+      "name": "establishments",
+      "primaryKey": "fhrs_id",
+      "enabled": "{{ vars.authorities | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.authorities }}"
+      },
+      "request": {
+        "path": "/Establishments",
+        "query": {
+          "localAuthorityId": "{{ slice.value }}",
+          "pageNumber": "{{ page.number }}",
+          "pageSize": 1000
+        }
+      },
+      "records": "establishments",
+      "paginate": {
+        "type": "page_number",
+        "size": 1000,
+        "startAt": 1
+      },
+      "columns": {
+        "fhrs_id": {
+          "type": "integer",
+          "from": "FHRSID",
+          "description": "The establishment id on the rating scheme"
+        },
+        "local_authority_business_id": {
+          "type": "string",
+          "from": "LocalAuthorityBusinessID"
+        },
+        "business_name": {
+          "type": "string",
+          "from": "BusinessName"
+        },
+        "business_type": {
+          "type": "string",
+          "from": "BusinessType"
+        },
+        "business_type_id": {
+          "type": "integer",
+          "from": "BusinessTypeID"
+        },
+        "address_line1": {
+          "type": "string",
+          "from": "AddressLine1"
+        },
+        "address_line2": {
+          "type": "string",
+          "from": "AddressLine2"
+        },
+        "address_line3": {
+          "type": "string",
+          "from": "AddressLine3"
+        },
+        "address_line4": {
+          "type": "string",
+          "from": "AddressLine4"
+        },
+        "post_code": {
+          "type": "string",
+          "from": "PostCode"
+        },
+        "rating_value": {
+          "type": "string",
+          "from": "RatingValue"
+        },
+        "rating_key": {
+          "type": "string",
+          "from": "RatingKey"
+        },
+        "local_authority_code": {
+          "type": "string",
+          "from": "LocalAuthorityCode"
+        },
+        "local_authority_name": {
+          "type": "string",
+          "from": "LocalAuthorityName"
+        },
+        "scheme_type": {
+          "type": "string",
+          "from": "SchemeType"
+        },
+        "new_rating_pending": {
+          "type": "boolean",
+          "from": "NewRatingPending"
+        },
+        "rating_date": {
+          "type": "date",
+          "value": "{{ if(record.RatingDate, record.RatingDate | before('T')) }}",
+          "description": "The day of the last inspection rating"
+        },
+        "hygiene_score": {
+          "type": "integer",
+          "from": "scores.Hygiene"
+        },
+        "structural_score": {
+          "type": "integer",
+          "from": "scores.Structural"
+        },
+        "confidence_in_management_score": {
+          "type": "integer",
+          "from": "scores.ConfidenceInManagement"
+        },
+        "longitude": {
+          "type": "number",
+          "from": "geocode.longitude"
+        },
+        "latitude": {
+          "type": "number",
+          "from": "geocode.latitude"
+        }
+      }
+    }
+  ]
+}

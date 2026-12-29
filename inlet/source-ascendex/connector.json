@@ -1,0 +1,330 @@
+{
+  "inlet": 1,
+  "type": "source-ascendex",
+  "displayName": "AscendEX",
+  "description": "Reads AscendEX's cash products and assets, and the tickers, recent trades and daily bars of chosen symbols, from its public API.",
+  "icon": {
+    "badge": "AX",
+    "color": "#1F5AF6"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-ascendex",
+  "spec": {
+    "type": "object",
+    "title": "AscendEX",
+    "required": [],
+    "properties": {
+      "symbols": {
+        "type": "string",
+        "title": "Symbols",
+        "default": "BTC/USDT,ETH/USDT",
+        "description": "Symbols, separated by commas, such as BTC/USDT or ETH/USDT, to read tickers, trades and bars of. Empty leaves those streams out.",
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "The first day of daily bars to read. Empty starts 30 days ago.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "symbols": "{{ (config.symbols or '') | replace(' ', '') | upper | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.symbols | join(',') | matches('[^A-Z0-9/,]') }}",
+      "message": "Symbols are names such as BTC/USDT, separated by commas."
+    }
+  ],
+  "requester": {
+    "base": "https://ascendex.com",
+    "error": [
+      "{{ if(response.code != 0, response.message) }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/api/pro/v1/cash/products"
+    },
+    "success": "Connected to AscendEX ({{ response.data | length }} products)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "records": "data"
+  },
+  "streams": [
+    {
+      "name": "products",
+      "primaryKey": "symbol",
+      "request": {
+        "path": "/api/pro/v1/cash/products"
+      },
+      "columns": {
+        "symbol": "string",
+        "display_name": {
+          "type": "string",
+          "from": "displayName"
+        },
+        "domain": "string",
+        "collapse_decimals": {
+          "type": "string",
+          "from": "collapseDecimals"
+        },
+        "min_qty": {
+          "type": "number",
+          "from": "minQty"
+        },
+        "max_qty": {
+          "type": "number",
+          "from": "maxQty"
+        },
+        "min_notional": {
+          "type": "number",
+          "from": "minNotional"
+        },
+        "max_notional": {
+          "type": "number",
+          "from": "maxNotional"
+        },
+        "status_code": {
+          "type": "string",
+          "from": "statusCode"
+        },
+        "status_message": {
+          "type": "string",
+          "from": "statusMessage"
+        },
+        "tick_size": {
+          "type": "number",
+          "from": "tickSize"
+        },
+        "use_tick": {
+          "type": "boolean",
+          "from": "useTick"
+        },
+        "lot_size": {
+          "type": "number",
+          "from": "lotSize"
+        },
+        "use_lot": {
+          "type": "boolean",
+          "from": "useLot"
+        },
+        "commission_type": {
+          "type": "string",
+          "from": "commissionType"
+        },
+        "commission_reserve_rate": {
+          "type": "number",
+          "from": "commissionReserveRate"
+        },
+        "qty_scale": {
+          "type": "integer",
+          "from": "qtyScale"
+        },
+        "price_scale": {
+          "type": "integer",
+          "from": "priceScale"
+        },
+        "notional_scale": {
+          "type": "integer",
+          "from": "notionalScale"
+        },
+        "trading_start_time": {
+          "type": "timestamp",
+          "from": "tradingStartTime"
+        }
+      }
+    },
+    {
+      "name": "assets",
+      "primaryKey": "asset_code",
+      "request": {
+        "path": "/api/pro/v2/assets"
+      },
+      "columns": {
+        "asset_code": {
+          "type": "string",
+          "from": "assetCode"
+        },
+        "asset_name": {
+          "type": "string",
+          "from": "assetName"
+        },
+        "precision_scale": {
+          "type": "integer",
+          "from": "precisionScale"
+        },
+        "native_scale": {
+          "type": "integer",
+          "from": "nativeScale"
+        },
+        "block_chain": {
+          "type": "json",
+          "from": "blockChain",
+          "description": "The chains the asset moves on, with their fees and minimums"
+        }
+      }
+    },
+    {
+      "name": "tickers",
+      "primaryKey": [
+        "symbol",
+        "read_at"
+      ],
+      "enabled": "{{ vars.symbols | length > 0 }}",
+      "request": {
+        "path": "/api/pro/v1/spot/ticker",
+        "query": {
+          "symbol": "{{ vars.symbols | join(',') }}"
+        }
+      },
+      "columns": {
+        "symbol": "string",
+        "read_at": {
+          "type": "timestamp",
+          "value": "{{ now }}",
+          "description": "When the sync read the ticker"
+        },
+        "open": "number",
+        "close": "number",
+        "high": "number",
+        "low": "number",
+        "volume": "number",
+        "ask_price": {
+          "type": "number",
+          "from": "ask[0]"
+        },
+        "ask_size": {
+          "type": "number",
+          "from": "ask[1]"
+        },
+        "bid_price": {
+          "type": "number",
+          "from": "bid[0]"
+        },
+        "bid_size": {
+          "type": "number",
+          "from": "bid[1]"
+        },
+        "type": "string"
+      }
+    },
+    {
+      "name": "trades",
+      "primaryKey": [
+        "symbol",
+        "seqnum"
+      ],
+      "enabled": "{{ vars.symbols | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.symbols }}"
+      },
+      "request": {
+        "path": "/api/pro/v1/trades",
+        "query": {
+          "symbol": "{{ slice.value }}",
+          "n": 100
+        }
+      },
+      "records": "data.data",
+      "incremental": {
+        "cursor": "ts",
+        "start": "{{ null }}",
+        "filter": true
+      },
+      "columns": {
+        "symbol": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "seqnum": {
+          "type": "integer",
+          "from": "seqnum",
+          "description": "The trade sequence number"
+        },
+        "price": {
+          "type": "number",
+          "from": "p"
+        },
+        "quantity": {
+          "type": "number",
+          "from": "q"
+        },
+        "buyer_maker": {
+          "type": "boolean",
+          "from": "bm",
+          "description": "Whether the buyer was the maker"
+        },
+        "ts": {
+          "type": "timestamp",
+          "from": "ts",
+          "description": "When the trade was made"
+        }
+      }
+    },
+    {
+      "name": "bars",
+      "primaryKey": [
+        "symbol",
+        "ts"
+      ],
+      "enabled": "{{ vars.symbols | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.symbols }}"
+      },
+      "request": {
+        "path": "/api/pro/v1/barhist",
+        "query": {
+          "symbol": "{{ slice.value }}",
+          "interval": "1d",
+          "from": "{{ start | unix_ms }}",
+          "to": "{{ now | unix_ms }}",
+          "n": 500
+        }
+      },
+      "incremental": {
+        "cursor": "ts",
+        "start": "{{ config.start_date or (now | minus('30d') | date) }}",
+        "filter": true
+      },
+      "columns": {
+        "symbol": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "ts": {
+          "type": "timestamp",
+          "from": "data.ts",
+          "description": "The start of the day"
+        },
+        "open": {
+          "type": "number",
+          "from": "data.o"
+        },
+        "high": {
+          "type": "number",
+          "from": "data.h"
+        },
+        "low": {
+          "type": "number",
+          "from": "data.l"
+        },
+        "close": {
+          "type": "number",
+          "from": "data.c"
+        },
+        "volume": {
+          "type": "number",
+          "from": "data.v"
+        }
+      }
+    }
+  ]
+}
