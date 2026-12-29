@@ -1,0 +1,348 @@
+{
+  "inlet": 1,
+  "type": "source-financial-modeling-prep",
+  "displayName": "Financial Modeling Prep",
+  "description": "Reads company profiles, quotes, daily end-of-day prices and income statements of chosen stock symbols from the Financial Modeling Prep API.",
+  "icon": {
+    "badge": "FM",
+    "color": "#1F4E9C"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-financial-modeling-prep",
+  "spec": {
+    "type": "object",
+    "title": "Financial Modeling Prep",
+    "required": [
+      "api_key",
+      "symbols"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "secret": true,
+        "description": "Your Financial Modeling Prep API key, from the dashboard of your account at financialmodelingprep.com.",
+        "order": 0
+      },
+      "symbols": {
+        "type": "string",
+        "title": "Symbols",
+        "default": "AAPL,MSFT",
+        "description": "Stock symbols separated by commas, such as AAPL or MSFT. Free plans cover a limited set of symbols.",
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "The first day of prices to read. Empty starts on Jan 1 2024.",
+        "order": 2
+      },
+      "period": {
+        "type": "string",
+        "title": "Statement period",
+        "default": "annual",
+        "enum": [
+          "annual",
+          "quarter"
+        ],
+        "description": "Whether income statements are yearly or quarterly. Quarterly statements need a paid plan.",
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "symbols": "{{ (config.symbols ?? '') | replace(' ', '') | upper | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.symbols | length) }}",
+      "message": "Name at least one symbol, such as AAPL."
+    }
+  ],
+  "requester": {
+    "base": "https://financialmodelingprep.com/stable",
+    "auth": {
+      "type": "query",
+      "name": "apikey",
+      "value": "{{ config.api_key }}"
+    },
+    "error": "{{ response['Error Message'] ?? response.message }}"
+  },
+  "check": {
+    "request": {
+      "path": "/quote",
+      "query": {
+        "symbol": "{{ vars.symbols | first }}"
+      }
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "Financial Modeling Prep refused the key: {{ error }}"
+      },
+      {
+        "status": 402,
+        "message": "Your plan does not cover {{ vars.symbols | first }}: {{ error }}"
+      }
+    ],
+    "success": "Connected to Financial Modeling Prep ({{ response[0].name }} read)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "slices": {
+      "type": "list",
+      "values": "{{ vars.symbols }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "profiles",
+      "primaryKey": "symbol",
+      "request": {
+        "path": "/profile",
+        "query": {
+          "symbol": "{{ slice.value }}"
+        }
+      },
+      "records": "",
+      "columns": {
+        "symbol": "string",
+        "company_name": {
+          "type": "string",
+          "from": "companyName"
+        },
+        "price": "number",
+        "market_cap": {
+          "type": "number",
+          "from": "marketCap"
+        },
+        "beta": "number",
+        "last_dividend": {
+          "type": "number",
+          "from": "lastDividend"
+        },
+        "range": "string",
+        "currency": "string",
+        "cik": "string",
+        "isin": "string",
+        "cusip": "string",
+        "exchange": "string",
+        "exchange_full_name": {
+          "type": "string",
+          "from": "exchangeFullName"
+        },
+        "industry": "string",
+        "sector": "string",
+        "country": "string",
+        "website": "string",
+        "ceo": "string",
+        "full_time_employees": {
+          "type": "string",
+          "from": "fullTimeEmployees"
+        },
+        "ipo_date": {
+          "type": "date",
+          "from": "ipoDate"
+        },
+        "is_etf": {
+          "type": "boolean",
+          "from": "isEtf"
+        },
+        "is_actively_trading": {
+          "type": "boolean",
+          "from": "isActivelyTrading"
+        },
+        "description": "string"
+      }
+    },
+    {
+      "name": "quotes",
+      "primaryKey": "symbol",
+      "request": {
+        "path": "/quote",
+        "query": {
+          "symbol": "{{ slice.value }}"
+        }
+      },
+      "records": "",
+      "columns": {
+        "symbol": "string",
+        "name": "string",
+        "price": "number",
+        "change_percentage": {
+          "type": "number",
+          "from": "changePercentage"
+        },
+        "change": "number",
+        "volume": "integer",
+        "day_low": {
+          "type": "number",
+          "from": "dayLow"
+        },
+        "day_high": {
+          "type": "number",
+          "from": "dayHigh"
+        },
+        "year_high": {
+          "type": "number",
+          "from": "yearHigh"
+        },
+        "year_low": {
+          "type": "number",
+          "from": "yearLow"
+        },
+        "market_cap": {
+          "type": "number",
+          "from": "marketCap"
+        },
+        "price_avg50": {
+          "type": "number",
+          "from": "priceAvg50"
+        },
+        "price_avg200": {
+          "type": "number",
+          "from": "priceAvg200"
+        },
+        "exchange": "string",
+        "open": "number",
+        "previous_close": {
+          "type": "number",
+          "from": "previousClose"
+        },
+        "timestamp": "timestamp"
+      }
+    },
+    {
+      "name": "prices_daily",
+      "primaryKey": [
+        "symbol",
+        "date"
+      ],
+      "request": {
+        "path": "/historical-price-eod/full",
+        "query": {
+          "symbol": "{{ slice.value }}",
+          "from": "{{ start | date }}",
+          "to": "{{ now | date }}"
+        }
+      },
+      "records": "",
+      "incremental": {
+        "cursor": "date",
+        "start": "{{ config.start_date or '2024-01-01' }}",
+        "lookback": "1d"
+      },
+      "columns": {
+        "symbol": "string",
+        "date": "date",
+        "open": "number",
+        "high": "number",
+        "low": "number",
+        "close": "number",
+        "volume": "integer",
+        "change": "number",
+        "change_percent": {
+          "type": "number",
+          "from": "changePercent"
+        },
+        "vwap": "number"
+      }
+    },
+    {
+      "name": "income_statements",
+      "primaryKey": [
+        "symbol",
+        "date",
+        "period"
+      ],
+      "request": {
+        "path": "/income-statement",
+        "query": {
+          "symbol": "{{ slice.value }}",
+          "period": "{{ config.period or 'annual' }}",
+          "limit": 20
+        }
+      },
+      "records": "",
+      "columns": {
+        "symbol": "string",
+        "date": "date",
+        "period": "string",
+        "fiscal_year": {
+          "type": "string",
+          "from": "fiscalYear"
+        },
+        "reported_currency": {
+          "type": "string",
+          "from": "reportedCurrency"
+        },
+        "cik": "string",
+        "filing_date": {
+          "type": "date",
+          "from": "filingDate"
+        },
+        "accepted_date": {
+          "type": "string",
+          "from": "acceptedDate"
+        },
+        "revenue": "number",
+        "cost_of_revenue": {
+          "type": "number",
+          "from": "costOfRevenue"
+        },
+        "gross_profit": {
+          "type": "number",
+          "from": "grossProfit"
+        },
+        "research_and_development_expenses": {
+          "type": "number",
+          "from": "researchAndDevelopmentExpenses"
+        },
+        "selling_general_and_administrative_expenses": {
+          "type": "number",
+          "from": "sellingGeneralAndAdministrativeExpenses"
+        },
+        "operating_expenses": {
+          "type": "number",
+          "from": "operatingExpenses"
+        },
+        "operating_income": {
+          "type": "number",
+          "from": "operatingIncome"
+        },
+        "interest_expense": {
+          "type": "number",
+          "from": "interestExpense"
+        },
+        "income_before_tax": {
+          "type": "number",
+          "from": "incomeBeforeTax"
+        },
+        "income_tax_expense": {
+          "type": "number",
+          "from": "incomeTaxExpense"
+        },
+        "net_income": {
+          "type": "number",
+          "from": "netIncome"
+        },
+        "ebitda": "number",
+        "eps": "number",
+        "eps_diluted": {
+          "type": "number",
+          "from": "epsDiluted"
+        },
+        "weighted_average_shs_out": {
+          "type": "number",
+          "from": "weightedAverageShsOut"
+        },
+        "weighted_average_shs_out_dil": {
+          "type": "number",
+          "from": "weightedAverageShsOutDil"
+        }
+      }
+    }
+  ]
+}

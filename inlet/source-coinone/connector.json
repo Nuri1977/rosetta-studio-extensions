@@ -1,0 +1,182 @@
+{
+  "inlet": 1,
+  "type": "source-coinone",
+  "displayName": "Coinone",
+  "description": "Reads the currencies, the markets and tickers of a quote currency and the latest public trades of chosen coins from the public Coinone API.",
+  "icon": {
+    "badge": "C1",
+    "color": "#1A5AFF"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-coinone",
+  "spec": {
+    "type": "object",
+    "title": "Coinone",
+    "required": [
+      "quote"
+    ],
+    "properties": {
+      "quote": {
+        "type": "string",
+        "title": "Quote currency",
+        "default": "KRW",
+        "description": "The quote currency of the markets to read; Coinone lists its markets in KRW.",
+        "order": 0
+      },
+      "targets": {
+        "type": "string",
+        "title": "Coins for trades",
+        "default": "BTC,ETH",
+        "description": "Coin symbols separated by commas, like BTC or XRP, traded against the quote currency. Empty leaves the trades stream out.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "quote": "{{ (config.quote or 'KRW') | trim | upper }}",
+    "targets": "{{ (config.targets ?? '') | replace(' ', '') | upper | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ (vars.quote + ',' + (vars.targets | join(','))) | matches('[^A-Z0-9,]') }}",
+      "message": "Currencies are letters and digits, like KRW or BTC."
+    }
+  ],
+  "requester": {
+    "base": "https://api.coinone.co.kr/public/v2",
+    "error": [
+      "{{ response.error_msg }}",
+      "{{ response.error_code }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/ticker_new/{{ vars.quote }}/{{ vars.targets | first or 'BTC' }}"
+    },
+    "fail": [
+      {
+        "when": "{{ response.result != 'success' }}",
+        "message": "Coinone refused the request: {{ response.error_msg ?? response.error_code }}"
+      }
+    ],
+    "success": "Connected to Coinone ({{ response.tickers[0].target_currency }} last at {{ response.tickers[0].last }} {{ vars.quote }})."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "records": {
+      "hook": "list"
+    }
+  },
+  "streams": [
+    {
+      "name": "currencies",
+      "primaryKey": "symbol",
+      "request": {
+        "path": "/currencies"
+      },
+      "columns": {
+        "symbol": "string",
+        "name": "string",
+        "deposit_status": "string",
+        "withdraw_status": "string",
+        "deposit_confirm_count": "integer",
+        "max_precision": "integer",
+        "deposit_fee": "number",
+        "withdrawal_min_amount": "number",
+        "withdrawal_fee": "number"
+      }
+    },
+    {
+      "name": "markets",
+      "primaryKey": [
+        "quote_currency",
+        "target_currency"
+      ],
+      "request": {
+        "path": "/markets/{{ vars.quote }}"
+      },
+      "columns": {
+        "quote_currency": "string",
+        "target_currency": "string",
+        "price_unit": "number",
+        "qty_unit": "number",
+        "max_order_amount": "number",
+        "max_price": "number",
+        "max_qty": "number",
+        "min_order_amount": "number",
+        "min_price": "number",
+        "min_qty": "number",
+        "maintenance_status": "integer",
+        "trade_status": "integer",
+        "order_book_units": "json",
+        "order_types": "json"
+      }
+    },
+    {
+      "name": "tickers",
+      "primaryKey": [
+        "quote_currency",
+        "target_currency"
+      ],
+      "request": {
+        "path": "/ticker_new/{{ vars.quote }}",
+        "query": {
+          "additional_data": "false"
+        }
+      },
+      "columns": {
+        "quote_currency": "string",
+        "target_currency": "string",
+        "timestamp": "timestamp",
+        "high": "number",
+        "low": "number",
+        "first": "number",
+        "last": "number",
+        "quote_volume": "number",
+        "target_volume": "number",
+        "best_asks": "json",
+        "best_bids": "json",
+        "id": "string"
+      }
+    },
+    {
+      "name": "trades",
+      "primaryKey": [
+        "target_currency",
+        "id"
+      ],
+      "enabled": "{{ vars.targets | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.targets }}"
+      },
+      "request": {
+        "path": "/trades/{{ vars.quote }}/{{ slice.value }}",
+        "query": {
+          "size": 200
+        }
+      },
+      "incremental": {
+        "cursor": "timestamp",
+        "start": "{{ now | minus_days(7) | date }}",
+        "filter": true
+      },
+      "columns": {
+        "quote_currency": {
+          "type": "string",
+          "value": "{{ vars.quote }}"
+        },
+        "target_currency": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "id": "string",
+        "timestamp": "timestamp",
+        "price": "number",
+        "qty": "number",
+        "is_seller_maker": "boolean"
+      }
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-dexscreener",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: DEX Screener",
+  "description": "A DEX Screener source for Rosetta Inlet: reads its latest token profiles and boosts, top boosted tokens and the DEX pairs that chosen searches find.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

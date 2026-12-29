@@ -1,0 +1,323 @@
+{
+  "inlet": 1,
+  "type": "source-uk-flood-monitoring",
+  "displayName": "Environment Agency Flood Monitoring",
+  "description": "Reads the Environment Agency's real-time flood monitoring open data for England: flood warnings in force, flood areas, monitoring stations, measures and water level and flow readings.",
+  "icon": {
+    "badge": "EA",
+    "color": "#00703C"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-uk-flood-monitoring",
+  "spec": {
+    "type": "object",
+    "title": "Environment Agency Flood Monitoring",
+    "required": [],
+    "properties": {
+      "stations": {
+        "type": "string",
+        "title": "Stations",
+        "description": "Station references, separated by commas, such as 1491TH or E2043, to read the reading history of. Empty leaves the readings stream out.",
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "The first day of readings to read. Empty starts 1 day ago; the service keeps about four weeks of readings here.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "stations": "{{ (config.stations or '') | replace(' ', '') | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.stations | join(',') | matches('[^A-Za-z0-9_,-]') }}",
+      "message": "Stations are references such as 1491TH, separated by commas."
+    }
+  ],
+  "requester": {
+    "base": "https://environment.data.gov.uk/flood-monitoring",
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/id/floods"
+    },
+    "success": "Connected to the Environment Agency flood monitoring API ({{ response.items | length }} flood warnings in force)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "records": "items"
+  },
+  "streams": [
+    {
+      "name": "floods",
+      "primaryKey": "flood_area_id",
+      "request": {
+        "path": "/id/floods"
+      },
+      "columns": {
+        "flood_area_id": {
+          "type": "string",
+          "from": "floodAreaID"
+        },
+        "description": "string",
+        "ea_area_name": {
+          "type": "string",
+          "from": "eaAreaName"
+        },
+        "ea_region_name": {
+          "type": "string",
+          "from": "eaRegionName"
+        },
+        "is_tidal": {
+          "type": "boolean",
+          "from": "isTidal"
+        },
+        "message": "string",
+        "severity": "string",
+        "severity_level": {
+          "type": "integer",
+          "from": "severityLevel"
+        },
+        "county": {
+          "type": "string",
+          "from": "floodArea.county"
+        },
+        "river_or_sea": {
+          "type": "string",
+          "from": "floodArea.riverOrSea"
+        },
+        "time_raised": {
+          "type": "timestamp",
+          "value": "{{ if(record.timeRaised, concat(record.timeRaised | replace(' ', 'T'), 'Z')) }}",
+          "description": "Given without a time zone; kept as if it were UTC"
+        },
+        "time_message_changed": {
+          "type": "timestamp",
+          "value": "{{ if(record.timeMessageChanged, concat(record.timeMessageChanged | replace(' ', 'T'), 'Z')) }}",
+          "description": "Given without a time zone; kept as if it were UTC"
+        },
+        "time_severity_changed": {
+          "type": "timestamp",
+          "value": "{{ if(record.timeSeverityChanged, concat(record.timeSeverityChanged | replace(' ', 'T'), 'Z')) }}",
+          "description": "Given without a time zone; kept as if it were UTC"
+        }
+      }
+    },
+    {
+      "name": "flood_areas",
+      "primaryKey": "notation",
+      "request": {
+        "path": "/id/floodAreas",
+        "query": {
+          "_limit": 500,
+          "_offset": "{{ page.offset }}"
+        }
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 500
+      },
+      "columns": {
+        "notation": "string",
+        "label": "string",
+        "description": "string",
+        "county": "string",
+        "ea_area_name": {
+          "type": "string",
+          "from": "eaAreaName"
+        },
+        "fwd_code": {
+          "type": "string",
+          "from": "fwdCode"
+        },
+        "river_or_sea": {
+          "type": "string",
+          "from": "riverOrSea"
+        },
+        "quick_dial_number": {
+          "type": "string",
+          "from": "quickDialNumber"
+        },
+        "lat": "number",
+        "long": "number",
+        "flood_watch_area": {
+          "type": "string",
+          "from": "floodWatchArea",
+          "description": "The link of the wider flood alert area"
+        }
+      }
+    },
+    {
+      "name": "stations",
+      "primaryKey": "station_reference",
+      "request": {
+        "path": "/id/stations",
+        "query": {
+          "_limit": 500,
+          "_offset": "{{ page.offset }}"
+        }
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 500
+      },
+      "columns": {
+        "station_reference": {
+          "type": "string",
+          "from": "stationReference"
+        },
+        "notation": "string",
+        "label": "string",
+        "catchment_name": {
+          "type": "string",
+          "from": "catchmentName"
+        },
+        "river_name": {
+          "type": "string",
+          "from": "riverName"
+        },
+        "town": "string",
+        "status": "string",
+        "lat": "number",
+        "long": "number",
+        "easting": "integer",
+        "northing": "integer",
+        "rloi_id": {
+          "type": "string",
+          "from": "RLOIid",
+          "description": "The station id on the river and sea levels service"
+        },
+        "wiski_id": {
+          "type": "string",
+          "from": "wiskiID"
+        },
+        "date_opened": {
+          "type": "date",
+          "from": "dateOpened"
+        }
+      }
+    },
+    {
+      "name": "measures",
+      "primaryKey": "notation",
+      "request": {
+        "path": "/id/measures",
+        "query": {
+          "_limit": 500,
+          "_offset": "{{ page.offset }}"
+        }
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 500
+      },
+      "columns": {
+        "notation": "string",
+        "label": "string",
+        "parameter": "string",
+        "parameter_name": {
+          "type": "string",
+          "from": "parameterName"
+        },
+        "qualifier": "string",
+        "period": "integer",
+        "station_reference": {
+          "type": "string",
+          "from": "stationReference"
+        },
+        "unit_name": {
+          "type": "string",
+          "from": "unitName"
+        },
+        "value_type": {
+          "type": "string",
+          "from": "valueType"
+        },
+        "datum_type": {
+          "type": "string",
+          "from": "datumType"
+        }
+      }
+    },
+    {
+      "name": "latest_readings",
+      "primaryKey": [
+        "measure",
+        "date_time"
+      ],
+      "request": {
+        "path": "/data/readings",
+        "query": {
+          "latest": ""
+        }
+      },
+      "columns": {
+        "measure": {
+          "type": "string",
+          "from": "measure",
+          "description": "The link of the measure the reading is for"
+        },
+        "date_time": {
+          "type": "timestamp",
+          "from": "dateTime"
+        },
+        "value": "number"
+      }
+    },
+    {
+      "name": "readings",
+      "primaryKey": [
+        "measure",
+        "date_time"
+      ],
+      "enabled": "{{ vars.stations | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.stations }}"
+      },
+      "request": {
+        "path": "/id/stations/{{ slice.value }}/readings",
+        "query": {
+          "since": "{{ start | iso }}",
+          "_sorted": "",
+          "_limit": 2000,
+          "_offset": "{{ page.offset }}"
+        }
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 2000
+      },
+      "incremental": {
+        "cursor": "date_time",
+        "start": "{{ config.start_date or (now | minus('1d') | date) }}",
+        "filter": true
+      },
+      "columns": {
+        "station_reference": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "measure": {
+          "type": "string",
+          "from": "measure",
+          "description": "The link of the measure the reading is for"
+        },
+        "date_time": {
+          "type": "timestamp",
+          "from": "dateTime"
+        },
+        "value": "number"
+      }
+    }
+  ]
+}

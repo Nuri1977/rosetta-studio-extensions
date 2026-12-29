@@ -1,0 +1,215 @@
+{
+  "inlet": 1,
+  "type": "source-bitbank",
+  "displayName": "bitbank",
+  "description": "Reads bitbank's currency pairs and tickers, and the recent trades and daily candles of chosen pairs, from its public API.",
+  "icon": {
+    "badge": "BB",
+    "color": "#2C6BE0"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-bitbank",
+  "spec": {
+    "type": "object",
+    "title": "bitbank",
+    "required": [],
+    "properties": {
+      "pairs": {
+        "type": "string",
+        "title": "Pairs",
+        "default": "btc_jpy,eth_jpy",
+        "description": "Pairs, separated by commas, such as btc_jpy or eth_jpy, to read trades and candles of. Empty leaves those streams out.",
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "pairs": "{{ (config.pairs or '') | replace(' ', '') | lower | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.pairs | join(',') | matches('[^a-z0-9_,]') }}",
+      "message": "Pairs are names such as btc_jpy, separated by commas."
+    }
+  ],
+  "requester": {
+    "base": "https://public.bitbank.cc",
+    "error": [
+      "{{ if(response.success == 0, concat('bitbank error code ', response.data.code)) }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/tickers"
+    },
+    "success": "Connected to bitbank ({{ response.data | length }} tickers)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "records": "data"
+  },
+  "streams": [
+    {
+      "name": "pairs",
+      "primaryKey": "name",
+      "request": {
+        "url": "https://api.bitbank.cc/v1/spot/pairs"
+      },
+      "records": "data.pairs",
+      "columns": {
+        "name": "string",
+        "base_asset": {
+          "type": "string",
+          "from": "baseAsset"
+        },
+        "quote_asset": {
+          "type": "string",
+          "from": "quoteAsset"
+        },
+        "maker_fee_rate_quote": {
+          "type": "number",
+          "from": "makerFeeRateQuote"
+        },
+        "taker_fee_rate_quote": {
+          "type": "number",
+          "from": "takerFeeRateQuote"
+        },
+        "unit_amount": {
+          "type": "number",
+          "from": "unitAmount"
+        },
+        "limit_max_amount": {
+          "type": "number",
+          "from": "limitMaxAmount"
+        },
+        "market_max_amount": {
+          "type": "number",
+          "from": "marketMaxAmount"
+        },
+        "price_digits": {
+          "type": "integer",
+          "from": "priceDigits"
+        },
+        "amount_digits": {
+          "type": "integer",
+          "from": "amountDigits"
+        },
+        "is_enabled": {
+          "type": "boolean",
+          "from": "isEnabled"
+        },
+        "stop_order": {
+          "type": "boolean",
+          "from": "stopOrder"
+        },
+        "is_suspended": {
+          "type": "boolean",
+          "from": "isSuspended"
+        }
+      }
+    },
+    {
+      "name": "tickers",
+      "primaryKey": [
+        "pair",
+        "timestamp"
+      ],
+      "request": {
+        "path": "/tickers"
+      },
+      "columns": {
+        "pair": "string",
+        "sell": "number",
+        "buy": "number",
+        "high": "number",
+        "low": "number",
+        "open": "number",
+        "last": "number",
+        "vol": "number",
+        "timestamp": {
+          "type": "timestamp",
+          "from": "timestamp",
+          "description": "When the ticker was made"
+        }
+      }
+    },
+    {
+      "name": "transactions",
+      "primaryKey": [
+        "pair",
+        "transaction_id"
+      ],
+      "enabled": "{{ vars.pairs | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.pairs }}"
+      },
+      "request": {
+        "path": "/{{ slice.value }}/transactions"
+      },
+      "records": "data.transactions",
+      "incremental": {
+        "cursor": "executed_at",
+        "start": "{{ null }}",
+        "filter": true
+      },
+      "columns": {
+        "pair": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "transaction_id": {
+          "type": "integer",
+          "from": "transactionId"
+        },
+        "side": "string",
+        "price": "number",
+        "amount": "number",
+        "executed_at": {
+          "type": "timestamp",
+          "from": "executed_at"
+        }
+      }
+    },
+    {
+      "name": "candles",
+      "primaryKey": [
+        "pair",
+        "time"
+      ],
+      "enabled": "{{ vars.pairs | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.pairs }}"
+      },
+      "request": {
+        "path": "/{{ slice.value }}/candlestick/1day/{{ now | date | before('-') }}"
+      },
+      "records": {
+        "hook": "candles"
+      },
+      "incremental": {
+        "cursor": "time",
+        "start": "{{ null }}",
+        "filter": true
+      },
+      "columns": {
+        "pair": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "time": {
+          "type": "timestamp",
+          "from": "time",
+          "description": "The start of the day"
+        },
+        "open": "number",
+        "high": "number",
+        "low": "number",
+        "close": "number",
+        "volume": "number"
+      }
+    }
+  ]
+}
