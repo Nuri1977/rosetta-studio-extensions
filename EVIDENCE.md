@@ -17,6 +17,7 @@ AI connectors have screenshots of their own:
 | AI connector | Screenshots |
 |---|---|
 | [Rosetta AI connectors](ai-connectors/core) | none |
+| [Firecrawl](ai-connectors/firecrawl) | [settings](ai-connectors/firecrawl/evidence/1-settings.png), [tools](ai-connectors/firecrawl/evidence/2-tools.png), [chat](ai-connectors/firecrawl/evidence/3-chat.png) |
 | [GitHub](ai-connectors/github) | [installed](ai-connectors/github/evidence/1-installed.png), [connected](ai-connectors/github/evidence/2-connected.png), [chat](ai-connectors/github/evidence/3-chat.png), [approval](ai-connectors/github/evidence/4-approval.png), [settings](ai-connectors/github/evidence/5-settings.png) |
 | [Slack](ai-connectors/slack) | [installed](ai-connectors/slack/evidence/1-installed.png), [settings](ai-connectors/slack/evidence/2-settings.png), [wrong token](ai-connectors/slack/evidence/3-wrong-token.png), [approval stand in server](ai-connectors/slack/evidence/4-approval-stand-in-server.png), [deny allow autopilot stand in server](ai-connectors/slack/evidence/5-deny-allow-autopilot-stand-in-server.png) |
 <!-- ai-connector-list end -->
