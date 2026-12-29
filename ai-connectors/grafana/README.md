@@ -46,6 +46,7 @@ When there is no answer, or the prompt cannot be shown, nothing is changed. When
 
 - Unit tests for the definition here, and for the sign-in, the connection, the prompt and refused changes in the [core](../core).
 - In the Rosetta Studio 2.0.0 desktop app on Linux, against Grafana's real server without an account: the sign-in registers Rosetta Studio and opens Grafana's own page. Screenshots in [`evidence/`](evidence).
+- In the same app, with the final build, against **a Grafana in Docker with Grafana's own MCP server**: switched on without a sign-in, 88 tools listed, a dashboard found and its panels named, a new folder refused with Deny (nothing was made) and one made with Allow. Checked in Grafana.
 - **Not yet tested with a real Grafana account**: a finished sign-in, and the tools.
 
 ## Logo
