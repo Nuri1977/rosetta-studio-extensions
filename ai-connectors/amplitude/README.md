@@ -39,3 +39,7 @@ When there is no answer, or the prompt cannot be shown, nothing is changed. When
 - Unit tests for the definition here, and for the sign-in, the connection, the prompt and refused changes in the [core](../core).
 - In the Rosetta Studio 2.0.0 desktop app on Linux, against Amplitude's real server without an account: the sign-in registers Rosetta Studio and Amplitude accepts the request and sends the browser on to its login, which could not be opened on that machine. Screenshots in [`evidence/`](evidence).
 - **Not yet tested with a real Amplitude account**: a finished sign-in, and the tools.
+
+## Logo
+
+`assets/logo.svg` is the Amplitude logo as packaged by [SVG Logos](https://github.com/gilbarbara/logos) (CC0). It is Amplitude's trademark and is used only to name the connector.
