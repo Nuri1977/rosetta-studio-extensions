@@ -48,6 +48,8 @@ A definition that plugs into the [core](core), as an Inlet source does. The core
 - For `server.script` and `server.command` the core does **not** ask. Use them only for tools that change nothing, or have the server ask itself.
 - `"signIn": true` is for a hosted server that signs in with the browser (OAuth 2.0 with PKCE, where an app can register itself). The token takes the place of `{token}` in `headers`, so no setting is needed. To let the user paste a token instead, add a `secret` setting with the key `token` that is not `required`. Where an app cannot register itself, `signIn` is an object with `clientId`, `scopes`, `tokenUrl`, and `deviceUrl` (the user types a short code; no secret) or `authorizeUrl` (with `clientSecret`, `issuer`, extra `params`, and a `port` when the return address must be `http://localhost:<port>/callback`); see [`github`](github/connector.json). In `main.js`, check that the core's `apiVersion` is at least 2, or 3 for the object.
 
+- `assets/logo.svg` (or `logo.png`, up to 200 KB) is the logo on the AI connectors page. Use the company's own logo from a source that allows it, such as [Simple Icons](https://simpleicons.org), [SVG Logos](https://github.com/gilbarbara/logos) or the company's press kit, do not change it, and name the source in the connector's README.
+
 ## Testing
 
 `npm test` runs the unit tests. [e2e/](e2e) has a test in the desktop app, which the **AI connectors app test** workflow runs on pull requests that touch `ai-connectors/`.

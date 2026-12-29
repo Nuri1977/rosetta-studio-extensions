@@ -40,3 +40,7 @@ When there is no answer, or the prompt cannot be shown, nothing is changed. When
 - Unit tests for the definition here, and for the connection, the prompt and refused changes in the [core](../core).
 - In the Rosetta Studio 2.0.0 desktop app on Linux, against Exa's real server without an account and with core 0.1.0: switched on, its tools listed, and one used in a chat, with a real answer. Screenshots in [`evidence/`](evidence).
 - **Not yet tested**: a key.
+
+## Logo
+
+`assets/logo.svg` is the Exa logo as packaged by [SVG Logos](https://github.com/gilbarbara/logos) (CC0). It is Exa's trademark and is used only to name the connector.

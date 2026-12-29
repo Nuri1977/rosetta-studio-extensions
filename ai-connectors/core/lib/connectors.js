@@ -33,6 +33,18 @@ const writeJson = (file, value) => {
   fs.renameSync(tmp, file);
 };
 
+// The connector's logo (assets/logo.svg or .png in its folder), as a data: URL
+// for the page; null when there is none, or when it is too big for a logo.
+const logoOf = (baseDir) => {
+  for (const [name, type] of [['logo.svg', 'image/svg+xml'], ['logo.png', 'image/png']]) {
+    try {
+      const image = fs.readFileSync(path.join(baseDir, 'assets', name));
+      if (image.length <= 200 * 1024) return `data:${type};base64,${image.toString('base64')}`;
+    } catch (error) { /* no such file */ }
+  }
+  return null;
+};
+
 // Problems with a connector definition, as sentences; empty when it is fine.
 const validateDefinition = (def) => {
   const problems = [];
@@ -308,6 +320,7 @@ const createConnectors = ({ storagePath, mcp, secrets, execPath, approvals = asy
       name: item.def.name,
       description: item.def.description || '',
       upstream: item.def.upstream || null,
+      logo: item.logo,
       extensionId: item.extensionId,
       serverId: SERVER_PREFIX + item.def.id,
       enabled: !!record.enabled,
@@ -338,6 +351,7 @@ const createConnectors = ({ storagePath, mcp, secrets, execPath, approvals = asy
       if (problems.length) throw new Error(`The AI connector ${def && def.id} is not valid: ${problems.join('; ')}`);
       if (connectors.has(def.id)) throw new Error(`An AI connector with the id ${def.id} is already registered`);
       const item = { def, baseDir: baseDir || process.cwd(), extensionId: extensionId || null, active: null, error: null };
+      item.logo = logoOf(item.baseDir);
       connectors.set(def.id, item);
       const ready = apply(def.id).catch((error) => {
         item.error = error.message;

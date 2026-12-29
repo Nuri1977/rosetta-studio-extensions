@@ -26,6 +26,16 @@ window.rosettaStudio.define('rosetta-studio.ai-connectors', ['react', '@mui/mate
       h('circle', { cx: 12, cy: 10.5, r: 1.6, fill: 'currentColor' }),
     );
 
+  // Logos keep their own colours, so they always stand on white.
+  const Logo = ({ connector }) =>
+    h(
+      Mui.Box,
+      { sx: { width: 40, height: 40, p: 0.75, boxSizing: 'border-box', flexShrink: 0, borderRadius: 1.5, bgcolor: '#fff', border: '1px solid', borderColor: 'divider', display: 'flex', alignItems: 'center', justifyContent: 'center' } },
+      connector.logo
+        ? h('img', { src: connector.logo, alt: '', style: { width: '100%', height: '100%', objectFit: 'contain' }, 'data-testid': `ai-connector-logo-${connector.id}` })
+        : h(ConnectorsIcon, { sx: { color: '#475569' } }),
+    );
+
   const Status = ({ connector }) => {
     if (connector.running) return h(Mui.Chip, { size: 'small', color: 'success', label: 'On', 'data-testid': `ai-connector-status-${connector.id}` });
     if (connector.enabled && connector.error) return h(Mui.Chip, { size: 'small', color: 'warning', label: connector.error, 'data-testid': `ai-connector-status-${connector.id}` });
@@ -145,7 +155,8 @@ window.rosettaStudio.define('rosetta-studio.ai-connectors', ['react', '@mui/mate
         null,
         h(
           Mui.Stack,
-          { direction: 'row', alignItems: 'center', spacing: 1, sx: { mb: 1 } },
+          { direction: 'row', alignItems: 'center', spacing: 1.5, sx: { mb: 1 } },
+          h(Logo, { connector }),
           h(Mui.Typography, { variant: 'h6', sx: { flex: 1 } }, connector.name),
           h(Status, { connector }),
           h(Mui.Switch, {
