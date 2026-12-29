@@ -1,0 +1,183 @@
+{
+  "inlet": 1,
+  "type": "source-cryptomkt",
+  "displayName": "CryptoMKT",
+  "description": "Reads CryptoMKT's currencies, symbols and tickers, and the trades of chosen symbols from a start time, from the public CryptoMarket API v3.",
+  "icon": {
+    "badge": "CM",
+    "color": "#1F6FEB"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-cryptomkt",
+  "spec": {
+    "type": "object",
+    "title": "CryptoMKT",
+    "required": [],
+    "properties": {
+      "symbols": {
+        "type": "string",
+        "title": "Symbols",
+        "default": "BTCCLP,ETHCLP",
+        "description": "Symbols, separated by commas, such as BTCCLP, to read trades of. Empty leaves that stream out.",
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "The first day of trades to read. Empty starts one day ago.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "symbols": "{{ (config.symbols or '') | replace(' ', '') | upper | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.symbols | join(',') | matches('[^A-Z0-9,]') }}",
+      "message": "Symbols are written like BTCCLP, separated by commas."
+    }
+  ],
+  "requester": {
+    "base": "https://api.exchange.cryptomkt.com/api/3/public",
+    "error": [
+      "{{ response.error.message }}",
+      "{{ response.error.description }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/ticker/BTCCLP"
+    },
+    "success": "Connected to CryptoMKT (last BTCCLP price {{ response.last }})."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "records": {
+      "hook": "byKey"
+    }
+  },
+  "streams": [
+    {
+      "name": "currencies",
+      "primaryKey": "currency",
+      "request": {
+        "path": "/currency"
+      },
+      "columns": {
+        "currency": {
+          "type": "string",
+          "from": "key",
+          "description": "The currency code, such as BTC"
+        },
+        "full_name": "string",
+        "crypto": "boolean",
+        "payin_enabled": "boolean",
+        "payout_enabled": "boolean",
+        "transfer_enabled": "boolean",
+        "precision_transfer": "number",
+        "delisted": "boolean",
+        "networks": "json"
+      }
+    },
+    {
+      "name": "symbols",
+      "primaryKey": "symbol",
+      "request": {
+        "path": "/symbol"
+      },
+      "columns": {
+        "symbol": {
+          "type": "string",
+          "from": "key",
+          "description": "The symbol, such as BTCCLP"
+        },
+        "type": "string",
+        "base_currency": "string",
+        "quote_currency": "string",
+        "status": "string",
+        "quantity_increment": "number",
+        "tick_size": "number",
+        "take_rate": "number",
+        "make_rate": "number",
+        "fee_currency": "string",
+        "margin_trading": "boolean",
+        "max_initial_leverage": "number"
+      }
+    },
+    {
+      "name": "tickers",
+      "primaryKey": "symbol",
+      "request": {
+        "path": "/ticker"
+      },
+      "columns": {
+        "symbol": {
+          "type": "string",
+          "from": "key",
+          "description": "The symbol, such as BTCCLP"
+        },
+        "ask": "number",
+        "bid": "number",
+        "last": "number",
+        "low": "number",
+        "high": "number",
+        "open": "number",
+        "volume": "number",
+        "volume_quote": "number",
+        "timestamp": "timestamp"
+      }
+    },
+    {
+      "name": "trades",
+      "primaryKey": [
+        "symbol",
+        "id"
+      ],
+      "enabled": "{{ vars.symbols | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.symbols }}"
+      },
+      "request": {
+        "path": "/trades/{{ slice.value }}",
+        "query": {
+          "sort": "ASC",
+          "by": "timestamp",
+          "from": "{{ start | iso }}",
+          "limit": 1000,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "records": "",
+      "paginate": {
+        "type": "offset",
+        "size": 1000
+      },
+      "dedupe": true,
+      "incremental": {
+        "cursor": "timestamp",
+        "start": "{{ config.start_date or (now | minus('1d') | iso) }}",
+        "filter": true,
+        "sorted": true
+      },
+      "columns": {
+        "symbol": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "id": {
+          "type": "integer",
+          "from": "id",
+          "description": "The trade id"
+        },
+        "price": "number",
+        "qty": "number",
+        "side": "string",
+        "timestamp": "timestamp"
+      }
+    }
+  ]
+}

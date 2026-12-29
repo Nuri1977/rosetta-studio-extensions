@@ -1,0 +1,141 @@
+{
+  "inlet": 1,
+  "type": "source-paymium",
+  "displayName": "Paymium",
+  "description": "Reads Paymium's Bitcoin ticker, order book and public trades from a start date, from its public API v1.",
+  "icon": {
+    "badge": "PM",
+    "color": "#1F8A70"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-paymium",
+  "spec": {
+    "type": "object",
+    "title": "Paymium",
+    "required": [],
+    "properties": {
+      "currency": {
+        "type": "string",
+        "title": "Currency",
+        "default": "eur",
+        "description": "The currency the Bitcoin market is priced in, such as eur.",
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "The first day of trades to read. Empty starts 1 day ago.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "currency": "{{ (config.currency or 'eur') | trim | lower }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.currency | matches('^[a-z]{3}$')) }}",
+      "message": "The currency is a three letter code such as eur."
+    }
+  ],
+  "requester": {
+    "base": "https://paymium.com/api/v1/data/{{ vars.currency }}",
+    "error": [
+      "{{ response.errors | join('; ') }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/ticker"
+    },
+    "success": "Connected to Paymium (last price {{ response.price }} {{ response.currency }})."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "records": ""
+  },
+  "streams": [
+    {
+      "name": "ticker",
+      "primaryKey": "at",
+      "request": {
+        "path": "/ticker"
+      },
+      "columns": {
+        "at": {
+          "type": "timestamp",
+          "from": "at",
+          "description": "When the ticker was made"
+        },
+        "price": "number",
+        "bid": "number",
+        "ask": "number",
+        "midpoint": "number",
+        "vwap": "number",
+        "open": "number",
+        "high": "number",
+        "low": "number",
+        "volume": "number",
+        "variation": "number",
+        "size": "number",
+        "currency": "string",
+        "trade_id": "string"
+      }
+    },
+    {
+      "name": "order_book",
+      "primaryKey": [
+        "side",
+        "price"
+      ],
+      "request": {
+        "path": "/depth"
+      },
+      "records": {
+        "hook": "depth"
+      },
+      "columns": {
+        "side": {
+          "type": "string",
+          "from": "side",
+          "description": "bid or ask"
+        },
+        "price": "number",
+        "amount": "number",
+        "currency": "string",
+        "placed_at": {
+          "type": "timestamp",
+          "from": "timestamp",
+          "description": "When the price level last changed"
+        }
+      }
+    },
+    {
+      "name": "trades",
+      "primaryKey": "uuid",
+      "request": {
+        "path": "/trades",
+        "query": {
+          "since": "{{ start | unix }}"
+        }
+      },
+      "incremental": {
+        "cursor": "created_at",
+        "start": "{{ config.start_date or (now | minus('1d') | date) }}",
+        "filter": true
+      },
+      "columns": {
+        "uuid": "string",
+        "side": "string",
+        "price": "number",
+        "traded_btc": "number",
+        "traded_currency": "number",
+        "currency": "string",
+        "created_at": "timestamp"
+      }
+    }
+  ]
+}

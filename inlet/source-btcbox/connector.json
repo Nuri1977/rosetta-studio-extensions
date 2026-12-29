@@ -1,0 +1,183 @@
+{
+  "inlet": 1,
+  "type": "source-btcbox",
+  "displayName": "BtcBox",
+  "description": "Reads BtcBox's tickers, order books and recent trades of chosen coins against the yen, from its public API v1.",
+  "icon": {
+    "badge": "BB",
+    "color": "#E0A100"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-btcbox",
+  "spec": {
+    "type": "object",
+    "title": "BtcBox",
+    "required": [
+      "coins"
+    ],
+    "properties": {
+      "coins": {
+        "type": "string",
+        "title": "Coins",
+        "default": "btc,eth",
+        "description": "Coins, separated by commas, such as btc, eth, ltc or bch, each traded against the yen.",
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "coins": "{{ (config.coins or '') | replace(' ', '') | lower | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ (vars.coins | length) == 0 or (vars.coins | join(',') | matches('[^a-z0-9,]')) }}",
+      "message": "Coins are codes such as btc or eth, separated by commas."
+    }
+  ],
+  "requester": {
+    "base": "https://www.btcbox.co.jp/api/v1",
+    "error": [
+      "{{ if(response.result == false, coalesce(response.message, response.code)) }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/ticker",
+      "query": {
+        "coin": "{{ vars.coins[0] }}"
+      }
+    },
+    "success": "Connected to BtcBox (last {{ vars.coins[0] }} price {{ response.last }} yen)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "records": "",
+    "slices": {
+      "type": "list",
+      "values": "{{ vars.coins }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "tickers",
+      "primaryKey": "coin",
+      "request": {
+        "path": "/ticker",
+        "query": {
+          "coin": "{{ slice.value }}"
+        }
+      },
+      "columns": {
+        "coin": {
+          "type": "string",
+          "value": "{{ slice.value }}",
+          "description": "The coin, such as btc"
+        },
+        "last": "number",
+        "buy": "number",
+        "sell": "number",
+        "high": "number",
+        "low": "number",
+        "volume": {
+          "type": "number",
+          "from": "vol",
+          "description": "Volume over 24 hours, in the coin"
+        },
+        "volume_yen": {
+          "type": "number",
+          "from": "volume",
+          "description": "Volume over 24 hours, in yen"
+        }
+      }
+    },
+    {
+      "name": "order_book",
+      "primaryKey": [
+        "coin",
+        "side",
+        "price"
+      ],
+      "request": {
+        "path": "/depth",
+        "query": {
+          "coin": "{{ slice.value }}"
+        }
+      },
+      "records": {
+        "hook": "depth"
+      },
+      "columns": {
+        "coin": {
+          "type": "string",
+          "value": "{{ slice.value }}",
+          "description": "The coin, such as btc"
+        },
+        "side": {
+          "type": "string",
+          "from": "side",
+          "description": "bid or ask"
+        },
+        "price": {
+          "type": "number",
+          "from": "price",
+          "description": "In yen"
+        },
+        "amount": {
+          "type": "number",
+          "from": "amount",
+          "description": "In the coin"
+        }
+      }
+    },
+    {
+      "name": "trades",
+      "primaryKey": [
+        "coin",
+        "tid"
+      ],
+      "request": {
+        "path": "/orders",
+        "query": {
+          "coin": "{{ slice.value }}"
+        }
+      },
+      "incremental": {
+        "cursor": "traded_at",
+        "start": "{{ null }}",
+        "filter": true
+      },
+      "columns": {
+        "coin": {
+          "type": "string",
+          "value": "{{ slice.value }}",
+          "description": "The coin, such as btc"
+        },
+        "tid": {
+          "type": "integer",
+          "from": "tid",
+          "description": "The trade id"
+        },
+        "traded_at": {
+          "type": "timestamp",
+          "value": "{{ record.date | number }}"
+        },
+        "price": {
+          "type": "number",
+          "from": "price",
+          "description": "In yen"
+        },
+        "amount": {
+          "type": "number",
+          "from": "amount",
+          "description": "In the coin"
+        },
+        "type": {
+          "type": "string",
+          "from": "type",
+          "description": "buy or sell"
+        }
+      }
+    }
+  ]
+}

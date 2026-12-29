@@ -1,0 +1,172 @@
+{
+  "inlet": 1,
+  "type": "source-buda",
+  "displayName": "Buda.com",
+  "description": "Reads Buda.com's markets and tickers, and the trades of chosen markets from a start date, from its public API v2.",
+  "icon": {
+    "badge": "BU",
+    "color": "#2E58FF"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-buda",
+  "spec": {
+    "type": "object",
+    "title": "Buda.com",
+    "required": [],
+    "properties": {
+      "markets": {
+        "type": "string",
+        "title": "Markets",
+        "default": "BTC-CLP,ETH-CLP",
+        "description": "Market ids, separated by commas, such as BTC-CLP or BTC-COP, to read the trades of. Empty leaves trades out.",
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "The first day of trades to read. Empty starts 1 day ago.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "markets": "{{ (config.markets or '') | replace(' ', '') | upper | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.markets | join(',') | matches('[^A-Z0-9,-]') }}",
+      "message": "Markets are ids such as BTC-CLP, separated by commas."
+    }
+  ],
+  "requester": {
+    "base": "https://www.buda.com/api/v2",
+    "error": [
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/markets"
+    },
+    "success": "Connected to Buda.com ({{ response.markets | length }} markets)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "markets",
+      "primaryKey": "id",
+      "request": {
+        "path": "/markets"
+      },
+      "records": "markets",
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "base_currency": "string",
+        "quote_currency": "string",
+        "disabled": "boolean",
+        "illiquid": "boolean",
+        "taker_fee": "number",
+        "maker_fee": "number",
+        "max_orders_per_minute": "integer",
+        "minimum_order_amount": {
+          "type": "number",
+          "value": "{{ record.minimum_order_amount[0] }}",
+          "description": "In the base currency"
+        }
+      }
+    },
+    {
+      "name": "tickers",
+      "primaryKey": "market_id",
+      "request": {
+        "path": "/tickers"
+      },
+      "records": "tickers",
+      "columns": {
+        "market_id": "string",
+        "last_price": {
+          "type": "number",
+          "value": "{{ record.last_price[0] }}",
+          "description": "In the quote currency"
+        },
+        "price_variation_24h": {
+          "type": "number",
+          "from": "price_variation_24h",
+          "description": "The change over 24 hours, as a fraction"
+        },
+        "price_variation_7d": {
+          "type": "number",
+          "from": "price_variation_7d",
+          "description": "The change over 7 days, as a fraction"
+        }
+      }
+    },
+    {
+      "name": "trades",
+      "primaryKey": [
+        "market_id",
+        "id"
+      ],
+      "enabled": "{{ vars.markets | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.markets }}"
+      },
+      "request": {
+        "path": "/markets/{{ slice.value }}/trades",
+        "query": {
+          "limit": 100,
+          "timestamp": "{{ page.token }}"
+        }
+      },
+      "records": {
+        "hook": "trades"
+      },
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.trades.last_timestamp }}",
+        "stop": "{{ (response.trades.entries | length) < 100 or (response.trades.last_timestamp | number) < (start | unix_ms) }}"
+      },
+      "incremental": {
+        "cursor": "traded_at",
+        "start": "{{ config.start_date or (now | minus('1d') | date) }}",
+        "filter": true
+      },
+      "columns": {
+        "market_id": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "id": {
+          "type": "integer",
+          "from": "id",
+          "description": "The trade id"
+        },
+        "traded_at": {
+          "type": "timestamp",
+          "from": "ts"
+        },
+        "amount": {
+          "type": "number",
+          "from": "amount",
+          "description": "In the base currency"
+        },
+        "price": {
+          "type": "number",
+          "from": "price",
+          "description": "In the quote currency"
+        },
+        "direction": {
+          "type": "string",
+          "from": "direction",
+          "description": "buy or sell (the taker side)"
+        }
+      }
+    }
+  ]
+}

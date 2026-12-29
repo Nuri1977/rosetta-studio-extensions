@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1
+
+- The company's own logo.
+
 ## 0.2.0
 
 - Sign in with the browser, with the client ID of a GitHub OAuth app of your own. A pasted token still works.

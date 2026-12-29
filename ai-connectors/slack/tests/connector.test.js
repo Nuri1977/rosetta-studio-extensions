@@ -30,3 +30,9 @@ test('plugs into the core, and says so when the core is missing', () => {
   assert.equal(subscriptions.length, 1);
   assert.throws(() => extension.activate({ subscriptions, extensions: { getExports: () => undefined } }), /Install it and switch it on/);
 });
+
+test('the README lists exactly the scopes of the manifest', () => {
+  const readme = require('node:fs').readFileSync(require('node:path').join(__dirname, '../README.md'), 'utf8');
+  const listed = readme.split('\n').filter((line) => /^- \*\*To (read|change something)\*\*/.test(line)).join(' ').match(/`[^`]+`/g).map((scope) => scope.slice(1, -1));
+  assert.deepEqual(listed.sort(), [...manifest.oauth_config.scopes.user].sort());
+});

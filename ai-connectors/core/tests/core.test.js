@@ -206,6 +206,20 @@ test('a token the hosted server refuses is not saved', async () => {
   assert.equal(mcp.servers.size, 0);
 });
 
+test('a sign-in can be optional: it starts without a token, and without its header', async () => {
+  const definition = { ...hostedDefinition, signIn: true, signInOptional: true };
+  assert.deepEqual(validateDefinition(definition), []);
+  assert.deepEqual(missingSettings({ ...definition, settings: [] }, {}), []);
+  assert.deepEqual(missingSettings({ ...definition, settings: [], signInOptional: false }, {}), ['the sign-in']);
+  assert.match(validateDefinition({ ...hostedDefinition, signInOptional: true }).join(), /needs "signIn"/);
+});
+
+test('the server of an app on this computer needs no https, any other does', () => {
+  const at = (url) => validateDefinition({ ...hostedDefinition, server: { ...hostedDefinition.server, url } });
+  assert.deepEqual(at('http://127.0.0.1:3845/mcp'), []);
+  for (const url of ['http://127.0.0.1.example.com/mcp', 'http://127.0.0.1:80@example.com/mcp', 'http://192.168.0.1:3845/mcp', 'http://127.0.0.1/mcp']) assert.match(at(url).join(), /https/, url);
+});
+
 test('a secret may not be in the arguments, and a hosted server needs https', () => {
   const text = validateDefinition({ ...definition, server: { script: 'x.mjs', args: ['--token={token}'] } }).join();
   assert.match(text, /may not be in "args"/);
@@ -266,4 +280,19 @@ test('an address of the user\'s own: https only, and a new one forgets the keys 
   while (!finish) await new Promise(setImmediate); // eslint-disable-line no-await-in-loop
   await Promise.all([assert.rejects(late, /cancelled/), connectors.save(id, { values: { address: 'https://eu.example/mcp' } })]);
   assert.equal(await secrets.get(id, 'token'), null);
+});
+
+test('the logo comes from the connector\'s folder; a missing or very big one is left out', async () => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'logo-'));
+  const logoOf = (id) => {
+    const connectors = createConnectors({ storagePath: path.join(folder, id), mcp: {}, secrets: { get: async () => null }, log: console });
+    connectors.registerConnector({ ...hostedDefinition, id }, { baseDir: folder });
+    return connectors.list().then(([one]) => one.logo);
+  };
+  assert.equal(await logoOf('none'), null);
+  fs.mkdirSync(path.join(folder, 'assets'));
+  fs.writeFileSync(path.join(folder, 'assets', 'logo.svg'), '<svg/>');
+  assert.equal(await logoOf('small'), `data:image/svg+xml;base64,${Buffer.from('<svg/>').toString('base64')}`);
+  fs.writeFileSync(path.join(folder, 'assets', 'logo.svg'), 'x'.repeat(201 * 1024));
+  assert.equal(await logoOf('big'), null);
 });

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.1
+
+- The company's own logo.
+
 ## 0.1.0
 
 - First version: Exa's official hosted MCP server on the AI connectors page, without an account or with a key.
