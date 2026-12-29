@@ -1,0 +1,279 @@
+{
+  "inlet": 1,
+  "type": "source-musicbrainz",
+  "displayName": "MusicBrainz",
+  "description": "Reads chosen artists with their release groups, releases and recordings from the MusicBrainz open music encyclopedia.",
+  "icon": {
+    "badge": "MB",
+    "color": "#ba478f"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-musicbrainz",
+  "spec": {
+    "type": "object",
+    "title": "MusicBrainz",
+    "required": [
+      "artist_ids"
+    ],
+    "properties": {
+      "artist_ids": {
+        "type": "string",
+        "title": "Artist IDs",
+        "description": "MusicBrainz artist IDs (the code in a musicbrainz.org/artist/ address), separated by commas.",
+        "order": 0
+      },
+      "contact": {
+        "type": "string",
+        "title": "Contact",
+        "description": "Optional web address or email that MusicBrainz can reach you at; it is added to the User-Agent header, as MusicBrainz asks of applications.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "artists": "{{ (config.artist_ids ?? '') | replace(' ', '') | lower | split(',') | compact }}",
+    "ua": "{{ concat('RosettaStudioInlet/0.1.0 ( ', config.contact or 'https://github.com/Nuri1977/rosetta-studio-extensions', ' )') }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.artists | length) or not (vars.artists | join(',') | matches('^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12},?)+$')) }}",
+      "message": "An artist ID is the code in a musicbrainz.org/artist/ address, like 5b11f4ce-a62d-471e-81fc-a69a8278c7da."
+    }
+  ],
+  "requester": {
+    "base": "https://musicbrainz.org/ws/2",
+    "headers": {
+      "user-agent": "{{ vars.ua }}"
+    },
+    "error": [
+      "{{ response.error }}",
+      "{{ response }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/artist/{{ vars.artists[0] }}",
+      "query": {
+        "fmt": "json"
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          400,
+          404
+        ],
+        "message": "MusicBrainz has no artist {{ vars.artists[0] }} ({{ error ?? \"not found\" }})."
+      }
+    ],
+    "success": "Connected to MusicBrainz; the first artist is {{ response.name }}."
+  },
+  "streams": [
+    {
+      "name": "artists",
+      "primaryKey": "id",
+      "records": "",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.artists }}"
+      },
+      "request": {
+        "path": "/artist/{{ slice.value }}",
+        "query": {
+          "fmt": "json",
+          "inc": "aliases+tags+ratings+genres"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "sort_name": {
+          "type": "string",
+          "from": "sort-name"
+        },
+        "type": "string",
+        "country": "string",
+        "gender": "string",
+        "disambiguation": "string",
+        "begin_date": {
+          "type": "string",
+          "from": "life-span.begin"
+        },
+        "end_date": {
+          "type": "string",
+          "from": "life-span.end"
+        },
+        "ended": {
+          "type": "boolean",
+          "from": "life-span.ended"
+        },
+        "area": {
+          "type": "string",
+          "from": "area.name"
+        },
+        "begin_area": {
+          "type": "string",
+          "from": "begin-area.name"
+        },
+        "rating": {
+          "type": "number",
+          "from": "rating.value"
+        },
+        "rating_votes": {
+          "type": "integer",
+          "from": "rating.votes-count"
+        },
+        "isnis": "json",
+        "ipis": "json",
+        "aliases": "json",
+        "tags": "json",
+        "genres": "json"
+      }
+    },
+    {
+      "name": "release_groups",
+      "records": "release-groups",
+      "primaryKey": [
+        "artist_id",
+        "id"
+      ],
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.artists }}"
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "request": {
+        "path": "/release-group",
+        "query": {
+          "fmt": "json",
+          "artist": "{{ slice.value }}",
+          "inc": "tags",
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "artist_id": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "id": "string",
+        "title": "string",
+        "primary_type": {
+          "type": "string",
+          "from": "primary-type"
+        },
+        "secondary_types": {
+          "type": "json",
+          "from": "secondary-types"
+        },
+        "first_release_date": {
+          "type": "string",
+          "from": "first-release-date"
+        },
+        "disambiguation": "string",
+        "tags": "json"
+      }
+    },
+    {
+      "name": "releases",
+      "records": "releases",
+      "primaryKey": [
+        "artist_id",
+        "id"
+      ],
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.artists }}"
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "request": {
+        "path": "/release",
+        "query": {
+          "fmt": "json",
+          "artist": "{{ slice.value }}",
+          "inc": "labels",
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "artist_id": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "id": "string",
+        "title": "string",
+        "status": "string",
+        "date": "string",
+        "country": "string",
+        "barcode": "string",
+        "packaging": "string",
+        "quality": "string",
+        "disambiguation": "string",
+        "language": {
+          "type": "string",
+          "from": "text-representation.language"
+        },
+        "script": {
+          "type": "string",
+          "from": "text-representation.script"
+        },
+        "label_info": {
+          "type": "json",
+          "from": "label-info"
+        }
+      }
+    },
+    {
+      "name": "recordings",
+      "records": "recordings",
+      "primaryKey": [
+        "artist_id",
+        "id"
+      ],
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.artists }}"
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "request": {
+        "path": "/recording",
+        "query": {
+          "fmt": "json",
+          "artist": "{{ slice.value }}",
+          "inc": "isrcs",
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "artist_id": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "id": "string",
+        "title": "string",
+        "length_ms": {
+          "type": "integer",
+          "from": "length"
+        },
+        "video": "boolean",
+        "first_release_date": {
+          "type": "string",
+          "from": "first-release-date"
+        },
+        "disambiguation": "string",
+        "isrcs": "json"
+      }
+    }
+  ]
+}

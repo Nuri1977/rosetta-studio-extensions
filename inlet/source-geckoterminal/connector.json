@@ -1,0 +1,344 @@
+{
+  "inlet": 1,
+  "type": "source-geckoterminal",
+  "displayName": "GeckoTerminal",
+  "description": "Reads GeckoTerminal's networks, trending pools, the top pools of chosen networks and the daily candles of chosen pools, from its public API v2.",
+  "icon": {
+    "badge": "GT",
+    "color": "#4BCC00"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-geckoterminal",
+  "spec": {
+    "type": "object",
+    "title": "GeckoTerminal",
+    "required": [],
+    "properties": {
+      "networks": {
+        "type": "string",
+        "title": "Networks",
+        "default": "eth,solana",
+        "description": "Network ids, separated by commas, such as eth, solana or base (the networks stream lists them), to read the top pools of. Empty leaves top pools out.",
+        "order": 0
+      },
+      "pools": {
+        "type": "string",
+        "title": "Pools",
+        "description": "Pools, separated by commas, written network:address, such as eth:0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640, to read daily candles of. Empty leaves candles out.",
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "The first day (YYYY-MM-DD) to keep daily candles from. Empty keeps the last 180 days (the API gives at most that much on its free plan).",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "networks": "{{ (config.networks or '') | replace(' ', '') | lower | split(',') | compact }}",
+    "pools": "{{ (config.pools or '') | replace(' ', '') | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.networks | join(',') | matches('[^a-z0-9_,-]') }}",
+      "message": "Networks are written like eth or solana, separated by commas."
+    },
+    {
+      "when": "{{ vars.pools | join(',') | matches('(^|,)[^,:]+(,|$)') }}",
+      "message": "Pools are written network:address, separated by commas."
+    },
+    {
+      "when": "{{ config.start_date and not (config.start_date | trim | matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')) }}",
+      "message": "Start date is written YYYY-MM-DD."
+    }
+  ],
+  "requester": {
+    "base": "https://api.geckoterminal.com/api/v2",
+    "headers": {
+      "accept": "application/json;version=20230302"
+    },
+    "error": [
+      "{{ if(response.errors, coalesce((response.errors | first).title, 'GeckoTerminal refused the request')) }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/networks",
+      "query": {
+        "page": 1
+      }
+    },
+    "success": "Connected to GeckoTerminal."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "records": "data"
+  },
+  "streams": [
+    {
+      "name": "networks",
+      "primaryKey": "id",
+      "request": {
+        "path": "/networks",
+        "query": {
+          "page": "{{ page.number }}"
+        }
+      },
+      "paginate": {
+        "type": "page_number",
+        "stop": "{{ not response.links.next }}"
+      },
+      "columns": {
+        "id": "string",
+        "name": {
+          "type": "string",
+          "from": "attributes.name"
+        },
+        "coingecko_platform_id": {
+          "type": "string",
+          "from": "attributes.coingecko_asset_platform_id"
+        }
+      }
+    },
+    {
+      "name": "trending_pools",
+      "primaryKey": "id",
+      "request": {
+        "path": "/networks/trending_pools",
+        "query": {
+          "include": "base_token,quote_token,dex"
+        }
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "description": "The network and pool address, such as eth_0x88e6..."
+        },
+        "network": {
+          "type": "string",
+          "value": "{{ record.id | match('^(.*?)_', 1) }}"
+        },
+        "address": {
+          "type": "string",
+          "from": "attributes.address"
+        },
+        "name": {
+          "type": "string",
+          "from": "attributes.name"
+        },
+        "dex": {
+          "type": "string",
+          "from": "relationships.dex.data.id"
+        },
+        "base_token": {
+          "type": "string",
+          "from": "relationships.base_token.data.id"
+        },
+        "quote_token": {
+          "type": "string",
+          "from": "relationships.quote_token.data.id"
+        },
+        "base_token_price_usd": {
+          "type": "number",
+          "value": "{{ record.attributes.base_token_price_usd | number }}"
+        },
+        "quote_token_price_usd": {
+          "type": "number",
+          "value": "{{ record.attributes.quote_token_price_usd | number }}"
+        },
+        "base_token_price_quote": {
+          "type": "number",
+          "value": "{{ record.attributes.base_token_price_quote_token | number }}",
+          "description": "The base token price in the quote token"
+        },
+        "fdv_usd": {
+          "type": "number",
+          "value": "{{ record.attributes.fdv_usd | number }}"
+        },
+        "market_cap_usd": {
+          "type": "number",
+          "value": "{{ record.attributes.market_cap_usd | number }}"
+        },
+        "reserve_usd": {
+          "type": "number",
+          "value": "{{ record.attributes.reserve_in_usd | number }}",
+          "description": "Liquidity, in USD"
+        },
+        "price_change_24h": {
+          "type": "number",
+          "value": "{{ record.attributes.price_change_percentage.h24 | number }}",
+          "description": "In percent"
+        },
+        "price_change_1h": {
+          "type": "number",
+          "value": "{{ record.attributes.price_change_percentage.h1 | number }}",
+          "description": "In percent"
+        },
+        "buys_24h": {
+          "type": "integer",
+          "from": "attributes.transactions.h24.buys"
+        },
+        "sells_24h": {
+          "type": "integer",
+          "from": "attributes.transactions.h24.sells"
+        },
+        "volume_24h_usd": {
+          "type": "number",
+          "value": "{{ record.attributes.volume_usd.h24 | number }}"
+        },
+        "pool_created_at": {
+          "type": "timestamp",
+          "from": "attributes.pool_created_at"
+        }
+      }
+    },
+    {
+      "name": "top_pools",
+      "primaryKey": "id",
+      "dedupe": true,
+      "enabled": "{{ vars.networks | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.networks }}"
+      },
+      "request": {
+        "path": "/networks/{{ slice.value }}/pools",
+        "query": {
+          "page": 1
+        }
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "description": "The network and pool address, such as eth_0x88e6..."
+        },
+        "network": {
+          "type": "string",
+          "value": "{{ record.id | match('^(.*?)_', 1) }}"
+        },
+        "address": {
+          "type": "string",
+          "from": "attributes.address"
+        },
+        "name": {
+          "type": "string",
+          "from": "attributes.name"
+        },
+        "dex": {
+          "type": "string",
+          "from": "relationships.dex.data.id"
+        },
+        "base_token": {
+          "type": "string",
+          "from": "relationships.base_token.data.id"
+        },
+        "quote_token": {
+          "type": "string",
+          "from": "relationships.quote_token.data.id"
+        },
+        "base_token_price_usd": {
+          "type": "number",
+          "value": "{{ record.attributes.base_token_price_usd | number }}"
+        },
+        "quote_token_price_usd": {
+          "type": "number",
+          "value": "{{ record.attributes.quote_token_price_usd | number }}"
+        },
+        "base_token_price_quote": {
+          "type": "number",
+          "value": "{{ record.attributes.base_token_price_quote_token | number }}",
+          "description": "The base token price in the quote token"
+        },
+        "fdv_usd": {
+          "type": "number",
+          "value": "{{ record.attributes.fdv_usd | number }}"
+        },
+        "market_cap_usd": {
+          "type": "number",
+          "value": "{{ record.attributes.market_cap_usd | number }}"
+        },
+        "reserve_usd": {
+          "type": "number",
+          "value": "{{ record.attributes.reserve_in_usd | number }}",
+          "description": "Liquidity, in USD"
+        },
+        "price_change_24h": {
+          "type": "number",
+          "value": "{{ record.attributes.price_change_percentage.h24 | number }}",
+          "description": "In percent"
+        },
+        "price_change_1h": {
+          "type": "number",
+          "value": "{{ record.attributes.price_change_percentage.h1 | number }}",
+          "description": "In percent"
+        },
+        "buys_24h": {
+          "type": "integer",
+          "from": "attributes.transactions.h24.buys"
+        },
+        "sells_24h": {
+          "type": "integer",
+          "from": "attributes.transactions.h24.sells"
+        },
+        "volume_24h_usd": {
+          "type": "number",
+          "value": "{{ record.attributes.volume_usd.h24 | number }}"
+        },
+        "pool_created_at": {
+          "type": "timestamp",
+          "from": "attributes.pool_created_at"
+        }
+      }
+    },
+    {
+      "name": "pool_ohlcv_daily",
+      "primaryKey": [
+        "network",
+        "pool_address",
+        "time"
+      ],
+      "enabled": "{{ vars.pools | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.pools }}"
+      },
+      "request": {
+        "path": "/networks/{{ slice.value | before(':') }}/pools/{{ slice.value | after(':') }}/ohlcv/day",
+        "query": {
+          "limit": 1000,
+          "currency": "usd"
+        }
+      },
+      "records": {
+        "hook": "ohlcv"
+      },
+      "incremental": {
+        "cursor": "time",
+        "start": "{{ config.start_date or (now | minus('180d') | date) }}",
+        "lookback": "1d",
+        "filter": true
+      },
+      "columns": {
+        "network": {
+          "type": "string",
+          "value": "{{ slice.value | before(':') }}"
+        },
+        "pool_address": {
+          "type": "string",
+          "value": "{{ slice.value | after(':') }}"
+        },
+        "time": "timestamp",
+        "open": "number",
+        "high": "number",
+        "low": "number",
+        "close": "number",
+        "volume_usd": {
+          "type": "number",
+          "from": "volume"
+        }
+      }
+    }
+  ]
+}

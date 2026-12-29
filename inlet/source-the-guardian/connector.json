@@ -1,0 +1,249 @@
+{
+  "inlet": 1,
+  "type": "source-the-guardian",
+  "displayName": "The Guardian",
+  "description": "Reads articles and other content with their fields, sections and editions from The Guardian Open Platform content API.",
+  "icon": {
+    "badge": "TG",
+    "color": "#052962"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-the-guardian",
+  "spec": {
+    "type": "object",
+    "title": "The Guardian",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "secret": true,
+        "description": "Your Open Platform API key, from open-platform.theguardian.com (the free developer key works).",
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "The first day of content to read, by when it was last changed. Empty starts 30 days ago.",
+        "order": 1
+      },
+      "section": {
+        "type": "string",
+        "title": "Sections",
+        "description": "Section IDs separated by | to read only those, such as technology|business (the id column of the sections stream). Empty reads every section.",
+        "order": 2
+      },
+      "query": {
+        "type": "string",
+        "title": "Search words",
+        "description": "Words the content must match, in the API's search syntax (AND, OR, NOT, quotes). Empty reads everything.",
+        "order": 3
+      }
+    }
+  },
+  "requester": {
+    "base": "https://content.guardianapis.com",
+    "auth": {
+      "type": "query",
+      "name": "api-key",
+      "value": "{{ config.api_key }}"
+    },
+    "error": "{{ response.response.message ?? response.message }}"
+  },
+  "check": {
+    "request": {
+      "path": "/sections"
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "The Guardian refused the key: {{ error }}"
+      }
+    ],
+    "success": "Connected to The Guardian ({{ response.response.results | length }} sections)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "content",
+      "primaryKey": "id",
+      "request": {
+        "path": "/search",
+        "query": {
+          "from-date": "{{ start | date }}",
+          "use-date": "last-modified",
+          "order-by": "oldest",
+          "page-size": 200,
+          "page": "{{ page.number }}",
+          "section": "{{ config.section or null }}",
+          "q": "{{ config.query or null }}",
+          "show-fields": "headline,trailText,byline,wordcount,firstPublicationDate,lastModified,shortUrl,thumbnail,productionOffice,publication,lang",
+          "show-tags": "keyword,contributor"
+        }
+      },
+      "records": "response.results",
+      "paginate": {
+        "type": "page_number",
+        "size": 200,
+        "startAt": 1,
+        "stop": "{{ response.response.currentPage >= response.response.pages }}"
+      },
+      "incremental": {
+        "cursor": "last_modified",
+        "start": "{{ config.start_date or (now | minus('30d') | date) }}",
+        "lookback": "1h",
+        "filter": true,
+        "sorted": true
+      },
+      "columns": {
+        "id": "string",
+        "type": "string",
+        "section_id": {
+          "type": "string",
+          "from": "sectionId"
+        },
+        "section_name": {
+          "type": "string",
+          "from": "sectionName"
+        },
+        "pillar_id": {
+          "type": "string",
+          "from": "pillarId"
+        },
+        "pillar_name": {
+          "type": "string",
+          "from": "pillarName"
+        },
+        "web_publication_date": {
+          "type": "timestamp",
+          "from": "webPublicationDate"
+        },
+        "web_title": {
+          "type": "string",
+          "from": "webTitle"
+        },
+        "web_url": {
+          "type": "string",
+          "from": "webUrl"
+        },
+        "api_url": {
+          "type": "string",
+          "from": "apiUrl"
+        },
+        "is_hosted": {
+          "type": "boolean",
+          "from": "isHosted"
+        },
+        "last_modified": {
+          "type": "timestamp",
+          "value": "{{ record.fields.lastModified ?? record.webPublicationDate }}",
+          "description": "When the content was last changed (its publication time when the API gives none)"
+        },
+        "headline": {
+          "type": "string",
+          "from": "fields.headline"
+        },
+        "trail_text": {
+          "type": "string",
+          "from": "fields.trailText"
+        },
+        "byline": {
+          "type": "string",
+          "from": "fields.byline"
+        },
+        "word_count": {
+          "type": "integer",
+          "value": "{{ record.fields.wordcount | int }}"
+        },
+        "first_publication_date": {
+          "type": "timestamp",
+          "from": "fields.firstPublicationDate"
+        },
+        "short_url": {
+          "type": "string",
+          "from": "fields.shortUrl"
+        },
+        "thumbnail": {
+          "type": "string",
+          "from": "fields.thumbnail"
+        },
+        "production_office": {
+          "type": "string",
+          "from": "fields.productionOffice"
+        },
+        "publication": {
+          "type": "string",
+          "from": "fields.publication"
+        },
+        "lang": {
+          "type": "string",
+          "from": "fields.lang"
+        },
+        "tags": {
+          "type": "json",
+          "value": "{{ record.tags | map('id') }}",
+          "description": "The IDs of its keyword and contributor tags"
+        }
+      }
+    },
+    {
+      "name": "sections",
+      "primaryKey": "id",
+      "request": {
+        "path": "/sections"
+      },
+      "records": "response.results",
+      "columns": {
+        "id": "string",
+        "web_title": {
+          "type": "string",
+          "from": "webTitle"
+        },
+        "web_url": {
+          "type": "string",
+          "from": "webUrl"
+        },
+        "api_url": {
+          "type": "string",
+          "from": "apiUrl"
+        },
+        "editions": {
+          "type": "json",
+          "value": "{{ record.editions | map('id') }}",
+          "description": "The editions the section is in"
+        }
+      }
+    },
+    {
+      "name": "editions",
+      "primaryKey": "id",
+      "request": {
+        "path": "/editions"
+      },
+      "records": "response.results",
+      "columns": {
+        "id": "string",
+        "path": "string",
+        "edition": "string",
+        "web_title": {
+          "type": "string",
+          "from": "webTitle"
+        },
+        "web_url": {
+          "type": "string",
+          "from": "webUrl"
+        },
+        "api_url": {
+          "type": "string",
+          "from": "apiUrl"
+        }
+      }
+    }
+  ]
+}

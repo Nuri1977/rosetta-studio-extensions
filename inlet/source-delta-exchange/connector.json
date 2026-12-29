@@ -1,0 +1,331 @@
+{
+  "inlet": 1,
+  "type": "source-delta-exchange",
+  "displayName": "Delta Exchange",
+  "description": "Reads Delta Exchange's products, assets and tickers, and the recent trades and daily candles of chosen symbols, from its public REST API v2.",
+  "icon": {
+    "badge": "DE",
+    "color": "#2C67F2"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-delta-exchange",
+  "spec": {
+    "type": "object",
+    "title": "Delta Exchange",
+    "required": [],
+    "properties": {
+      "region": {
+        "type": "string",
+        "title": "Exchange",
+        "enum": [
+          "global",
+          "india"
+        ],
+        "default": "global",
+        "description": "global reads api.delta.exchange; india reads api.india.delta.exchange.",
+        "order": 0
+      },
+      "symbols": {
+        "type": "string",
+        "title": "Symbols",
+        "default": "BTCUSD,ETHUSD",
+        "description": "Symbols, separated by commas, such as BTCUSD or C-BTC-95000-271226, to read recent trades and daily candles of. Empty leaves those out.",
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "The first day (YYYY-MM-DD) to read daily candles from. Empty reads the last 365 days.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "symbols": "{{ (config.symbols or '') | replace(' ', '') | upper | split(',') | compact }}",
+    "host": "{{ if(config.region == 'india', 'api.india.delta.exchange', 'api.delta.exchange') }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.symbols | join(',') | matches('[^A-Z0-9_,-]') }}",
+      "message": "Symbols are written like BTCUSD, separated by commas."
+    },
+    {
+      "when": "{{ config.start_date and not (config.start_date | trim | matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')) }}",
+      "message": "Start date is written YYYY-MM-DD."
+    }
+  ],
+  "requester": {
+    "base": "https://{{ vars.host }}",
+    "error": [
+      "{{ if(response.success == false, coalesce(response.error.code, 'Delta Exchange refused the request')) }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/v2/assets"
+    },
+    "success": "Connected to Delta Exchange ({{ response.result | length }} assets)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "records": "result"
+  },
+  "streams": [
+    {
+      "name": "products",
+      "primaryKey": "id",
+      "request": {
+        "path": "/v2/products",
+        "query": {
+          "page_size": 500,
+          "after": "{{ page.token }}"
+        }
+      },
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.meta.after }}"
+      },
+      "columns": {
+        "id": "integer",
+        "symbol": "string",
+        "description": "string",
+        "state": "string",
+        "underlying_asset": {
+          "type": "string",
+          "from": "underlying_asset.symbol"
+        },
+        "quoting_asset": {
+          "type": "string",
+          "from": "quoting_asset.symbol"
+        },
+        "settling_asset": {
+          "type": "string",
+          "from": "settling_asset.symbol"
+        },
+        "contract_type": {
+          "type": "string",
+          "from": "contract_type"
+        },
+        "trading_status": {
+          "type": "string",
+          "from": "trading_status"
+        },
+        "notional_type": {
+          "type": "string",
+          "from": "notional_type"
+        },
+        "is_quanto": {
+          "type": "boolean",
+          "from": "is_quanto"
+        },
+        "tick_size": {
+          "type": "number",
+          "value": "{{ record.tick_size | number }}"
+        },
+        "contract_value": {
+          "type": "number",
+          "value": "{{ record.contract_value | number }}"
+        },
+        "strike_price": {
+          "type": "number",
+          "value": "{{ record.strike_price | number }}"
+        },
+        "initial_margin": {
+          "type": "number",
+          "value": "{{ record.initial_margin | number }}",
+          "description": "In percent"
+        },
+        "maintenance_margin": {
+          "type": "number",
+          "value": "{{ record.maintenance_margin | number }}",
+          "description": "In percent"
+        },
+        "launch_time": {
+          "type": "timestamp",
+          "from": "launch_time"
+        },
+        "settlement_time": {
+          "type": "timestamp",
+          "from": "settlement_time"
+        }
+      }
+    },
+    {
+      "name": "assets",
+      "primaryKey": "id",
+      "request": {
+        "path": "/v2/assets"
+      },
+      "columns": {
+        "id": "integer",
+        "symbol": "string",
+        "name": "string",
+        "precision": "integer",
+        "deposit_status": "string",
+        "withdrawal_status": "string"
+      }
+    },
+    {
+      "name": "tickers",
+      "primaryKey": "symbol",
+      "request": {
+        "path": "/v2/tickers"
+      },
+      "columns": {
+        "symbol": "string",
+        "product_id": "integer",
+        "contract_type": "string",
+        "open": {
+          "type": "number",
+          "value": "{{ record.open | number }}"
+        },
+        "high": {
+          "type": "number",
+          "value": "{{ record.high | number }}"
+        },
+        "low": {
+          "type": "number",
+          "value": "{{ record.low | number }}"
+        },
+        "close": {
+          "type": "number",
+          "value": "{{ record.close | number }}"
+        },
+        "mark_price": {
+          "type": "number",
+          "value": "{{ record.mark_price | number }}"
+        },
+        "spot_price": {
+          "type": "number",
+          "value": "{{ record.spot_price | number }}"
+        },
+        "volume": {
+          "type": "number",
+          "value": "{{ record.volume | number }}",
+          "description": "In contracts, over 24 hours"
+        },
+        "turnover_usd": {
+          "type": "number",
+          "value": "{{ record.turnover_usd | number }}",
+          "description": "Over 24 hours"
+        },
+        "open_interest": {
+          "type": "number",
+          "value": "{{ record.oi | number }}"
+        },
+        "funding_rate": {
+          "type": "number",
+          "value": "{{ record.funding_rate | number }}"
+        },
+        "timestamp": {
+          "type": "timestamp",
+          "value": "{{ if(record.timestamp, (record.timestamp | number) / 1000) }}",
+          "description": "Given in microseconds"
+        }
+      }
+    },
+    {
+      "name": "trades",
+      "primaryKey": [
+        "symbol",
+        "traded_at",
+        "price",
+        "size",
+        "side"
+      ],
+      "enabled": "{{ vars.symbols | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.symbols }}"
+      },
+      "request": {
+        "path": "/v2/trades/{{ slice.value }}"
+      },
+      "records": "result.trades",
+      "incremental": {
+        "cursor": "traded_at",
+        "start": "{{ null }}",
+        "filter": true
+      },
+      "columns": {
+        "symbol": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "traded_at": {
+          "type": "timestamp",
+          "value": "{{ if(record.timestamp, (record.timestamp | number) / 1000) }}",
+          "description": "When the trade was made (given in microseconds)"
+        },
+        "price": {
+          "type": "number",
+          "value": "{{ record.price | number }}"
+        },
+        "size": {
+          "type": "number",
+          "value": "{{ record.size | number }}",
+          "description": "In contracts"
+        },
+        "side": {
+          "type": "string",
+          "from": "side",
+          "description": "buy or sell (the taker side)"
+        }
+      }
+    },
+    {
+      "name": "candles_daily",
+      "primaryKey": [
+        "symbol",
+        "time"
+      ],
+      "enabled": "{{ vars.symbols | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.symbols }}"
+      },
+      "request": {
+        "path": "/v2/history/candles",
+        "query": {
+          "resolution": "1d",
+          "symbol": "{{ slice.value }}",
+          "start": "{{ start | unix }}",
+          "end": "{{ now | unix }}"
+        }
+      },
+      "incremental": {
+        "cursor": "time",
+        "start": "{{ config.start_date or (now | minus('365d') | date) }}",
+        "lookback": "1d"
+      },
+      "columns": {
+        "symbol": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "time": "timestamp",
+        "open": {
+          "type": "number",
+          "value": "{{ record.open | number }}"
+        },
+        "high": {
+          "type": "number",
+          "value": "{{ record.high | number }}"
+        },
+        "low": {
+          "type": "number",
+          "value": "{{ record.low | number }}"
+        },
+        "close": {
+          "type": "number",
+          "value": "{{ record.close | number }}"
+        },
+        "volume": {
+          "type": "number",
+          "value": "{{ record.volume | number }}"
+        }
+      }
+    }
+  ]
+}
