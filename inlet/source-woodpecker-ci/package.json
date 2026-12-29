@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-woodpecker-ci",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Woodpecker CI",
+  "description": "A Woodpecker CI source for Rosetta Inlet: reads the repositories and pipelines of a Woodpecker CI server.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-deputy",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Deputy",
+  "description": "A Deputy source for Rosetta Inlet: reads the employees, timesheets, rosters, leave, areas and locations of a Deputy install.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

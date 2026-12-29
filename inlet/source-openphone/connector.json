@@ -1,0 +1,230 @@
+{
+  "inlet": 1,
+  "type": "source-openphone",
+  "displayName": "OpenPhone",
+  "description": "Reads the phone numbers, contacts and conversations of an OpenPhone (Quo) workspace.",
+  "icon": {
+    "badge": "OP",
+    "color": "#5b3df5"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-openphone",
+  "spec": {
+    "type": "object",
+    "title": "OpenPhone",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "A workspace API key: Settings → API in OpenPhone (now Quo). Only workspace owners and admins can create one.",
+        "secret": true,
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read conversations updated on or after this day (YYYY-MM-DD). Empty for the last year.",
+        "format": "date",
+        "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste an OpenPhone API key."
+    }
+  ],
+  "requester": {
+    "base": "https://api.openphone.com/v1",
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.title }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/phone-numbers"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "OpenPhone refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to OpenPhone: {{ response.data | length }} phone numbers."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "data",
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "phone_numbers",
+      "request": {
+        "path": "/phone-numbers"
+      },
+      "columns": {
+        "id": "string",
+        "number": "string",
+        "formatted_number": {
+          "type": "string",
+          "from": "formattedNumber"
+        },
+        "name": "string",
+        "symbol": "string",
+        "group_id": {
+          "type": "string",
+          "from": "groupId"
+        },
+        "users": "json",
+        "restrictions": "json",
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "contacts",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.nextPageToken }}"
+      },
+      "request": {
+        "path": "/contacts",
+        "query": {
+          "maxResults": 50,
+          "pageToken": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "external_id": {
+          "type": "string",
+          "from": "externalId"
+        },
+        "source": "string",
+        "first_name": {
+          "type": "string",
+          "from": "defaultFields.firstName"
+        },
+        "last_name": {
+          "type": "string",
+          "from": "defaultFields.lastName"
+        },
+        "company": {
+          "type": "string",
+          "from": "defaultFields.company"
+        },
+        "role": {
+          "type": "string",
+          "from": "defaultFields.role"
+        },
+        "emails": {
+          "type": "json",
+          "from": "defaultFields.emails"
+        },
+        "phone_numbers": {
+          "type": "json",
+          "from": "defaultFields.phoneNumbers"
+        },
+        "custom_fields": {
+          "type": "json",
+          "from": "customFields"
+        },
+        "created_by_user_id": {
+          "type": "string",
+          "from": "createdByUserId"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        }
+      }
+    },
+    {
+      "name": "conversations",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.nextPageToken }}"
+      },
+      "request": {
+        "path": "/conversations",
+        "query": {
+          "maxResults": 100,
+          "pageToken": "{{ page.token }}",
+          "updatedAfter": "{{ start | iso }}"
+        }
+      },
+      "incremental": {
+        "cursor": "updated_at",
+        "start": "{{ config.start_date or (now | minus_days(365) | date) }}"
+      },
+      "columns": {
+        "id": "string",
+        "phone_number_id": {
+          "type": "string",
+          "from": "phoneNumberId"
+        },
+        "name": "string",
+        "participants": "json",
+        "assigned_to": {
+          "type": "string",
+          "from": "assignedTo"
+        },
+        "last_activity_id": {
+          "type": "string",
+          "from": "lastActivityId"
+        },
+        "last_activity_at": {
+          "type": "timestamp",
+          "from": "lastActivityAt"
+        },
+        "muted_until": {
+          "type": "timestamp",
+          "from": "mutedUntil"
+        },
+        "snoozed_until": {
+          "type": "timestamp",
+          "from": "snoozedUntil"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "updatedAt"
+        },
+        "deleted_at": {
+          "type": "timestamp",
+          "from": "deletedAt"
+        }
+      }
+    }
+  ]
+}

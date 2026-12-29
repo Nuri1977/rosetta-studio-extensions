@@ -16,8 +16,9 @@
 const { createApprover, listen } = require('./lib/approvals');
 const { checkServer } = require('./lib/bridge');
 const { createConnectors } = require('./lib/connectors');
+const { renew, runsOut, startSignIn } = require('./lib/signin');
 
-const API_VERSION = 1;
+const API_VERSION = 4; // 2: "signIn"; 3: "signIn" with the user's own app; 4: "signInOptional", and an app on this computer
 
 // Secret settings (API keys, tokens) go to Studio's keystore, never to a file.
 const createSecrets = (api) => {
@@ -44,12 +45,16 @@ const pickFolders = async (api) => {
   return result.canceled ? [] : result.filePaths;
 };
 
+// The user's own browser, where they may be signed in already.
+const openBrowser = (url) => require('electron').shell.openExternal(url); // eslint-disable-line global-require
+
 exports.activate = (api) => {
   // Opened when the first hosted server starts.
   let listener = null;
-  const approvals = async () => {
-    listener = listener || listen(createApprover(api.studio, (id) => core.find(id)));
-    return (await listener).address;
+  const approvals = async (id) => {
+    listener = listener || listen(createApprover(api.studio, (connector) => core.find(connector)), (connector) => core.renewedHeaders(connector));
+    const { address, keyFor } = await listener;
+    return { approvals: address, key: keyFor(id) };
   };
 
   const core = createConnectors({
@@ -59,6 +64,7 @@ exports.activate = (api) => {
     execPath: process.execPath,
     approvals,
     check: checkServer,
+    signIn: { start: ({ url, own }) => startSignIn({ url, own, openBrowser }), renew, runsOut },
     log: api.log || console,
   });
 
@@ -66,6 +72,9 @@ exports.activate = (api) => {
   handle('ai-connectors:list', () => core.list());
   handle('ai-connectors:save', (id, change) => core.save(id, change));
   handle('ai-connectors:forget', (id) => core.forget(id));
+  handle('ai-connectors:sign-in', (id) => core.signIn(id));
+  handle('ai-connectors:sign-in-code', (id) => core.signInCode(id));
+  handle('ai-connectors:cancel-sign-in', (id) => core.cancelSignIn(id));
   handle('ai-connectors:pick-folders', () => pickFolders(api));
 
   api.subscriptions.push({

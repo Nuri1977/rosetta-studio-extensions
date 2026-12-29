@@ -1,0 +1,41 @@
+# Inlet source: Jumpseller
+
+Reads the products, orders, customers and categories of a [Jumpseller](https://jumpseller.com/) store into a warehouse, through its API.
+
+The connector is a config file, [connector.json](connector.json), that the Inlet core's connector engine runs (see [CONNECTORS.md](../core/CONNECTORS.md)); it has no code of its own. It talks to the API with Node's own `fetch`, so it bundles no client library. It only reads.
+
+> **Tested on sample data only.** The tests run against recorded responses written by hand from Jumpseller's API documentation, in the shape it documents. This source has **not been run against a real Jumpseller account yet**, and not yet in the desktop app.
+
+## Install
+
+1. Install and switch on **Rosetta Inlet** (`rosetta-studio.inlet`) 0.2.0 or later first.
+2. **Settings → Extensions → Install from file**, pick `rosetta-studio.inlet-source-jumpseller-<version>.zip` from this repository's `dist/` folder, and switch it on.
+3. In the Inlet screen, **New connection → Jumpseller**, and fill in the form.
+
+## Signing in
+
+**Login and auth token**: in Jumpseller, open **Account**, then **API**, and copy the login and the auth token. Both are sent as query parameters (`login`, `authtoken`).
+
+**Test source** reads the store's details. The token is kept in Studio's keystore.
+
+## Settings
+
+| Field | Default | Notes |
+|---|---|---|
+| Login | required | The store login from Jumpseller (Account, API), sent as the login parameter. |
+| Auth token | required | Kept in Studio's keystore. The auth token shown next to the login (Account, API), sent as the authtoken parameter. |
+
+## Streams
+
+| Stream | Key | Cursor | Notes |
+|---|---|---|---|
+| `products` | `id` |  | Products with price, stock, variants and images |
+| `orders` | `id` |  | Orders with totals, customer, line items and shipping address |
+| `customers` | `id` |  | Customers and their addresses |
+| `categories` | `id` |  | Categories and their parents |
+
+Every stream is read whole each sync, so status and stock changes are picked up.
+
+## Tests
+
+`node --test tests/*.test.js` in this folder. `tests/recorded.test.js` syncs into DuckDB and needs `INLET_DUCKDB_NODE_API` (see [../core/tests/support/studio.js](../core/tests/support/studio.js)).

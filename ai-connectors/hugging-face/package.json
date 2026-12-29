@@ -1,0 +1,20 @@
+{
+  "name": "hugging-face",
+  "publisher": "rosetta-studio",
+  "displayName": "Hugging Face",
+  "description": "Lets the AI assistant work in Hugging Face: find and look into models, datasets, Spaces and papers on Hugging Face, and use the tools you choose there, through Hugging Face's official MCP server. Asks before each change, except in Autopilot. Works without an account, or signs in with your browser.",
+  "category": "ai-connector",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.ai-connectors"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

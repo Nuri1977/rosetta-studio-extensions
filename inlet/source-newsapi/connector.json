@@ -1,0 +1,216 @@
+{
+  "inlet": 1,
+  "type": "source-newsapi",
+  "displayName": "NewsAPI",
+  "description": "Reads news articles that match a search, the top headlines of a country and the list of news sources from NewsAPI.org.",
+  "icon": {
+    "badge": "NA",
+    "color": "#2e2e2e"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-newsapi",
+  "spec": {
+    "type": "object",
+    "title": "NewsAPI",
+    "required": [
+      "api_key",
+      "query"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "The API key from your NewsAPI.org account page.",
+        "secret": true,
+        "order": 0
+      },
+      "query": {
+        "type": "string",
+        "title": "Search",
+        "description": "What articles to read, in NewsAPI's search syntax: words, \"exact phrases\", AND, OR, NOT.",
+        "order": 1
+      },
+      "language": {
+        "type": "string",
+        "title": "Language",
+        "default": "en",
+        "description": "The two letter language of the articles, such as en or de. Empty reads every language.",
+        "order": 2
+      },
+      "country": {
+        "type": "string",
+        "title": "Headlines country",
+        "default": "us",
+        "description": "The two letter country of the top headlines, such as us or gb.",
+        "order": 3
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "The first day of articles to read. Empty reads the last 7 days on the first sync (the free plan reaches back one month).",
+        "order": 4
+      },
+      "max_pages": {
+        "type": "integer",
+        "title": "Pages per sync",
+        "default": 1,
+        "description": "How many pages of 100 articles the search reads each sync. The free Developer plan gives 100 results, one page.",
+        "order": 5
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "q": "{{ (config.query ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Fill in the NewsAPI key."
+    },
+    {
+      "when": "{{ not vars.q }}",
+      "message": "Fill in what to search for."
+    }
+  ],
+  "requester": {
+    "base": "https://newsapi.org/v2",
+    "auth": {
+      "type": "header",
+      "name": "X-Api-Key",
+      "value": "{{ vars.key }}"
+    },
+    "error": "{{ response.message }}"
+  },
+  "check": {
+    "request": {
+      "path": "/top-headlines/sources"
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "NewsAPI refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to NewsAPI ({{ response.sources | length }} sources)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "articles",
+      "primaryKey": "url",
+      "records": "articles",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "stop": "{{ page.number >= (config.max_pages or 1) }}"
+      },
+      "request": {
+        "path": "/everything",
+        "query": {
+          "q": "{{ vars.q }}",
+          "language": "{{ config.language or null }}",
+          "from": "{{ start }}",
+          "sortBy": "publishedAt",
+          "pageSize": 100,
+          "page": "{{ page.number }}"
+        }
+      },
+      "incremental": {
+        "cursor": "published_at",
+        "start": "{{ config.start_date or (now | minus_days(7) | date) }}",
+        "filter": true
+      },
+      "columns": {
+        "url": "string",
+        "source_id": {
+          "type": "string",
+          "from": "source.id"
+        },
+        "source_name": {
+          "type": "string",
+          "from": "source.name"
+        },
+        "author": "string",
+        "title": "string",
+        "description": "string",
+        "url_to_image": {
+          "type": "string",
+          "from": "urlToImage"
+        },
+        "published_at": {
+          "type": "timestamp",
+          "from": "publishedAt"
+        },
+        "content": {
+          "type": "string",
+          "description": "The first 200 characters of the article, as NewsAPI gives it"
+        }
+      }
+    },
+    {
+      "name": "top_headlines",
+      "primaryKey": "url",
+      "records": "articles",
+      "paginate": {
+        "type": "page_number",
+        "size": 100
+      },
+      "request": {
+        "path": "/top-headlines",
+        "query": {
+          "country": "{{ (config.country or 'us') | trim | lower }}",
+          "pageSize": 100,
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "url": "string",
+        "source_id": {
+          "type": "string",
+          "from": "source.id"
+        },
+        "source_name": {
+          "type": "string",
+          "from": "source.name"
+        },
+        "author": "string",
+        "title": "string",
+        "description": "string",
+        "url_to_image": {
+          "type": "string",
+          "from": "urlToImage"
+        },
+        "published_at": {
+          "type": "timestamp",
+          "from": "publishedAt"
+        },
+        "content": {
+          "type": "string",
+          "description": "The first 200 characters of the article, as NewsAPI gives it"
+        }
+      }
+    },
+    {
+      "name": "sources",
+      "primaryKey": "id",
+      "records": "sources",
+      "request": {
+        "path": "/top-headlines/sources"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "description": "string",
+        "url": "string",
+        "category": "string",
+        "language": "string",
+        "country": "string"
+      }
+    }
+  ]
+}

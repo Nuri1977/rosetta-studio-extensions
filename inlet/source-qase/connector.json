@@ -1,0 +1,342 @@
+{
+  "inlet": 1,
+  "type": "source-qase",
+  "displayName": "Qase",
+  "description": "Reads the projects, test cases, suites, runs, results, defects and milestones of a Qase workspace.",
+  "icon": {
+    "badge": "QA",
+    "color": "#4f46e5"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-qase",
+  "spec": {
+    "type": "object",
+    "title": "Qase",
+    "required": [
+      "token"
+    ],
+    "properties": {
+      "token": {
+        "type": "string",
+        "title": "API token",
+        "description": "A Qase API token: your profile → API tokens (or an app token from Apps). Sent in the Token header.",
+        "secret": true,
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read test results that ended since this day (YYYY-MM-DD). Empty for one year back.",
+        "format": "date",
+        "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a Qase API token."
+    }
+  ],
+  "requester": {
+    "base": "https://api.qase.io/v1",
+    "auth": {
+      "type": "header",
+      "name": "Token",
+      "value": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.errorMessage }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/project",
+      "query": {
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Qase refused the API token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Qase: {{ response.result.total }} projects."
+  },
+  "defaults": {
+    "primaryKey": [
+      "project_code",
+      "id"
+    ],
+    "records": "result.entities",
+    "paginate": {
+      "type": "offset",
+      "size": 100
+    },
+    "dedupe": true
+  },
+  "templates": {
+    "perProject": {
+      "slices": {
+        "type": "parent",
+        "stream": "projects"
+      }
+    }
+  },
+  "streams": [
+    {
+      "name": "projects",
+      "primaryKey": "code",
+      "request": {
+        "path": "/project",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "code": "string",
+        "title": "string",
+        "cases_count": {
+          "type": "integer",
+          "from": "counts.cases"
+        },
+        "suites_count": {
+          "type": "integer",
+          "from": "counts.suites"
+        },
+        "milestones_count": {
+          "type": "integer",
+          "from": "counts.milestones"
+        },
+        "active_runs": {
+          "type": "integer",
+          "from": "counts.runs.active"
+        },
+        "total_runs": {
+          "type": "integer",
+          "from": "counts.runs.total"
+        },
+        "open_defects": {
+          "type": "integer",
+          "from": "counts.defects.open"
+        }
+      }
+    },
+    {
+      "use": "perProject",
+      "request": {
+        "path": "/case/{{ slice.parent.code }}",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "name": "cases",
+      "columns": {
+        "project_code": {
+          "type": "string",
+          "value": "{{ slice.parent.code }}"
+        },
+        "id": "integer",
+        "title": "string",
+        "description": "string",
+        "preconditions": "string",
+        "postconditions": "string",
+        "severity": "integer",
+        "priority": "integer",
+        "type": "integer",
+        "layer": "integer",
+        "is_flaky": "integer",
+        "behavior": "integer",
+        "automation": "integer",
+        "status": "integer",
+        "milestone_id": "integer",
+        "suite_id": "integer",
+        "author_id": "integer",
+        "tags": "json",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "use": "perProject",
+      "request": {
+        "path": "/suite/{{ slice.parent.code }}",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "name": "suites",
+      "columns": {
+        "project_code": {
+          "type": "string",
+          "value": "{{ slice.parent.code }}"
+        },
+        "id": "integer",
+        "title": "string",
+        "description": "string",
+        "preconditions": "string",
+        "position": "integer",
+        "cases_count": "integer",
+        "parent_id": "integer",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "use": "perProject",
+      "request": {
+        "path": "/run/{{ slice.parent.code }}",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "name": "runs",
+      "columns": {
+        "project_code": {
+          "type": "string",
+          "value": "{{ slice.parent.code }}"
+        },
+        "id": "integer",
+        "title": "string",
+        "description": "string",
+        "status": "integer",
+        "status_text": "string",
+        "start_time": "timestamp",
+        "end_time": "timestamp",
+        "public": "boolean",
+        "time_spent": "integer",
+        "user_id": "integer",
+        "plan_id": "integer",
+        "environment_title": {
+          "type": "string",
+          "from": "environment.title"
+        },
+        "milestone_title": {
+          "type": "string",
+          "from": "milestone.title"
+        },
+        "total": {
+          "type": "integer",
+          "from": "stats.total"
+        },
+        "passed": {
+          "type": "integer",
+          "from": "stats.passed"
+        },
+        "failed": {
+          "type": "integer",
+          "from": "stats.failed"
+        },
+        "blocked": {
+          "type": "integer",
+          "from": "stats.blocked"
+        },
+        "skipped": {
+          "type": "integer",
+          "from": "stats.skipped"
+        },
+        "tags": "json"
+      }
+    },
+    {
+      "use": "perProject",
+      "request": {
+        "path": "/result/{{ slice.parent.code }}",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}",
+          "filters[from_end_time]": "{{ start | unix }}"
+        }
+      },
+      "name": "results",
+      "primaryKey": [
+        "project_code",
+        "hash"
+      ],
+      "incremental": {
+        "cursor": "end_time",
+        "start": "{{ config.start_date or (now | minus_days(365) | date) }}",
+        "filter": true
+      },
+      "columns": {
+        "project_code": {
+          "type": "string",
+          "value": "{{ slice.parent.code }}"
+        },
+        "hash": "string",
+        "run_id": "integer",
+        "case_id": "integer",
+        "status": "string",
+        "is_api_result": "boolean",
+        "time_spent_ms": "integer",
+        "end_time": "timestamp",
+        "comment": "string",
+        "stacktrace": "string",
+        "steps": "json"
+      }
+    },
+    {
+      "use": "perProject",
+      "request": {
+        "path": "/defect/{{ slice.parent.code }}",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "name": "defects",
+      "columns": {
+        "project_code": {
+          "type": "string",
+          "value": "{{ slice.parent.code }}"
+        },
+        "id": "integer",
+        "title": "string",
+        "actual_result": "string",
+        "severity": "string",
+        "status": "string",
+        "milestone_id": "integer",
+        "user_id": "integer",
+        "created_at": "timestamp",
+        "updated_at": "timestamp",
+        "resolved_at": "timestamp"
+      }
+    },
+    {
+      "use": "perProject",
+      "request": {
+        "path": "/milestone/{{ slice.parent.code }}",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "name": "milestones",
+      "columns": {
+        "project_code": {
+          "type": "string",
+          "value": "{{ slice.parent.code }}"
+        },
+        "id": "integer",
+        "title": "string",
+        "description": "string",
+        "status": "string",
+        "due_date": "timestamp",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    }
+  ]
+}

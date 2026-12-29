@@ -1,0 +1,176 @@
+{
+  "inlet": 1,
+  "type": "source-digifinex",
+  "displayName": "DigiFinex",
+  "description": "Reads DigiFinex's markets, spot symbols and tickers, and the recent trades of chosen symbols, from its public API.",
+  "icon": {
+    "badge": "DF",
+    "color": "#2F6BFF"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-digifinex",
+  "spec": {
+    "type": "object",
+    "title": "DigiFinex",
+    "required": [],
+    "properties": {
+      "symbols": {
+        "type": "string",
+        "title": "Symbols",
+        "default": "btc_usdt,eth_usdt",
+        "description": "Symbols, separated by commas, such as btc_usdt, to read the trades of. Empty leaves trades out.",
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "symbols": "{{ (config.symbols or '') | replace(' ', '') | lower | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.symbols | join(',') | matches('[^a-z0-9_,]') }}",
+      "message": "Symbols are names such as btc_usdt, separated by commas."
+    }
+  ],
+  "requester": {
+    "base": "https://openapi.digifinex.com/v3",
+    "error": [
+      "{{ if(response.code and response.code != 0, concat('error code ', response.code)) }}",
+      "{{ response.msg }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/markets"
+    },
+    "success": "Connected to DigiFinex ({{ response.data | length }} markets)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "records": "data"
+  },
+  "streams": [
+    {
+      "name": "markets",
+      "primaryKey": "market",
+      "request": {
+        "path": "/markets"
+      },
+      "columns": {
+        "market": "string",
+        "volume_precision": "integer",
+        "price_precision": "integer",
+        "min_amount": "number",
+        "min_volume": "number"
+      }
+    },
+    {
+      "name": "spot_symbols",
+      "primaryKey": "symbol",
+      "request": {
+        "path": "/spot/symbols"
+      },
+      "records": "symbol_list",
+      "columns": {
+        "symbol": "string",
+        "base_asset": "string",
+        "quote_asset": "string",
+        "status": "string",
+        "zone": "string",
+        "is_allow": "integer",
+        "amount_precision": "integer",
+        "price_precision": "integer",
+        "minimum_amount": "number",
+        "minimum_value": "number",
+        "order_types": "json"
+      }
+    },
+    {
+      "name": "tickers",
+      "primaryKey": [
+        "symbol",
+        "date"
+      ],
+      "request": {
+        "path": "/ticker"
+      },
+      "records": "ticker",
+      "columns": {
+        "symbol": "string",
+        "last": "number",
+        "buy": "number",
+        "sell": "number",
+        "high": "number",
+        "low": "number",
+        "vol": {
+          "type": "number",
+          "from": "vol",
+          "description": "24 hour volume in the quote currency"
+        },
+        "base_vol": {
+          "type": "number",
+          "from": "base_vol",
+          "description": "24 hour volume in the base currency"
+        },
+        "change": {
+          "type": "number",
+          "from": "change",
+          "description": "24 hour change in percent"
+        },
+        "date": {
+          "type": "timestamp",
+          "value": "{{ parent.date }}",
+          "description": "When DigiFinex made the tickers"
+        }
+      }
+    },
+    {
+      "name": "trades",
+      "primaryKey": [
+        "symbol",
+        "id"
+      ],
+      "enabled": "{{ vars.symbols | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.symbols }}"
+      },
+      "request": {
+        "path": "/trades",
+        "query": {
+          "symbol": "{{ slice.value }}",
+          "limit": 500
+        }
+      },
+      "incremental": {
+        "cursor": "date",
+        "start": "{{ null }}",
+        "filter": true
+      },
+      "columns": {
+        "symbol": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "id": {
+          "type": "string",
+          "from": "id",
+          "description": "The trade id"
+        },
+        "price": "number",
+        "amount": "number",
+        "type": {
+          "type": "string",
+          "from": "type",
+          "description": "buy or sell"
+        },
+        "date": {
+          "type": "timestamp",
+          "from": "date",
+          "description": "When the trade was made"
+        }
+      }
+    }
+  ]
+}

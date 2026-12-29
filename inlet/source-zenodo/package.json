@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-zenodo",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Zenodo",
+  "description": "A Zenodo source for Rosetta Inlet: reads research records found by a search or in a community, with their files and statistics, the community itself and your own uploads.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

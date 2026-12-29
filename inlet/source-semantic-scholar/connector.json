@@ -1,0 +1,306 @@
+{
+  "inlet": 1,
+  "type": "source-semantic-scholar",
+  "displayName": "Semantic Scholar",
+  "description": "Reads research papers that match a search, chosen authors and their papers from the Semantic Scholar Academic Graph API.",
+  "icon": {
+    "badge": "S2",
+    "color": "#1857b6"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-semantic-scholar",
+  "spec": {
+    "type": "object",
+    "title": "Semantic Scholar",
+    "required": [
+      "query"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "An API key from semanticscholar.org/product/api. Empty works too, at the lower rate that unauthenticated users share.",
+        "secret": true,
+        "order": 0
+      },
+      "query": {
+        "type": "string",
+        "title": "Search",
+        "default": "data warehouse",
+        "description": "Words the papers must match (Semantic Scholar bulk search syntax: quotes for a phrase, + and | for and and or).",
+        "order": 1
+      },
+      "fields_of_study": {
+        "type": "string",
+        "title": "Fields of study",
+        "description": "Only papers in these fields, separated by commas, such as Computer Science or Medicine. Empty reads every field.",
+        "order": 2
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "Only papers published on or after this day. Empty starts a year ago.",
+        "order": 3
+      },
+      "lookback_days": {
+        "type": "integer",
+        "title": "Look back (days)",
+        "default": 30,
+        "description": "How far before the last saved publication day each sync reads again, for papers indexed late.",
+        "order": 4
+      },
+      "author_ids": {
+        "type": "string",
+        "title": "Author IDs",
+        "description": "Semantic Scholar author IDs separated by commas (the number in an author page address). Empty reads no authors.",
+        "order": 5
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "query": "{{ (config.query ?? '') | trim }}",
+    "authors": "{{ (config.author_ids ?? '') | replace(' ', '') | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.query }}",
+      "message": "Fill in the search words."
+    }
+  ],
+  "requester": {
+    "base": "https://api.semanticscholar.org/graph/v1",
+    "headers": {
+      "x-api-key": "{{ vars.key or null }}"
+    },
+    "auth": {
+      "type": "none"
+    },
+    "error": [
+      "{{ response.error }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/paper/search",
+      "query": {
+        "query": "{{ vars.query }}",
+        "limit": 1,
+        "fields": "title"
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Semantic Scholar refused the request ({{ error ?? 'check the API key' }})."
+      }
+    ],
+    "success": "Connected to Semantic Scholar ({{ response.total }} papers match the search)."
+  },
+  "streams": [
+    {
+      "name": "papers",
+      "primaryKey": "paper_id",
+      "records": "data",
+      "request": {
+        "path": "/paper/search/bulk",
+        "query": {
+          "query": "{{ vars.query }}",
+          "fields": "paperId,title,year,publicationDate,venue,citationCount,referenceCount,influentialCitationCount,isOpenAccess,fieldsOfStudy,publicationTypes,authors,externalIds,url,abstract,openAccessPdf",
+          "fieldsOfStudy": "{{ (config.fields_of_study ?? '') | trim or null }}",
+          "publicationDateOrYear": "{{ concat(start | date, ':') }}",
+          "sort": "publicationDate:asc",
+          "token": "{{ page.token }}"
+        }
+      },
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.token }}"
+      },
+      "incremental": {
+        "cursor": "publication_date",
+        "start": "{{ config.start_date or (now | minus('365d') | date) }}",
+        "lookback": "{{ config.lookback_days ?? 30 }}d"
+      },
+      "columns": {
+        "paper_id": {
+          "type": "string",
+          "from": "paperId"
+        },
+        "title": "string",
+        "year": "integer",
+        "publication_date": {
+          "type": "date",
+          "from": "publicationDate"
+        },
+        "venue": "string",
+        "citation_count": {
+          "type": "integer",
+          "from": "citationCount"
+        },
+        "reference_count": {
+          "type": "integer",
+          "from": "referenceCount"
+        },
+        "influential_citation_count": {
+          "type": "integer",
+          "from": "influentialCitationCount"
+        },
+        "is_open_access": {
+          "type": "boolean",
+          "from": "isOpenAccess"
+        },
+        "open_access_pdf_url": {
+          "type": "string",
+          "from": "openAccessPdf.url"
+        },
+        "fields_of_study": {
+          "type": "json",
+          "from": "fieldsOfStudy"
+        },
+        "publication_types": {
+          "type": "json",
+          "from": "publicationTypes"
+        },
+        "authors": "json",
+        "doi": {
+          "type": "string",
+          "from": "externalIds.DOI"
+        },
+        "arxiv_id": {
+          "type": "string",
+          "from": "externalIds.ArXiv"
+        },
+        "url": "string",
+        "abstract": "string"
+      }
+    },
+    {
+      "name": "authors",
+      "primaryKey": "author_id",
+      "records": "",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.authors }}"
+      },
+      "paginate": {
+        "type": "none"
+      },
+      "request": {
+        "path": "/author/{{ slice.value }}",
+        "query": {
+          "fields": "authorId,name,affiliations,homepage,paperCount,citationCount,hIndex,url,externalIds"
+        }
+      },
+      "columns": {
+        "author_id": {
+          "type": "string",
+          "from": "authorId"
+        },
+        "name": "string",
+        "affiliations": "json",
+        "homepage": "string",
+        "paper_count": {
+          "type": "integer",
+          "from": "paperCount"
+        },
+        "citation_count": {
+          "type": "integer",
+          "from": "citationCount"
+        },
+        "h_index": {
+          "type": "integer",
+          "from": "hIndex"
+        },
+        "url": "string",
+        "orcid": {
+          "type": "string",
+          "from": "externalIds.ORCID"
+        }
+      }
+    },
+    {
+      "name": "author_papers",
+      "primaryKey": [
+        "author_id",
+        "paper_id"
+      ],
+      "records": "data",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.authors }}"
+      },
+      "request": {
+        "path": "/author/{{ slice.value }}/papers",
+        "query": {
+          "fields": "paperId,title,year,publicationDate,venue,citationCount,referenceCount,influentialCitationCount,isOpenAccess,fieldsOfStudy,publicationTypes,authors,externalIds,url,openAccessPdf",
+          "limit": 1000,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 1000
+      },
+      "columns": {
+        "author_id": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "paper_id": {
+          "type": "string",
+          "from": "paperId"
+        },
+        "title": "string",
+        "year": "integer",
+        "publication_date": {
+          "type": "date",
+          "from": "publicationDate"
+        },
+        "venue": "string",
+        "citation_count": {
+          "type": "integer",
+          "from": "citationCount"
+        },
+        "reference_count": {
+          "type": "integer",
+          "from": "referenceCount"
+        },
+        "influential_citation_count": {
+          "type": "integer",
+          "from": "influentialCitationCount"
+        },
+        "is_open_access": {
+          "type": "boolean",
+          "from": "isOpenAccess"
+        },
+        "open_access_pdf_url": {
+          "type": "string",
+          "from": "openAccessPdf.url"
+        },
+        "fields_of_study": {
+          "type": "json",
+          "from": "fieldsOfStudy"
+        },
+        "publication_types": {
+          "type": "json",
+          "from": "publicationTypes"
+        },
+        "authors": "json",
+        "doi": {
+          "type": "string",
+          "from": "externalIds.DOI"
+        },
+        "arxiv_id": {
+          "type": "string",
+          "from": "externalIds.ArXiv"
+        },
+        "url": "string"
+      }
+    }
+  ]
+}

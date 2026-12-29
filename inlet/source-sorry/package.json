@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-sorry",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Sorry",
+  "description": "A Sorry source for Rosetta Inlet: reads the status pages, notices, components and subscribers of a Sorry status page account.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

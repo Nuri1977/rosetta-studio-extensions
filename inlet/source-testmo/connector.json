@@ -1,0 +1,208 @@
+{
+  "inlet": 1,
+  "type": "source-testmo",
+  "displayName": "Testmo",
+  "description": "Reads the projects, test runs, automation runs and milestones of a Testmo account.",
+  "icon": {
+    "badge": "TM",
+    "color": "#1f8f6a"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-testmo",
+  "spec": {
+    "type": "object",
+    "title": "Testmo",
+    "required": [
+      "account",
+      "token"
+    ],
+    "properties": {
+      "account": {
+        "type": "string",
+        "title": "Testmo address",
+        "description": "Your Testmo address, such as acme.testmo.net (or just acme).",
+        "order": 0
+      },
+      "token": {
+        "type": "string",
+        "title": "API token",
+        "description": "A Testmo API token: your profile → API access. Sent as a bearer token.",
+        "secret": true,
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.token ?? '') | trim }}",
+    "name": "{{ (config.account ?? '') | trim | lower | match('^(?:https?://)?([a-z0-9-]+)(?:\\.testmo\\.net)?(?:/.*)?$', 1) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.name }}",
+      "message": "Type your Testmo address, such as acme.testmo.net."
+    },
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a Testmo API token."
+    }
+  ],
+  "requester": {
+    "base": "https://{{ vars.name }}.testmo.net/api/v1",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/user"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Testmo refused the API token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Testmo as {{ response.result.name }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "result",
+    "paginate": {
+      "type": "page_number",
+      "size": 100,
+      "stop": "{{ not response.next_page }}"
+    },
+    "dedupe": true
+  },
+  "templates": {
+    "perProject": {
+      "slices": {
+        "type": "parent",
+        "stream": "projects"
+      }
+    }
+  },
+  "streams": [
+    {
+      "name": "projects",
+      "request": {
+        "path": "/projects",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": 100
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "note": "string",
+        "is_completed": "boolean",
+        "milestone_count": "integer",
+        "run_count": "integer",
+        "automation_run_count": "integer",
+        "completed_at": "timestamp",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "runs",
+      "use": "perProject",
+      "request": {
+        "path": "/projects/{{ slice.parent.id }}/runs",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": 100
+        }
+      },
+      "columns": {
+        "project_id": {
+          "type": "integer",
+          "value": "{{ slice.parent.id }}"
+        },
+        "id": "integer",
+        "name": "string",
+        "config_id": "integer",
+        "milestone_id": "integer",
+        "state_id": "integer",
+        "is_closed": "boolean",
+        "closed_at": "timestamp",
+        "elapsed": "integer",
+        "untested_count": "integer",
+        "success_count": "integer",
+        "failure_count": "integer",
+        "completed_count": "integer",
+        "total_count": "integer",
+        "created_by": "integer",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "automation_runs",
+      "use": "perProject",
+      "request": {
+        "path": "/projects/{{ slice.parent.id }}/automation/runs",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": 100
+        }
+      },
+      "columns": {
+        "project_id": {
+          "type": "integer",
+          "value": "{{ slice.parent.id }}"
+        },
+        "id": "integer",
+        "name": "string",
+        "source_id": "integer",
+        "config_id": "integer",
+        "milestone_id": "integer",
+        "status": "integer",
+        "elapsed": "integer",
+        "is_completed": "boolean",
+        "completed_at": "timestamp",
+        "success_count": "integer",
+        "failure_count": "integer",
+        "total_count": "integer",
+        "tags": "json",
+        "created_by": "integer",
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "name": "milestones",
+      "use": "perProject",
+      "request": {
+        "path": "/projects/{{ slice.parent.id }}/milestones",
+        "query": {
+          "page": "{{ page.number }}",
+          "per_page": 100
+        }
+      },
+      "columns": {
+        "project_id": {
+          "type": "integer",
+          "value": "{{ slice.parent.id }}"
+        },
+        "id": "integer",
+        "name": "string",
+        "note": "string",
+        "is_started": "boolean",
+        "is_completed": "boolean",
+        "started_at": "timestamp",
+        "due_at": "timestamp",
+        "completed_at": "timestamp",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    }
+  ]
+}

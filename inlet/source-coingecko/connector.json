@@ -1,0 +1,231 @@
+{
+  "inlet": 1,
+  "type": "source-coingecko",
+  "displayName": "CoinGecko",
+  "description": "Reads coin market data, the coin list, categories, exchanges and global market figures from the CoinGecko API.",
+  "icon": {
+    "badge": "CG",
+    "color": "#8dc63f"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-coingecko",
+  "spec": {
+    "type": "object",
+    "title": "CoinGecko",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "A Demo or Pro API key from the Developer Dashboard of your CoinGecko account.",
+        "secret": true,
+        "order": 0
+      },
+      "plan": {
+        "type": "string",
+        "title": "Plan",
+        "enum": [
+          "demo",
+          "pro"
+        ],
+        "default": "demo",
+        "description": "demo for a free Demo key (api.coingecko.com), pro for a paid key (pro-api.coingecko.com).",
+        "order": 1
+      },
+      "vs_currency": {
+        "type": "string",
+        "title": "Currency",
+        "default": "usd",
+        "description": "The currency prices and market caps are given in, such as usd or eur.",
+        "order": 2
+      },
+      "max_pages": {
+        "type": "integer",
+        "title": "Pages of coins",
+        "default": 4,
+        "description": "How many pages of 250 coins (by market cap) the coin markets stream reads. 4 reads the top 1000.",
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "pro": "{{ config.plan == 'pro' }}",
+    "cur": "{{ (config.vs_currency or 'usd') | trim | lower }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Fill in the CoinGecko API key."
+    }
+  ],
+  "requester": {
+    "base": "{{ if(vars.pro, 'https://pro-api.coingecko.com/api/v3', 'https://api.coingecko.com/api/v3') }}",
+    "auth": {
+      "type": "none"
+    },
+    "headers": {
+      "x-cg-demo-api-key": "{{ if(vars.pro, null, vars.key) }}",
+      "x-cg-pro-api-key": "{{ if(vars.pro, vars.key, null) }}"
+    },
+    "error": [
+      "{{ response.status.error_message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/ping"
+    },
+    "errors": [
+      {
+        "status": [
+          400,
+          401,
+          403
+        ],
+        "message": "CoinGecko refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to CoinGecko."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "records": ""
+  },
+  "streams": [
+    {
+      "name": "coin_markets",
+      "primaryKey": "id",
+      "request": {
+        "path": "/coins/markets",
+        "query": {
+          "vs_currency": "{{ vars.cur }}",
+          "order": "market_cap_desc",
+          "per_page": 250,
+          "page": "{{ page.number }}"
+        }
+      },
+      "paginate": {
+        "type": "page_number",
+        "size": 250,
+        "stop": "{{ page.number >= (config.max_pages or 4) }}"
+      },
+      "columns": {
+        "id": "string",
+        "symbol": "string",
+        "name": "string",
+        "vs_currency": {
+          "type": "string",
+          "value": "{{ vars.cur }}"
+        },
+        "current_price": "number",
+        "market_cap": "number",
+        "market_cap_rank": "integer",
+        "fully_diluted_valuation": "number",
+        "total_volume": "number",
+        "high_24h": "number",
+        "low_24h": "number",
+        "price_change_24h": "number",
+        "price_change_percentage_24h": "number",
+        "circulating_supply": "number",
+        "total_supply": "number",
+        "max_supply": "number",
+        "ath": "number",
+        "ath_date": "timestamp",
+        "atl": "number",
+        "atl_date": "timestamp",
+        "last_updated": "timestamp"
+      }
+    },
+    {
+      "name": "coins",
+      "primaryKey": "id",
+      "request": {
+        "path": "/coins/list"
+      },
+      "columns": {
+        "id": "string",
+        "symbol": "string",
+        "name": "string"
+      }
+    },
+    {
+      "name": "categories",
+      "primaryKey": "id",
+      "request": {
+        "path": "/coins/categories"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "market_cap": "number",
+        "market_cap_change_24h": "number",
+        "volume_24h": "number",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "exchanges",
+      "primaryKey": "id",
+      "request": {
+        "path": "/exchanges",
+        "query": {
+          "per_page": 250,
+          "page": "{{ page.number }}"
+        }
+      },
+      "paginate": {
+        "type": "page_number",
+        "size": 250
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "year_established": "integer",
+        "country": "string",
+        "url": "string",
+        "has_trading_incentive": "boolean",
+        "trust_score": "integer",
+        "trust_score_rank": "integer",
+        "trade_volume_24h_btc": "number",
+        "trade_volume_24h_btc_normalized": "number"
+      }
+    },
+    {
+      "name": "global",
+      "primaryKey": "updated_at",
+      "records": "data",
+      "request": {
+        "path": "/global"
+      },
+      "columns": {
+        "updated_at": "timestamp",
+        "active_cryptocurrencies": "integer",
+        "markets": "integer",
+        "ongoing_icos": "integer",
+        "ended_icos": "integer",
+        "market_cap_change_percentage_24h_usd": "number",
+        "total_market_cap_usd": {
+          "type": "number",
+          "from": "total_market_cap.usd"
+        },
+        "total_volume_usd": {
+          "type": "number",
+          "from": "total_volume.usd"
+        },
+        "btc_dominance": {
+          "type": "number",
+          "from": "market_cap_percentage.btc"
+        },
+        "eth_dominance": {
+          "type": "number",
+          "from": "market_cap_percentage.eth"
+        }
+      }
+    }
+  ]
+}

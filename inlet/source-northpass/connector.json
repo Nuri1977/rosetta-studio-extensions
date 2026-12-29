@@ -1,0 +1,296 @@
+{
+  "inlet": 1,
+  "type": "source-northpass",
+  "displayName": "Northpass",
+  "description": "Reads the people, courses, groups and learning paths of a Northpass academy.",
+  "icon": {
+    "badge": "NP",
+    "color": "#5c3bd8"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-northpass",
+  "spec": {
+    "type": "object",
+    "title": "Northpass",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "A Northpass API key: Admin → Apps → API Access.",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a Northpass API key."
+    }
+  ],
+  "requester": {
+    "base": "https://api.northpass.com/v2",
+    "auth": {
+      "type": "header",
+      "name": "X-Api-Key",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.errors[0].detail }}",
+      "{{ response.errors[0].title }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/courses",
+      "query": {
+        "page": 1,
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Northpass refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Northpass."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "data",
+    "paginate": {
+      "type": "next_url",
+      "url": "{{ response.links.next }}"
+    },
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "people",
+      "request": {
+        "path": "/people",
+        "query": {
+          "limit": 100,
+          "include": "groups"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "email": {
+          "type": "string",
+          "from": "attributes.email"
+        },
+        "first_name": {
+          "type": "string",
+          "from": "attributes.first_name"
+        },
+        "last_name": {
+          "type": "string",
+          "from": "attributes.last_name"
+        },
+        "full_name": {
+          "type": "string",
+          "from": "attributes.full_name"
+        },
+        "name": {
+          "type": "string",
+          "from": "attributes.name"
+        },
+        "registration_status": {
+          "type": "string",
+          "from": "attributes.registration_status"
+        },
+        "disabled": {
+          "type": "boolean",
+          "from": "attributes.disabled"
+        },
+        "unsubscribed": {
+          "type": "boolean",
+          "from": "attributes.unsubscribed"
+        },
+        "custom_avatar_url": {
+          "type": "string",
+          "from": "attributes.custom_avatar_url"
+        },
+        "activated_at": {
+          "type": "timestamp",
+          "from": "attributes.activated_at"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "attributes.created_at"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "attributes.updated_at"
+        },
+        "school_id": {
+          "type": "string",
+          "from": "relationships.school.data.id"
+        },
+        "groups": {
+          "type": "json",
+          "from": "relationships.groups.data"
+        },
+        "partnerships": {
+          "type": "json",
+          "from": "relationships.partnerships.data"
+        }
+      }
+    },
+    {
+      "name": "courses",
+      "request": {
+        "path": "/courses",
+        "query": {
+          "limit": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": {
+          "type": "string",
+          "from": "attributes.name"
+        },
+        "status": {
+          "type": "string",
+          "from": "attributes.status"
+        },
+        "permalink": {
+          "type": "string",
+          "from": "attributes.permalink"
+        },
+        "short_description": {
+          "type": "string",
+          "from": "attributes.short_description"
+        },
+        "full_description": {
+          "type": "string",
+          "from": "attributes.full_description"
+        },
+        "ribbon": {
+          "type": "string",
+          "from": "attributes.ribbon"
+        },
+        "list_image_url": {
+          "type": "string",
+          "from": "attributes.list_image_url"
+        },
+        "enrollments_count": {
+          "type": "integer",
+          "from": "attributes.enrollments_count"
+        },
+        "credential_achievement_count": {
+          "type": "integer",
+          "from": "attributes.credential_achievement_count"
+        },
+        "unpublished_changes": {
+          "type": "boolean",
+          "from": "attributes.unpublished_changes"
+        },
+        "dependent_course_names": {
+          "type": "json",
+          "from": "attributes.dependent_course_names"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "attributes.created_at"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "attributes.updated_at"
+        }
+      }
+    },
+    {
+      "name": "groups",
+      "request": {
+        "path": "/groups",
+        "query": {
+          "limit": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": {
+          "type": "string",
+          "from": "attributes.name"
+        },
+        "membership_count": {
+          "type": "integer",
+          "from": "attributes.membership_count"
+        },
+        "group_enrollment_link": {
+          "type": "string",
+          "from": "attributes.group_enrollment_link"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "attributes.created_at"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "attributes.updated_at"
+        }
+      }
+    },
+    {
+      "name": "learning_paths",
+      "request": {
+        "path": "/learning_paths",
+        "query": {
+          "limit": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": {
+          "type": "string",
+          "from": "attributes.name"
+        },
+        "description": {
+          "type": "string",
+          "from": "attributes.description"
+        },
+        "picture_url": {
+          "type": "string",
+          "from": "attributes.picture_url"
+        },
+        "navigation_mode": {
+          "type": "string",
+          "from": "attributes.navigation_mode"
+        },
+        "learning_path_enrollment_link": {
+          "type": "string",
+          "from": "attributes.learning_path_enrollment_link"
+        },
+        "share_learning_path_link": {
+          "type": "string",
+          "from": "attributes.share_learning_path_link"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "attributes.created_at"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "from": "attributes.updated_at"
+        },
+        "credential_id": {
+          "type": "string",
+          "from": "relationships.credential.data.id"
+        }
+      }
+    }
+  ]
+}

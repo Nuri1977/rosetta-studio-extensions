@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-coinbase-commerce",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Coinbase Commerce",
+  "description": "A Coinbase Commerce source for Rosetta Inlet: reads the charges, checkouts, invoices and events of a Coinbase Commerce account.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

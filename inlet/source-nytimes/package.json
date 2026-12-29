@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-nytimes",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: New York Times",
+  "description": "A New York Times source for Rosetta Inlet: reads archive articles that match a search, top stories of chosen sections, the most viewed articles and the best seller lists.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

@@ -1,0 +1,334 @@
+{
+  "inlet": 1,
+  "type": "source-nasa",
+  "displayName": "NASA Open APIs",
+  "description": "Reads NASA's Astronomy Picture of the Day, near-Earth asteroid close approaches and space weather events (solar flares, coronal mass ejections, geomagnetic storms) from api.nasa.gov.",
+  "icon": {
+    "badge": "NA",
+    "color": "#0b3d91"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-nasa",
+  "spec": {
+    "type": "object",
+    "title": "NASA Open APIs",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "A free key from api.nasa.gov (sign up with your name and email). DEMO_KEY works for a try, with a much lower hourly limit.",
+        "secret": true,
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "The first day to read. Empty starts 30 days ago.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Fill in the NASA API key (or DEMO_KEY)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.nasa.gov",
+    "auth": {
+      "type": "query",
+      "name": "api_key",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.error.message }}",
+      "{{ response.msg }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/planetary/apod"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "NASA refused the API key ({{ error ?? 'check it' }})."
+      }
+    ],
+    "success": "Connected to NASA's API (today's picture: {{ response.title }})."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "apod",
+      "primaryKey": "date",
+      "records": "",
+      "slices": {
+        "type": "time_windows",
+        "from": "{{ start }}",
+        "to": "{{ now }}",
+        "step": "90d"
+      },
+      "request": {
+        "path": "/planetary/apod",
+        "query": {
+          "start_date": "{{ slice.start | date }}",
+          "end_date": "{{ slice.end | date }}",
+          "thumbs": "true"
+        }
+      },
+      "incremental": {
+        "cursor": "date",
+        "start": "{{ config.start_date or (now | minus('30d') | date) }}"
+      },
+      "columns": {
+        "date": "date",
+        "title": "string",
+        "explanation": "string",
+        "media_type": "string",
+        "url": "string",
+        "hdurl": "string",
+        "thumbnail_url": "string",
+        "copyright": {
+          "type": "string",
+          "value": "{{ (record.copyright ?? '') | trim }}"
+        },
+        "service_version": "string"
+      }
+    },
+    {
+      "name": "neo_close_approaches",
+      "primaryKey": [
+        "id",
+        "close_approach_date"
+      ],
+      "records": "{{ neoRows(response) }}",
+      "slices": {
+        "type": "time_windows",
+        "from": "{{ start }}",
+        "to": "{{ now }}",
+        "step": "7d"
+      },
+      "request": {
+        "path": "/neo/rest/v1/feed",
+        "query": {
+          "start_date": "{{ slice.start | date }}",
+          "end_date": "{{ max(slice.start | date, slice.end | minus('1d') | date) }}"
+        }
+      },
+      "incremental": {
+        "cursor": "close_approach_date",
+        "start": "{{ config.start_date or (now | minus('30d') | date) }}"
+      },
+      "columns": {
+        "id": "string",
+        "close_approach_date": {
+          "type": "date",
+          "from": "approach.close_approach_date"
+        },
+        "name": "string",
+        "neo_reference_id": "string",
+        "nasa_jpl_url": "string",
+        "absolute_magnitude_h": "number",
+        "diameter_min_km": {
+          "type": "number",
+          "from": "estimated_diameter.kilometers.estimated_diameter_min"
+        },
+        "diameter_max_km": {
+          "type": "number",
+          "from": "estimated_diameter.kilometers.estimated_diameter_max"
+        },
+        "is_potentially_hazardous": {
+          "type": "boolean",
+          "from": "is_potentially_hazardous_asteroid"
+        },
+        "is_sentry_object": "boolean",
+        "close_approach_at": {
+          "type": "timestamp",
+          "from": "approach.epoch_date_close_approach"
+        },
+        "velocity_km_s": {
+          "type": "number",
+          "value": "{{ record.approach.relative_velocity.kilometers_per_second | number }}"
+        },
+        "miss_distance_km": {
+          "type": "number",
+          "value": "{{ record.approach.miss_distance.kilometers | number }}"
+        },
+        "miss_distance_au": {
+          "type": "number",
+          "value": "{{ record.approach.miss_distance.astronomical | number }}"
+        },
+        "orbiting_body": {
+          "type": "string",
+          "from": "approach.orbiting_body"
+        }
+      }
+    },
+    {
+      "name": "solar_flares",
+      "primaryKey": "flr_id",
+      "records": "",
+      "slices": {
+        "type": "time_windows",
+        "from": "{{ start }}",
+        "to": "{{ now }}",
+        "step": "30d"
+      },
+      "request": {
+        "path": "/DONKI/FLR",
+        "query": {
+          "startDate": "{{ slice.start | date }}",
+          "endDate": "{{ slice.end | date }}"
+        }
+      },
+      "incremental": {
+        "cursor": "begin_time",
+        "start": "{{ config.start_date or (now | minus('30d') | date) }}"
+      },
+      "columns": {
+        "flr_id": {
+          "type": "string",
+          "from": "flrID"
+        },
+        "begin_time": {
+          "type": "timestamp",
+          "from": "beginTime"
+        },
+        "peak_time": {
+          "type": "timestamp",
+          "from": "peakTime"
+        },
+        "end_time": {
+          "type": "timestamp",
+          "from": "endTime"
+        },
+        "class_type": {
+          "type": "string",
+          "from": "classType"
+        },
+        "source_location": {
+          "type": "string",
+          "from": "sourceLocation"
+        },
+        "active_region_num": {
+          "type": "integer",
+          "from": "activeRegionNum"
+        },
+        "instruments": "json",
+        "linked_events": {
+          "type": "json",
+          "from": "linkedEvents"
+        },
+        "link": "string"
+      }
+    },
+    {
+      "name": "coronal_mass_ejections",
+      "primaryKey": "activity_id",
+      "records": "",
+      "slices": {
+        "type": "time_windows",
+        "from": "{{ start }}",
+        "to": "{{ now }}",
+        "step": "30d"
+      },
+      "request": {
+        "path": "/DONKI/CME",
+        "query": {
+          "startDate": "{{ slice.start | date }}",
+          "endDate": "{{ slice.end | date }}"
+        }
+      },
+      "incremental": {
+        "cursor": "start_time",
+        "start": "{{ config.start_date or (now | minus('30d') | date) }}"
+      },
+      "columns": {
+        "activity_id": {
+          "type": "string",
+          "from": "activityID"
+        },
+        "start_time": {
+          "type": "timestamp",
+          "from": "startTime"
+        },
+        "catalog": "string",
+        "source_location": {
+          "type": "string",
+          "from": "sourceLocation"
+        },
+        "active_region_num": {
+          "type": "integer",
+          "from": "activeRegionNum"
+        },
+        "note": "string",
+        "instruments": "json",
+        "cme_analyses": {
+          "type": "json",
+          "from": "cmeAnalyses"
+        },
+        "linked_events": {
+          "type": "json",
+          "from": "linkedEvents"
+        },
+        "link": "string"
+      }
+    },
+    {
+      "name": "geomagnetic_storms",
+      "primaryKey": "gst_id",
+      "records": "",
+      "slices": {
+        "type": "time_windows",
+        "from": "{{ start }}",
+        "to": "{{ now }}",
+        "step": "30d"
+      },
+      "request": {
+        "path": "/DONKI/GST",
+        "query": {
+          "startDate": "{{ slice.start | date }}",
+          "endDate": "{{ slice.end | date }}"
+        }
+      },
+      "incremental": {
+        "cursor": "start_time",
+        "start": "{{ config.start_date or (now | minus('30d') | date) }}"
+      },
+      "columns": {
+        "gst_id": {
+          "type": "string",
+          "from": "gstID"
+        },
+        "start_time": {
+          "type": "timestamp",
+          "from": "startTime"
+        },
+        "kp_index": {
+          "type": "json",
+          "from": "allKpIndex"
+        },
+        "linked_events": {
+          "type": "json",
+          "from": "linkedEvents"
+        },
+        "link": "string"
+      }
+    }
+  ]
+}

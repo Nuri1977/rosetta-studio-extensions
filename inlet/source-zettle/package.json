@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-zettle",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Zettle",
+  "description": "A Zettle by PayPal source for Rosetta Inlet: reads the purchases, products, product categories and account transactions of a Zettle account.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

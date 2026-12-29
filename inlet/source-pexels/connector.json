@@ -1,0 +1,255 @@
+{
+  "inlet": 1,
+  "type": "source-pexels",
+  "displayName": "Pexels",
+  "description": "Reads curated and searched photos, popular videos and collections from the Pexels API.",
+  "icon": {
+    "badge": "PX",
+    "color": "#05a081"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-pexels",
+  "spec": {
+    "type": "object",
+    "title": "Pexels",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "Your Pexels API key (pexels.com/api, after you sign in). Sent in the Authorization header.",
+        "secret": true,
+        "order": 0
+      },
+      "search_query": {
+        "type": "string",
+        "title": "Photo search",
+        "description": "Words to search photos for, like ocean or city at night. Empty leaves out the search_photos stream.",
+        "order": 1
+      },
+      "locale": {
+        "type": "string",
+        "title": "Search locale",
+        "description": "The language of the search words, like en-US or de-DE.",
+        "default": "en-US",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "query": "{{ (config.search_query ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Fill in the Pexels API key (pexels.com/api)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.pexels.com",
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.error }}",
+      "{{ response.status }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/v1/curated",
+      "query": {
+        "per_page": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Pexels refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Pexels; {{ response.total_results ?? 0 }} curated photos."
+  },
+  "streams": [
+    {
+      "name": "curated_photos",
+      "primaryKey": "id",
+      "records": "photos",
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response.next_page }}"
+      },
+      "request": {
+        "path": "/v1/curated",
+        "query": {
+          "per_page": 80
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "width": "integer",
+        "height": "integer",
+        "url": "string",
+        "alt": "string",
+        "avg_color": "string",
+        "photographer": "string",
+        "photographer_id": "integer",
+        "photographer_url": "string",
+        "liked": "boolean",
+        "src_original": {
+          "type": "string",
+          "from": "src.original"
+        },
+        "src_large": {
+          "type": "string",
+          "from": "src.large"
+        },
+        "src_medium": {
+          "type": "string",
+          "from": "src.medium"
+        }
+      }
+    },
+    {
+      "name": "search_photos",
+      "primaryKey": "id",
+      "records": "photos",
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response.next_page }}"
+      },
+      "enabled": "{{ vars.query }}",
+      "dedupe": true,
+      "request": {
+        "path": "/v1/search",
+        "query": {
+          "query": "{{ vars.query }}",
+          "locale": "{{ config.locale or 'en-US' }}",
+          "per_page": 80
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "width": "integer",
+        "height": "integer",
+        "url": "string",
+        "alt": "string",
+        "avg_color": "string",
+        "photographer": "string",
+        "photographer_id": "integer",
+        "photographer_url": "string",
+        "liked": "boolean",
+        "src_original": {
+          "type": "string",
+          "from": "src.original"
+        },
+        "src_large": {
+          "type": "string",
+          "from": "src.large"
+        },
+        "src_medium": {
+          "type": "string",
+          "from": "src.medium"
+        },
+        "search_query": {
+          "type": "string",
+          "value": "{{ vars.query }}"
+        }
+      }
+    },
+    {
+      "name": "popular_videos",
+      "primaryKey": "id",
+      "records": "videos",
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response.next_page }}"
+      },
+      "request": {
+        "path": "/videos/popular",
+        "query": {
+          "per_page": 80
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "width": "integer",
+        "height": "integer",
+        "duration": "integer",
+        "url": "string",
+        "image": "string",
+        "user_id": {
+          "type": "integer",
+          "from": "user.id"
+        },
+        "user_name": {
+          "type": "string",
+          "from": "user.name"
+        },
+        "user_url": {
+          "type": "string",
+          "from": "user.url"
+        },
+        "video_files": {
+          "type": "json",
+          "value": "{{ record.video_files | map('link') }}"
+        }
+      }
+    },
+    {
+      "name": "featured_collections",
+      "primaryKey": "id",
+      "records": "collections",
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response.next_page }}"
+      },
+      "request": {
+        "path": "/v1/collections/featured",
+        "query": {
+          "per_page": 80
+        }
+      },
+      "columns": {
+        "id": "string",
+        "title": "string",
+        "description": "string",
+        "private": "boolean",
+        "media_count": "integer",
+        "photos_count": "integer",
+        "videos_count": "integer"
+      }
+    },
+    {
+      "name": "my_collections",
+      "primaryKey": "id",
+      "records": "collections",
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response.next_page }}"
+      },
+      "request": {
+        "path": "/v1/collections",
+        "query": {
+          "per_page": 80
+        }
+      },
+      "columns": {
+        "id": "string",
+        "title": "string",
+        "description": "string",
+        "private": "boolean",
+        "media_count": "integer",
+        "photos_count": "integer",
+        "videos_count": "integer"
+      }
+    }
+  ]
+}

@@ -1,0 +1,364 @@
+{
+  "inlet": 1,
+  "type": "source-icontact",
+  "displayName": "iContact",
+  "description": "Reads the contacts, lists, subscriptions, segments, campaigns and messages of an iContact client folder.",
+  "icon": {
+    "badge": "iC",
+    "color": "#00a0df"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-icontact",
+  "spec": {
+    "type": "object",
+    "title": "iContact",
+    "required": [
+      "app_id",
+      "username",
+      "app_password",
+      "account_id",
+      "client_folder_id"
+    ],
+    "properties": {
+      "app_id": {
+        "type": "string",
+        "title": "Application ID",
+        "description": "The application ID (API-AppId) of an app registered under Settings and Billing > iContact Integrations.",
+        "order": 0
+      },
+      "username": {
+        "type": "string",
+        "title": "Username",
+        "description": "Your iContact user name (API-Username).",
+        "order": 1
+      },
+      "app_password": {
+        "type": "string",
+        "title": "Application password",
+        "description": "The password set for that application (API-Password), not your login password.",
+        "secret": true,
+        "order": 2
+      },
+      "account_id": {
+        "type": "string",
+        "title": "Account ID",
+        "description": "Your iContact account ID, shown on the integrations page.",
+        "order": 3
+      },
+      "client_folder_id": {
+        "type": "string",
+        "title": "Client folder ID",
+        "description": "The client folder ID, shown beside the account ID.",
+        "order": 4
+      }
+    }
+  },
+  "vars": {
+    "app": "{{ (config.app_id ?? '') | trim }}",
+    "user": "{{ (config.username ?? '') | trim }}",
+    "pass": "{{ config.app_password ?? '' }}",
+    "account": "{{ (config.account_id ?? '') | trim }}",
+    "folder": "{{ (config.client_folder_id ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.app or not vars.user or not vars.pass }}",
+      "message": "Fill in the iContact application ID, user name and application password."
+    },
+    {
+      "when": "{{ not vars.account or not vars.folder }}",
+      "message": "Fill in the iContact account ID and client folder ID."
+    }
+  ],
+  "requester": {
+    "base": "https://app.icontact.com/icp",
+    "headers": {
+      "API-Version": "2.2",
+      "API-AppId": "{{ vars.app }}",
+      "API-Username": "{{ vars.user }}",
+      "API-Password": "{{ vars.pass }}"
+    },
+    "auth": {
+      "type": "none"
+    },
+    "error": [
+      "{{ response.errors[0] }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/a/{{ vars.account }}"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "iContact refused the application ID, user name and password ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 404,
+        "message": "iContact has no account with that ID for this login."
+      }
+    ],
+    "success": "Connected to iContact account {{ response.account.companyName }}."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "contacts",
+      "primaryKey": "contact_id",
+      "records": "contacts",
+      "request": {
+        "path": "/a/{{ vars.account }}/c/{{ vars.folder }}/contacts",
+        "query": {
+          "limit": 500,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 500
+      },
+      "columns": {
+        "contact_id": {
+          "type": "string",
+          "from": "contactId"
+        },
+        "email": "string",
+        "first_name": {
+          "type": "string",
+          "from": "firstName"
+        },
+        "last_name": {
+          "type": "string",
+          "from": "lastName"
+        },
+        "prefix": "string",
+        "suffix": "string",
+        "business": "string",
+        "street": "string",
+        "city": "string",
+        "state": "string",
+        "postal_code": {
+          "type": "string",
+          "from": "postalCode"
+        },
+        "phone": "string",
+        "fax": "string",
+        "status": "string",
+        "bounce_count": {
+          "type": "integer",
+          "from": "bounceCount"
+        },
+        "create_date": {
+          "type": "timestamp",
+          "value": "{{ if(record.createDate, concat(record.createDate | replace(' ', 'T'), 'Z')) }}",
+          "description": "iContact gives it without a time zone; kept as if it were UTC"
+        }
+      }
+    },
+    {
+      "name": "lists",
+      "primaryKey": "list_id",
+      "records": "lists",
+      "request": {
+        "path": "/a/{{ vars.account }}/c/{{ vars.folder }}/lists",
+        "query": {
+          "limit": 500,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 500
+      },
+      "columns": {
+        "list_id": {
+          "type": "string",
+          "from": "listId"
+        },
+        "name": "string",
+        "publicname": "string",
+        "description": "string",
+        "email_owner_on_change": {
+          "type": "boolean",
+          "from": "emailOwnerOnChange"
+        },
+        "welcome_on_manual_add": {
+          "type": "boolean",
+          "from": "welcomeOnManualAdd"
+        },
+        "welcome_on_signup_add": {
+          "type": "boolean",
+          "from": "welcomeOnSignupAdd"
+        },
+        "welcome_message_id": {
+          "type": "string",
+          "from": "welcomeMessageId"
+        }
+      }
+    },
+    {
+      "name": "subscriptions",
+      "primaryKey": "subscription_id",
+      "records": "subscriptions",
+      "request": {
+        "path": "/a/{{ vars.account }}/c/{{ vars.folder }}/subscriptions",
+        "query": {
+          "limit": 500,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 500
+      },
+      "columns": {
+        "subscription_id": {
+          "type": "string",
+          "from": "subscriptionId"
+        },
+        "list_id": {
+          "type": "string",
+          "from": "listId"
+        },
+        "contact_id": {
+          "type": "string",
+          "from": "contactId"
+        },
+        "status": "string",
+        "confirmation_message_id": {
+          "type": "string",
+          "from": "confirmationMessageId"
+        },
+        "add_date": {
+          "type": "timestamp",
+          "value": "{{ if(record.addDate, concat(record.addDate | replace(' ', 'T'), 'Z')) }}",
+          "description": "iContact gives it without a time zone; kept as if it were UTC"
+        }
+      }
+    },
+    {
+      "name": "segments",
+      "primaryKey": "segment_id",
+      "records": "segments",
+      "request": {
+        "path": "/a/{{ vars.account }}/c/{{ vars.folder }}/segments",
+        "query": {
+          "limit": 500,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 500
+      },
+      "columns": {
+        "segment_id": {
+          "type": "string",
+          "from": "segmentId"
+        },
+        "list_id": {
+          "type": "string",
+          "from": "listId"
+        },
+        "name": "string",
+        "description": "string"
+      }
+    },
+    {
+      "name": "campaigns",
+      "primaryKey": "campaign_id",
+      "records": "campaigns",
+      "request": {
+        "path": "/a/{{ vars.account }}/c/{{ vars.folder }}/campaigns",
+        "query": {
+          "limit": 500,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 500
+      },
+      "columns": {
+        "campaign_id": {
+          "type": "string",
+          "from": "campaignId"
+        },
+        "name": "string",
+        "description": "string",
+        "from_name": {
+          "type": "string",
+          "from": "fromName"
+        },
+        "from_email": {
+          "type": "string",
+          "from": "fromEmail"
+        },
+        "forward_to_friend": {
+          "type": "integer",
+          "from": "forwardToFriend"
+        },
+        "click_track_mode": {
+          "type": "integer",
+          "from": "clickTrackMode"
+        },
+        "subscription_management": {
+          "type": "integer",
+          "from": "subscriptionManagement"
+        },
+        "archive_by_default": {
+          "type": "integer",
+          "from": "archiveByDefault"
+        }
+      }
+    },
+    {
+      "name": "messages",
+      "primaryKey": "message_id",
+      "records": "messages",
+      "request": {
+        "path": "/a/{{ vars.account }}/c/{{ vars.folder }}/messages",
+        "query": {
+          "limit": 500,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 500
+      },
+      "columns": {
+        "message_id": {
+          "type": "string",
+          "from": "messageId"
+        },
+        "campaign_id": {
+          "type": "string",
+          "from": "campaignId"
+        },
+        "message_type": {
+          "type": "string",
+          "from": "messageType"
+        },
+        "message_name": {
+          "type": "string",
+          "from": "messageName"
+        },
+        "subject": "string",
+        "create_date": {
+          "type": "timestamp",
+          "value": "{{ if(record.createDate, concat(record.createDate | replace(' ', 'T'), 'Z')) }}",
+          "description": "iContact gives it without a time zone; kept as if it were UTC"
+        }
+      }
+    }
+  ]
+}

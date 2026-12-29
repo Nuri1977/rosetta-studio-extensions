@@ -1,0 +1,221 @@
+{
+  "inlet": 1,
+  "type": "source-harvard-art-museums",
+  "displayName": "Harvard Art Museums",
+  "description": "Reads the collection objects, people, exhibitions and galleries of the Harvard Art Museums from their public API.",
+  "icon": {
+    "badge": "HA",
+    "color": "#a51c30"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-harvard-art-museums",
+  "spec": {
+    "type": "object",
+    "title": "Harvard Art Museums",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "A free API key from the Harvard Art Museums (request one on harvardartmuseums.org/collections/api); it looks like 00000000-0000-0000-0000-000000000000.",
+        "secret": true,
+        "order": 0
+      },
+      "classification": {
+        "type": "string",
+        "title": "Classification",
+        "description": "Only objects of these classifications, separated by |, such as Paintings|Drawings. Empty reads every object.",
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "Only objects and people changed on or after this day on the first sync. Empty reads all.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Fill in the Harvard Art Museums API key."
+    }
+  ],
+  "requester": {
+    "base": "https://api.harvardartmuseums.org",
+    "auth": {
+      "type": "query",
+      "name": "apikey",
+      "value": "{{ vars.key }}"
+    },
+    "error": "{{ response.error }}"
+  },
+  "check": {
+    "request": {
+      "path": "/object",
+      "query": {
+        "size": 1,
+        "fields": "objectid"
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Harvard Art Museums refused the API key ({{ error ?? 'check it' }})."
+      }
+    ],
+    "fail": [
+      {
+        "when": "{{ response.error }}",
+        "message": "Harvard Art Museums refused the request: {{ response.error }}"
+      }
+    ],
+    "success": "Connected to the Harvard Art Museums API ({{ response.info.totalrecords }} objects)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "next_url",
+      "url": "{{ response.info.next }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "objects",
+      "primaryKey": "objectid",
+      "records": "{{ hamOk(response).records }}",
+      "request": {
+        "path": "/object",
+        "query": {
+          "size": 100,
+          "sort": "lastupdate",
+          "sortorder": "asc",
+          "q": "{{ concat('lastupdate:>=', start | date) }}",
+          "classification": "{{ (config.classification ?? '') | trim or null }}"
+        }
+      },
+      "incremental": {
+        "cursor": "lastupdate",
+        "start": "{{ config.start_date or '1990-01-01' }}"
+      },
+      "columns": {
+        "objectid": "integer",
+        "objectnumber": "string",
+        "title": "string",
+        "dated": "string",
+        "datebegin": "integer",
+        "dateend": "integer",
+        "century": "string",
+        "culture": "string",
+        "period": "string",
+        "classification": "string",
+        "department": "string",
+        "division": "string",
+        "medium": "string",
+        "technique": "string",
+        "dimensions": "string",
+        "creditline": "string",
+        "accessionyear": "integer",
+        "accessionmethod": "string",
+        "people": {
+          "type": "json",
+          "value": "{{ (record.people ?? []) | map('name') }}",
+          "description": "The names of the people linked to the object"
+        },
+        "url": "string",
+        "primaryimageurl": "string",
+        "imagepermissionlevel": "integer",
+        "totalpageviews": "integer",
+        "totaluniquepageviews": "integer",
+        "verificationlevel": "integer",
+        "lastupdate": "timestamp"
+      }
+    },
+    {
+      "name": "people",
+      "primaryKey": "personid",
+      "records": "{{ hamOk(response).records }}",
+      "request": {
+        "path": "/person",
+        "query": {
+          "size": 100,
+          "sort": "lastupdate",
+          "sortorder": "asc",
+          "q": "{{ concat('lastupdate:>=', start | date) }}"
+        }
+      },
+      "incremental": {
+        "cursor": "lastupdate",
+        "start": "{{ config.start_date or '1990-01-01' }}"
+      },
+      "columns": {
+        "personid": "integer",
+        "displayname": "string",
+        "alphasort": "string",
+        "culture": "string",
+        "gender": "string",
+        "birthplace": "string",
+        "deathplace": "string",
+        "displaydate": "string",
+        "datebegin": "integer",
+        "dateend": "integer",
+        "objectcount": "integer",
+        "url": "string",
+        "lastupdate": "timestamp"
+      }
+    },
+    {
+      "name": "exhibitions",
+      "primaryKey": "id",
+      "records": "{{ hamOk(response).records }}",
+      "request": {
+        "path": "/exhibition",
+        "query": {
+          "size": 100
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "exhibitionid": "integer",
+        "title": "string",
+        "begindate": "date",
+        "enddate": "date",
+        "url": "string",
+        "primaryimageurl": "string",
+        "venues": "json",
+        "description": "string",
+        "lastupdate": "timestamp"
+      }
+    },
+    {
+      "name": "galleries",
+      "primaryKey": "id",
+      "records": "{{ hamOk(response).records }}",
+      "request": {
+        "path": "/gallery",
+        "query": {
+          "size": 100
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "galleryid": "integer",
+        "gallerynumber": "string",
+        "name": "string",
+        "floor": "integer",
+        "theme": "string",
+        "labeltext": "string",
+        "objectcount": "integer",
+        "url": "string",
+        "lastupdate": "timestamp"
+      }
+    }
+  ]
+}

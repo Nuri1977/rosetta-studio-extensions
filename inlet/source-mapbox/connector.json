@@ -1,0 +1,198 @@
+{
+  "inlet": 1,
+  "type": "source-mapbox",
+  "displayName": "Mapbox",
+  "description": "Reads the styles, tilesets, datasets, uploads and access tokens of a Mapbox account.",
+  "icon": {
+    "badge": "MB",
+    "color": "#4264fb"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-mapbox",
+  "spec": {
+    "type": "object",
+    "title": "Mapbox",
+    "required": [
+      "access_token",
+      "username"
+    ],
+    "properties": {
+      "access_token": {
+        "type": "string",
+        "title": "Access token",
+        "description": "A secret token from the Tokens page of your Mapbox account, with the styles:list, tilesets:list, datasets:list, uploads:list and tokens:read scopes.",
+        "secret": true,
+        "order": 0
+      },
+      "username": {
+        "type": "string",
+        "title": "Username",
+        "description": "The account's username, as in your Mapbox profile.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.access_token ?? '') | trim }}",
+    "user": "{{ (config.username ?? '') | trim | urlencode }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token or not vars.user }}",
+      "message": "Fill in the Mapbox access token and username."
+    }
+  ],
+  "requester": {
+    "base": "https://api.mapbox.com",
+    "auth": {
+      "type": "query",
+      "name": "access_token",
+      "value": "{{ vars.token }}"
+    },
+    "error": "{{ response.message }}"
+  },
+  "check": {
+    "request": {
+      "path": "/tokens/v2"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Mapbox refused the access token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "fail": [
+      {
+        "when": "{{ response.code != 'TokenValid' }}",
+        "message": "Mapbox says the access token is not valid ({{ response.code }})."
+      }
+    ],
+    "success": "Connected to Mapbox as {{ response.token.user }}."
+  },
+  "defaults": {
+    "records": "",
+    "paginate": {
+      "type": "link_header"
+    }
+  },
+  "streams": [
+    {
+      "name": "styles",
+      "primaryKey": "id",
+      "request": {
+        "path": "/styles/v1/{{ vars.user }}"
+      },
+      "paginate": {
+        "type": "none"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "owner": "string",
+        "visibility": "string",
+        "version": "integer",
+        "created": "timestamp",
+        "modified": "timestamp"
+      }
+    },
+    {
+      "name": "tilesets",
+      "primaryKey": "id",
+      "request": {
+        "path": "/tilesets/v1/{{ vars.user }}",
+        "query": {
+          "limit": 500
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "type": "string",
+        "description": "string",
+        "visibility": "string",
+        "status": "string",
+        "filesize": "integer",
+        "created": "timestamp",
+        "modified": "timestamp",
+        "center": {
+          "type": "json"
+        }
+      }
+    },
+    {
+      "name": "datasets",
+      "primaryKey": "id",
+      "request": {
+        "path": "/datasets/v1/{{ vars.user }}",
+        "query": {
+          "limit": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "owner": "string",
+        "description": "string",
+        "features": "integer",
+        "size": "integer",
+        "created": "timestamp",
+        "modified": "timestamp",
+        "bounds": {
+          "type": "json"
+        }
+      }
+    },
+    {
+      "name": "uploads",
+      "primaryKey": "id",
+      "request": {
+        "path": "/uploads/v1/{{ vars.user }}",
+        "query": {
+          "limit": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "owner": "string",
+        "tileset": "string",
+        "complete": "boolean",
+        "error": "string",
+        "progress": "number",
+        "created": "timestamp",
+        "modified": "timestamp"
+      }
+    },
+    {
+      "name": "tokens",
+      "primaryKey": "id",
+      "request": {
+        "path": "/tokens/v2/{{ vars.user }}",
+        "query": {
+          "limit": 100
+        }
+      },
+      "columns": {
+        "id": "string",
+        "note": "string",
+        "usage": "string",
+        "client": "string",
+        "is_default": {
+          "type": "boolean",
+          "from": "default"
+        },
+        "scopes": {
+          "type": "json"
+        },
+        "allowed_urls": {
+          "type": "json",
+          "from": "allowedUrls"
+        },
+        "created": "timestamp",
+        "modified": "timestamp"
+      }
+    }
+  ]
+}

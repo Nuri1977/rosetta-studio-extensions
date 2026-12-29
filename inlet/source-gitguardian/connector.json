@@ -1,0 +1,187 @@
+{
+  "inlet": 1,
+  "type": "source-gitguardian",
+  "displayName": "GitGuardian",
+  "description": "Reads the secret incidents, monitored sources and members of a GitGuardian workspace.",
+  "icon": {
+    "badge": "GG",
+    "color": "#0b2546"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-gitguardian",
+  "spec": {
+    "type": "object",
+    "title": "GitGuardian",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "A personal access token or service account token: API → Personal access tokens in the GitGuardian dashboard, with the incidents:read, sources:read and members:read scopes.",
+        "secret": true,
+        "order": 0
+      },
+      "region": {
+        "type": "string",
+        "title": "Region",
+        "description": "us (api.gitguardian.com), eu (api.eu1.gitguardian.com) or self-hosted.",
+        "enum": [
+          "us",
+          "eu",
+          "self-hosted"
+        ],
+        "default": "us",
+        "order": 1
+      },
+      "api_url": {
+        "type": "string",
+        "title": "Self-hosted API address",
+        "description": "Only for self-hosted: the API address, such as https://gitguardian.acme.com/exposed.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "custom": "{{ (config.api_url ?? '') | trim | replace('/v1', '') }}",
+    "base": "{{ if(config.region == 'self-hosted', vars.custom, if(config.region == 'eu', 'https://api.eu1.gitguardian.com', 'https://api.gitguardian.com')) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a GitGuardian API key."
+    },
+    {
+      "when": "{{ config.region == 'self-hosted' and not vars.custom }}",
+      "message": "Type the API address of your self-hosted GitGuardian."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}/v1",
+    "auth": {
+      "type": "header",
+      "name": "Authorization",
+      "value": "Token {{ vars.key }}"
+    },
+    "error": "{{ response.detail }}"
+  },
+  "check": {
+    "request": {
+      "path": "/health"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "GitGuardian refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to GitGuardian: {{ response.detail }}"
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "",
+    "paginate": {
+      "type": "link_header"
+    },
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "secret_incidents",
+      "request": {
+        "path": "/incidents/secrets",
+        "query": {
+          "per_page": 100,
+          "ordering": "date"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "date": "timestamp",
+        "incident_name": "string",
+        "detector_name": {
+          "type": "string",
+          "from": "detector.name"
+        },
+        "detector_group": {
+          "type": "string",
+          "from": "detector.display_name"
+        },
+        "secret_hash": "string",
+        "status": "string",
+        "severity": "string",
+        "validity": "string",
+        "regression": "boolean",
+        "assignee_id": "integer",
+        "assignee_email": "string",
+        "occurrences_count": "integer",
+        "secret_presence": "string",
+        "ignore_reason": "string",
+        "triggered_at": "timestamp",
+        "ignored_at": "timestamp",
+        "resolved_at": "timestamp",
+        "secret_revoked": "boolean",
+        "risk_score": "number",
+        "due_at": "timestamp",
+        "is_vaulted": "boolean",
+        "public_exposure": "string",
+        "tags": "json",
+        "custom_tags": "json",
+        "gitguardian_url": "string"
+      }
+    },
+    {
+      "name": "sources",
+      "request": {
+        "path": "/sources",
+        "query": {
+          "per_page": 100
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "type": "string",
+        "full_name": "string",
+        "url": "string",
+        "health": "string",
+        "visibility": "string",
+        "default_branch": "string",
+        "monitored": "boolean",
+        "external_id": "string",
+        "open_incidents_count": "integer",
+        "closed_incidents_count": "integer",
+        "last_scan_date": {
+          "type": "timestamp",
+          "from": "last_scan.date"
+        },
+        "last_scan_status": {
+          "type": "string",
+          "from": "last_scan.status"
+        }
+      }
+    },
+    {
+      "name": "members",
+      "request": {
+        "path": "/members",
+        "query": {
+          "per_page": 100
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "email": "string",
+        "role": "string",
+        "access_level": "string",
+        "active": "boolean",
+        "created_at": "timestamp",
+        "last_login": "timestamp"
+      }
+    }
+  ]
+}

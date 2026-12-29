@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-hkma",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Hong Kong Monetary Authority",
+  "description": "A Hong Kong Monetary Authority source for Rosetta Inlet: reads daily exchange rates, interbank interest rates and interbank liquidity figures from the public HKMA Open API.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

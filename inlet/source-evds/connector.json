@@ -1,0 +1,206 @@
+{
+  "inlet": 1,
+  "type": "source-evds",
+  "displayName": "Central Bank of Türkiye (EVDS)",
+  "description": "Reads the data categories, the metadata and observations of chosen series from the Central Bank of the Republic of Türkiye's EVDS API.",
+  "icon": {
+    "badge": "TC",
+    "color": "#B0182B"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-evds",
+  "spec": {
+    "type": "object",
+    "title": "Central Bank of Türkiye (EVDS)",
+    "required": [
+      "api_key",
+      "series"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "secret": true,
+        "description": "The API key from your EVDS profile page (sign up for free on the EVDS site). It is sent in the key header.",
+        "order": 0
+      },
+      "series": {
+        "type": "string",
+        "title": "Series",
+        "default": "TP.DK.USD.A.YTL,TP.DK.EUR.A.YTL",
+        "description": "EVDS series codes separated by commas, like TP.DK.USD.A.YTL (USD buying rate).",
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "The first day of observations to read. Empty starts on Jan 1 2020.",
+        "order": 2
+      },
+      "base_url": {
+        "type": "string",
+        "title": "API address",
+        "default": "https://evds2.tcmb.gov.tr/service/evds",
+        "description": "Where the EVDS API answers. Change it only if the bank moves the API.",
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "series": "{{ (config.series ?? '') | replace(' ', '') | upper | split(',') | compact }}",
+    "base": "{{ (config.base_url or 'https://evds2.tcmb.gov.tr/service/evds') | trim | replace('http://', 'https://') }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.series | length) }}",
+      "message": "Name at least one series, like TP.DK.USD.A.YTL."
+    },
+    {
+      "when": "{{ vars.series | join(',') | matches('[^A-Z0-9_.,]') }}",
+      "message": "Series codes are letters, digits, dots and underscores, like TP.DK.USD.A.YTL."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}",
+    "headers": {
+      "key": "{{ config.api_key }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/serieList/type=json&code={{ vars.series | first }}"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "EVDS refused the API key: {{ error }}"
+      }
+    ],
+    "fail": [
+      {
+        "when": "{{ not (response | length) }}",
+        "message": "EVDS does not know the series {{ vars.series | first }}."
+      }
+    ],
+    "success": "Connected to EVDS ({{ response[0].SERIE_NAME_ENG }})."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "categories",
+      "primaryKey": "category_id",
+      "request": {
+        "path": "/categories/type=json"
+      },
+      "records": "",
+      "columns": {
+        "category_id": {
+          "type": "integer",
+          "from": "CATEGORY_ID"
+        },
+        "title_en": {
+          "type": "string",
+          "from": "TOPIC_TITLE_ENG"
+        },
+        "title_tr": {
+          "type": "string",
+          "from": "TOPIC_TITLE_TR"
+        }
+      }
+    },
+    {
+      "name": "series",
+      "primaryKey": "series_code",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.series }}"
+      },
+      "request": {
+        "path": "/serieList/type=json&code={{ slice.value }}"
+      },
+      "records": "",
+      "columns": {
+        "series_code": {
+          "type": "string",
+          "from": "SERIE_CODE"
+        },
+        "datagroup_code": {
+          "type": "string",
+          "from": "DATAGROUP_CODE"
+        },
+        "name_en": {
+          "type": "string",
+          "from": "SERIE_NAME_ENG"
+        },
+        "name_tr": {
+          "type": "string",
+          "from": "SERIE_NAME"
+        },
+        "frequency": {
+          "type": "string",
+          "from": "FREQUENCY_STR"
+        },
+        "aggregation": {
+          "type": "string",
+          "from": "DEFAULT_AGG_METHOD_STR"
+        },
+        "start_date": {
+          "type": "string",
+          "from": "START_DATE"
+        },
+        "end_date": {
+          "type": "string",
+          "from": "END_DATE"
+        },
+        "tag": {
+          "type": "string",
+          "from": "TAG_ENG"
+        }
+      }
+    },
+    {
+      "name": "observations",
+      "primaryKey": [
+        "series_code",
+        "date"
+      ],
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.series }}"
+      },
+      "request": {
+        "path": "/series={{ slice.value }}&startDate={{ dmy(start) }}&endDate={{ dmy(now) }}&type=json"
+      },
+      "records": {
+        "hook": "items"
+      },
+      "incremental": {
+        "cursor": "date",
+        "start": "{{ config.start_date or '2020-01-01' }}"
+      },
+      "columns": {
+        "series_code": "string",
+        "date": {
+          "type": "date",
+          "description": "The day, or the first day of the month, quarter or year, of the observation"
+        },
+        "period": {
+          "type": "string",
+          "description": "The period as EVDS writes it (Tarih)"
+        },
+        "value": "number"
+      }
+    }
+  ]
+}

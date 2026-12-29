@@ -1,0 +1,177 @@
+{
+  "inlet": 1,
+  "type": "source-art-institute-of-chicago",
+  "displayName": "Art Institute of Chicago",
+  "description": "Reads artworks, artists and exhibitions from the Art Institute of Chicago's public collection API.",
+  "icon": {
+    "badge": "AIC",
+    "color": "#b50938"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-art-institute-of-chicago",
+  "spec": {
+    "type": "object",
+    "title": "Art Institute of Chicago",
+    "properties": {
+      "contact": {
+        "type": "string",
+        "title": "Contact",
+        "description": "Optional. A name or email the museum may reach you at, sent in the AIC-User-Agent header as it asks of regular users.",
+        "order": 0
+      },
+      "public_domain_only": {
+        "type": "boolean",
+        "title": "Public domain only",
+        "description": "Read only artworks in the public domain.",
+        "default": false,
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read artworks updated on or after this day (YYYY-MM-DD). Empty reads the last 30 days.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "agent": "{{ 'Rosetta Inlet' + if((config.contact ?? '') | trim, ' (' + (config.contact | trim) + ')', '') }}"
+  },
+  "requester": {
+    "base": "https://api.artic.edu/api/v1",
+    "headers": {
+      "AIC-User-Agent": "{{ vars.agent }}"
+    },
+    "error": [
+      "{{ response.detail }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/artworks",
+      "query": {
+        "limit": 1,
+        "fields": "id,title"
+      }
+    },
+    "success": "Connected to the Art Institute of Chicago; {{ response.pagination.total ?? 0 }} artworks."
+  },
+  "streams": [
+    {
+      "name": "artworks",
+      "primaryKey": "id",
+      "records": "data",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "stop": "{{ response.pagination.current_page >= response.pagination.total_pages }}"
+      },
+      "dedupe": true,
+      "request": {
+        "path": "/artworks/search",
+        "query": {
+          "query[bool][filter][0][range][updated_at][gte]": "{{ slice.start }}",
+          "query[bool][filter][0][range][updated_at][lt]": "{{ slice.end }}",
+          "query[bool][filter][1][term][is_public_domain]": "{{ if(config.public_domain_only, 'true', null) }}",
+          "sort[updated_at][order]": "asc",
+          "fields": "id,title,main_reference_number,date_display,date_start,date_end,artist_display,artist_id,artist_title,place_of_origin,medium_display,dimensions,credit_line,department_title,artwork_type_title,classification_titles,style_title,is_public_domain,is_on_view,gallery_title,image_id,updated_at",
+          "limit": 100,
+          "page": "{{ page.number }}"
+        }
+      },
+      "slices": {
+        "type": "time_windows",
+        "from": "{{ start }}",
+        "to": "{{ now }}",
+        "step": "7d"
+      },
+      "incremental": {
+        "cursor": "updated_at",
+        "start": "{{ config.start_date or (now | minus('30d') | date) }}"
+      },
+      "columns": {
+        "id": "integer",
+        "title": "string",
+        "main_reference_number": "string",
+        "date_display": "string",
+        "date_start": "integer",
+        "date_end": "integer",
+        "artist_display": "string",
+        "artist_id": "integer",
+        "artist_title": "string",
+        "place_of_origin": "string",
+        "medium_display": "string",
+        "dimensions": "string",
+        "credit_line": "string",
+        "department_title": "string",
+        "artwork_type_title": "string",
+        "classification_titles": "json",
+        "style_title": "string",
+        "is_public_domain": "boolean",
+        "is_on_view": "boolean",
+        "gallery_title": "string",
+        "image_id": "string",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "artists",
+      "primaryKey": "id",
+      "records": "data",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "stop": "{{ response.pagination.current_page >= response.pagination.total_pages }}"
+      },
+      "request": {
+        "path": "/artists",
+        "query": {
+          "fields": "id,title,sort_title,birth_date,death_date,is_artist,description,updated_at",
+          "limit": 100,
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "title": "string",
+        "sort_title": "string",
+        "birth_date": "integer",
+        "death_date": "integer",
+        "is_artist": "boolean",
+        "description": "string",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "exhibitions",
+      "primaryKey": "id",
+      "records": "data",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "stop": "{{ response.pagination.current_page >= response.pagination.total_pages }}"
+      },
+      "request": {
+        "path": "/exhibitions",
+        "query": {
+          "fields": "id,title,status,aic_start_at,aic_end_at,gallery_id,gallery_title,is_featured,artwork_ids,web_url,updated_at",
+          "limit": 100,
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "title": "string",
+        "status": "string",
+        "aic_start_at": "timestamp",
+        "aic_end_at": "timestamp",
+        "gallery_id": "integer",
+        "gallery_title": "string",
+        "is_featured": "boolean",
+        "artwork_ids": "json",
+        "web_url": "string",
+        "updated_at": "timestamp"
+      }
+    }
+  ]
+}

@@ -1,0 +1,253 @@
+{
+  "inlet": 1,
+  "type": "source-finnhub",
+  "displayName": "Finnhub",
+  "description": "Reads company profiles, latest quotes and company news of chosen stock symbols, and general market news, from the Finnhub API.",
+  "icon": {
+    "badge": "FH",
+    "color": "#1db954"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-finnhub",
+  "spec": {
+    "type": "object",
+    "title": "Finnhub",
+    "required": [
+      "api_key",
+      "symbols"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "The API key from the dashboard of your Finnhub account (the free plan works).",
+        "secret": true,
+        "order": 0
+      },
+      "symbols": {
+        "type": "string",
+        "title": "Symbols",
+        "description": "Stock symbols separated by commas, such as AAPL, MSFT (US listings on the free plan).",
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "The first day of company news to read. Empty reads the last 30 days on the first sync (the free plan keeps one year).",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "symbols": "{{ (config.symbols ?? '') | replace(' ', '') | upper | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Fill in the Finnhub API key."
+    },
+    {
+      "when": "{{ (vars.symbols | length) == 0 }}",
+      "message": "Name at least one stock symbol, such as AAPL."
+    }
+  ],
+  "requester": {
+    "base": "https://finnhub.io/api/v1",
+    "auth": {
+      "type": "header",
+      "name": "X-Finnhub-Token",
+      "value": "{{ vars.key }}"
+    },
+    "error": "{{ response.error }}"
+  },
+  "check": {
+    "request": {
+      "path": "/quote",
+      "query": {
+        "symbol": "{{ vars.symbols | first }}"
+      }
+    },
+    "errors": [
+      {
+        "status": 401,
+        "message": "Finnhub refused the API key ({{ error ?? 'unauthorized' }})."
+      },
+      {
+        "status": 403,
+        "message": "Finnhub says the plan does not cover this ({{ error }})."
+      }
+    ],
+    "success": "Connected to Finnhub ({{ vars.symbols | first }} at {{ response.c }})."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "records": ""
+  },
+  "templates": {
+    "per_symbol": {
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.symbols }}"
+      }
+    }
+  },
+  "streams": [
+    {
+      "name": "company_profiles",
+      "use": "per_symbol",
+      "primaryKey": "ticker",
+      "records": {
+        "path": "",
+        "where": "{{ record.ticker }}"
+      },
+      "request": {
+        "path": "/stock/profile2",
+        "query": {
+          "symbol": "{{ slice.value }}"
+        }
+      },
+      "columns": {
+        "ticker": "string",
+        "name": "string",
+        "country": "string",
+        "currency": "string",
+        "exchange": "string",
+        "ipo": "date",
+        "market_capitalization": {
+          "type": "number",
+          "from": "marketCapitalization"
+        },
+        "share_outstanding": {
+          "type": "number",
+          "from": "shareOutstanding"
+        },
+        "finnhub_industry": {
+          "type": "string",
+          "from": "finnhubIndustry"
+        },
+        "weburl": "string",
+        "logo": "string",
+        "phone": "string"
+      }
+    },
+    {
+      "name": "quotes",
+      "use": "per_symbol",
+      "primaryKey": [
+        "symbol",
+        "quoted_at"
+      ],
+      "records": {
+        "path": "",
+        "where": "{{ record.t > 0 }}"
+      },
+      "request": {
+        "path": "/quote",
+        "query": {
+          "symbol": "{{ slice.value }}"
+        }
+      },
+      "columns": {
+        "symbol": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "quoted_at": {
+          "type": "timestamp",
+          "from": "t"
+        },
+        "price": {
+          "type": "number",
+          "from": "c"
+        },
+        "change": {
+          "type": "number",
+          "from": "d"
+        },
+        "percent_change": {
+          "type": "number",
+          "from": "dp"
+        },
+        "high": {
+          "type": "number",
+          "from": "h"
+        },
+        "low": {
+          "type": "number",
+          "from": "l"
+        },
+        "open": {
+          "type": "number",
+          "from": "o"
+        },
+        "previous_close": {
+          "type": "number",
+          "from": "pc"
+        }
+      }
+    },
+    {
+      "name": "company_news",
+      "use": "per_symbol",
+      "primaryKey": "id",
+      "request": {
+        "path": "/company-news",
+        "query": {
+          "symbol": "{{ slice.value }}",
+          "from": "{{ start | date }}",
+          "to": "{{ now | date }}"
+        }
+      },
+      "incremental": {
+        "cursor": "published_at",
+        "start": "{{ config.start_date or (now | minus_days(30) | date) }}",
+        "filter": true
+      },
+      "columns": {
+        "symbol": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "id": "integer",
+        "category": "string",
+        "published_at": {
+          "type": "timestamp",
+          "from": "datetime"
+        },
+        "headline": "string",
+        "source": "string",
+        "summary": "string",
+        "url": "string",
+        "image": "string",
+        "related": "string"
+      }
+    },
+    {
+      "name": "market_news",
+      "primaryKey": "id",
+      "request": {
+        "path": "/news",
+        "query": {
+          "category": "general"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "category": "string",
+        "published_at": {
+          "type": "timestamp",
+          "from": "datetime"
+        },
+        "headline": "string",
+        "source": "string",
+        "summary": "string",
+        "url": "string",
+        "image": "string",
+        "related": "string"
+      }
+    }
+  ]
+}

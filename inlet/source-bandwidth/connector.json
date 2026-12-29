@@ -1,0 +1,341 @@
+{
+  "inlet": 1,
+  "type": "source-bandwidth",
+  "displayName": "Bandwidth",
+  "description": "Reads the messages, calls, call recordings and conferences of a Bandwidth account.",
+  "icon": {
+    "badge": "BW",
+    "color": "#079cee"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-bandwidth",
+  "spec": {
+    "type": "object",
+    "title": "Bandwidth",
+    "required": [
+      "account_id",
+      "username",
+      "password"
+    ],
+    "properties": {
+      "account_id": {
+        "type": "string",
+        "title": "Account ID",
+        "description": "The Bandwidth account ID (top of the Bandwidth App).",
+        "order": 0
+      },
+      "username": {
+        "type": "string",
+        "title": "API username",
+        "description": "The username of an API user with the Messaging and Voice roles (Bandwidth App, Account, Users).",
+        "order": 1
+      },
+      "password": {
+        "type": "string",
+        "title": "API password",
+        "description": "That API user's password. Sent as Basic auth.",
+        "secret": true,
+        "order": 2
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read messages and calls from this time on (ISO, like 2025-01-01T00:00:00Z). Empty reads the last 14 days, as far back as Bandwidth keeps message records.",
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "account": "{{ (config.account_id ?? '') | trim }}",
+    "user": "{{ (config.username ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.account or not vars.user or not config.password }}",
+      "message": "Fill in the account ID, the API username and its password (Bandwidth App, Account, Users)."
+    }
+  ],
+  "requester": {
+    "base": "https://messaging.bandwidth.com/api/v2",
+    "auth": {
+      "type": "basic",
+      "username": "{{ vars.user }}",
+      "password": "{{ config.password }}"
+    },
+    "error": [
+      "{{ response.description }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "url": "https://voice.bandwidth.com/api/v2/accounts/{{ vars.account }}/calls",
+      "query": {
+        "pageSize": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Bandwidth refused the API user ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to the Bandwidth account {{ vars.account }}."
+  },
+  "defaults": {
+    "records": "",
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "messages",
+      "primaryKey": "message_id",
+      "records": "messages",
+      "request": {
+        "path": "/users/{{ vars.account }}/messages",
+        "query": {
+          "fromDateTime": "{{ slice.start | iso }}",
+          "toDateTime": "{{ slice.end | iso }}",
+          "limit": 1000,
+          "sort": "receiveTime:asc",
+          "pageToken": "{{ page.token }}"
+        }
+      },
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.pageInfo.nextPageToken }}"
+      },
+      "incremental": {
+        "cursor": "receive_time",
+        "start": "{{ config.start_date or (now | minus('14d')) }}",
+        "lookback": "1h"
+      },
+      "slices": {
+        "type": "time_windows",
+        "from": "{{ start }}",
+        "to": "{{ now }}",
+        "step": "7d"
+      },
+      "columns": {
+        "message_id": {
+          "type": "string",
+          "from": "messageId"
+        },
+        "source_tn": {
+          "type": "string",
+          "from": "sourceTn"
+        },
+        "destination_tn": {
+          "type": "string",
+          "from": "destinationTn"
+        },
+        "message_status": {
+          "type": "string",
+          "from": "messageStatus"
+        },
+        "message_direction": {
+          "type": "string",
+          "from": "messageDirection"
+        },
+        "message_type": {
+          "type": "string",
+          "from": "messageType"
+        },
+        "segment_count": {
+          "type": "integer",
+          "from": "segmentCount"
+        },
+        "error_code": {
+          "type": "integer",
+          "from": "errorCode"
+        },
+        "receive_time": {
+          "type": "timestamp",
+          "from": "receiveTime"
+        },
+        "carrier_name": {
+          "type": "string",
+          "from": "carrierName"
+        },
+        "message_size": {
+          "type": "integer",
+          "from": "messageSize"
+        },
+        "message_length": {
+          "type": "integer",
+          "from": "messageLength"
+        },
+        "attachment_count": {
+          "type": "integer",
+          "from": "attachmentCount"
+        },
+        "recipient_count": {
+          "type": "integer",
+          "from": "recipientCount"
+        },
+        "campaign_class": {
+          "type": "string",
+          "from": "campaignClass"
+        },
+        "campaign_id": {
+          "type": "string",
+          "from": "campaignId"
+        }
+      }
+    },
+    {
+      "name": "calls",
+      "primaryKey": "call_id",
+      "request": {
+        "url": "https://voice.bandwidth.com/api/v2/accounts/{{ vars.account }}/calls",
+        "query": {
+          "minStartTime": "{{ start | iso }}",
+          "pageSize": 1000
+        }
+      },
+      "paginate": {
+        "type": "link_header"
+      },
+      "incremental": {
+        "cursor": "start_time",
+        "start": "{{ config.start_date or (now | minus('14d')) }}",
+        "lookback": "1d"
+      },
+      "columns": {
+        "call_id": {
+          "type": "string",
+          "from": "callId"
+        },
+        "application_id": {
+          "type": "string",
+          "from": "applicationId"
+        },
+        "to": "string",
+        "from": "string",
+        "direction": "string",
+        "call_type": {
+          "type": "string",
+          "from": "callType"
+        },
+        "start_time": {
+          "type": "timestamp",
+          "from": "startTime"
+        },
+        "answer_time": {
+          "type": "timestamp",
+          "from": "answerTime"
+        },
+        "end_time": {
+          "type": "timestamp",
+          "from": "endTime"
+        },
+        "duration": "string",
+        "disconnect_cause": {
+          "type": "string",
+          "from": "disconnectCause"
+        },
+        "error_message": {
+          "type": "string",
+          "from": "errorMessage"
+        },
+        "error_id": {
+          "type": "string",
+          "from": "errorId"
+        },
+        "last_update": {
+          "type": "timestamp",
+          "from": "lastUpdate"
+        },
+        "stir_shaken": {
+          "type": "json",
+          "from": "stirShaken"
+        }
+      }
+    },
+    {
+      "name": "recordings",
+      "primaryKey": "recording_id",
+      "request": {
+        "url": "https://voice.bandwidth.com/api/v2/accounts/{{ vars.account }}/recordings",
+        "query": {
+          "minStartTime": "{{ config.start_date or (now | minus('14d')) }}"
+        }
+      },
+      "paginate": {
+        "type": "none"
+      },
+      "columns": {
+        "recording_id": {
+          "type": "string",
+          "from": "recordingId"
+        },
+        "call_id": {
+          "type": "string",
+          "from": "callId"
+        },
+        "application_id": {
+          "type": "string",
+          "from": "applicationId"
+        },
+        "conference_id": {
+          "type": "string",
+          "from": "conferenceId"
+        },
+        "to": "string",
+        "from": "string",
+        "direction": "string",
+        "duration": "string",
+        "channels": "integer",
+        "start_time": {
+          "type": "timestamp",
+          "from": "startTime"
+        },
+        "end_time": {
+          "type": "timestamp",
+          "from": "endTime"
+        },
+        "file_format": {
+          "type": "string",
+          "from": "fileFormat"
+        },
+        "status": "string",
+        "media_url": {
+          "type": "string",
+          "from": "mediaUrl"
+        }
+      }
+    },
+    {
+      "name": "conferences",
+      "primaryKey": "id",
+      "request": {
+        "url": "https://voice.bandwidth.com/api/v2/accounts/{{ vars.account }}/conferences",
+        "query": {
+          "pageSize": 1000
+        }
+      },
+      "paginate": {
+        "type": "link_header"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "created_time": {
+          "type": "timestamp",
+          "from": "createdTime"
+        },
+        "completed_time": {
+          "type": "timestamp",
+          "from": "completedTime"
+        },
+        "conference_event_url": {
+          "type": "string",
+          "from": "conferenceEventUrl"
+        },
+        "tag": "string"
+      }
+    }
+  ]
+}

@@ -1,0 +1,227 @@
+{
+  "inlet": 1,
+  "type": "source-open-library",
+  "displayName": "Open Library",
+  "description": "Reads book search results, the works of chosen subjects, trending works and the catalog's recent changes from the Open Library API.",
+  "icon": {
+    "badge": "OL",
+    "color": "#E1DCC5"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-open-library",
+  "spec": {
+    "type": "object",
+    "title": "Open Library",
+    "required": [],
+    "properties": {
+      "search_query": {
+        "type": "string",
+        "title": "Search",
+        "description": "Words to search books for, as on openlibrary.org (such as dune or author:\"Ursula K. Le Guin\"). Empty leaves out the search_works stream.",
+        "order": 0
+      },
+      "subjects": {
+        "type": "string",
+        "title": "Subjects",
+        "default": "science_fiction",
+        "description": "Subject names separated by commas, as in openlibrary.org/subjects/<name> (such as science_fiction or history). Empty reads no subject works.",
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Recent changes start date",
+        "format": "date",
+        "description": "The first day of catalog changes to read. Empty starts 7 days ago.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "subjects": "{{ (config.subjects ?? '') | replace(', ', ',') | replace(' ,', ',') | trim | lower | replace(' ', '_') | split(',') | compact }}"
+  },
+  "requester": {
+    "base": "https://openlibrary.org",
+    "headers": {
+      "user-agent": "RosettaInlet/0.1 (Rosetta Studio data source)"
+    },
+    "error": [
+      "{{ response.error }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/trending/daily.json",
+      "query": {
+        "limit": 1
+      }
+    },
+    "success": "Connected to Open Library (trending today: {{ response.works[0].title ?? \"nothing\" }})."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "search_works",
+      "primaryKey": "key",
+      "enabled": "{{ (config.search_query ?? '') | trim }}",
+      "request": {
+        "path": "/search.json",
+        "query": {
+          "q": "{{ config.search_query | trim }}",
+          "page": "{{ page.number }}",
+          "limit": 100,
+          "fields": "key,title,author_name,author_key,first_publish_year,edition_count,language,subject,isbn,publisher,number_of_pages_median,ebook_access,ratings_average,ratings_count,want_to_read_count,cover_i"
+        }
+      },
+      "records": "docs",
+      "paginate": {
+        "type": "page_number",
+        "size": 100
+      },
+      "columns": {
+        "key": "string",
+        "title": "string",
+        "author_name": "json",
+        "author_key": "json",
+        "first_publish_year": "integer",
+        "edition_count": "integer",
+        "number_of_pages_median": "integer",
+        "language": "json",
+        "subject": "json",
+        "isbn": "json",
+        "publisher": "json",
+        "ebook_access": "string",
+        "ratings_average": "number",
+        "ratings_count": "integer",
+        "want_to_read_count": "integer",
+        "cover_id": {
+          "type": "integer",
+          "from": "cover_i"
+        }
+      }
+    },
+    {
+      "name": "subject_works",
+      "primaryKey": [
+        "subject_name",
+        "key"
+      ],
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.subjects }}"
+      },
+      "request": {
+        "path": "/subjects/{{ slice.value }}.json",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "records": "works",
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "columns": {
+        "subject_name": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "key": "string",
+        "title": "string",
+        "authors": {
+          "type": "json",
+          "value": "{{ record.authors | map('name') }}",
+          "description": "Author names"
+        },
+        "author_keys": {
+          "type": "json",
+          "value": "{{ record.authors | map('key') }}"
+        },
+        "first_publish_year": "integer",
+        "edition_count": "integer",
+        "cover_id": "integer",
+        "subject": "json",
+        "availability": {
+          "type": "json",
+          "from": "availability"
+        },
+        "has_fulltext": "boolean",
+        "ia": "string"
+      }
+    },
+    {
+      "name": "trending_daily",
+      "primaryKey": "key",
+      "request": {
+        "path": "/trending/daily.json",
+        "query": {
+          "limit": 100
+        }
+      },
+      "records": "works",
+      "columns": {
+        "key": "string",
+        "title": "string",
+        "author_name": "json",
+        "author_key": "json",
+        "first_publish_year": "integer",
+        "edition_count": "integer",
+        "cover_id": {
+          "type": "integer",
+          "from": "cover_i"
+        },
+        "read_at": {
+          "type": "timestamp",
+          "value": "{{ now }}",
+          "description": "When the list was read"
+        }
+      }
+    },
+    {
+      "name": "recent_changes",
+      "primaryKey": "id",
+      "slices": {
+        "type": "time_windows",
+        "from": "{{ start | date }}",
+        "step": "1d"
+      },
+      "request": {
+        "path": "/recentchanges/{{ slice.start | date | replace('-', '/') }}.json",
+        "query": {
+          "limit": 1000,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "records": "",
+      "paginate": {
+        "type": "offset",
+        "size": 1000
+      },
+      "incremental": {
+        "cursor": "timestamp",
+        "start": "{{ config.start_date or (now | minus('7d') | date) }}",
+        "filter": true
+      },
+      "columns": {
+        "id": "string",
+        "kind": "string",
+        "timestamp": {
+          "type": "timestamp",
+          "value": "{{ if(record.timestamp, concat(record.timestamp, 'Z')) }}",
+          "description": "Given without a time zone; kept as UTC"
+        },
+        "comment": "string",
+        "author_key": {
+          "type": "string",
+          "from": "author.key"
+        },
+        "changes": "json",
+        "data": "json"
+      }
+    }
+  ]
+}

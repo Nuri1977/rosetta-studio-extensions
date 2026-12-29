@@ -1,0 +1,204 @@
+{
+  "inlet": 1,
+  "type": "source-fred",
+  "displayName": "FRED (St. Louis Fed)",
+  "description": "Reads the observations and details of chosen FRED economic data series, and the list of FRED releases.",
+  "icon": {
+    "badge": "FR",
+    "color": "#2c4c74"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-fred",
+  "spec": {
+    "type": "object",
+    "title": "FRED (St. Louis Fed)",
+    "required": [
+      "api_key",
+      "series_ids"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "A free FRED API key (32 characters) from the API Keys page of your FRED account at fredaccount.stlouisfed.org.",
+        "secret": true,
+        "order": 0
+      },
+      "series_ids": {
+        "type": "string",
+        "title": "Series",
+        "default": "GDP,UNRATE,CPIAUCSL",
+        "description": "FRED series IDs separated by commas, such as GDP, UNRATE or DGS10 (the ID is in the series page address).",
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "The first observation date to read. Empty reads each series from its start.",
+        "order": 2
+      },
+      "lookback_days": {
+        "type": "integer",
+        "title": "Look back (days)",
+        "default": 90,
+        "description": "How far before the last saved date each sync reads again, to pick up revised values.",
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "series": "{{ (config.series_ids ?? '') | replace(' ', '') | upper | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Fill in the FRED API key."
+    },
+    {
+      "when": "{{ (vars.series | length) == 0 }}",
+      "message": "Name at least one FRED series ID, such as GDP."
+    }
+  ],
+  "requester": {
+    "base": "https://api.stlouisfed.org/fred",
+    "auth": {
+      "type": "query",
+      "name": "api_key",
+      "value": "{{ vars.key }}"
+    },
+    "error": "{{ response.error_message }}"
+  },
+  "check": {
+    "request": {
+      "path": "/series",
+      "query": {
+        "series_id": "{{ vars.series | first }}",
+        "file_type": "json"
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          400,
+          403
+        ],
+        "message": "FRED refused the request ({{ error ?? 'bad request' }}). Check the API key and the first series ID."
+      }
+    ],
+    "success": "Connected to FRED ({{ response.seriess[0].title }})."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "series",
+      "primaryKey": "id",
+      "records": "seriess",
+      "request": {
+        "path": "/series",
+        "query": {
+          "series_id": "{{ slice.value }}",
+          "file_type": "json"
+        }
+      },
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.series }}"
+      },
+      "columns": {
+        "id": "string",
+        "title": "string",
+        "observation_start": "date",
+        "observation_end": "date",
+        "frequency": "string",
+        "frequency_short": "string",
+        "units": "string",
+        "units_short": "string",
+        "seasonal_adjustment": "string",
+        "seasonal_adjustment_short": "string",
+        "last_updated": {
+          "type": "timestamp",
+          "value": "{{ if(record.last_updated, concat(record.last_updated | replace(' ', 'T'), ':00')) }}",
+          "description": "FRED gives it with an hour offset (2025-12-19 07:51:02-06)"
+        },
+        "popularity": "integer",
+        "notes": "string"
+      }
+    },
+    {
+      "name": "observations",
+      "primaryKey": [
+        "series_id",
+        "date"
+      ],
+      "records": "observations",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.series }}"
+      },
+      "request": {
+        "path": "/series/observations",
+        "query": {
+          "series_id": "{{ slice.value }}",
+          "file_type": "json",
+          "observation_start": "{{ start | date }}",
+          "sort_order": "asc",
+          "limit": 10000,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 10000
+      },
+      "incremental": {
+        "cursor": "date",
+        "start": "{{ config.start_date or '1776-07-04' }}",
+        "lookback": "{{ config.lookback_days ?? 90 }}d"
+      },
+      "columns": {
+        "series_id": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "date": "date",
+        "value": {
+          "type": "number",
+          "value": "{{ if(record.value == '.', null, record.value | number) }}",
+          "description": "Empty where FRED has no value (it sends a dot)"
+        },
+        "realtime_start": "date",
+        "realtime_end": "date"
+      }
+    },
+    {
+      "name": "releases",
+      "primaryKey": "id",
+      "records": "releases",
+      "request": {
+        "path": "/releases",
+        "query": {
+          "file_type": "json",
+          "limit": 1000,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 1000
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "press_release": "boolean",
+        "link": "string",
+        "notes": "string",
+        "realtime_start": "date"
+      }
+    }
+  ]
+}

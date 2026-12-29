@@ -1,0 +1,180 @@
+{
+  "inlet": 1,
+  "type": "source-userback",
+  "displayName": "Userback",
+  "description": "Reads the feedback and projects of a Userback workspace.",
+  "icon": {
+    "badge": "UB",
+    "color": "#3b5bdb"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-userback",
+  "spec": {
+    "type": "object",
+    "title": "Userback",
+    "required": [
+      "api_token"
+    ],
+    "properties": {
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "A Userback API token: Workspace settings → API tokens.",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.api_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a Userback API token."
+    }
+  ],
+  "requester": {
+    "base": "https://rest.userback.io/1.0",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.token }}"
+    },
+    "error": "{{ response.message }}"
+  },
+  "check": {
+    "request": {
+      "path": "/project",
+      "query": {
+        "page": 1,
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Userback refused the API token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Userback: {{ response._pagination.totalRecords }} projects."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "data",
+    "paginate": {
+      "type": "page_number",
+      "size": 50,
+      "startAt": 1,
+      "stop": "{{ page.number >= (response._pagination.totalPages ?? 0) }}"
+    },
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "feedback",
+      "request": {
+        "path": "/feedback",
+        "query": {
+          "page": "{{ page.number }}",
+          "limit": 50,
+          "sort": "created,asc"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "feedback_key": {
+          "type": "string",
+          "from": "feedbackKey"
+        },
+        "project_id": {
+          "type": "integer",
+          "from": "projectId"
+        },
+        "assignee_id": {
+          "type": "integer",
+          "from": "assigneeId"
+        },
+        "feedback_type": {
+          "type": "string",
+          "from": "feedbackType"
+        },
+        "title": "string",
+        "description": "string",
+        "email": "string",
+        "name": "string",
+        "priority": "string",
+        "category": "string",
+        "rating": "string",
+        "is_pinned": {
+          "type": "boolean",
+          "from": "isPinned"
+        },
+        "is_shared": {
+          "type": "boolean",
+          "from": "isShared"
+        },
+        "vote_count": {
+          "type": "integer",
+          "from": "voteCount"
+        },
+        "page_url": {
+          "type": "string",
+          "from": "pageUrl"
+        },
+        "workflow": {
+          "type": "string",
+          "from": "Workflow.name"
+        },
+        "workflow_id": {
+          "type": "integer",
+          "from": "Workflow.id"
+        },
+        "location": {
+          "type": "json",
+          "from": "Location"
+        },
+        "session": {
+          "type": "json",
+          "from": "Session"
+        },
+        "screenshots": {
+          "type": "json",
+          "from": "Screenshots"
+        },
+        "due_date": {
+          "type": "date",
+          "from": "dueDate"
+        },
+        "created": "timestamp",
+        "modified": "timestamp"
+      }
+    },
+    {
+      "name": "projects",
+      "request": {
+        "path": "/project",
+        "query": {
+          "page": "{{ page.number }}",
+          "limit": 50,
+          "sort": "created,asc"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "url": "string",
+        "is_archived": {
+          "type": "boolean",
+          "from": "isArchived"
+        },
+        "created": "timestamp",
+        "created_by": {
+          "type": "integer",
+          "from": "createdBy"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,324 @@
+{
+  "inlet": 1,
+  "type": "source-gbif",
+  "displayName": "GBIF",
+  "description": "Reads species occurrence records, with their datasets, publishing organizations and taxa, from the GBIF (Global Biodiversity Information Facility) API.",
+  "icon": {
+    "badge": "GB",
+    "color": "#4e9f3d"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-gbif",
+  "spec": {
+    "type": "object",
+    "title": "GBIF",
+    "properties": {
+      "country": {
+        "type": "string",
+        "title": "Country",
+        "description": "Two-letter country code, like MK or NL: occurrences recorded in it and the organizations based there.",
+        "order": 0
+      },
+      "dataset_keys": {
+        "type": "string",
+        "title": "Dataset keys",
+        "description": "GBIF dataset keys (the id in a gbif.org/dataset/ address), separated by commas.",
+        "order": 1
+      },
+      "taxon_keys": {
+        "type": "string",
+        "title": "Taxon keys",
+        "description": "GBIF taxon keys (the number in a gbif.org/species/ address), separated by commas, like 212 for birds.",
+        "order": 2
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read occurrences GBIF processed on or after this day (YYYY-MM-DD). Empty reads the last 30 days.",
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "country": "{{ (config.country ?? '') | trim | upper }}",
+    "datasets": "{{ (config.dataset_keys ?? '') | replace(' ', '') | split(',') | compact }}",
+    "taxa": "{{ (config.taxon_keys ?? '') | replace(' ', '') | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.country and not (vars.datasets | length) and not (vars.taxa | length) }}",
+      "message": "Fill in a country, dataset keys or taxon keys, so GBIF is not read whole."
+    },
+    {
+      "when": "{{ vars.country and not (vars.country | matches('^[A-Z]{2}$')) }}",
+      "message": "The country is a two-letter code, like MK."
+    }
+  ],
+  "requester": {
+    "base": "https://api.gbif.org/v1",
+    "error": [
+      "{{ response.message }}",
+      "{{ response }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/occurrence/search",
+      "query": {
+        "country": "{{ vars.country or null }}",
+        "datasetKey": "{{ vars.datasets }}",
+        "taxonKey": "{{ vars.taxa }}",
+        "limit": 0
+      }
+    },
+    "success": "Connected to GBIF; {{ response.count ?? 0 }} occurrences match."
+  },
+  "streams": [
+    {
+      "name": "occurrences",
+      "primaryKey": "key",
+      "records": "results",
+      "paginate": {
+        "type": "offset",
+        "size": 300,
+        "stop": "{{ response.endOfRecords }}"
+      },
+      "request": {
+        "path": "/occurrence/search",
+        "query": {
+          "country": "{{ vars.country or null }}",
+          "datasetKey": "{{ vars.datasets }}",
+          "taxonKey": "{{ vars.taxa }}",
+          "lastInterpreted": "{{ slice.start | date }}",
+          "limit": 300,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "slices": {
+        "type": "time_windows",
+        "from": "{{ start }}",
+        "to": "{{ now }}",
+        "step": "1d"
+      },
+      "incremental": {
+        "cursor": "last_interpreted",
+        "start": "{{ config.start_date or (now | minus('30d') | date) }}",
+        "filter": true
+      },
+      "columns": {
+        "key": "integer",
+        "dataset_key": {
+          "type": "string",
+          "from": "datasetKey"
+        },
+        "publishing_org_key": {
+          "type": "string",
+          "from": "publishingOrgKey"
+        },
+        "basis_of_record": {
+          "type": "string",
+          "from": "basisOfRecord"
+        },
+        "occurrence_status": {
+          "type": "string",
+          "from": "occurrenceStatus"
+        },
+        "scientific_name": {
+          "type": "string",
+          "from": "scientificName"
+        },
+        "accepted_scientific_name": {
+          "type": "string",
+          "from": "acceptedScientificName"
+        },
+        "taxon_key": {
+          "type": "integer",
+          "from": "taxonKey"
+        },
+        "taxon_rank": {
+          "type": "string",
+          "from": "taxonRank"
+        },
+        "kingdom": "string",
+        "phylum": "string",
+        "taxon_class": {
+          "type": "string",
+          "from": "class"
+        },
+        "taxon_order": {
+          "type": "string",
+          "from": "order"
+        },
+        "family": "string",
+        "genus": "string",
+        "species": "string",
+        "country_code": {
+          "type": "string",
+          "from": "countryCode"
+        },
+        "state_province": {
+          "type": "string",
+          "from": "stateProvince"
+        },
+        "locality": "string",
+        "decimal_latitude": {
+          "type": "number",
+          "from": "decimalLatitude"
+        },
+        "decimal_longitude": {
+          "type": "number",
+          "from": "decimalLongitude"
+        },
+        "coordinate_uncertainty_in_meters": {
+          "type": "number",
+          "from": "coordinateUncertaintyInMeters"
+        },
+        "event_date": {
+          "type": "string",
+          "from": "eventDate"
+        },
+        "year": "integer",
+        "month": "integer",
+        "day": "integer",
+        "individual_count": {
+          "type": "integer",
+          "from": "individualCount"
+        },
+        "recorded_by": {
+          "type": "string",
+          "from": "recordedBy"
+        },
+        "institution_code": {
+          "type": "string",
+          "from": "institutionCode"
+        },
+        "catalog_number": {
+          "type": "string",
+          "from": "catalogNumber"
+        },
+        "license": "string",
+        "last_interpreted": {
+          "type": "timestamp",
+          "from": "lastInterpreted"
+        },
+        "issues": "json"
+      }
+    },
+    {
+      "name": "datasets",
+      "primaryKey": "key",
+      "records": "",
+      "enabled": "{{ vars.datasets | length }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.datasets }}"
+      },
+      "request": {
+        "path": "/dataset/{{ slice.value }}"
+      },
+      "columns": {
+        "key": "string",
+        "title": "string",
+        "type": "string",
+        "doi": "string",
+        "license": "string",
+        "publishing_organization_key": {
+          "type": "string",
+          "from": "publishingOrganizationKey"
+        },
+        "installation_key": {
+          "type": "string",
+          "from": "installationKey"
+        },
+        "language": "string",
+        "created": "timestamp",
+        "modified": "timestamp",
+        "description": "string"
+      }
+    },
+    {
+      "name": "organizations",
+      "primaryKey": "key",
+      "records": "results",
+      "enabled": "{{ vars.country }}",
+      "paginate": {
+        "type": "offset",
+        "size": 500,
+        "stop": "{{ response.endOfRecords }}"
+      },
+      "request": {
+        "path": "/organization",
+        "query": {
+          "country": "{{ vars.country }}",
+          "limit": 500,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "key": "string",
+        "title": "string",
+        "country": "string",
+        "city": "string",
+        "homepage": "json",
+        "endorsement_approved": {
+          "type": "boolean",
+          "from": "endorsementApproved"
+        },
+        "num_published_datasets": {
+          "type": "integer",
+          "from": "numPublishedDatasets"
+        },
+        "created": "timestamp",
+        "modified": "timestamp"
+      }
+    },
+    {
+      "name": "taxa",
+      "primaryKey": "key",
+      "records": "",
+      "enabled": "{{ vars.taxa | length }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.taxa }}"
+      },
+      "request": {
+        "path": "/species/{{ slice.value }}"
+      },
+      "columns": {
+        "key": "integer",
+        "scientific_name": {
+          "type": "string",
+          "from": "scientificName"
+        },
+        "canonical_name": {
+          "type": "string",
+          "from": "canonicalName"
+        },
+        "rank": "string",
+        "taxonomic_status": {
+          "type": "string",
+          "from": "taxonomicStatus"
+        },
+        "kingdom": "string",
+        "phylum": "string",
+        "taxon_class": {
+          "type": "string",
+          "from": "class"
+        },
+        "taxon_order": {
+          "type": "string",
+          "from": "order"
+        },
+        "family": "string",
+        "genus": "string",
+        "parent_key": {
+          "type": "integer",
+          "from": "parentKey"
+        },
+        "num_descendants": {
+          "type": "integer",
+          "from": "numDescendants"
+        }
+      }
+    }
+  ]
+}

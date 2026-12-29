@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-tiendanube",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Tiendanube (Nuvemshop)",
+  "description": "A Tiendanube (Nuvemshop) source for Rosetta Inlet: reads the products, orders, customers, categories and coupons of a store.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

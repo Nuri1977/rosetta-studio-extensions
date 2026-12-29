@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-tvmaze",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: TVmaze",
+  "description": "A TVmaze source for Rosetta Inlet: reads chosen TV shows with their seasons, episodes and cast, and a country's daily TV schedule.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

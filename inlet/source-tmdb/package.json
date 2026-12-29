@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-tmdb",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: TMDB",
+  "description": "A TMDB source for Rosetta Inlet: reads popular and trending movies and TV shows and the genre lists of The Movie Database.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

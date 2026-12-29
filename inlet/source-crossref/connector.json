@@ -1,0 +1,234 @@
+{
+  "inlet": 1,
+  "type": "source-crossref",
+  "displayName": "Crossref",
+  "description": "Reads a Crossref member's registered works, its profile and its DOI prefixes from the Crossref REST API.",
+  "icon": {
+    "badge": "CR",
+    "color": "#3eb1c8"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-crossref",
+  "spec": {
+    "type": "object",
+    "title": "Crossref",
+    "required": [
+      "member_id"
+    ],
+    "properties": {
+      "member_id": {
+        "type": "string",
+        "title": "Member ID",
+        "description": "The Crossref member ID of the publisher, a number like 78 (search it at api.crossref.org/members?query=name).",
+        "order": 0
+      },
+      "email": {
+        "type": "string",
+        "title": "Email",
+        "description": "Optional. Sent as mailto, which puts the requests in Crossref's \"polite pool\".",
+        "order": 1
+      },
+      "plus_token": {
+        "type": "string",
+        "title": "Metadata Plus token",
+        "description": "Optional. A Crossref Metadata Plus API token, sent in the Crossref-Plus-API-Token header.",
+        "secret": true,
+        "order": 2
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read works indexed on or after this day (YYYY-MM-DD). Empty reads the last 90 days.",
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "member": "{{ (config.member_id ?? '') | trim | match('^([0-9]+)$', 1) }}",
+    "mailto": "{{ (config.email ?? '') | trim or null }}",
+    "plus": "{{ (config.plus_token ?? '') | trim or null }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.member }}",
+      "message": "The member ID is a number, like 78."
+    }
+  ],
+  "requester": {
+    "base": "https://api.crossref.org",
+    "headers": {
+      "crossref-plus-api-token": "{{ if(vars.plus, 'Bearer ' + vars.plus, null) }}"
+    },
+    "error": [
+      "{{ response.message[0].message }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/members/{{ vars.member }}",
+      "query": {
+        "mailto": "{{ vars.mailto }}"
+      }
+    },
+    "errors": [
+      {
+        "status": 404,
+        "message": "Crossref has no member {{ vars.member }}."
+      },
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Crossref refused the request ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Crossref; member {{ response.message['primary-name'] }} has {{ response.message.counts['total-dois'] ?? 0 }} DOIs."
+  },
+  "streams": [
+    {
+      "name": "works",
+      "primaryKey": "doi",
+      "records": "message.items",
+      "request": {
+        "path": "/members/{{ vars.member }}/works",
+        "query": {
+          "filter": "from-index-date:{{ start | date }}",
+          "rows": 1000,
+          "cursor": "{{ page.token ?? '*' }}",
+          "mailto": "{{ vars.mailto }}"
+        }
+      },
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.message['next-cursor'] }}",
+        "stop": "{{ (response.message.items | length) < 1000 }}"
+      },
+      "incremental": {
+        "cursor": "indexed",
+        "start": "{{ config.start_date or (now | minus('90d') | date) }}",
+        "lookback": "1d",
+        "filter": true
+      },
+      "columns": {
+        "doi": {
+          "type": "string",
+          "from": "DOI"
+        },
+        "title": {
+          "type": "string",
+          "value": "{{ record.title | first }}"
+        },
+        "type": "string",
+        "publisher": "string",
+        "container_title": {
+          "type": "string",
+          "value": "{{ record['container-title'] | first }}"
+        },
+        "issn": {
+          "type": "json",
+          "from": "ISSN"
+        },
+        "published": {
+          "type": "json",
+          "from": "issued.date-parts"
+        },
+        "created": {
+          "type": "timestamp",
+          "from": "created.date-time"
+        },
+        "deposited": {
+          "type": "timestamp",
+          "from": "deposited.date-time"
+        },
+        "indexed": {
+          "type": "timestamp",
+          "from": "indexed.date-time"
+        },
+        "references_count": {
+          "type": "integer",
+          "from": "references-count"
+        },
+        "is_referenced_by_count": {
+          "type": "integer",
+          "from": "is-referenced-by-count"
+        },
+        "url": {
+          "type": "string",
+          "from": "URL"
+        },
+        "language": "string",
+        "author": "json",
+        "license": "json",
+        "funder": "json"
+      }
+    },
+    {
+      "name": "member",
+      "primaryKey": "id",
+      "records": "message",
+      "request": {
+        "path": "/members/{{ vars.member }}",
+        "query": {
+          "mailto": "{{ vars.mailto }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "primary_name": {
+          "type": "string",
+          "from": "primary-name"
+        },
+        "location": "string",
+        "names": "json",
+        "total_dois": {
+          "type": "integer",
+          "from": "counts.total-dois"
+        },
+        "current_dois": {
+          "type": "integer",
+          "from": "counts.current-dois"
+        },
+        "backfile_dois": {
+          "type": "integer",
+          "from": "counts.backfile-dois"
+        },
+        "coverage": "json",
+        "last_status_check": {
+          "type": "timestamp",
+          "from": "last-status-check-time"
+        }
+      }
+    },
+    {
+      "name": "prefixes",
+      "primaryKey": "value",
+      "records": {
+        "path": "message",
+        "each": "prefix"
+      },
+      "request": {
+        "path": "/members/{{ vars.member }}",
+        "query": {
+          "mailto": "{{ vars.mailto }}"
+        }
+      },
+      "columns": {
+        "value": "string",
+        "name": "string",
+        "member_id": {
+          "type": "integer",
+          "value": "{{ parent.id }}"
+        },
+        "public_references": {
+          "type": "boolean",
+          "from": "public-references"
+        },
+        "reference_visibility": {
+          "type": "string",
+          "from": "reference-visibility"
+        }
+      }
+    }
+  ]
+}

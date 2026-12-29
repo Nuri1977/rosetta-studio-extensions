@@ -1,0 +1,204 @@
+{
+  "inlet": 1,
+  "type": "source-mixmax",
+  "displayName": "Mixmax",
+  "description": "Reads the sequences, templates and unsubscribes of a Mixmax account.",
+  "icon": {
+    "badge": "MX",
+    "color": "#7c4dff"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-mixmax",
+  "spec": {
+    "type": "object",
+    "title": "Mixmax",
+    "required": [
+      "api_token"
+    ],
+    "properties": {
+      "api_token": {
+        "type": "string",
+        "title": "API token",
+        "description": "A Mixmax personal API token: Settings → Integrations → API.",
+        "secret": true,
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "token": "{{ (config.api_token ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.token }}",
+      "message": "Paste a Mixmax API token."
+    }
+  ],
+  "requester": {
+    "base": "https://api.mixmax.com/v1",
+    "auth": {
+      "type": "header",
+      "name": "X-API-Token",
+      "value": "{{ vars.token }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/users/me"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Mixmax refused the API token ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Mixmax as {{ response.email ?? response.name }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "results",
+    "paginate": {
+      "type": "token",
+      "token": "{{ response.next }}",
+      "stop": "{{ not response.hasNext }}"
+    },
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "sequences",
+      "request": {
+        "path": "/sequences",
+        "query": {
+          "folder": "all",
+          "limit": 100,
+          "next": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "_id"
+        },
+        "user_id": {
+          "type": "string",
+          "from": "userId"
+        },
+        "name": "string",
+        "stages": "json",
+        "variables": "json",
+        "cc": "json",
+        "bcc": "json",
+        "send_stages_as_replies": {
+          "type": "boolean",
+          "from": "sendStagesAsReplies"
+        },
+        "link_tracking_enabled": {
+          "type": "boolean",
+          "from": "linkTrackingEnabled"
+        },
+        "file_tracking_enabled": {
+          "type": "boolean",
+          "from": "fileTrackingEnabled"
+        },
+        "notifications_enabled": {
+          "type": "boolean",
+          "from": "notificationsEnabled"
+        },
+        "timezone": "string",
+        "paused_by": {
+          "type": "string",
+          "from": "pausedBy"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        }
+      }
+    },
+    {
+      "name": "templates",
+      "request": {
+        "path": "/snippets",
+        "query": {
+          "sort": "createdAt",
+          "sortAscending": true,
+          "limit": 100,
+          "next": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "_id"
+        },
+        "user_id": {
+          "type": "string",
+          "from": "userId"
+        },
+        "name": "string",
+        "title": "string",
+        "source": "string",
+        "is_inline": {
+          "type": "boolean",
+          "from": "isInline"
+        },
+        "shared": "json",
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "saved_at": {
+          "type": "timestamp",
+          "from": "savedAt"
+        }
+      }
+    },
+    {
+      "name": "unsubscribes",
+      "request": {
+        "path": "/unsubscribes",
+        "query": {
+          "sort": "createdAt",
+          "sortAscending": true,
+          "limit": 300,
+          "next": "{{ page.token }}"
+        }
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "_id"
+        },
+        "email": "string",
+        "name": "string",
+        "org_id": {
+          "type": "string",
+          "from": "orgId"
+        },
+        "user_id": {
+          "type": "string",
+          "from": "userId"
+        },
+        "message_id": {
+          "type": "string",
+          "from": "messageId"
+        },
+        "sequence_id": {
+          "type": "string",
+          "from": "sequenceId"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        }
+      }
+    }
+  ]
+}

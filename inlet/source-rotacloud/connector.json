@@ -1,0 +1,258 @@
+{
+  "inlet": 1,
+  "type": "source-rotacloud",
+  "displayName": "RotaCloud",
+  "description": "Reads the shifts, attendance, leave, users, locations and roles of a RotaCloud account.",
+  "icon": {
+    "badge": "RC",
+    "color": "#0aa0d2"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-rotacloud",
+  "spec": {
+    "type": "object",
+    "title": "RotaCloud",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "A RotaCloud API key: Settings → API in RotaCloud (administrators). Sent as a bearer token.",
+        "secret": true,
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read shifts, attendance and leave from this day (YYYY-MM-DD). Empty for 90 days back.",
+        "format": "date",
+        "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$",
+        "order": 1
+      },
+      "days_ahead": {
+        "type": "integer",
+        "title": "Days ahead",
+        "description": "How many days of future shifts and leave to read.",
+        "default": 60,
+        "minimum": 0,
+        "maximum": 365,
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Paste a RotaCloud API key."
+    }
+  ],
+  "requester": {
+    "base": "https://api.rotacloud.com/v1",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.error }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/users",
+      "query": {
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "RotaCloud refused the API key ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to RotaCloud."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "",
+    "paginate": {
+      "type": "offset",
+      "size": 100
+    },
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "shifts",
+      "request": {
+        "path": "/shifts",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}",
+          "start": "{{ slice.start | unix }}",
+          "end": "{{ slice.end | unix }}",
+          "include_deleted": true
+        }
+      },
+      "slices": {
+        "type": "time_windows",
+        "from": "{{ config.start_date or (now | minus_days(90) | date) }}",
+        "to": "{{ now | plus_days(config.days_ahead ?? 60) | date }}",
+        "step": "31d"
+      },
+      "columns": {
+        "id": "integer",
+        "deleted": "boolean",
+        "published": "boolean",
+        "open": "boolean",
+        "start": "timestamp",
+        "end": "timestamp",
+        "minutes_break": "integer",
+        "user": "integer",
+        "location": "integer",
+        "role": "integer",
+        "notes": "string",
+        "claimed": "boolean",
+        "created_at": "timestamp",
+        "published_at": "timestamp"
+      }
+    },
+    {
+      "name": "attendance",
+      "request": {
+        "path": "/attendance",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}",
+          "start": "{{ slice.start | unix }}",
+          "end": "{{ slice.end | unix }}",
+          "include_deleted": true
+        }
+      },
+      "slices": {
+        "type": "time_windows",
+        "from": "{{ start }}",
+        "to": "{{ now | plus_days(1) | date }}",
+        "step": "31d"
+      },
+      "incremental": {
+        "cursor": "in_time",
+        "start": "{{ config.start_date or (now | minus_days(90) | date) }}",
+        "lookback": "7d"
+      },
+      "columns": {
+        "id": "integer",
+        "deleted": "boolean",
+        "approved": "boolean",
+        "user": "integer",
+        "location": "integer",
+        "role": "integer",
+        "shift": "integer",
+        "in_time": "timestamp",
+        "out_time": "timestamp",
+        "minutes_break": "integer",
+        "hours": "number",
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "name": "leave",
+      "request": {
+        "path": "/leave",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}",
+          "start": "{{ slice.start | unix }}",
+          "end": "{{ slice.end | unix }}",
+          "include_deleted": true
+        }
+      },
+      "slices": {
+        "type": "time_windows",
+        "from": "{{ config.start_date or (now | minus_days(90) | date) }}",
+        "to": "{{ now | plus_days(config.days_ahead ?? 60) | date }}",
+        "step": "31d"
+      },
+      "columns": {
+        "id": "integer",
+        "deleted": "boolean",
+        "type": "integer",
+        "user": "integer",
+        "status": "string",
+        "start_date": "date",
+        "end_date": "date",
+        "start_am_pm": "string",
+        "end_am_pm": "string",
+        "hours": "number",
+        "requested_at": "timestamp"
+      }
+    },
+    {
+      "name": "users",
+      "request": {
+        "path": "/users",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}",
+          "include_deleted": true
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "deleted": "boolean",
+        "first_name": "string",
+        "last_name": "string",
+        "preferred_name": "string",
+        "email": "string",
+        "level": "string",
+        "locations": "json",
+        "roles": "json",
+        "default_role": "integer",
+        "start_date": "date",
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "name": "locations",
+      "request": {
+        "path": "/locations",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "deleted": "boolean",
+        "name": "string",
+        "address": "json",
+        "timezone": "string",
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "name": "roles",
+      "request": {
+        "path": "/roles",
+        "query": {
+          "limit": 100,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "deleted": "boolean",
+        "name": "string",
+        "colour": "string",
+        "pay_code": "string"
+      }
+    }
+  ]
+}

@@ -1,0 +1,124 @@
+{
+  "inlet": 1,
+  "type": "source-bitpay",
+  "displayName": "BitPay",
+  "description": "Reads BitPay's supported currencies and its exchange rates for chosen crypto currencies, from its public API.",
+  "icon": {
+    "badge": "BP",
+    "color": "#1A3B8B"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-bitpay",
+  "spec": {
+    "type": "object",
+    "title": "BitPay",
+    "required": [],
+    "properties": {
+      "bases": {
+        "type": "string",
+        "title": "Base currencies",
+        "default": "BTC,ETH",
+        "description": "Crypto currencies, separated by commas, such as BTC, ETH or USDC, to read exchange rates of (one row per other currency). Empty leaves rates out.",
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "bases": "{{ (config.bases or '') | replace(' ', '') | upper | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.bases | join(',') | matches('[^A-Z0-9_,]') }}",
+      "message": "Base currencies are written like BTC, separated by commas."
+    }
+  ],
+  "requester": {
+    "base": "https://bitpay.com",
+    "headers": {
+      "X-Accept-Version": "2.0.0"
+    },
+    "error": [
+      "{{ response.error }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/currencies"
+    },
+    "success": "Connected to BitPay ({{ response.data | length }} currencies)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "records": "data"
+  },
+  "streams": [
+    {
+      "name": "currencies",
+      "primaryKey": "code",
+      "request": {
+        "path": "/currencies"
+      },
+      "columns": {
+        "code": "string",
+        "name": "string",
+        "symbol": "string",
+        "plural": "string",
+        "precision": "integer",
+        "chain": "string",
+        "sanctioned": "boolean",
+        "payout_enabled": {
+          "type": "boolean",
+          "from": "payoutEnabled"
+        },
+        "minimum": {
+          "type": "number",
+          "value": "{{ record.minimum | number }}",
+          "description": "The smallest invoice, in this currency"
+        },
+        "alts": {
+          "type": "string",
+          "description": "Other names, separated by spaces"
+        },
+        "decimals": {
+          "type": "string",
+          "value": "{{ if(record.decimals != null, record.decimals | string) }}",
+          "description": "How many of the smallest unit make one, as text (it can be larger than a number holds)"
+        }
+      }
+    },
+    {
+      "name": "rates",
+      "primaryKey": [
+        "base",
+        "code"
+      ],
+      "enabled": "{{ vars.bases | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.bases }}"
+      },
+      "request": {
+        "path": "/rates/{{ slice.value }}"
+      },
+      "columns": {
+        "base": {
+          "type": "string",
+          "value": "{{ slice.value }}",
+          "description": "The crypto currency priced"
+        },
+        "code": {
+          "type": "string",
+          "description": "The currency the rate is in"
+        },
+        "name": "string",
+        "rate": {
+          "type": "number",
+          "value": "{{ record.rate | number }}",
+          "description": "How many units of code one unit of base is worth, at the time of the sync"
+        }
+      }
+    }
+  ]
+}

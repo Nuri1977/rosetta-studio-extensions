@@ -1,0 +1,192 @@
+{
+  "inlet": 1,
+  "type": "source-wazirx",
+  "displayName": "WazirX",
+  "description": "Reads the trading pairs, 24-hour tickers of every pair and the latest public trades of chosen pairs from the public WazirX API.",
+  "icon": {
+    "badge": "WX",
+    "color": "#3067F0"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-wazirx",
+  "spec": {
+    "type": "object",
+    "title": "WazirX",
+    "required": [],
+    "properties": {
+      "symbols": {
+        "type": "string",
+        "title": "Pairs for trades",
+        "default": "btcinr,usdtinr",
+        "description": "Pair symbols separated by commas, like btcinr or ethusdt. Empty leaves the trades stream out.",
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "symbols": "{{ (config.symbols ?? '') | replace(' ', '') | replace('_', '') | replace('-', '') | replace('/', '') | lower | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.symbols | join(',') | matches('[^a-z0-9,]') }}",
+      "message": "Pairs are letters and digits, like btcinr."
+    }
+  ],
+  "requester": {
+    "base": "https://api.wazirx.com/sapi/v1",
+    "error": [
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/ticker/24hr",
+      "query": {
+        "symbol": "{{ vars.symbols | first or 'btcinr' }}"
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          400,
+          404
+        ],
+        "message": "WazirX refused the pair: {{ error }}"
+      }
+    ],
+    "success": "Connected to WazirX ({{ response.symbol }} last at {{ response.lastPrice }})."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "records": ""
+  },
+  "streams": [
+    {
+      "name": "symbols",
+      "primaryKey": "symbol",
+      "request": {
+        "path": "/exchangeInfo"
+      },
+      "records": "symbols",
+      "columns": {
+        "symbol": "string",
+        "status": "string",
+        "base_asset": {
+          "type": "string",
+          "from": "baseAsset"
+        },
+        "quote_asset": {
+          "type": "string",
+          "from": "quoteAsset"
+        },
+        "base_asset_precision": {
+          "type": "integer",
+          "from": "baseAssetPrecision"
+        },
+        "quote_asset_precision": {
+          "type": "integer",
+          "from": "quoteAssetPrecision"
+        },
+        "is_spot_trading_allowed": {
+          "type": "boolean",
+          "from": "isSpotTradingAllowed"
+        },
+        "order_types": {
+          "type": "json",
+          "from": "orderTypes"
+        },
+        "filters": "json"
+      }
+    },
+    {
+      "name": "tickers",
+      "primaryKey": "symbol",
+      "request": {
+        "path": "/tickers/24hr"
+      },
+      "columns": {
+        "symbol": "string",
+        "base_asset": {
+          "type": "string",
+          "from": "baseAsset"
+        },
+        "quote_asset": {
+          "type": "string",
+          "from": "quoteAsset"
+        },
+        "open_price": {
+          "type": "number",
+          "from": "openPrice"
+        },
+        "low_price": {
+          "type": "number",
+          "from": "lowPrice"
+        },
+        "high_price": {
+          "type": "number",
+          "from": "highPrice"
+        },
+        "last_price": {
+          "type": "number",
+          "from": "lastPrice"
+        },
+        "volume": "number",
+        "bid_price": {
+          "type": "number",
+          "from": "bidPrice"
+        },
+        "ask_price": {
+          "type": "number",
+          "from": "askPrice"
+        },
+        "at": {
+          "type": "timestamp",
+          "description": "When WazirX made the ticker (sent as Unix milliseconds)"
+        }
+      }
+    },
+    {
+      "name": "trades",
+      "primaryKey": [
+        "symbol",
+        "id"
+      ],
+      "enabled": "{{ vars.symbols | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.symbols }}"
+      },
+      "request": {
+        "path": "/trades",
+        "query": {
+          "symbol": "{{ slice.value }}",
+          "limit": 1000
+        }
+      },
+      "incremental": {
+        "cursor": "time",
+        "start": "{{ now | minus_days(7) | date }}",
+        "filter": true
+      },
+      "columns": {
+        "symbol": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "id": "integer",
+        "price": "number",
+        "qty": "number",
+        "quote_qty": {
+          "type": "number",
+          "from": "quoteQty"
+        },
+        "time": "timestamp",
+        "is_buyer_maker": {
+          "type": "boolean",
+          "from": "isBuyerMaker"
+        }
+      }
+    }
+  ]
+}

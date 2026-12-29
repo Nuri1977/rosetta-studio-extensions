@@ -1,0 +1,256 @@
+{
+  "inlet": 1,
+  "type": "source-openalex",
+  "displayName": "OpenAlex",
+  "description": "Reads an institution's works, their authorships, its authors and its profile from OpenAlex, the open catalogue of scholarly works.",
+  "icon": {
+    "badge": "OA",
+    "color": "#e8590c"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-openalex",
+  "spec": {
+    "type": "object",
+    "title": "OpenAlex",
+    "required": [
+      "institution_id"
+    ],
+    "properties": {
+      "institution_id": {
+        "type": "string",
+        "title": "Institution ID",
+        "description": "The OpenAlex ID of the institution, like I136199984, or its address https://openalex.org/I136199984.",
+        "order": 0
+      },
+      "email": {
+        "type": "string",
+        "title": "Email",
+        "description": "Optional. Sent as mailto, which puts the requests in the faster \"polite pool\".",
+        "order": 1
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "Optional. An OpenAlex API key, sent as the api_key parameter, for higher daily limits.",
+        "secret": true,
+        "order": 2
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read works published on or after this day (YYYY-MM-DD). Empty reads the last two years.",
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "inst": "{{ (config.institution_id ?? '') | trim | upper | match('(I[0-9]+)$', 1) }}",
+    "mailto": "{{ (config.email ?? '') | trim or null }}",
+    "key": "{{ (config.api_key ?? '') | trim or null }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.inst }}",
+      "message": "The institution ID starts with I and a number, like I136199984 (find it on openalex.org)."
+    }
+  ],
+  "requester": {
+    "base": "https://api.openalex.org",
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/institutions/{{ vars.inst }}",
+      "query": {
+        "mailto": "{{ vars.mailto }}",
+        "api_key": "{{ vars.key }}"
+      }
+    },
+    "errors": [
+      {
+        "status": 404,
+        "message": "OpenAlex has no institution {{ vars.inst }}."
+      },
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "OpenAlex refused the request ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to OpenAlex; {{ response.display_name }} has {{ response.works_count ?? 0 }} works."
+  },
+  "templates": {
+    "works": {
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.meta.next_cursor }}"
+      },
+      "request": {
+        "path": "/works",
+        "query": {
+          "filter": "authorships.institutions.lineage:{{ vars.inst }},from_publication_date:{{ start | date }}",
+          "per-page": 200,
+          "cursor": "{{ page.token ?? '*' }}",
+          "mailto": "{{ vars.mailto }}",
+          "api_key": "{{ vars.key }}"
+        }
+      },
+      "incremental": {
+        "cursor": "publication_date",
+        "start": "{{ config.start_date or (now | minus('730d') | date) }}",
+        "lookback": "30d"
+      }
+    }
+  },
+  "streams": [
+    {
+      "name": "works",
+      "use": "works",
+      "primaryKey": "id",
+      "records": "results",
+      "columns": {
+        "id": "string",
+        "doi": "string",
+        "title": "string",
+        "publication_year": "integer",
+        "publication_date": "date",
+        "type": "string",
+        "language": "string",
+        "cited_by_count": "integer",
+        "is_retracted": "boolean",
+        "is_oa": {
+          "type": "boolean",
+          "from": "open_access.is_oa"
+        },
+        "oa_status": {
+          "type": "string",
+          "from": "open_access.oa_status"
+        },
+        "source_id": {
+          "type": "string",
+          "from": "primary_location.source.id"
+        },
+        "source_name": {
+          "type": "string",
+          "from": "primary_location.source.display_name"
+        },
+        "primary_topic": {
+          "type": "string",
+          "from": "primary_topic.display_name"
+        },
+        "updated_date": "timestamp",
+        "created_date": "date"
+      }
+    },
+    {
+      "name": "work_authorships",
+      "use": "works",
+      "primaryKey": [
+        "work_id",
+        "author_position",
+        "author_id"
+      ],
+      "records": {
+        "path": "results",
+        "each": "authorships"
+      },
+      "columns": {
+        "work_id": {
+          "type": "string",
+          "value": "{{ parent.id }}"
+        },
+        "publication_date": {
+          "type": "date",
+          "value": "{{ parent.publication_date }}"
+        },
+        "author_id": {
+          "type": "string",
+          "from": "author.id"
+        },
+        "author_name": {
+          "type": "string",
+          "from": "author.display_name"
+        },
+        "orcid": {
+          "type": "string",
+          "from": "author.orcid"
+        },
+        "author_position": "string",
+        "is_corresponding": "boolean",
+        "institution_ids": {
+          "type": "json",
+          "value": "{{ record.institutions | map('id') }}"
+        },
+        "raw_affiliation_strings": "json"
+      }
+    },
+    {
+      "name": "authors",
+      "primaryKey": "id",
+      "records": "results",
+      "paginate": {
+        "type": "token",
+        "token": "{{ response.meta.next_cursor }}"
+      },
+      "request": {
+        "path": "/authors",
+        "query": {
+          "filter": "last_known_institutions.id:{{ vars.inst }}",
+          "per-page": 200,
+          "cursor": "{{ page.token ?? '*' }}",
+          "mailto": "{{ vars.mailto }}",
+          "api_key": "{{ vars.key }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "orcid": "string",
+        "display_name": "string",
+        "works_count": "integer",
+        "cited_by_count": "integer",
+        "h_index": {
+          "type": "integer",
+          "from": "summary_stats.h_index"
+        },
+        "i10_index": {
+          "type": "integer",
+          "from": "summary_stats.i10_index"
+        },
+        "updated_date": "timestamp",
+        "created_date": "date"
+      }
+    },
+    {
+      "name": "institution",
+      "primaryKey": "id",
+      "records": "",
+      "request": {
+        "path": "/institutions/{{ vars.inst }}",
+        "query": {
+          "mailto": "{{ vars.mailto }}",
+          "api_key": "{{ vars.key }}"
+        }
+      },
+      "columns": {
+        "id": "string",
+        "ror": "string",
+        "display_name": "string",
+        "country_code": "string",
+        "type": "string",
+        "homepage_url": "string",
+        "works_count": "integer",
+        "cited_by_count": "integer",
+        "h_index": {
+          "type": "integer",
+          "from": "summary_stats.h_index"
+        },
+        "updated_date": "timestamp",
+        "created_date": "date"
+      }
+    }
+  ]
+}

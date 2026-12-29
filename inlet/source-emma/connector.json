@@ -1,0 +1,217 @@
+{
+  "inlet": 1,
+  "type": "source-emma",
+  "displayName": "Emma",
+  "description": "Reads the members, groups, mailings and fields of an Emma account.",
+  "icon": {
+    "badge": "EM",
+    "color": "#ff5c39"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-emma",
+  "spec": {
+    "type": "object",
+    "title": "Emma",
+    "required": [
+      "account_id",
+      "public_key",
+      "private_key"
+    ],
+    "properties": {
+      "account_id": {
+        "type": "string",
+        "title": "Account ID",
+        "description": "The Emma account ID (for an HQ account, a subaccount ID): Settings → API key.",
+        "order": 0
+      },
+      "public_key": {
+        "type": "string",
+        "title": "Public API key",
+        "description": "The public key of an Emma API key pair.",
+        "order": 1
+      },
+      "private_key": {
+        "type": "string",
+        "title": "Private API key",
+        "description": "The private key of the same pair.",
+        "secret": true,
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "account": "{{ (config.account_id ?? '') | trim }}",
+    "pub": "{{ (config.public_key ?? '') | trim }}",
+    "priv": "{{ (config.private_key ?? '') | trim }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.account }}",
+      "message": "Fill in the Emma account ID."
+    },
+    {
+      "when": "{{ not vars.account | matches(\"^[0-9]+$\") }}",
+      "message": "The Emma account ID is a number."
+    },
+    {
+      "when": "{{ not vars.pub or not vars.priv }}",
+      "message": "Paste both keys of an Emma API key pair."
+    }
+  ],
+  "requester": {
+    "base": "https://api.e2ma.net/{{ vars.account }}",
+    "auth": {
+      "type": "basic",
+      "username": "{{ vars.pub }}",
+      "password": "{{ vars.priv }}"
+    },
+    "error": [
+      "{{ response.error }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/fields"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          404
+        ],
+        "message": "Emma refused the API keys for account {{ vars.account }} ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Emma account {{ vars.account }}."
+  },
+  "defaults": {
+    "records": "",
+    "paginate": {
+      "type": "offset",
+      "size": 500
+    },
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "members",
+      "primaryKey": "member_id",
+      "request": {
+        "path": "/members",
+        "query": {
+          "start": "{{ page.offset }}",
+          "end": "{{ page.offset + 500 }}"
+        }
+      },
+      "columns": {
+        "member_id": "integer",
+        "email": "string",
+        "status": "string",
+        "member_status_id": "string",
+        "confirmed_opt_in": "boolean",
+        "plaintext_preferred": "boolean",
+        "email_error": "string",
+        "bounce_count": "integer",
+        "fields": "json",
+        "member_since": {
+          "type": "timestamp",
+          "value": "{{ record.member_since | replace('@D:', '') }}"
+        },
+        "last_modified_at": {
+          "type": "timestamp",
+          "value": "{{ record.last_modified_at | replace('@D:', '') }}"
+        },
+        "deleted_at": {
+          "type": "timestamp",
+          "value": "{{ record.deleted_at | replace('@D:', '') }}"
+        }
+      }
+    },
+    {
+      "name": "groups",
+      "primaryKey": "member_group_id",
+      "request": {
+        "path": "/groups",
+        "query": {
+          "group_types": "all",
+          "start": "{{ page.offset }}",
+          "end": "{{ page.offset + 500 }}"
+        }
+      },
+      "columns": {
+        "member_group_id": "integer",
+        "group_name": "string",
+        "group_type": "string",
+        "active_count": "integer",
+        "error_count": "integer",
+        "optout_count": "integer",
+        "deleted_at": {
+          "type": "timestamp",
+          "value": "{{ record.deleted_at | replace('@D:', '') }}"
+        }
+      }
+    },
+    {
+      "name": "mailings",
+      "primaryKey": "mailing_id",
+      "request": {
+        "path": "/mailings",
+        "query": {
+          "mailing_types": "m,t,s",
+          "mailing_statuses": "p,a,s,x,c,f",
+          "start": "{{ page.offset }}",
+          "end": "{{ page.offset + 500 }}"
+        }
+      },
+      "columns": {
+        "mailing_id": "integer",
+        "name": "string",
+        "subject": "string",
+        "mailing_type": "string",
+        "mailing_status": "string",
+        "sender": "string",
+        "recipient_count": "integer",
+        "parent_mailing_id": "integer",
+        "send_at": {
+          "type": "timestamp",
+          "value": "{{ record.send_at | replace('@D:', '') }}"
+        },
+        "send_started": {
+          "type": "timestamp",
+          "value": "{{ record.send_started | replace('@D:', '') }}"
+        },
+        "send_finished": {
+          "type": "timestamp",
+          "value": "{{ record.send_finished | replace('@D:', '') }}"
+        },
+        "archived_ts": {
+          "type": "timestamp",
+          "value": "{{ record.archived_ts | replace('@D:', '') }}"
+        }
+      }
+    },
+    {
+      "name": "fields",
+      "primaryKey": "field_id",
+      "request": {
+        "path": "/fields",
+        "query": {
+          "start": "{{ page.offset }}",
+          "end": "{{ page.offset + 500 }}"
+        }
+      },
+      "columns": {
+        "field_id": "integer",
+        "shortcut_name": "string",
+        "display_name": "string",
+        "field_type": "string",
+        "widget_type": "string",
+        "column_order": "integer",
+        "deleted_at": {
+          "type": "timestamp",
+          "value": "{{ record.deleted_at | replace('@D:', '') }}"
+        }
+      }
+    }
+  ]
+}

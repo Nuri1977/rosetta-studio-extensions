@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-shopline",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: SHOPLINE",
+  "description": "A SHOPLINE source for Rosetta Inlet: reads the orders, customers and products of a SHOPLINE store.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

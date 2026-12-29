@@ -1,0 +1,195 @@
+{
+  "inlet": 1,
+  "type": "source-dotdigital",
+  "displayName": "Dotdigital",
+  "description": "Reads the contacts, address books, campaigns and data fields of a Dotdigital account.",
+  "icon": {
+    "badge": "DD",
+    "color": "#2f1f63"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-dotdigital",
+  "spec": {
+    "type": "object",
+    "title": "Dotdigital",
+    "required": [
+      "username",
+      "password"
+    ],
+    "properties": {
+      "region": {
+        "type": "string",
+        "title": "Region",
+        "enum": [
+          "r1",
+          "r2",
+          "r3"
+        ],
+        "default": "r1",
+        "description": "The region of the account: r1 (Europe), r2 (North America) or r3 (Asia Pacific), as in the API endpoint shown under Settings, Access, API users.",
+        "order": 0
+      },
+      "username": {
+        "type": "string",
+        "title": "API user",
+        "description": "The email address of an API user (Settings, Access, API users), sent with Basic auth.",
+        "order": 1
+      },
+      "password": {
+        "type": "string",
+        "title": "Password",
+        "description": "The password of that API user.",
+        "secret": true,
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "region": "{{ (config.region ?? 'r1') | trim | lower }}",
+    "user": "{{ (config.username ?? '') | trim }}",
+    "pass": "{{ config.password ?? '' }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.user or not vars.pass }}",
+      "message": "Fill in the API user and its password (Dotdigital, Settings, Access, API users)."
+    },
+    {
+      "when": "{{ not (vars.region in ['r1', 'r2', 'r3']) }}",
+      "message": "The region is r1, r2 or r3."
+    }
+  ],
+  "requester": {
+    "base": "https://{{ vars.region }}-api.dotdigital.com/v2",
+    "auth": {
+      "type": "basic",
+      "username": "{{ vars.user }}",
+      "password": "{{ vars.pass }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/account-info"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Dotdigital refused the API user ({{ error ?? 'unauthorized' }})."
+      }
+    ],
+    "success": "Connected to Dotdigital account {{ response.id ?? vars.user }}."
+  },
+  "defaults": {
+    "primaryKey": "id",
+    "records": "",
+    "paginate": {
+      "type": "offset",
+      "size": 1000
+    },
+    "dedupe": true
+  },
+  "streams": [
+    {
+      "name": "contacts",
+      "request": {
+        "path": "/contacts",
+        "query": {
+          "select": 1000,
+          "skip": "{{ page.offset }}",
+          "withFullData": true
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "email": "string",
+        "opt_in_type": {
+          "type": "string",
+          "from": "optInType"
+        },
+        "email_type": {
+          "type": "string",
+          "from": "emailType"
+        },
+        "status": "string",
+        "data_fields": {
+          "type": "json",
+          "from": "dataFields"
+        }
+      }
+    },
+    {
+      "name": "address_books",
+      "request": {
+        "path": "/address-books",
+        "query": {
+          "select": 1000,
+          "skip": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "visibility": "string",
+        "contacts": "integer"
+      }
+    },
+    {
+      "name": "campaigns",
+      "request": {
+        "path": "/campaigns",
+        "query": {
+          "select": 1000,
+          "skip": "{{ page.offset }}"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "subject": "string",
+        "from_name": {
+          "type": "string",
+          "from": "fromName"
+        },
+        "from_address": {
+          "type": "string",
+          "from": "fromAddress.email"
+        },
+        "reply_action": {
+          "type": "string",
+          "from": "replyAction"
+        },
+        "reply_to_address": {
+          "type": "string",
+          "from": "replyToAddress.email"
+        },
+        "is_split_test": {
+          "type": "boolean",
+          "from": "isSplitTest"
+        },
+        "status": "string"
+      }
+    },
+    {
+      "name": "data_fields",
+      "primaryKey": "name",
+      "request": {
+        "path": "/data-fields"
+      },
+      "columns": {
+        "name": "string",
+        "type": "string",
+        "visibility": "string",
+        "default_value": {
+          "type": "string",
+          "from": "defaultValue"
+        }
+      }
+    }
+  ]
+}

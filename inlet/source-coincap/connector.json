@@ -1,0 +1,317 @@
+{
+  "inlet": 1,
+  "type": "source-coincap",
+  "displayName": "CoinCap",
+  "description": "Reads crypto assets with prices and market caps, the daily price history of chosen assets, exchanges, markets and conversion rates from the CoinCap API.",
+  "icon": {
+    "badge": "CC",
+    "color": "#212121"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-coincap",
+  "spec": {
+    "type": "object",
+    "title": "CoinCap",
+    "required": [
+      "api_key"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "description": "Your API key from the dashboard at pro.coincap.io.",
+        "secret": true,
+        "order": 0
+      },
+      "asset_ids": {
+        "type": "string",
+        "title": "Assets for price history",
+        "default": "bitcoin,ethereum",
+        "description": "CoinCap asset IDs separated by commas, such as bitcoin or ethereum (the id column of the assets stream). Empty reads no history.",
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "The first day of price history to read. Empty starts a year ago.",
+        "order": 2
+      },
+      "exchange_id": {
+        "type": "string",
+        "title": "Markets of exchange",
+        "description": "Only the markets of this exchange ID, such as binance. Empty reads the markets of every exchange.",
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "key": "{{ (config.api_key ?? '') | trim }}",
+    "assets": "{{ (config.asset_ids ?? '') | replace(' ', '') | lower | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.key }}",
+      "message": "Fill in the CoinCap API key."
+    }
+  ],
+  "requester": {
+    "base": "https://rest.coincap.io/v3",
+    "auth": {
+      "type": "bearer",
+      "token": "{{ vars.key }}"
+    },
+    "error": [
+      "{{ response.error }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/assets",
+      "query": {
+        "limit": 1
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "CoinCap refused the API key ({{ error ?? 'check it' }})."
+      }
+    ],
+    "success": "Connected to CoinCap (top asset: {{ response.data[0].name }})."
+  },
+  "defaults": {
+    "records": "data",
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "assets",
+      "primaryKey": "id",
+      "request": {
+        "path": "/assets",
+        "query": {
+          "limit": 2000,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 2000
+      },
+      "columns": {
+        "id": "string",
+        "rank": {
+          "type": "integer",
+          "value": "{{ record.rank | int }}"
+        },
+        "symbol": "string",
+        "name": "string",
+        "supply": {
+          "type": "number",
+          "value": "{{ record.supply | number }}"
+        },
+        "max_supply": {
+          "type": "number",
+          "value": "{{ record.maxSupply | number }}"
+        },
+        "market_cap_usd": {
+          "type": "number",
+          "value": "{{ record.marketCapUsd | number }}"
+        },
+        "volume_usd_24h": {
+          "type": "number",
+          "value": "{{ record.volumeUsd24Hr | number }}"
+        },
+        "price_usd": {
+          "type": "number",
+          "value": "{{ record.priceUsd | number }}"
+        },
+        "change_percent_24h": {
+          "type": "number",
+          "value": "{{ record.changePercent24Hr | number }}"
+        },
+        "vwap_24h": {
+          "type": "number",
+          "value": "{{ record.vwap24Hr | number }}"
+        },
+        "explorer": "string",
+        "read_at": {
+          "type": "timestamp",
+          "value": "{{ response.timestamp }}",
+          "description": "When CoinCap gave these figures"
+        }
+      }
+    },
+    {
+      "name": "asset_history",
+      "primaryKey": [
+        "asset_id",
+        "date"
+      ],
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.assets }}"
+      },
+      "request": {
+        "path": "/assets/{{ slice.value }}/history",
+        "query": {
+          "interval": "d1",
+          "start": "{{ start | unix_ms }}",
+          "end": "{{ now | unix_ms }}"
+        }
+      },
+      "incremental": {
+        "cursor": "date",
+        "start": "{{ config.start_date or (now | minus('365d') | date) }}"
+      },
+      "columns": {
+        "asset_id": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "date": {
+          "type": "date",
+          "value": "{{ record.date | date }}"
+        },
+        "price_usd": {
+          "type": "number",
+          "value": "{{ record.priceUsd | number }}"
+        },
+        "circulating_supply": {
+          "type": "number",
+          "value": "{{ record.circulatingSupply | number }}"
+        },
+        "time": "timestamp"
+      }
+    },
+    {
+      "name": "exchanges",
+      "primaryKey": "exchange_id",
+      "request": {
+        "path": "/exchanges"
+      },
+      "columns": {
+        "exchange_id": {
+          "type": "string",
+          "from": "exchangeId"
+        },
+        "name": "string",
+        "rank": {
+          "type": "integer",
+          "value": "{{ record.rank | int }}"
+        },
+        "percent_total_volume": {
+          "type": "number",
+          "value": "{{ record.percentTotalVolume | number }}"
+        },
+        "volume_usd": {
+          "type": "number",
+          "value": "{{ record.volumeUsd | number }}"
+        },
+        "trading_pairs": {
+          "type": "integer",
+          "value": "{{ record.tradingPairs | int }}"
+        },
+        "socket": "boolean",
+        "exchange_url": {
+          "type": "string",
+          "from": "exchangeUrl"
+        },
+        "updated": "timestamp"
+      }
+    },
+    {
+      "name": "markets",
+      "primaryKey": [
+        "exchange_id",
+        "base_id",
+        "quote_id"
+      ],
+      "request": {
+        "path": "/markets",
+        "query": {
+          "exchangeId": "{{ (config.exchange_id ?? '') | trim | lower or null }}",
+          "limit": 2000,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 2000
+      },
+      "columns": {
+        "exchange_id": {
+          "type": "string",
+          "from": "exchangeId"
+        },
+        "base_id": {
+          "type": "string",
+          "from": "baseId"
+        },
+        "quote_id": {
+          "type": "string",
+          "from": "quoteId"
+        },
+        "base_symbol": {
+          "type": "string",
+          "from": "baseSymbol"
+        },
+        "quote_symbol": {
+          "type": "string",
+          "from": "quoteSymbol"
+        },
+        "rank": {
+          "type": "integer",
+          "value": "{{ record.rank | int }}"
+        },
+        "price_quote": {
+          "type": "number",
+          "value": "{{ record.priceQuote | number }}"
+        },
+        "price_usd": {
+          "type": "number",
+          "value": "{{ record.priceUsd | number }}"
+        },
+        "volume_usd_24h": {
+          "type": "number",
+          "value": "{{ record.volumeUsd24Hr | number }}"
+        },
+        "percent_exchange_volume": {
+          "type": "number",
+          "value": "{{ record.percentExchangeVolume | number }}"
+        },
+        "trades_count_24h": {
+          "type": "integer",
+          "value": "{{ record.tradesCount24Hr | int }}"
+        },
+        "updated": "timestamp"
+      }
+    },
+    {
+      "name": "rates",
+      "primaryKey": "id",
+      "request": {
+        "path": "/rates"
+      },
+      "columns": {
+        "id": "string",
+        "symbol": "string",
+        "currency_symbol": {
+          "type": "string",
+          "from": "currencySymbol"
+        },
+        "type": "string",
+        "rate_usd": {
+          "type": "number",
+          "value": "{{ record.rateUsd | number }}"
+        }
+      }
+    }
+  ]
+}
