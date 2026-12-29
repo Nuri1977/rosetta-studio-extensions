@@ -1,0 +1,194 @@
+{
+  "inlet": 1,
+  "type": "source-carbon-intensity",
+  "displayName": "Carbon Intensity (GB)",
+  "description": "Reads the half-hourly carbon intensity of electricity in Great Britain, forecast and actual, nationally and by region, with the generation mix and the carbon factors of each fuel, from the Carbon Intensity API.",
+  "icon": {
+    "badge": "CO2",
+    "color": "#3d8f3d"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-carbon-intensity",
+  "spec": {
+    "type": "object",
+    "title": "Carbon Intensity (GB)",
+    "properties": {
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read from this day on (YYYY-MM-DD; data starts in May 2018). Empty reads the last 30 days.",
+        "order": 0
+      },
+      "lookback_hours": {
+        "type": "integer",
+        "title": "Hours read again",
+        "description": "Actual values arrive after the half hour, so each sync reads this many hours before the last one read again.",
+        "default": 24,
+        "order": 1
+      }
+    }
+  },
+  "assert": [
+    {
+      "when": "{{ config.start_date and not (config.start_date | matches('^\\\\d{4}-\\\\d{2}-\\\\d{2}$')) }}",
+      "message": "Write the start date as YYYY-MM-DD."
+    }
+  ],
+  "requester": {
+    "base": "https://api.carbonintensity.org.uk",
+    "headers": {
+      "accept": "application/json"
+    },
+    "error": [
+      "{{ response.error.message }}",
+      "{{ response.error }}",
+      "{{ response }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/intensity"
+    },
+    "success": "Connected to the Carbon Intensity API; the intensity now is {{ response.data[0].intensity.forecast }} g CO2/kWh."
+  },
+  "streams": [
+    {
+      "name": "national_intensity",
+      "primaryKey": "from",
+      "records": "data",
+      "slices": {
+        "type": "time_windows",
+        "from": "{{ start }}",
+        "to": "{{ now }}",
+        "step": "14d"
+      },
+      "dedupe": true,
+      "incremental": {
+        "cursor": "from",
+        "start": "{{ config.start_date or (now | minus('30d') | date) }}",
+        "lookback": "{{ config.lookback_hours ?? 24 }}h"
+      },
+      "request": {
+        "path": "/intensity/{{ ciTime(slice.start) }}/{{ ciTime(slice.end) }}"
+      },
+      "columns": {
+        "from": "timestamp",
+        "to": "timestamp",
+        "forecast": {
+          "type": "integer",
+          "from": "intensity.forecast"
+        },
+        "actual": {
+          "type": "integer",
+          "from": "intensity.actual"
+        },
+        "index": {
+          "type": "string",
+          "from": "intensity.index"
+        }
+      }
+    },
+    {
+      "name": "generation_mix",
+      "primaryKey": [
+        "from",
+        "fuel"
+      ],
+      "records": {
+        "path": "data",
+        "each": "generationmix"
+      },
+      "slices": {
+        "type": "time_windows",
+        "from": "{{ start }}",
+        "to": "{{ now }}",
+        "step": "14d"
+      },
+      "dedupe": true,
+      "incremental": {
+        "cursor": "from",
+        "start": "{{ config.start_date or (now | minus('30d') | date) }}",
+        "lookback": "{{ config.lookback_hours ?? 24 }}h"
+      },
+      "request": {
+        "path": "/generation/{{ ciTime(slice.start) }}/{{ ciTime(slice.end) }}"
+      },
+      "columns": {
+        "from": {
+          "type": "timestamp",
+          "value": "{{ parent.from }}"
+        },
+        "to": {
+          "type": "timestamp",
+          "value": "{{ parent.to }}"
+        },
+        "fuel": "string",
+        "perc": "number"
+      }
+    },
+    {
+      "name": "regional_intensity",
+      "primaryKey": [
+        "from",
+        "region_id"
+      ],
+      "records": {
+        "path": "data",
+        "each": "regions"
+      },
+      "slices": {
+        "type": "time_windows",
+        "from": "{{ start }}",
+        "to": "{{ now }}",
+        "step": "14d"
+      },
+      "dedupe": true,
+      "incremental": {
+        "cursor": "from",
+        "start": "{{ config.start_date or (now | minus('30d') | date) }}",
+        "lookback": "{{ config.lookback_hours ?? 24 }}h"
+      },
+      "request": {
+        "path": "/regional/intensity/{{ ciTime(slice.start) }}/{{ ciTime(slice.end) }}"
+      },
+      "columns": {
+        "from": {
+          "type": "timestamp",
+          "value": "{{ parent.from }}"
+        },
+        "to": {
+          "type": "timestamp",
+          "value": "{{ parent.to }}"
+        },
+        "region_id": {
+          "type": "integer",
+          "from": "regionid"
+        },
+        "dnoregion": "string",
+        "shortname": "string",
+        "forecast": {
+          "type": "integer",
+          "from": "intensity.forecast"
+        },
+        "index": {
+          "type": "string",
+          "from": "intensity.index"
+        },
+        "generationmix": "json"
+      }
+    },
+    {
+      "name": "intensity_factors",
+      "primaryKey": "fuel",
+      "records": {
+        "hook": "ciFactors"
+      },
+      "request": {
+        "path": "/intensity/factors"
+      },
+      "columns": {
+        "fuel": "string",
+        "grams_per_kwh": "number"
+      }
+    }
+  ]
+}

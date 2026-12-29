@@ -1,0 +1,236 @@
+{
+  "inlet": 1,
+  "type": "source-probit",
+  "displayName": "ProBit",
+  "description": "Reads ProBit Global's markets and currencies, and the tickers, trades and daily candles of chosen markets, from its public API.",
+  "icon": {
+    "badge": "PB",
+    "color": "#1A2B6D"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-probit",
+  "spec": {
+    "type": "object",
+    "title": "ProBit",
+    "required": [],
+    "properties": {
+      "markets": {
+        "type": "string",
+        "title": "Markets",
+        "default": "BTC-USDT,ETH-USDT",
+        "description": "Market ids, separated by commas, such as BTC-USDT, to read tickers, trades and candles of. Empty leaves those streams out.",
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "The first day of trades and daily candles to read. Empty starts 1 day ago for trades and 30 days ago for candles.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "markets": "{{ (config.markets or '') | replace(' ', '') | upper | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.markets | join(',') | matches('[^A-Z0-9,-]') }}",
+      "message": "Markets are ids such as BTC-USDT, separated by commas."
+    }
+  ],
+  "requester": {
+    "base": "https://api.probit.com/api/exchange/v1",
+    "error": [
+      "{{ response.message }}",
+      "{{ response.errorCode }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/market"
+    },
+    "success": "Connected to ProBit ({{ response.data | length }} markets)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "records": "data"
+  },
+  "streams": [
+    {
+      "name": "markets",
+      "primaryKey": "id",
+      "request": {
+        "path": "/market"
+      },
+      "columns": {
+        "id": "string",
+        "base_currency_id": "string",
+        "quote_currency_id": "string",
+        "min_price": "number",
+        "max_price": "number",
+        "price_increment": "number",
+        "min_quantity": "number",
+        "max_quantity": "number",
+        "quantity_precision": "integer",
+        "min_cost": "number",
+        "max_cost": "number",
+        "cost_precision": "integer",
+        "taker_fee_rate": "number",
+        "maker_fee_rate": "number",
+        "show_in_ui": "boolean",
+        "closed": "boolean"
+      }
+    },
+    {
+      "name": "currencies",
+      "primaryKey": "id",
+      "request": {
+        "path": "/currency"
+      },
+      "columns": {
+        "id": "string",
+        "name": {
+          "type": "string",
+          "value": "{{ record.display_name['en-us'] ?? record.id }}",
+          "description": "The English display name"
+        },
+        "platform": "string",
+        "precision": "integer",
+        "display_precision": "integer",
+        "min_confirmation_count": "integer",
+        "min_withdrawal_amount": "number",
+        "deposit_suspended": "boolean",
+        "withdrawal_suspended": "boolean",
+        "show_in_ui": "boolean",
+        "withdrawal_fee": {
+          "type": "json",
+          "from": "withdrawal_fee",
+          "description": "The withdrawal fees, by currency"
+        }
+      }
+    },
+    {
+      "name": "tickers",
+      "primaryKey": [
+        "market_id",
+        "time"
+      ],
+      "enabled": "{{ vars.markets | length > 0 }}",
+      "request": {
+        "path": "/ticker",
+        "query": {
+          "market_ids": "{{ vars.markets | join(',') }}"
+        }
+      },
+      "columns": {
+        "market_id": "string",
+        "last": "number",
+        "low": "number",
+        "high": "number",
+        "change": "number",
+        "base_volume": "number",
+        "quote_volume": "number",
+        "time": {
+          "type": "timestamp",
+          "from": "time",
+          "description": "When the ticker was made"
+        }
+      }
+    },
+    {
+      "name": "trades",
+      "primaryKey": [
+        "market_id",
+        "id"
+      ],
+      "enabled": "{{ vars.markets | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.markets }}"
+      },
+      "request": {
+        "path": "/trade",
+        "query": {
+          "market_id": "{{ slice.value }}",
+          "start_time": "{{ start | iso }}",
+          "end_time": "{{ now | iso }}",
+          "limit": 10000
+        }
+      },
+      "incremental": {
+        "cursor": "time",
+        "start": "{{ config.start_date or (now | minus('1d') | date) }}",
+        "filter": true
+      },
+      "columns": {
+        "market_id": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "id": {
+          "type": "string",
+          "from": "id",
+          "description": "The trade id"
+        },
+        "price": "number",
+        "quantity": "number",
+        "side": {
+          "type": "string",
+          "from": "side",
+          "description": "buy or sell (the taker side)"
+        },
+        "tick_direction": "string",
+        "time": {
+          "type": "timestamp",
+          "from": "time",
+          "description": "When the trade was made"
+        }
+      }
+    },
+    {
+      "name": "candles",
+      "primaryKey": [
+        "market_id",
+        "start_time"
+      ],
+      "enabled": "{{ vars.markets | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.markets }}"
+      },
+      "request": {
+        "path": "/candle",
+        "query": {
+          "market_ids": "{{ slice.value }}",
+          "interval": "1D",
+          "start_time": "{{ start | iso }}",
+          "end_time": "{{ now | iso }}",
+          "sort": "asc",
+          "limit": 1000
+        }
+      },
+      "incremental": {
+        "cursor": "start_time",
+        "start": "{{ config.start_date or (now | minus('30d') | date) }}",
+        "filter": true
+      },
+      "columns": {
+        "market_id": "string",
+        "open": "number",
+        "close": "number",
+        "low": "number",
+        "high": "number",
+        "base_volume": "number",
+        "quote_volume": "number",
+        "start_time": {
+          "type": "timestamp",
+          "from": "start_time",
+          "description": "The start of the day"
+        },
+        "end_time": "timestamp"
+      }
+    }
+  ]
+}

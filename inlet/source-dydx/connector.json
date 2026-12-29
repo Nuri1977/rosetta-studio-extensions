@@ -1,0 +1,320 @@
+{
+  "inlet": 1,
+  "type": "source-dydx",
+  "displayName": "dYdX",
+  "description": "Reads dYdX Chain's perpetual markets, and the recent trades, daily candles and funding history of chosen markets, from its public indexer API v4.",
+  "icon": {
+    "badge": "dY",
+    "color": "#6966FF"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-dydx",
+  "spec": {
+    "type": "object",
+    "title": "dYdX",
+    "required": [],
+    "properties": {
+      "markets": {
+        "type": "string",
+        "title": "Markets",
+        "default": "BTC-USD,ETH-USD",
+        "description": "Markets, separated by commas, such as BTC-USD, to read trades, candles and funding of. Empty leaves those out.",
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "The first day (YYYY-MM-DD) to read daily candles from. Empty reads the last 365 days.",
+        "order": 1
+      },
+      "indexer_url": {
+        "type": "string",
+        "title": "Indexer address",
+        "default": "https://indexer.dydx.trade/v4",
+        "description": "The indexer to read from. Change it only for the testnet or your own indexer.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "markets": "{{ (config.markets or '') | replace(' ', '') | upper | split(',') | compact }}",
+    "base": "{{ (config.indexer_url or 'https://indexer.dydx.trade/v4') | trim | match('^(.*?)/*$', 1) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.markets | join(',') | matches('[^A-Z0-9,-]') }}",
+      "message": "Markets are written like BTC-USD, separated by commas."
+    },
+    {
+      "when": "{{ not (vars.base | matches('^https://')) }}",
+      "message": "The indexer address starts with https://."
+    },
+    {
+      "when": "{{ config.start_date and not (config.start_date | trim | matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')) }}",
+      "message": "Start date is written YYYY-MM-DD."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}",
+    "error": [
+      "{{ if(response.errors, (response.errors | first).msg) }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/perpetualMarkets",
+      "query": {
+        "limit": 1
+      }
+    },
+    "success": "Connected to the dYdX indexer."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "perpetual_markets",
+      "primaryKey": "ticker",
+      "request": {
+        "path": "/perpetualMarkets"
+      },
+      "records": {
+        "hook": "markets"
+      },
+      "columns": {
+        "ticker": "string",
+        "clob_pair_id": {
+          "type": "string",
+          "from": "clobPairId"
+        },
+        "status": "string",
+        "market_type": {
+          "type": "string",
+          "from": "marketType"
+        },
+        "atomic_resolution": {
+          "type": "integer",
+          "from": "atomicResolution"
+        },
+        "quantum_conversion_exponent": {
+          "type": "integer",
+          "from": "quantumConversionExponent"
+        },
+        "subticks_per_tick": {
+          "type": "integer",
+          "from": "subticksPerTick"
+        },
+        "step_base_quantums": {
+          "type": "integer",
+          "from": "stepBaseQuantums"
+        },
+        "trades24_h": {
+          "type": "integer",
+          "from": "trades24H"
+        },
+        "oracle_price": {
+          "type": "number",
+          "value": "{{ record.oraclePrice | number }}"
+        },
+        "price_change_24h": {
+          "type": "number",
+          "value": "{{ record.priceChange24H | number }}"
+        },
+        "volume_24h": {
+          "type": "number",
+          "value": "{{ record.volume24H | number }}",
+          "description": "In USD"
+        },
+        "next_funding_rate": {
+          "type": "number",
+          "value": "{{ record.nextFundingRate | number }}"
+        },
+        "initial_margin_fraction": {
+          "type": "number",
+          "value": "{{ record.initialMarginFraction | number }}"
+        },
+        "maintenance_margin_fraction": {
+          "type": "number",
+          "value": "{{ record.maintenanceMarginFraction | number }}"
+        },
+        "open_interest": {
+          "type": "number",
+          "value": "{{ record.openInterest | number }}",
+          "description": "In the base asset"
+        },
+        "tick_size": {
+          "type": "number",
+          "value": "{{ record.tickSize | number }}"
+        },
+        "step_size": {
+          "type": "number",
+          "value": "{{ record.stepSize | number }}"
+        }
+      }
+    },
+    {
+      "name": "trades",
+      "primaryKey": "id",
+      "enabled": "{{ vars.markets | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.markets }}"
+      },
+      "request": {
+        "path": "/trades/perpetualMarket/{{ slice.value }}",
+        "query": {
+          "limit": 100
+        }
+      },
+      "records": "trades",
+      "incremental": {
+        "cursor": "created_at",
+        "start": "{{ null }}",
+        "filter": true
+      },
+      "columns": {
+        "id": "string",
+        "market": {
+          "type": "string",
+          "value": "{{ slice.value }}",
+          "description": "The market, such as BTC-USD"
+        },
+        "side": "string",
+        "type": "string",
+        "size": {
+          "type": "number",
+          "value": "{{ record.size | number }}"
+        },
+        "price": {
+          "type": "number",
+          "value": "{{ record.price | number }}"
+        },
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "created_at_height": {
+          "type": "integer",
+          "value": "{{ record.createdAtHeight | int }}"
+        }
+      }
+    },
+    {
+      "name": "candles_daily",
+      "primaryKey": [
+        "market",
+        "started_at"
+      ],
+      "enabled": "{{ vars.markets | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.markets }}"
+      },
+      "request": {
+        "path": "/candles/perpetualMarkets/{{ slice.value }}",
+        "query": {
+          "resolution": "1DAY",
+          "fromISO": "{{ start | iso }}",
+          "limit": 100
+        }
+      },
+      "records": "candles",
+      "incremental": {
+        "cursor": "started_at",
+        "start": "{{ config.start_date or (now | minus('365d') | date) }}",
+        "lookback": "1d"
+      },
+      "columns": {
+        "market": {
+          "type": "string",
+          "value": "{{ slice.value }}",
+          "description": "The market, such as BTC-USD"
+        },
+        "started_at": {
+          "type": "timestamp",
+          "from": "startedAt"
+        },
+        "open": {
+          "type": "number",
+          "value": "{{ record.open | number }}"
+        },
+        "high": {
+          "type": "number",
+          "value": "{{ record.high | number }}"
+        },
+        "low": {
+          "type": "number",
+          "value": "{{ record.low | number }}"
+        },
+        "close": {
+          "type": "number",
+          "value": "{{ record.close | number }}"
+        },
+        "base_volume": {
+          "type": "number",
+          "value": "{{ record.baseTokenVolume | number }}"
+        },
+        "usd_volume": {
+          "type": "number",
+          "value": "{{ record.usdVolume | number }}"
+        },
+        "trades": "integer",
+        "starting_open_interest": {
+          "type": "number",
+          "value": "{{ record.startingOpenInterest | number }}"
+        }
+      }
+    },
+    {
+      "name": "historical_funding",
+      "primaryKey": [
+        "market",
+        "effective_at"
+      ],
+      "enabled": "{{ vars.markets | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.markets }}"
+      },
+      "request": {
+        "path": "/historicalFunding/{{ slice.value }}",
+        "query": {
+          "limit": 100
+        }
+      },
+      "records": "historicalFunding",
+      "incremental": {
+        "cursor": "effective_at",
+        "start": "{{ null }}",
+        "filter": true
+      },
+      "columns": {
+        "market": {
+          "type": "string",
+          "value": "{{ slice.value }}",
+          "description": "The market, such as BTC-USD"
+        },
+        "effective_at": {
+          "type": "timestamp",
+          "from": "effectiveAt"
+        },
+        "rate": {
+          "type": "number",
+          "value": "{{ record.rate | number }}",
+          "description": "The hourly rate"
+        },
+        "price": {
+          "type": "number",
+          "value": "{{ record.price | number }}",
+          "description": "The oracle price"
+        },
+        "effective_at_height": {
+          "type": "integer",
+          "value": "{{ record.effectiveAtHeight | int }}"
+        }
+      }
+    }
+  ]
+}

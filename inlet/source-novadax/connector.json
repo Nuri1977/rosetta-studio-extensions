@@ -1,0 +1,240 @@
+{
+  "inlet": 1,
+  "type": "source-novadax",
+  "displayName": "NovaDAX",
+  "description": "Reads NovaDAX's symbols and tickers, and the recent trades and daily candles of chosen symbols, from its public API.",
+  "icon": {
+    "badge": "ND",
+    "color": "#FF7A00"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-novadax",
+  "spec": {
+    "type": "object",
+    "title": "NovaDAX",
+    "required": [],
+    "properties": {
+      "symbols": {
+        "type": "string",
+        "title": "Symbols",
+        "default": "BTC_BRL,ETH_BRL",
+        "description": "Symbols, separated by commas, such as BTC_BRL, to read the trades and candles of. Empty leaves those out.",
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "The first day of candles to read. Empty starts 30 days ago.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "symbols": "{{ (config.symbols or '') | replace(' ', '') | upper | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.symbols | join(',') | matches('[^A-Z0-9_,]') }}",
+      "message": "Symbols are names such as BTC_BRL, separated by commas."
+    }
+  ],
+  "requester": {
+    "base": "https://api.novadax.com/v1",
+    "error": [
+      "{{ if(response.code and response.code != 'A10000', concat(response.code, ': ', response.message ?? '')) }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/common/symbols"
+    },
+    "success": "Connected to NovaDAX ({{ response.data | length }} symbols)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "records": "data"
+  },
+  "streams": [
+    {
+      "name": "symbols",
+      "primaryKey": "symbol",
+      "request": {
+        "path": "/common/symbols"
+      },
+      "columns": {
+        "symbol": "string",
+        "base_currency": {
+          "type": "string",
+          "from": "baseCurrency"
+        },
+        "quote_currency": {
+          "type": "string",
+          "from": "quoteCurrency"
+        },
+        "amount_precision": {
+          "type": "integer",
+          "from": "amountPrecision"
+        },
+        "price_precision": {
+          "type": "integer",
+          "from": "pricePrecision"
+        },
+        "value_precision": {
+          "type": "integer",
+          "from": "valuePrecision"
+        },
+        "min_order_amount": {
+          "type": "number",
+          "from": "minOrderAmount"
+        },
+        "min_order_value": {
+          "type": "number",
+          "from": "minOrderValue"
+        }
+      }
+    },
+    {
+      "name": "tickers",
+      "primaryKey": [
+        "symbol",
+        "timestamp"
+      ],
+      "request": {
+        "path": "/market/tickers"
+      },
+      "columns": {
+        "symbol": "string",
+        "last_price": {
+          "type": "number",
+          "from": "lastPrice"
+        },
+        "bid": "number",
+        "ask": "number",
+        "open24h": "number",
+        "high24h": "number",
+        "low24h": "number",
+        "base_volume24h": {
+          "type": "number",
+          "from": "baseVolume24h"
+        },
+        "quote_volume24h": {
+          "type": "number",
+          "from": "quoteVolume24h"
+        },
+        "timestamp": {
+          "type": "timestamp",
+          "from": "timestamp",
+          "description": "When the ticker was made"
+        }
+      }
+    },
+    {
+      "name": "trades",
+      "primaryKey": [
+        "symbol",
+        "timestamp",
+        "price",
+        "amount",
+        "side"
+      ],
+      "enabled": "{{ vars.symbols | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.symbols }}"
+      },
+      "request": {
+        "path": "/market/trades",
+        "query": {
+          "symbol": "{{ slice.value }}",
+          "limit": 100
+        }
+      },
+      "incremental": {
+        "cursor": "timestamp",
+        "start": "{{ null }}",
+        "filter": true
+      },
+      "dedupe": true,
+      "columns": {
+        "symbol": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "timestamp": {
+          "type": "timestamp",
+          "from": "timestamp",
+          "description": "When the trade was made"
+        },
+        "price": "number",
+        "amount": "number",
+        "side": {
+          "type": "string",
+          "from": "side",
+          "description": "BUY or SELL (the taker side)"
+        }
+      }
+    },
+    {
+      "name": "candles",
+      "primaryKey": [
+        "symbol",
+        "score"
+      ],
+      "enabled": "{{ vars.symbols | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.symbols }}"
+      },
+      "request": {
+        "path": "/market/kline/history",
+        "query": {
+          "symbol": "{{ slice.value }}",
+          "unit": "ONE_DAY",
+          "from": "{{ start | unix }}",
+          "to": "{{ now | unix }}"
+        }
+      },
+      "incremental": {
+        "cursor": "score",
+        "start": "{{ config.start_date or (now | minus('30d') | date) }}",
+        "filter": true
+      },
+      "columns": {
+        "symbol": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "score": {
+          "type": "timestamp",
+          "from": "score",
+          "description": "The start of the day"
+        },
+        "open_price": {
+          "type": "number",
+          "from": "openPrice"
+        },
+        "high_price": {
+          "type": "number",
+          "from": "highPrice"
+        },
+        "low_price": {
+          "type": "number",
+          "from": "lowPrice"
+        },
+        "close_price": {
+          "type": "number",
+          "from": "closePrice"
+        },
+        "amount": "number",
+        "count": "integer",
+        "vol": {
+          "type": "number",
+          "from": "vol",
+          "description": "Volume in the quote currency"
+        }
+      }
+    }
+  ]
+}

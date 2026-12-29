@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-geckoterminal",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: GeckoTerminal",
+  "description": "A GeckoTerminal source for Rosetta Inlet: reads its networks, trending pools, top pools of chosen networks and daily candles of chosen pools.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
