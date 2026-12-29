@@ -1,0 +1,162 @@
+{
+  "inlet": 1,
+  "type": "source-coinmate",
+  "displayName": "Coinmate",
+  "description": "Reads Coinmate's trading pairs and tickers, and the last day of transactions of chosen pairs, from the public Coinmate API.",
+  "icon": {
+    "badge": "CM",
+    "color": "#0F4C81"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-coinmate",
+  "spec": {
+    "type": "object",
+    "title": "Coinmate",
+    "required": [],
+    "properties": {
+      "pairs": {
+        "type": "string",
+        "title": "Pairs",
+        "default": "BTC_EUR,BTC_CZK",
+        "description": "Currency pairs, separated by commas, such as BTC_EUR, to read transactions of. Empty leaves that stream out.",
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "pairs": "{{ (config.pairs or '') | replace(' ', '') | upper | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.pairs | join(',') | matches('[^A-Z0-9_,]') }}",
+      "message": "Pairs are written like BTC_EUR, separated by commas."
+    }
+  ],
+  "requester": {
+    "base": "https://coinmate.io/api",
+    "error": [
+      "{{ response.errorMessage }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/tradingPairs"
+    },
+    "success": "Connected to Coinmate ({{ response.data | length }} trading pairs)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "records": "data"
+  },
+  "streams": [
+    {
+      "name": "trading_pairs",
+      "primaryKey": "name",
+      "request": {
+        "path": "/tradingPairs"
+      },
+      "columns": {
+        "name": {
+          "type": "string",
+          "from": "name",
+          "description": "The pair, such as BTC_EUR"
+        },
+        "first_currency": {
+          "type": "string",
+          "from": "firstCurrency"
+        },
+        "second_currency": {
+          "type": "string",
+          "from": "secondCurrency"
+        },
+        "price_decimals": {
+          "type": "integer",
+          "from": "priceDecimals"
+        },
+        "lot_decimals": {
+          "type": "integer",
+          "from": "lotDecimals"
+        },
+        "min_amount": {
+          "type": "number",
+          "from": "minAmount"
+        }
+      }
+    },
+    {
+      "name": "tickers",
+      "primaryKey": "pair",
+      "request": {
+        "path": "/tickerAll"
+      },
+      "records": {
+        "hook": "dataByKey"
+      },
+      "columns": {
+        "pair": {
+          "type": "string",
+          "from": "key",
+          "description": "The pair, such as BTC_EUR"
+        },
+        "last": "number",
+        "high": "number",
+        "low": "number",
+        "amount": "number",
+        "bid": "number",
+        "ask": "number",
+        "change": "number",
+        "open": "number",
+        "timestamp": {
+          "type": "timestamp",
+          "from": "timestamp",
+          "description": "Sent as Unix seconds"
+        }
+      }
+    },
+    {
+      "name": "transactions",
+      "primaryKey": "transaction_id",
+      "enabled": "{{ vars.pairs | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.pairs }}"
+      },
+      "request": {
+        "path": "/transactions",
+        "query": {
+          "currencyPair": "{{ slice.value }}",
+          "minutesIntoHistory": 1440
+        }
+      },
+      "incremental": {
+        "cursor": "timestamp",
+        "start": "{{ null }}",
+        "filter": true
+      },
+      "columns": {
+        "transaction_id": {
+          "type": "string",
+          "from": "transactionId",
+          "description": "The trade id"
+        },
+        "currency_pair": {
+          "type": "string",
+          "from": "currencyPair"
+        },
+        "timestamp": {
+          "type": "timestamp",
+          "from": "timestamp",
+          "description": "Sent as Unix milliseconds"
+        },
+        "price": "number",
+        "amount": "number",
+        "trade_type": {
+          "type": "string",
+          "from": "tradeType",
+          "description": "BUY or SELL"
+        }
+      }
+    }
+  ]
+}

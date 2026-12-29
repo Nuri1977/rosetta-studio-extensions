@@ -1,0 +1,236 @@
+{
+  "inlet": 1,
+  "type": "source-sec-edgar",
+  "displayName": "SEC EDGAR",
+  "description": "Reads chosen companies with their filings and XBRL financial facts, and the ticker list, from the U.S. Securities and Exchange Commission EDGAR APIs.",
+  "icon": {
+    "badge": "SEC",
+    "color": "#1b3a6b"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-sec-edgar",
+  "spec": {
+    "type": "object",
+    "title": "SEC EDGAR",
+    "required": [
+      "ciks",
+      "user_agent"
+    ],
+    "properties": {
+      "ciks": {
+        "type": "string",
+        "title": "CIKs",
+        "description": "SEC Central Index Keys of the companies, separated by commas, like 320193. Leading zeros may be left out.",
+        "order": 0
+      },
+      "user_agent": {
+        "type": "string",
+        "title": "User-Agent",
+        "description": "Your organization and a contact email, like \"Sample Corp admin@sample.com\". The SEC asks every program to send this and blocks requests without it.",
+        "order": 1
+      },
+      "concepts": {
+        "type": "string",
+        "title": "Facts to keep",
+        "description": "XBRL concept names to keep in company_facts, separated by commas, like Revenues,Assets,NetIncomeLoss. Empty keeps every fact.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "ciks": "{{ secCiks(config.ciks) }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.ciks | length) or not secCiksOk(config.ciks) }}",
+      "message": "A CIK is a number of up to 10 digits, like 320193."
+    },
+    {
+      "when": "{{ not ((config.user_agent ?? '') | matches('@')) }}",
+      "message": "The SEC asks for a User-Agent with a contact email, like \"Sample Corp admin@sample.com\"."
+    }
+  ],
+  "requester": {
+    "base": "https://data.sec.gov",
+    "headers": {
+      "user-agent": "{{ config.user_agent | trim }}"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/submissions/CIK{{ vars.ciks[0] }}.json"
+    },
+    "errors": [
+      {
+        "status": 404,
+        "message": "EDGAR has no company with CIK {{ vars.ciks[0] }}."
+      },
+      {
+        "status": 403,
+        "message": "The SEC refused the request; check that the User-Agent has your organization and a contact email."
+      }
+    ],
+    "success": "Connected to SEC EDGAR; the first company is {{ response.name }}."
+  },
+  "streams": [
+    {
+      "name": "companies",
+      "primaryKey": "cik",
+      "records": "",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.ciks }}"
+      },
+      "request": {
+        "path": "/submissions/CIK{{ slice.value }}.json"
+      },
+      "columns": {
+        "cik": "string",
+        "name": "string",
+        "entity_type": {
+          "type": "string",
+          "from": "entityType"
+        },
+        "sic": "string",
+        "sic_description": {
+          "type": "string",
+          "from": "sicDescription"
+        },
+        "category": "string",
+        "tickers": "json",
+        "exchanges": "json",
+        "state_of_incorporation": {
+          "type": "string",
+          "from": "stateOfIncorporation"
+        },
+        "fiscal_year_end": {
+          "type": "string",
+          "from": "fiscalYearEnd"
+        },
+        "website": "string",
+        "former_names": {
+          "type": "json",
+          "from": "formerNames"
+        },
+        "addresses": "json"
+      }
+    },
+    {
+      "name": "filings",
+      "primaryKey": [
+        "cik",
+        "accession_number"
+      ],
+      "records": {
+        "hook": "secFilings"
+      },
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.ciks }}"
+      },
+      "request": {
+        "path": "/submissions/CIK{{ slice.value }}.json"
+      },
+      "columns": {
+        "cik": "string",
+        "accession_number": {
+          "type": "string",
+          "from": "accessionNumber"
+        },
+        "filing_date": {
+          "type": "date",
+          "from": "filingDate"
+        },
+        "report_date": {
+          "type": "string",
+          "from": "reportDate"
+        },
+        "acceptance_date_time": {
+          "type": "timestamp",
+          "from": "acceptanceDateTime"
+        },
+        "act": "string",
+        "form": "string",
+        "file_number": {
+          "type": "string",
+          "from": "fileNumber"
+        },
+        "film_number": {
+          "type": "string",
+          "from": "filmNumber"
+        },
+        "items": "string",
+        "size": "integer",
+        "is_xbrl": {
+          "type": "integer",
+          "from": "isXBRL"
+        },
+        "is_inline_xbrl": {
+          "type": "integer",
+          "from": "isInlineXBRL"
+        },
+        "primary_document": {
+          "type": "string",
+          "from": "primaryDocument"
+        },
+        "primary_doc_description": {
+          "type": "string",
+          "from": "primaryDocDescription"
+        },
+        "url": "string"
+      }
+    },
+    {
+      "name": "company_facts",
+      "primaryKey": "row_key",
+      "records": {
+        "hook": "secFacts"
+      },
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.ciks }}"
+      },
+      "request": {
+        "path": "/api/xbrl/companyfacts/CIK{{ slice.value }}.json"
+      },
+      "columns": {
+        "row_key": "string",
+        "cik": "string",
+        "taxonomy": "string",
+        "concept": "string",
+        "label": "string",
+        "unit": "string",
+        "start": "date",
+        "end": "date",
+        "value": "number",
+        "fy": "integer",
+        "fp": "string",
+        "form": "string",
+        "filed": "date",
+        "accn": "string",
+        "frame": "string"
+      }
+    },
+    {
+      "name": "tickers",
+      "primaryKey": [
+        "cik",
+        "ticker"
+      ],
+      "records": {
+        "hook": "secTickers"
+      },
+      "request": {
+        "url": "https://www.sec.gov/files/company_tickers.json"
+      },
+      "columns": {
+        "cik": "string",
+        "ticker": "string",
+        "title": "string"
+      }
+    }
+  ]
+}

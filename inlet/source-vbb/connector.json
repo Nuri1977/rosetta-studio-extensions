@@ -1,0 +1,294 @@
+{
+  "inlet": 1,
+  "type": "source-vbb",
+  "displayName": "VBB (Berlin-Brandenburg transit)",
+  "description": "Reads stops, departures and arrivals of Berlin and Brandenburg public transport (VBB), with live delays, from the open vbb-rest API.",
+  "icon": {
+    "badge": "VB",
+    "color": "#E2001A"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-vbb",
+  "spec": {
+    "type": "object",
+    "title": "VBB",
+    "required": [
+      "stops"
+    ],
+    "properties": {
+      "stops": {
+        "type": "string",
+        "title": "Stops",
+        "default": "900100003",
+        "description": "VBB stop ids, separated by commas, such as 900100003 (S+U Alexanderplatz) or 900003201 (S+U Berlin Hauptbahnhof).",
+        "order": 0
+      },
+      "duration": {
+        "type": "integer",
+        "title": "Minutes ahead",
+        "default": 60,
+        "minimum": 5,
+        "maximum": 600,
+        "description": "How many minutes of departures and arrivals to read, from now.",
+        "order": 1
+      },
+      "base_url": {
+        "type": "string",
+        "title": "API address",
+        "default": "https://v6.vbb.transport.rest",
+        "description": "The vbb-rest server to ask; change it only if you run your own.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "stops": "{{ (config.stops or '') | replace(' ', '') | split(',') | compact }}",
+    "base": "{{ (config.base_url or 'https://v6.vbb.transport.rest') | trim | replace('http://', 'https://') }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.stops | length == 0 }}",
+      "message": "Give at least one stop id, such as 900100003."
+    },
+    {
+      "when": "{{ vars.stops | join(',') | matches('[^0-9,]') }}",
+      "message": "Stop ids are numbers such as 900100003, separated by commas."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}",
+    "headers": {
+      "user-agent": "RosettaStudio-Inlet (https://github.com/Nuri1977/rosetta-studio-extensions)"
+    },
+    "error": "{{ response.message }}"
+  },
+  "check": {
+    "request": {
+      "path": "/stops/{{ vars.stops[0] }}"
+    },
+    "success": "Connected to VBB ({{ response.name }})."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "stops",
+      "primaryKey": "id",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.stops }}"
+      },
+      "request": {
+        "path": "/stops/{{ slice.value }}"
+      },
+      "records": "",
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "latitude": {
+          "type": "number",
+          "from": "location.latitude"
+        },
+        "longitude": {
+          "type": "number",
+          "from": "location.longitude"
+        },
+        "products": {
+          "type": "json",
+          "from": "products",
+          "description": "Which kinds of transport call here"
+        }
+      }
+    },
+    {
+      "name": "departures",
+      "primaryKey": [
+        "station_id",
+        "trip_id",
+        "stop_id"
+      ],
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.stops }}"
+      },
+      "request": {
+        "path": "/stops/{{ slice.value }}/departures",
+        "query": {
+          "duration": "{{ config.duration ?? 60 }}",
+          "remarks": "true"
+        }
+      },
+      "records": "departures",
+      "dedupe": true,
+      "columns": {
+        "station_id": {
+          "type": "string",
+          "value": "{{ slice.value }}",
+          "description": "The chosen stop"
+        },
+        "trip_id": {
+          "type": "string",
+          "from": "tripId"
+        },
+        "stop_id": {
+          "type": "string",
+          "from": "stop.id",
+          "description": "The stop or platform it calls at"
+        },
+        "stop_name": {
+          "type": "string",
+          "from": "stop.name"
+        },
+        "when": {
+          "type": "timestamp",
+          "from": "when",
+          "description": "The expected time, with delays"
+        },
+        "planned_when": {
+          "type": "timestamp",
+          "from": "plannedWhen"
+        },
+        "delay_seconds": {
+          "type": "integer",
+          "from": "delay"
+        },
+        "platform": "string",
+        "planned_platform": {
+          "type": "string",
+          "from": "plannedPlatform"
+        },
+        "direction": {
+          "type": "string",
+          "from": "direction",
+          "description": "Where it is headed, as shown"
+        },
+        "line": {
+          "type": "string",
+          "from": "line.name",
+          "description": "Such as U2 or S5"
+        },
+        "line_id": {
+          "type": "string",
+          "from": "line.id"
+        },
+        "mode": {
+          "type": "string",
+          "from": "line.mode"
+        },
+        "product": {
+          "type": "string",
+          "from": "line.product",
+          "description": "suburban, subway, tram, bus, ferry, express or regional"
+        },
+        "operator": {
+          "type": "string",
+          "from": "line.operator.name"
+        },
+        "cancelled": {
+          "type": "boolean",
+          "value": "{{ record.cancelled == true }}"
+        },
+        "remarks": {
+          "type": "json",
+          "from": "remarks"
+        }
+      }
+    },
+    {
+      "name": "arrivals",
+      "primaryKey": [
+        "station_id",
+        "trip_id",
+        "stop_id"
+      ],
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.stops }}"
+      },
+      "request": {
+        "path": "/stops/{{ slice.value }}/arrivals",
+        "query": {
+          "duration": "{{ config.duration ?? 60 }}",
+          "remarks": "true"
+        }
+      },
+      "records": "arrivals",
+      "dedupe": true,
+      "columns": {
+        "station_id": {
+          "type": "string",
+          "value": "{{ slice.value }}",
+          "description": "The chosen stop"
+        },
+        "trip_id": {
+          "type": "string",
+          "from": "tripId"
+        },
+        "stop_id": {
+          "type": "string",
+          "from": "stop.id",
+          "description": "The stop or platform it calls at"
+        },
+        "stop_name": {
+          "type": "string",
+          "from": "stop.name"
+        },
+        "when": {
+          "type": "timestamp",
+          "from": "when",
+          "description": "The expected time, with delays"
+        },
+        "planned_when": {
+          "type": "timestamp",
+          "from": "plannedWhen"
+        },
+        "delay_seconds": {
+          "type": "integer",
+          "from": "delay"
+        },
+        "platform": "string",
+        "planned_platform": {
+          "type": "string",
+          "from": "plannedPlatform"
+        },
+        "origin": {
+          "type": "string",
+          "from": "provenance",
+          "description": "Where it comes from, as shown"
+        },
+        "line": {
+          "type": "string",
+          "from": "line.name",
+          "description": "Such as U2 or S5"
+        },
+        "line_id": {
+          "type": "string",
+          "from": "line.id"
+        },
+        "mode": {
+          "type": "string",
+          "from": "line.mode"
+        },
+        "product": {
+          "type": "string",
+          "from": "line.product",
+          "description": "suburban, subway, tram, bus, ferry, express or regional"
+        },
+        "operator": {
+          "type": "string",
+          "from": "line.operator.name"
+        },
+        "cancelled": {
+          "type": "boolean",
+          "value": "{{ record.cancelled == true }}"
+        },
+        "remarks": {
+          "type": "json",
+          "from": "remarks"
+        }
+      }
+    }
+  ]
+}
