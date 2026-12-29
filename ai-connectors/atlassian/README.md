@@ -39,3 +39,7 @@ When there is no answer, or the prompt cannot be shown, nothing is changed. When
 - Unit tests for the definition here, and for the sign-in, the connection, the prompt and refused changes in the [core](../core).
 - In the Rosetta Studio 2.0.0 desktop app on Linux, against Atlassian's real server without an account: the sign-in registers Rosetta Studio and Atlassian accepts the request and sends the browser on to its login, which could not be opened on that machine. Screenshots in [`evidence/`](evidence).
 - **Not yet tested with a real Atlassian account**: a finished sign-in, and the tools.
+
+## Logo
+
+`assets/logo.svg` is the Atlassian logo as packaged by [Simple Icons](https://simpleicons.org) (CC0). It is Atlassian's trademark and is used only to name the connector.
