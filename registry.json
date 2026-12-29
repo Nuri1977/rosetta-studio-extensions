@@ -16932,6 +16932,34 @@
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
     },
     {
+      "id": "rosetta-studio.datahub",
+      "name": "datahub",
+      "displayName": "DataHub",
+      "description": "Lets the AI assistant work in DataHub: search the DataHub catalog, and look at tables, lineage, owners and queries, through DataHub's official MCP server. Asks before each change, except in Autopilot. Signs in with your browser.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ai-connector",
+      "path": "ai-connectors/datahub",
+      "download": "dist/rosetta-studio.datahub-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
+      "id": "rosetta-studio.exa",
+      "name": "exa",
+      "displayName": "Exa",
+      "description": "Lets the AI assistant work in Exa: search the web with Exa and read the pages it finds, through Exa's official MCP server. Asks before each change, except in Autopilot. Works without an account; a key is optional.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ai-connector",
+      "path": "ai-connectors/exa",
+      "download": "dist/rosetta-studio.exa-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
       "id": "rosetta-studio.firecrawl",
       "name": "firecrawl",
       "displayName": "Firecrawl",
@@ -16969,6 +16997,20 @@
       "category": "ai-connector",
       "path": "ai-connectors/gitlab",
       "download": "dist/rosetta-studio.gitlab-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
+      "id": "rosetta-studio.metabase",
+      "name": "metabase",
+      "displayName": "Metabase",
+      "description": "Lets the AI assistant work in Metabase: ask questions about your data in Metabase, and find or make questions and dashboards, through Metabase's official MCP server. Asks before each change, except in Autopilot. Signs in with your browser.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ai-connector",
+      "path": "ai-connectors/metabase",
+      "download": "dist/rosetta-studio.metabase-0.1.0.zip",
       "studio": ">=2.0.0",
       "author": "Rosetta Studio core team",
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
