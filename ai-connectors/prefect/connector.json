@@ -1,0 +1,28 @@
+{
+  "id": "prefect",
+  "name": "Prefect",
+  "description": "See how your Prefect flows, runs, deployments and work pools are doing, and why a run failed. It only reads.",
+  "upstream": {
+    "name": "Prefect's official MCP server",
+    "repository": "https://github.com/PrefectHQ/prefect-mcp-server",
+    "license": "MIT; the hosted one under Prefect's terms"
+  },
+  "signIn": true,
+  "server": {
+    "url": "{address}",
+    "headers": {
+      "Authorization": "Bearer {token}"
+    }
+  },
+  "target": "{single_call}",
+  "settings": [
+    {
+      "key": "address",
+      "label": "Address",
+      "type": "text",
+      "required": true,
+      "default": "https://prefect.fastmcp.app/mcp",
+      "help": "Leave it as it is for Prefect Cloud. For a Prefect server of your own, run Prefect's MCP server on this computer: http://localhost:8000/mcp, without a sign-in."
+    }
+  ]
+}
