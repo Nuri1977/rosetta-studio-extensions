@@ -1,0 +1,247 @@
+{
+  "inlet": 1,
+  "type": "source-foxbit",
+  "displayName": "Foxbit",
+  "description": "Reads Foxbit's currencies, markets and 24 hour tickers, and the trades of chosen markets, from its public API.",
+  "icon": {
+    "badge": "FB",
+    "color": "#F06B21"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-foxbit",
+  "spec": {
+    "type": "object",
+    "title": "Foxbit",
+    "required": [],
+    "properties": {
+      "markets": {
+        "type": "string",
+        "title": "Markets",
+        "default": "btcbrl,ethbrl",
+        "description": "Market symbols, separated by commas, such as btcbrl, to read the trades of. Empty leaves trades out.",
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "The first day of trades to read. Empty starts 1 day ago.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "markets": "{{ (config.markets or '') | replace(' ', '') | lower | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.markets | join(',') | matches('[^a-z0-9,]') }}",
+      "message": "Markets are symbols such as btcbrl, separated by commas."
+    }
+  ],
+  "requester": {
+    "base": "https://api.foxbit.com.br/rest/v3",
+    "error": [
+      "{{ response.error.message }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/markets"
+    },
+    "success": "Connected to Foxbit ({{ response.data | length }} markets)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "records": "data"
+  },
+  "streams": [
+    {
+      "name": "currencies",
+      "primaryKey": "symbol",
+      "request": {
+        "path": "/currencies"
+      },
+      "columns": {
+        "symbol": "string",
+        "name": "string",
+        "type": "string",
+        "precision": "integer",
+        "category": {
+          "type": "string",
+          "from": "category.code"
+        },
+        "withdraw_enabled": {
+          "type": "boolean",
+          "from": "withdraw_info.enabled"
+        },
+        "withdraw_min_amount": {
+          "type": "number",
+          "from": "withdraw_info.min_amount"
+        },
+        "withdraw_fee": {
+          "type": "number",
+          "from": "withdraw_info.fee"
+        },
+        "deposit_min_amount": {
+          "type": "number",
+          "from": "deposit_info.min_amount"
+        },
+        "deposit_min_to_confirm": {
+          "type": "integer",
+          "from": "deposit_info.min_to_confirm"
+        }
+      }
+    },
+    {
+      "name": "markets",
+      "primaryKey": "symbol",
+      "request": {
+        "path": "/markets"
+      },
+      "columns": {
+        "symbol": "string",
+        "base": {
+          "type": "string",
+          "from": "base.symbol"
+        },
+        "quote": {
+          "type": "string",
+          "from": "quote.symbol"
+        },
+        "quantity_min": "number",
+        "quantity_increment": "number",
+        "quantity_precision": "integer",
+        "price_min": "number",
+        "price_increment": "number",
+        "price_precision": "integer",
+        "maker_fee": {
+          "type": "number",
+          "from": "default_fees.maker"
+        },
+        "taker_fee": {
+          "type": "number",
+          "from": "default_fees.taker"
+        }
+      }
+    },
+    {
+      "name": "tickers",
+      "primaryKey": [
+        "market_symbol",
+        "read_at"
+      ],
+      "request": {
+        "path": "/markets/ticker/24hr"
+      },
+      "columns": {
+        "market_symbol": "string",
+        "last_price": {
+          "type": "number",
+          "from": "last_trade.price"
+        },
+        "last_volume": {
+          "type": "number",
+          "from": "last_trade.volume"
+        },
+        "last_trade_at": {
+          "type": "timestamp",
+          "from": "last_trade.date"
+        },
+        "open": {
+          "type": "number",
+          "from": "rolling_24h.open"
+        },
+        "high": {
+          "type": "number",
+          "from": "rolling_24h.high"
+        },
+        "low": {
+          "type": "number",
+          "from": "rolling_24h.low"
+        },
+        "volume": {
+          "type": "number",
+          "from": "rolling_24h.volume"
+        },
+        "trades_count": {
+          "type": "integer",
+          "from": "rolling_24h.trades_count"
+        },
+        "price_change": {
+          "type": "number",
+          "from": "rolling_24h.price_change"
+        },
+        "price_change_percent": {
+          "type": "number",
+          "from": "rolling_24h.price_change_percent"
+        },
+        "best_ask": {
+          "type": "number",
+          "from": "best.ask.price"
+        },
+        "best_bid": {
+          "type": "number",
+          "from": "best.bid.price"
+        },
+        "read_at": {
+          "type": "timestamp",
+          "value": "{{ now }}",
+          "description": "When the sync read the ticker"
+        }
+      }
+    },
+    {
+      "name": "trades",
+      "primaryKey": [
+        "market_symbol",
+        "id"
+      ],
+      "enabled": "{{ vars.markets | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.markets }}"
+      },
+      "request": {
+        "path": "/markets/{{ slice.value }}/trades/history",
+        "query": {
+          "page_size": 200,
+          "start_time": "{{ start | iso }}",
+          "end_time": "{{ now | iso }}",
+          "page": "{{ page.number }}"
+        }
+      },
+      "paginate": {
+        "type": "page_number",
+        "size": 200,
+        "startAt": 1
+      },
+      "incremental": {
+        "cursor": "created_at",
+        "start": "{{ config.start_date or (now | minus('1d') | date) }}",
+        "filter": true
+      },
+      "columns": {
+        "market_symbol": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "id": {
+          "type": "string",
+          "from": "id",
+          "description": "The trade id"
+        },
+        "price": "number",
+        "volume": "number",
+        "taker_side": {
+          "type": "string",
+          "from": "taker_side",
+          "description": "BUY or SELL"
+        },
+        "created_at": "timestamp"
+      }
+    }
+  ]
+}
