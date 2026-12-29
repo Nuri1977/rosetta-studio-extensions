@@ -1,0 +1,28 @@
+{
+  "id": "lightdash",
+  "name": "Lightdash",
+  "description": "Ask questions about your metrics in Lightdash, and find charts and dashboards. Before a change it asks you in the chat, unless the chat is on Autopilot.",
+  "upstream": {
+    "name": "Lightdash's official MCP server, hosted by Lightdash",
+    "repository": "https://docs.lightdash.com/agents/lightdash-mcp",
+    "license": "Lightdash's terms"
+  },
+  "signIn": true,
+  "server": {
+    "url": "{address}",
+    "headers": {
+      "Authorization": "Bearer {token}"
+    }
+  },
+  "target": "{single_call}",
+  "settings": [
+    {
+      "key": "address",
+      "label": "MCP address",
+      "type": "text",
+      "required": true,
+      "default": "https://app.lightdash.cloud/api/v1/mcp",
+      "help": "If your Lightdash has another name, put it in place of app.lightdash.cloud."
+    }
+  ]
+}
