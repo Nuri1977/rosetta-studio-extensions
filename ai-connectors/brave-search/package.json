@@ -1,0 +1,20 @@
+{
+  "name": "brave-search",
+  "publisher": "rosetta-studio",
+  "displayName": "Brave Search",
+  "description": "Lets the AI assistant search the web, news, images, videos and places with Brave, through Brave's official MCP server. It only reads. Needs a Brave Search API key.",
+  "category": "ai-connector",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.ai-connectors"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
