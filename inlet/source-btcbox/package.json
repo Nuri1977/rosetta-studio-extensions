@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-btcbox",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: BtcBox",
+  "description": "A BtcBox source for Rosetta Inlet: reads the exchange's tickers, order books and recent public trades.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
