@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-discogs",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Discogs",
+  "description": "A Discogs source for Rosetta Inlet: reads the record collection, collection folders, wantlist and marketplace inventory of a Discogs user.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

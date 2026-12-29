@@ -1,0 +1,220 @@
+{
+  "inlet": 1,
+  "type": "source-exmo",
+  "displayName": "EXMO",
+  "description": "Reads EXMO's currencies, pair settings and tickers, and the recent trades and daily candles of chosen pairs, from its public API.",
+  "icon": {
+    "badge": "EXMO",
+    "color": "#1E73E8"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-exmo",
+  "spec": {
+    "type": "object",
+    "title": "EXMO",
+    "required": [],
+    "properties": {
+      "pairs": {
+        "type": "string",
+        "title": "Pairs",
+        "default": "BTC_USD,ETH_USD",
+        "description": "Pairs, separated by commas, such as BTC_USD or ETH_USD, to read trades and candles of. Empty leaves those streams out.",
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "The first day of daily candles to read. Empty starts 30 days ago.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "pairs": "{{ (config.pairs or '') | replace(' ', '') | upper | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.pairs | join(',') | matches('[^A-Z0-9_,]') }}",
+      "message": "Pairs are names such as BTC_USD, separated by commas."
+    }
+  ],
+  "requester": {
+    "base": "https://api.exmo.com",
+    "error": [
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/v1.1/currency"
+    },
+    "success": "Connected to EXMO ({{ response | length }} currencies)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "records": ""
+  },
+  "streams": [
+    {
+      "name": "currencies",
+      "primaryKey": "name",
+      "request": {
+        "path": "/v1.1/currency/list/extended"
+      },
+      "columns": {
+        "name": {
+          "type": "string",
+          "from": "name",
+          "description": "The currency code"
+        },
+        "description": "string"
+      }
+    },
+    {
+      "name": "pair_settings",
+      "primaryKey": "pair",
+      "request": {
+        "path": "/v1.1/pair_settings"
+      },
+      "records": {
+        "hook": "byPair"
+      },
+      "columns": {
+        "pair": "string",
+        "min_quantity": "number",
+        "max_quantity": "number",
+        "min_price": "number",
+        "max_price": "number",
+        "min_amount": "number",
+        "max_amount": "number",
+        "price_precision": "integer",
+        "commission_taker_percent": "number",
+        "commission_maker_percent": "number"
+      }
+    },
+    {
+      "name": "tickers",
+      "primaryKey": [
+        "pair",
+        "updated"
+      ],
+      "request": {
+        "path": "/v1.1/ticker"
+      },
+      "records": {
+        "hook": "byPair"
+      },
+      "columns": {
+        "pair": "string",
+        "buy_price": "number",
+        "sell_price": "number",
+        "last_trade": "number",
+        "high": "number",
+        "low": "number",
+        "avg": "number",
+        "vol": "number",
+        "vol_curr": "number",
+        "updated": {
+          "type": "timestamp",
+          "from": "updated",
+          "description": "When the ticker was last updated"
+        }
+      }
+    },
+    {
+      "name": "trades",
+      "primaryKey": [
+        "pair",
+        "trade_id"
+      ],
+      "enabled": "{{ vars.pairs | length > 0 }}",
+      "request": {
+        "path": "/v1.1/trades",
+        "query": {
+          "pair": "{{ vars.pairs | join(',') }}"
+        }
+      },
+      "records": {
+        "hook": "tradesByPair"
+      },
+      "incremental": {
+        "cursor": "date",
+        "start": "{{ null }}",
+        "filter": true
+      },
+      "columns": {
+        "pair": "string",
+        "trade_id": "integer",
+        "type": "string",
+        "price": "number",
+        "quantity": "number",
+        "amount": "number",
+        "date": {
+          "type": "timestamp",
+          "from": "date",
+          "description": "When the trade was made"
+        }
+      }
+    },
+    {
+      "name": "candles",
+      "primaryKey": [
+        "pair",
+        "time"
+      ],
+      "enabled": "{{ vars.pairs | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.pairs }}"
+      },
+      "request": {
+        "path": "/v1.1/candles_history",
+        "query": {
+          "symbol": "{{ slice.value }}",
+          "resolution": "D",
+          "from": "{{ start | unix }}",
+          "to": "{{ now | unix }}"
+        }
+      },
+      "records": "candles",
+      "incremental": {
+        "cursor": "time",
+        "start": "{{ config.start_date or (now | minus('30d') | date) }}",
+        "filter": true
+      },
+      "columns": {
+        "pair": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "time": {
+          "type": "timestamp",
+          "from": "t",
+          "description": "The start of the day"
+        },
+        "open": {
+          "type": "number",
+          "from": "o"
+        },
+        "high": {
+          "type": "number",
+          "from": "h"
+        },
+        "low": {
+          "type": "number",
+          "from": "l"
+        },
+        "close": {
+          "type": "number",
+          "from": "c"
+        },
+        "volume": {
+          "type": "number",
+          "from": "v"
+        }
+      }
+    }
+  ]
+}
