@@ -1,0 +1,19 @@
+{
+  "id": "miro",
+  "name": "Miro",
+  "description": "Read Miro boards, and create diagrams and other content on them. Before a change it asks you in the chat, unless the chat is on Autopilot.",
+  "upstream": {
+    "name": "Miro's official MCP server, hosted by Miro",
+    "repository": "https://developers.miro.com/docs/miro-mcp",
+    "license": "Miro's terms"
+  },
+  "signIn": true,
+  "server": {
+    "url": "https://mcp.miro.com/",
+    "headers": {
+      "Authorization": "Bearer {token}"
+    }
+  },
+  "target": "{single_call}",
+  "settings": []
+}
