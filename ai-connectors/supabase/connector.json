@@ -3,17 +3,26 @@
   "name": "Supabase",
   "description": "Manage Supabase projects, look at databases and run SQL. Before a change it asks you in the chat, unless the chat is on Autopilot.",
   "upstream": {
-    "name": "Supabase's official MCP server, hosted by Supabase",
+    "name": "Supabase's official MCP server",
     "repository": "https://supabase.com/docs/guides/getting-started/mcp",
     "license": "Supabase's terms"
   },
   "signIn": true,
   "server": {
-    "url": "https://mcp.supabase.com/mcp",
+    "url": "{address}",
     "headers": {
       "Authorization": "Bearer {token}"
     }
   },
   "target": "{single_call}",
-  "settings": []
+  "settings": [
+    {
+      "key": "address",
+      "label": "Address",
+      "type": "text",
+      "required": true,
+      "default": "https://mcp.supabase.com/mcp",
+      "help": "Leave it as it is for your projects at Supabase. For a Supabase on this computer: http://localhost:54321/mcp, without a sign-in."
+    }
+  ]
 }

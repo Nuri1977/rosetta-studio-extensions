@@ -1,17 +1,19 @@
 # Supabase for Rosetta Studio
 
-Lets Studio's AI assistant work in Supabase in every chat: manage Supabase projects, look at databases and run SQL. It uses [Supabase's official MCP server](https://supabase.com/docs/guides/getting-started/mcp), the one Supabase hosts at `mcp.supabase.com`, and acts as you.
+Lets Studio's AI assistant work in Supabase in every chat: manage Supabase projects, look at databases and run SQL. It uses [Supabase's official MCP server](https://supabase.com/docs/guides/getting-started/mcp), the one Supabase hosts at `mcp.supabase.com`, and acts as you. It also works with a Supabase on your own computer.
 
 ## Install
 
-1. **Settings → Extensions → Install from file**: first `rosetta-studio.ai-connectors-<version>.zip` (the [core](../core), 0.3.0 or newer), then `rosetta-studio.supabase-assistant-<version>.zip`, both from this repository's `dist/` folder. Switch both on.
+1. **Settings → Extensions → Install from file**: first `rosetta-studio.ai-connectors-<version>.zip` (the [core](../core), 0.6.0 or newer), then `rosetta-studio.supabase-assistant-<version>.zip`, both from this repository's `dist/` folder. Switch both on.
 2. **Settings → AI connectors**: under Supabase, press **Sign in with Supabase**. Your browser opens; check what is asked for and allow it. Supabase is then switched on.
+
+   For a [Supabase on your computer](https://supabase.com/docs/guides/local-development), put `http://localhost:54321/mcp` as the address instead, press **Save** and switch it on. There is no sign-in. If you run Supabase's Docker files yourself, [open its MCP address](https://supabase.com/docs/guides/self-hosting/enable-mcp) first.
 3. **Settings → AI Settings → MCP Servers**, press **Connect** next to Supabase. Studio does not connect MCP servers by itself, so do this again after a restart.
 4. Ask in any chat, for example: *Use the Supabase tools to list my projects.*
 
 ## What it can do
 
-The sign-in asks to read organizations and secrets, and to read and write projects, databases, functions and storage. Use a development project rather than one with real customers.
+The sign-in asks to read organizations and secrets, and to read and write projects, databases, functions and storage. Use a development project rather than one with real customers. A Supabase on your computer has fewer tools: its tables, SQL, migrations, advice, types and the documentation.
 
 Supabase decides which tools it offers. Single tools can be switched off under **AI Settings → MCP Servers**, with the arrow next to Supabase.
 

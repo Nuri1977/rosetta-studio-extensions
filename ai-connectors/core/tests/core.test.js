@@ -296,3 +296,19 @@ test('the logo comes from the connector\'s folder; a missing or very big one is 
   fs.writeFileSync(path.join(folder, 'assets', 'logo.svg'), 'x'.repeat(201 * 1024));
   assert.equal(await logoOf('big'), null);
 });
+
+test('an address on this computer needs no https and no sign-in, any other does', () => {
+  const own = { ...hostedDefinition, server: { ...hostedDefinition.server, url: '{address}' }, signIn: true, settings: [{ key: 'address', type: 'text', required: true }] };
+  assert.deepEqual(validateDefinition(own), []);
+  for (const address of ['http://localhost:54321/mcp', 'http://127.0.0.1:8000/mcp', 'http://[::1]:8000/mcp']) assert.deepEqual(missingSettings(own, { address }), [], address);
+  for (const address of ['https://mcp.example.com/mcp', 'http://localhost.example.com/mcp', 'http://127.0.0.1@example.com/mcp', 'https://localhost/mcp', 'http://192.168.0.2/mcp']) assert.deepEqual(missingSettings(own, { address }), ['the sign-in'], address);
+});
+
+test('a server on this computer is started without a sign-in; http elsewhere is refused', async () => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'local-'));
+  const connectors = createConnectors({ storagePath: folder, mcp: fakeMcp(), secrets: { get: async () => null, set: async () => {}, remove: async () => {} }, approvals: async () => ({ approvals: '/s', key: 'k' }), check: async () => {}, log: console });
+  await connectors.registerConnector({ ...hostedDefinition, id: 'own', server: { ...hostedDefinition.server, url: '{address}' }, signIn: true, settings: [{ key: 'address', type: 'text', required: true }] }, { baseDir: folder }).ready;
+  await assert.rejects(connectors.save('own', { enabled: true, values: { address: 'http://db.example.com/mcp' } }), /must start with https/);
+  const view = await connectors.save('own', { enabled: true, values: { address: 'http://localhost:54321/mcp' } });
+  assert.deepEqual([view.running, view.error, view.signIn.optional], [true, null, true]);
+});

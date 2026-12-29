@@ -95,10 +95,17 @@ const validateDefinition = (def) => {
 const isFilled = (field, value) => (field.type === 'folders' ? Array.isArray(value) && value.length > 0 : typeof value === 'string' && value.trim() !== '');
 
 const SIGN_IN = 'the sign-in';
+// A server on this computer, such as a local Supabase, needs no https and no sign-in.
+const isLocal = (url) => url.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname);
+const signsIn = (def, values) => {
+  if (!def.signIn || def.signInOptional) return false;
+  const key = (/^\{(.+)\}$/.exec(def.server.url || '') || [])[1];
+  return !(key && URL.canParse(String(values[key] || '').trim()) && isLocal(new URL(String(values[key]).trim())));
+};
 
 // The settings that still need a value before the connector can start.
 const missingSettings = (def, values) => (def.settings || []).filter((f) => f.required && !isFilled(f, values[f.key])).map((f) => f.label || f.key)
-  .concat(def.signIn && !def.signInOptional && !values.token ? [SIGN_IN] : []);
+  .concat(signsIn(def, values) && !values.token ? [SIGN_IN] : []);
 
 const toDo = (missing) => (missing.includes(SIGN_IN) ? `Sign in${missing.length > 1 ? ` and fill in ${missing.filter((label) => label !== SIGN_IN).join(', ')}` : ''}` : `Fill in ${missing.join(', ')}`);
 
@@ -125,7 +132,7 @@ const addressOf = (def, values) => {
   } catch (error) {
     url = null;
   }
-  if (!url || url.protocol !== 'https:' || url.username || url.password || url.hash) throw new Error(`The address of ${def.name} must start with https:// and be the full one`);
+  if (!url || !(url.protocol === 'https:' || isLocal(url)) || url.username || url.password || url.hash) throw new Error(`The address of ${def.name} must start with https:// and be the full one (http:// only for this computer, such as http://localhost:8000/mcp)`);
   return text;
 };
 
@@ -326,7 +333,7 @@ const createConnectors = ({ storagePath, mcp, secrets, execPath, approvals = asy
       enabled: !!record.enabled,
       running: !!item.active,
       hosted: !!item.def.server.url,
-      signIn: item.def.signIn ? { signedIn: !!(record.signIn && values.token), account: (record.signIn && record.signIn.account) || '', optional: !!item.def.signInOptional } : null,
+      signIn: item.def.signIn ? { signedIn: !!(record.signIn && values.token), account: (record.signIn && record.signIn.account) || '', optional: !signsIn(item.def, values) } : null,
       error: item.error,
       missing: missingSettings(item.def, values),
       settings: (item.def.settings || []).map((field) => ({
