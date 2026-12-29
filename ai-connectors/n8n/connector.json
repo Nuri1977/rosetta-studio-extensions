@@ -1,0 +1,33 @@
+{
+  "id": "n8n",
+  "name": "n8n",
+  "description": "Find, build, run and check your n8n workflows. Before a change it asks you in the chat, unless the chat is on Autopilot.",
+  "upstream": {
+    "name": "n8n's official MCP server, part of n8n",
+    "repository": "https://docs.n8n.io/connect/connect-to-n8n-mcp-server",
+    "license": "n8n's Sustainable Use License"
+  },
+  "server": {
+    "url": "{address}",
+    "headers": {
+      "Authorization": "Bearer {token}"
+    }
+  },
+  "target": "{single_call}",
+  "settings": [
+    {
+      "key": "address",
+      "label": "Address",
+      "type": "text",
+      "required": true,
+      "help": "The address of your n8n with /mcp-server/http at the end, for example https://example.app.n8n.cloud/mcp-server/http, or http://localhost:5678/mcp-server/http on this computer."
+    },
+    {
+      "key": "token",
+      "label": "Access token",
+      "type": "secret",
+      "required": true,
+      "help": "In n8n: Settings > Instance-level MCP. Switch it on, then copy the access token from the connection details."
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "name": "n8n",
+  "publisher": "rosetta-studio",
+  "displayName": "n8n",
+  "description": "Lets the AI assistant work in n8n: find, build, run and check workflows and data tables, through the official MCP server built into n8n. Asks before each change, except in Autopilot. Needs the access token of your n8n.",
+  "category": "ai-connector",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.ai-connectors"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
