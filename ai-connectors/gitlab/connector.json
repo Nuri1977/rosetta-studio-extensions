@@ -1,0 +1,28 @@
+{
+  "id": "gitlab",
+  "name": "GitLab",
+  "description": "Read and work on GitLab projects, issues, merge requests and pipelines. Before a change it asks you in the chat, unless the chat is on Autopilot.",
+  "upstream": {
+    "name": "GitLab's official MCP server, hosted by GitLab",
+    "repository": "https://docs.gitlab.com/user/model_context_protocol/mcp_server/",
+    "license": "GitLab's terms"
+  },
+  "signIn": true,
+  "server": {
+    "url": "{address}",
+    "headers": {
+      "Authorization": "Bearer {token}"
+    }
+  },
+  "target": "{single_call}",
+  "settings": [
+    {
+      "key": "address",
+      "label": "MCP address",
+      "type": "text",
+      "required": true,
+      "default": "https://gitlab.com/api/v4/mcp",
+      "help": "For your own GitLab, put its name in place of gitlab.com."
+    }
+  ]
+}

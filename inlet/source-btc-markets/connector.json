@@ -1,0 +1,194 @@
+{
+  "inlet": 1,
+  "type": "source-btc-markets",
+  "displayName": "BTC Markets",
+  "description": "Reads BTC Markets' markets, and the tickers and trades of chosen markets, from the public BTC Markets API v3.",
+  "icon": {
+    "badge": "BTCM",
+    "color": "#0D1B2A"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-btc-markets",
+  "spec": {
+    "type": "object",
+    "title": "BTC Markets",
+    "required": [],
+    "properties": {
+      "markets": {
+        "type": "string",
+        "title": "Markets",
+        "default": "BTC-AUD,ETH-AUD",
+        "description": "Market ids, separated by commas, such as BTC-AUD or ETH-AUD, to read tickers and trades of. Empty leaves those streams out.",
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Trades start",
+        "format": "date",
+        "description": "The first day of trades to read. Empty starts 24 hours ago; a busy market has many trades, so an early day makes a long first sync.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "markets": "{{ (config.markets or '') | replace(' ', '') | upper | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.markets | length > 0 and not (vars.markets | join(',') | matches('^[A-Z0-9]+-[A-Z0-9]+(,[A-Z0-9]+-[A-Z0-9]+)*$')) }}",
+      "message": "Markets are ids such as BTC-AUD, separated by commas."
+    }
+  ],
+  "requester": {
+    "base": "https://api.btcmarkets.net/v3",
+    "error": [
+      "{{ response.message }}",
+      "{{ response.code }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/time"
+    },
+    "success": "Connected to BTC Markets (server time {{ response.timestamp }})."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "records": ""
+  },
+  "streams": [
+    {
+      "name": "markets",
+      "primaryKey": "market_id",
+      "request": {
+        "path": "/markets"
+      },
+      "columns": {
+        "market_id": {
+          "type": "string",
+          "from": "marketId"
+        },
+        "base_asset_name": {
+          "type": "string",
+          "from": "baseAssetName"
+        },
+        "quote_asset_name": {
+          "type": "string",
+          "from": "quoteAssetName"
+        },
+        "min_order_amount": {
+          "type": "number",
+          "from": "minOrderAmount"
+        },
+        "max_order_amount": {
+          "type": "number",
+          "from": "maxOrderAmount"
+        },
+        "amount_decimals": {
+          "type": "integer",
+          "from": "amountDecimals"
+        },
+        "price_decimals": {
+          "type": "integer",
+          "from": "priceDecimals"
+        },
+        "status": "string"
+      }
+    },
+    {
+      "name": "tickers",
+      "primaryKey": [
+        "market_id",
+        "timestamp"
+      ],
+      "enabled": "{{ vars.markets | length > 0 }}",
+      "request": {
+        "path": "/markets/tickers",
+        "query": {
+          "marketId": "{{ vars.markets }}"
+        }
+      },
+      "columns": {
+        "market_id": {
+          "type": "string",
+          "from": "marketId"
+        },
+        "timestamp": "timestamp",
+        "best_bid": {
+          "type": "number",
+          "from": "bestBid"
+        },
+        "best_ask": {
+          "type": "number",
+          "from": "bestAsk"
+        },
+        "last_price": {
+          "type": "number",
+          "from": "lastPrice"
+        },
+        "volume24h": "number",
+        "volume_qte24h": {
+          "type": "number",
+          "from": "volumeQte24h"
+        },
+        "price24h": "number",
+        "price_pct24h": {
+          "type": "number",
+          "from": "pricePct24h"
+        },
+        "low24h": "number",
+        "high24h": "number"
+      }
+    },
+    {
+      "name": "trades",
+      "primaryKey": [
+        "market_id",
+        "id"
+      ],
+      "enabled": "{{ vars.markets | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.markets }}"
+      },
+      "request": {
+        "path": "/markets/{{ slice.value }}/trades",
+        "query": {
+          "limit": 200,
+          "before": "{{ page.token or null }}"
+        }
+      },
+      "paginate": {
+        "type": "token",
+        "token": "{{ page.lastRecord.id }}",
+        "stop": "{{ response | length < 200 or (page.lastRecord.timestamp | unix) < (start | unix) }}",
+        "maxPages": 5000
+      },
+      "incremental": {
+        "cursor": "timestamp",
+        "start": "{{ config.start_date or (now | minus('1d')) }}",
+        "filter": true
+      },
+      "columns": {
+        "market_id": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "id": {
+          "type": "string",
+          "from": "id",
+          "description": "The trade id (sent as text)"
+        },
+        "timestamp": "timestamp",
+        "price": "number",
+        "amount": "number",
+        "side": {
+          "type": "string",
+          "from": "side",
+          "description": "Bid or Ask: the side of the order that took the trade"
+        }
+      }
+    }
+  ]
+}

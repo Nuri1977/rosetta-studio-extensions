@@ -1,0 +1,202 @@
+{
+  "inlet": 1,
+  "type": "source-banxico",
+  "displayName": "Banco de México (SIE)",
+  "description": "Reads the metadata, observations and latest value of chosen series from Banco de México's SIE API.",
+  "icon": {
+    "badge": "BX",
+    "color": "#5C1A33"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-banxico",
+  "spec": {
+    "type": "object",
+    "title": "Banco de México (SIE)",
+    "required": [
+      "token",
+      "series"
+    ],
+    "properties": {
+      "token": {
+        "type": "string",
+        "title": "Query token",
+        "secret": true,
+        "description": "Your SIE API query token (Bmx-Token), which Banxico gives for free on its SIE API page.",
+        "order": 0
+      },
+      "series": {
+        "type": "string",
+        "title": "Series",
+        "default": "SF43718,SF43783,SF61745",
+        "description": "SIE series ids separated by commas, like SF43718 (FIX exchange rate), SF43783 (28-day TIIE) or SF61745 (target rate). At most 20.",
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "The first day of observations to read. Empty starts on Jan 1 2020.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "series": "{{ (config.series ?? '') | replace(' ', '') | upper | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.series | length) }}",
+      "message": "Name at least one series, like SF43718."
+    },
+    {
+      "when": "{{ vars.series | length > 20 }}",
+      "message": "The SIE API takes at most 20 series at a time."
+    }
+  ],
+  "requester": {
+    "base": "https://www.banxico.org.mx/SieAPIRest/service/v1",
+    "headers": {
+      "Bmx-Token": "{{ config.token }}"
+    },
+    "error": [
+      "{{ response.error.mensaje }}",
+      "{{ response.error.detalle }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/series/{{ vars.series | first }}/datos/oportuno"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Banxico refused the query token: {{ error }}"
+      },
+      {
+        "status": [
+          400,
+          404
+        ],
+        "message": "Banxico does not know the series {{ vars.series | first }}: {{ error }}"
+      }
+    ],
+    "success": "Connected to the SIE API ({{ response.bmx.series[0].titulo }})."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "series",
+      "primaryKey": "series_id",
+      "request": {
+        "path": "/series/{{ vars.series | join(',') }}/metadata"
+      },
+      "records": "bmx.series",
+      "columns": {
+        "series_id": {
+          "type": "string",
+          "from": "idSerie"
+        },
+        "title": {
+          "type": "string",
+          "from": "titulo"
+        },
+        "start_date": {
+          "type": "date",
+          "value": "{{ dmy(record.fechaInicio) }}"
+        },
+        "end_date": {
+          "type": "date",
+          "value": "{{ dmy(record.fechaFin) }}"
+        },
+        "frequency": {
+          "type": "string",
+          "from": "periodicidad"
+        },
+        "figure_type": {
+          "type": "string",
+          "from": "cifra"
+        },
+        "unit": {
+          "type": "string",
+          "from": "unidad"
+        },
+        "versioned": {
+          "type": "boolean",
+          "from": "versionada"
+        }
+      }
+    },
+    {
+      "name": "observations",
+      "primaryKey": [
+        "series_id",
+        "date"
+      ],
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.series }}"
+      },
+      "request": {
+        "path": "/series/{{ slice.value }}/datos/{{ start | date }}/{{ now | date }}"
+      },
+      "records": {
+        "path": "bmx.series",
+        "each": "datos"
+      },
+      "incremental": {
+        "cursor": "date",
+        "start": "{{ config.start_date or '2020-01-01' }}"
+      },
+      "columns": {
+        "series_id": {
+          "type": "string",
+          "value": "{{ parent.idSerie }}"
+        },
+        "date": {
+          "type": "date",
+          "value": "{{ dmy(record.fecha) }}"
+        },
+        "value": {
+          "type": "number",
+          "value": "{{ num(record.dato) }}",
+          "description": "The value; empty where Banxico shows N/E (no data)"
+        }
+      }
+    },
+    {
+      "name": "latest_observations",
+      "primaryKey": "series_id",
+      "request": {
+        "path": "/series/{{ vars.series | join(',') }}/datos/oportuno"
+      },
+      "records": {
+        "path": "bmx.series",
+        "each": "datos"
+      },
+      "columns": {
+        "series_id": {
+          "type": "string",
+          "value": "{{ parent.idSerie }}"
+        },
+        "title": {
+          "type": "string",
+          "value": "{{ parent.titulo }}"
+        },
+        "date": {
+          "type": "date",
+          "value": "{{ dmy(record.fecha) }}"
+        },
+        "value": {
+          "type": "number",
+          "value": "{{ num(record.dato) }}"
+        }
+      }
+    }
+  ]
+}

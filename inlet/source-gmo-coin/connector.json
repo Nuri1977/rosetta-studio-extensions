@@ -1,0 +1,165 @@
+{
+  "inlet": 1,
+  "type": "source-gmo-coin",
+  "displayName": "GMO Coin",
+  "description": "Reads GMO Coin's symbols and tickers, and the trades of chosen symbols from a start time, from the public GMO Coin API.",
+  "icon": {
+    "badge": "GMO",
+    "color": "#005BAC"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-gmo-coin",
+  "spec": {
+    "type": "object",
+    "title": "GMO Coin",
+    "required": [],
+    "properties": {
+      "symbols": {
+        "type": "string",
+        "title": "Symbols",
+        "default": "BTC,ETH",
+        "description": "Symbols, separated by commas, such as BTC, ETH or BTC_JPY, to read trades of. Empty leaves that stream out.",
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "The first day of trades to read. Empty starts one day ago; the API pages back from the newest trade, so an early day takes many requests.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "symbols": "{{ (config.symbols or '') | replace(' ', '') | upper | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.symbols | join(',') | matches('[^A-Z0-9_,]') }}",
+      "message": "Symbols are written like BTC or BTC_JPY, separated by commas."
+    }
+  ],
+  "requester": {
+    "base": "https://api.coin.z.com/public/v1",
+    "error": [
+      "{{ response.messages[0].message_string }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/status"
+    },
+    "success": "Connected to GMO Coin (exchange {{ response.data.status }})."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "records": "data"
+  },
+  "streams": [
+    {
+      "name": "symbols",
+      "primaryKey": "symbol",
+      "request": {
+        "path": "/symbols"
+      },
+      "columns": {
+        "symbol": "string",
+        "min_order_size": {
+          "type": "number",
+          "from": "minOrderSize"
+        },
+        "max_order_size": {
+          "type": "number",
+          "from": "maxOrderSize"
+        },
+        "size_step": {
+          "type": "number",
+          "from": "sizeStep"
+        },
+        "tick_size": {
+          "type": "number",
+          "from": "tickSize"
+        },
+        "taker_fee": {
+          "type": "number",
+          "from": "takerFee"
+        },
+        "maker_fee": {
+          "type": "number",
+          "from": "makerFee"
+        }
+      }
+    },
+    {
+      "name": "tickers",
+      "primaryKey": "symbol",
+      "request": {
+        "path": "/ticker"
+      },
+      "columns": {
+        "symbol": "string",
+        "ask": "number",
+        "bid": "number",
+        "high": "number",
+        "low": "number",
+        "last": "number",
+        "volume": "number",
+        "timestamp": "timestamp"
+      }
+    },
+    {
+      "name": "trades",
+      "primaryKey": [
+        "symbol",
+        "timestamp",
+        "price",
+        "size",
+        "side"
+      ],
+      "enabled": "{{ vars.symbols | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.symbols }}"
+      },
+      "request": {
+        "path": "/trades",
+        "query": {
+          "symbol": "{{ slice.value }}",
+          "page": "{{ page.number }}",
+          "count": 100
+        }
+      },
+      "records": {
+        "path": "data.list",
+        "where": "{{ not start or (record.timestamp | unix) >= (start | unix) }}"
+      },
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "startAt": 1,
+        "stop": "{{ (response.data.list | length) > 0 and (response.data.list[-1].timestamp | unix) < (start | unix) }}"
+      },
+      "dedupe": true,
+      "incremental": {
+        "cursor": "timestamp",
+        "start": "{{ config.start_date or (now | minus('1d') | iso) }}",
+        "filter": true
+      },
+      "columns": {
+        "symbol": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "timestamp": "timestamp",
+        "price": "number",
+        "size": "number",
+        "side": {
+          "type": "string",
+          "from": "side",
+          "description": "BUY or SELL"
+        }
+      }
+    }
+  ]
+}
