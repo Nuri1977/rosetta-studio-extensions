@@ -1,0 +1,20 @@
+{
+  "name": "firecrawl",
+  "publisher": "rosetta-studio",
+  "displayName": "Firecrawl",
+  "description": "Lets the AI assistant work in Firecrawl: search the web and turn pages and documents into clean text with Firecrawl, through Firecrawl's official MCP server. Asks before each change, except in Autopilot. Works without an account; a key is optional.",
+  "category": "ai-connector",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.ai-connectors"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

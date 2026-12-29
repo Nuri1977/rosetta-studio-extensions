@@ -1,0 +1,263 @@
+{
+  "inlet": 1,
+  "type": "source-gopax",
+  "displayName": "GOPAX",
+  "description": "Reads GOPAX's assets, trading pairs and 24 hour figures, and the recent trades and daily candles of chosen pairs, from its public REST API.",
+  "icon": {
+    "badge": "GP",
+    "color": "#2B59C3"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-gopax",
+  "spec": {
+    "type": "object",
+    "title": "GOPAX",
+    "required": [],
+    "properties": {
+      "pairs": {
+        "type": "string",
+        "title": "Trading pairs",
+        "default": "BTC-KRW,ETH-KRW",
+        "description": "Trading pairs, separated by commas, such as BTC-KRW, to read recent trades and daily candles of. Empty leaves those out.",
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "The first day (YYYY-MM-DD) to read daily candles from. Empty reads the last 365 days.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "pairs": "{{ (config.pairs or '') | replace(' ', '') | upper | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.pairs | join(',') | matches('[^A-Z0-9,-]') }}",
+      "message": "Trading pairs are written like BTC-KRW, separated by commas."
+    },
+    {
+      "when": "{{ config.start_date and not (config.start_date | trim | matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')) }}",
+      "message": "Start date is written YYYY-MM-DD."
+    }
+  ],
+  "requester": {
+    "base": "https://api.gopax.co.kr",
+    "error": [
+      "{{ response.errorMessage }}",
+      "{{ response.errormsg }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/assets"
+    },
+    "success": "Connected to GOPAX ({{ response | length }} assets)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "records": ""
+  },
+  "streams": [
+    {
+      "name": "assets",
+      "primaryKey": "id",
+      "request": {
+        "path": "/assets"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "scale": "integer",
+        "withdrawal_fee": {
+          "type": "number",
+          "value": "{{ record.withdrawalFee | number }}"
+        },
+        "withdrawal_amount_min": {
+          "type": "number",
+          "value": "{{ record.withdrawalAmountMin | number }}"
+        }
+      }
+    },
+    {
+      "name": "trading_pairs",
+      "primaryKey": "name",
+      "request": {
+        "path": "/trading-pairs"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "base_asset": {
+          "type": "string",
+          "from": "baseAsset"
+        },
+        "quote_asset": {
+          "type": "string",
+          "from": "quoteAsset"
+        },
+        "base_asset_scale": {
+          "type": "integer",
+          "from": "baseAssetScale"
+        },
+        "quote_asset_scale": {
+          "type": "integer",
+          "from": "quoteAssetScale"
+        },
+        "is_active": {
+          "type": "boolean",
+          "from": "isActive"
+        },
+        "price_min": {
+          "type": "number",
+          "value": "{{ record.priceMin | number }}"
+        },
+        "order_amount_min": {
+          "type": "json",
+          "from": "restApiOrderAmountMin",
+          "description": "The smallest order, by order type"
+        },
+        "order_amount_max": {
+          "type": "json",
+          "from": "restApiOrderAmountMax",
+          "description": "The largest order, by order type"
+        },
+        "maker_fee_percent": {
+          "type": "number",
+          "value": "{{ record.makerFeePercent | number }}"
+        },
+        "taker_fee_percent": {
+          "type": "number",
+          "value": "{{ record.takerFeePercent | number }}"
+        }
+      }
+    },
+    {
+      "name": "pair_stats",
+      "primaryKey": "name",
+      "request": {
+        "path": "/trading-pairs/stats"
+      },
+      "columns": {
+        "name": "string",
+        "open": {
+          "type": "number",
+          "value": "{{ record.open | number }}"
+        },
+        "high": {
+          "type": "number",
+          "value": "{{ record.high | number }}"
+        },
+        "low": {
+          "type": "number",
+          "value": "{{ record.low | number }}"
+        },
+        "close": {
+          "type": "number",
+          "value": "{{ record.close | number }}"
+        },
+        "volume": {
+          "type": "number",
+          "value": "{{ record.volume | number }}",
+          "description": "Over 24 hours, in the base asset"
+        },
+        "time": {
+          "type": "timestamp",
+          "from": "time",
+          "description": "When the figures were taken"
+        }
+      }
+    },
+    {
+      "name": "trades",
+      "primaryKey": [
+        "pair",
+        "id"
+      ],
+      "enabled": "{{ vars.pairs | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.pairs }}"
+      },
+      "request": {
+        "path": "/trading-pairs/{{ slice.value }}/trades",
+        "query": {
+          "limit": 100
+        }
+      },
+      "incremental": {
+        "cursor": "traded_at",
+        "start": "{{ null }}",
+        "filter": true
+      },
+      "columns": {
+        "pair": {
+          "type": "string",
+          "value": "{{ slice.value }}",
+          "description": "The trading pair, such as BTC-KRW"
+        },
+        "id": "integer",
+        "traded_at": {
+          "type": "timestamp",
+          "from": "time"
+        },
+        "price": {
+          "type": "number",
+          "value": "{{ record.price | number }}"
+        },
+        "amount": {
+          "type": "number",
+          "value": "{{ record.amount | number }}"
+        },
+        "side": {
+          "type": "string",
+          "from": "side",
+          "description": "buy or sell (the taker side)"
+        }
+      }
+    },
+    {
+      "name": "candles_daily",
+      "primaryKey": [
+        "pair",
+        "time"
+      ],
+      "enabled": "{{ vars.pairs | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.pairs }}"
+      },
+      "request": {
+        "path": "/trading-pairs/{{ slice.value }}/candles",
+        "query": {
+          "start": "{{ start | unix_ms }}",
+          "end": "{{ now | unix_ms }}",
+          "interval": 1440
+        }
+      },
+      "records": {
+        "hook": "candles"
+      },
+      "incremental": {
+        "cursor": "time",
+        "start": "{{ config.start_date or (now | minus('365d') | date) }}",
+        "lookback": "1d"
+      },
+      "columns": {
+        "pair": {
+          "type": "string",
+          "value": "{{ slice.value }}",
+          "description": "The trading pair, such as BTC-KRW"
+        },
+        "time": "timestamp",
+        "open": "number",
+        "high": "number",
+        "low": "number",
+        "close": "number",
+        "volume": "number"
+      }
+    }
+  ]
+}
