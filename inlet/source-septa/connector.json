@@ -1,0 +1,266 @@
+{
+  "inlet": 1,
+  "type": "source-septa",
+  "displayName": "SEPTA",
+  "description": "Reads live positions of SEPTA Regional Rail trains, buses and trolleys, departures of chosen stations, and service alerts, from SEPTA's real-time API (Philadelphia).",
+  "icon": {
+    "badge": "SE",
+    "color": "#1A3C7B"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-septa",
+  "spec": {
+    "type": "object",
+    "title": "SEPTA",
+    "required": [],
+    "properties": {
+      "stations": {
+        "type": "string",
+        "title": "Stations",
+        "default": "Suburban Station",
+        "description": "Regional Rail station names, separated by commas, such as Suburban Station, 30th Street Station, to read the next departures of. Empty leaves arrivals out.",
+        "order": 0
+      },
+      "results": {
+        "type": "integer",
+        "title": "Trains per station",
+        "default": 10,
+        "minimum": 1,
+        "maximum": 100,
+        "description": "How many next trains to read for each station and direction.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "stations": "{{ (config.stations or '') | replace(', ', ',') | replace(' ,', ',') | split(',') | compact }}"
+  },
+  "requester": {
+    "base": "https://www3.septa.org",
+    "headers": {
+      "user-agent": "RosettaStudio-Inlet (https://github.com/Nuri1977/rosetta-studio-extensions)"
+    },
+    "error": [
+      "{{ response.error }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/api/TrainView/index.php"
+    },
+    "success": "Connected to SEPTA ({{ response | length }} Regional Rail trains running)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "records": ""
+  },
+  "streams": [
+    {
+      "name": "trains",
+      "primaryKey": "train_number",
+      "request": {
+        "path": "/api/TrainView/index.php"
+      },
+      "columns": {
+        "train_number": {
+          "type": "string",
+          "from": "trainno"
+        },
+        "line": "string",
+        "service": "string",
+        "destination": {
+          "type": "string",
+          "from": "dest"
+        },
+        "source": {
+          "type": "string",
+          "from": "SOURCE",
+          "description": "Where the trip started"
+        },
+        "current_stop": {
+          "type": "string",
+          "from": "currentstop"
+        },
+        "next_stop": {
+          "type": "string",
+          "from": "nextstop"
+        },
+        "minutes_late": {
+          "type": "integer",
+          "from": "late"
+        },
+        "latitude": {
+          "type": "number",
+          "from": "lat"
+        },
+        "longitude": {
+          "type": "number",
+          "from": "lon"
+        },
+        "heading": {
+          "type": "number",
+          "from": "heading"
+        },
+        "consist": {
+          "type": "string",
+          "from": "consist",
+          "description": "The car numbers"
+        },
+        "track": {
+          "type": "string",
+          "from": "TRACK"
+        },
+        "track_change": {
+          "type": "string",
+          "from": "TRACK_CHANGE"
+        }
+      }
+    },
+    {
+      "name": "vehicles",
+      "primaryKey": [
+        "route",
+        "vehicle_id"
+      ],
+      "request": {
+        "path": "/api/TransitViewAll/index.php"
+      },
+      "records": {
+        "hook": "parseVehicles"
+      },
+      "columns": {
+        "route": "string",
+        "vehicle_id": {
+          "type": "string",
+          "from": "VehicleID"
+        },
+        "trip": "string",
+        "block_id": {
+          "type": "string",
+          "from": "BlockID"
+        },
+        "direction": {
+          "type": "string",
+          "from": "Direction"
+        },
+        "destination": "string",
+        "label": "string",
+        "latitude": {
+          "type": "number",
+          "from": "lat"
+        },
+        "longitude": {
+          "type": "number",
+          "from": "lng"
+        },
+        "heading": {
+          "type": "number",
+          "from": "heading"
+        },
+        "minutes_late": {
+          "type": "integer",
+          "from": "late"
+        },
+        "next_stop_name": {
+          "type": "string",
+          "from": "next_stop_name"
+        },
+        "next_stop_id": {
+          "type": "string",
+          "from": "next_stop_id"
+        },
+        "seats": {
+          "type": "string",
+          "from": "estimated_seat_availability"
+        },
+        "reported_at": {
+          "type": "timestamp",
+          "from": "timestamp",
+          "description": "When the vehicle last reported (sent as Unix seconds)"
+        }
+      }
+    },
+    {
+      "name": "departures",
+      "primaryKey": [
+        "station",
+        "train_id",
+        "scheduled_time"
+      ],
+      "enabled": "{{ vars.stations | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.stations }}"
+      },
+      "request": {
+        "path": "/api/Arrivals/index.php",
+        "query": {
+          "station": "{{ slice.value }}",
+          "results": "{{ config.results ?? 10 }}"
+        }
+      },
+      "records": {
+        "hook": "parseArrivals"
+      },
+      "columns": {
+        "station": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "train_id": {
+          "type": "string",
+          "from": "train_id"
+        },
+        "direction": "string",
+        "line": "string",
+        "origin": "string",
+        "destination": "string",
+        "status": {
+          "type": "string",
+          "from": "status",
+          "description": "On Time or minutes late"
+        },
+        "service_type": "string",
+        "next_station": "string",
+        "scheduled_time": {
+          "type": "timestamp",
+          "value": "{{ if(record.sched_time, concat(record.sched_time | replace(' ', 'T') | replace('.000', ''), 'Z')) }}",
+          "description": "Philadelphia time, kept as given (marked UTC)"
+        },
+        "departure_time": {
+          "type": "timestamp",
+          "value": "{{ if(record.depart_time, concat(record.depart_time | replace(' ', 'T') | replace('.000', ''), 'Z')) }}",
+          "description": "Philadelphia time, kept as given (marked UTC)"
+        },
+        "track": "string",
+        "platform": "string"
+      }
+    },
+    {
+      "name": "alerts",
+      "primaryKey": "route_id",
+      "request": {
+        "path": "/api/Alerts/get_alert_data.php",
+        "query": {
+          "req1": "all"
+        }
+      },
+      "columns": {
+        "route_id": "string",
+        "route_name": "string",
+        "current_message": "string",
+        "advisory_message": "string",
+        "detour_message": "string",
+        "detour_reason": "string",
+        "last_updated": "string",
+        "is_snow": {
+          "type": "boolean",
+          "value": "{{ record.isSnow == 'Y' }}",
+          "description": "Whether snow service is in effect"
+        }
+      }
+    }
+  ]
+}

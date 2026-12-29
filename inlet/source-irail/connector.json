@@ -1,0 +1,227 @@
+{
+  "inlet": 1,
+  "type": "source-irail",
+  "displayName": "iRail",
+  "description": "Reads Belgian railway (SNCB/NMBS) stations, disturbances, and the departure boards of chosen stations, from the iRail API.",
+  "icon": {
+    "badge": "iR",
+    "color": "#0067B1"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-irail",
+  "spec": {
+    "type": "object",
+    "title": "iRail",
+    "required": [],
+    "properties": {
+      "stations": {
+        "type": "string",
+        "title": "Stations",
+        "default": "BE.NMBS.008892007",
+        "description": "Station ids, separated by commas, such as BE.NMBS.008892007 (Ghent-Sint-Pieters), to read the departure boards of. The stations stream has every id. Empty leaves departures out.",
+        "order": 0
+      },
+      "lang": {
+        "type": "string",
+        "title": "Language",
+        "default": "en",
+        "enum": [
+          "en",
+          "nl",
+          "fr",
+          "de"
+        ],
+        "description": "The language of station names and disturbance texts.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "stations": "{{ (config.stations or '') | replace(' ', '') | split(',') | compact }}",
+    "lang": "{{ config.lang or 'en' }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.stations | join(',') | matches('[^A-Za-z0-9.,]') }}",
+      "message": "Stations are ids such as BE.NMBS.008892007, separated by commas."
+    }
+  ],
+  "requester": {
+    "base": "https://api.irail.be",
+    "headers": {
+      "user-agent": "RosettaStudio-Inlet (https://github.com/Nuri1977/rosetta-studio-extensions)"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/stations/",
+      "query": {
+        "format": "json",
+        "lang": "{{ vars.lang }}"
+      }
+    },
+    "success": "Connected to iRail ({{ response.station | length }} stations)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "stations",
+      "primaryKey": "id",
+      "request": {
+        "path": "/stations/",
+        "query": {
+          "format": "json",
+          "lang": "{{ vars.lang }}"
+        }
+      },
+      "records": "station",
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "standard_name": {
+          "type": "string",
+          "from": "standardname",
+          "description": "The name in the station's own language"
+        },
+        "longitude": {
+          "type": "number",
+          "from": "locationX"
+        },
+        "latitude": {
+          "type": "number",
+          "from": "locationY"
+        },
+        "uri": {
+          "type": "string",
+          "from": "@id"
+        }
+      }
+    },
+    {
+      "name": "disturbances",
+      "primaryKey": "id",
+      "request": {
+        "path": "/disturbances/",
+        "query": {
+          "format": "json",
+          "lang": "{{ vars.lang }}"
+        }
+      },
+      "records": "disturbance",
+      "columns": {
+        "id": "string",
+        "title": "string",
+        "description": "string",
+        "type": {
+          "type": "string",
+          "from": "type",
+          "description": "disturbance or planned (works)"
+        },
+        "link": "string",
+        "timestamp": {
+          "type": "timestamp",
+          "from": "timestamp",
+          "description": "Sent as Unix seconds"
+        }
+      }
+    },
+    {
+      "name": "departures",
+      "primaryKey": [
+        "station_id",
+        "vehicle",
+        "time"
+      ],
+      "enabled": "{{ vars.stations | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.stations }}"
+      },
+      "request": {
+        "path": "/liveboard/",
+        "query": {
+          "id": "{{ slice.value }}",
+          "arrdep": "departure",
+          "format": "json",
+          "lang": "{{ vars.lang }}"
+        }
+      },
+      "records": "departures.departure",
+      "columns": {
+        "station_id": {
+          "type": "string",
+          "value": "{{ slice.value }}",
+          "description": "The station of the board"
+        },
+        "vehicle": {
+          "type": "string",
+          "from": "vehicle",
+          "description": "The train, such as BE.NMBS.IC1832"
+        },
+        "train": {
+          "type": "string",
+          "from": "vehicleinfo.shortname"
+        },
+        "train_type": {
+          "type": "string",
+          "from": "vehicleinfo.type"
+        },
+        "time": {
+          "type": "timestamp",
+          "from": "time",
+          "description": "The planned departure (sent as Unix seconds)"
+        },
+        "delay_seconds": {
+          "type": "integer",
+          "from": "delay",
+          "description": "Seconds late"
+        },
+        "destination": {
+          "type": "string",
+          "from": "station"
+        },
+        "destination_id": {
+          "type": "string",
+          "from": "stationinfo.id"
+        },
+        "platform": "string",
+        "platform_changed": {
+          "type": "boolean",
+          "value": "{{ record.platforminfo.normal == '0' }}",
+          "description": "Whether it leaves from another platform than planned"
+        },
+        "canceled": {
+          "type": "boolean",
+          "value": "{{ record.canceled == '1' }}",
+          "description": "Whether the departure is cancelled"
+        },
+        "has_left": {
+          "type": "boolean",
+          "value": "{{ record.left == '1' }}",
+          "description": "Whether the train has left"
+        },
+        "is_extra": {
+          "type": "boolean",
+          "value": "{{ record.isExtra == '1' }}",
+          "description": "Whether it is an extra train"
+        },
+        "occupancy": {
+          "type": "string",
+          "from": "occupancy.name",
+          "description": "low, medium, high or unknown"
+        },
+        "departure_connection": {
+          "type": "string",
+          "from": "departureConnection"
+        }
+      }
+    }
+  ]
+}

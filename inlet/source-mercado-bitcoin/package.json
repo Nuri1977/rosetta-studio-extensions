@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-mercado-bitcoin",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Mercado Bitcoin",
+  "description": "A Mercado Bitcoin source for Rosetta Inlet: reads the exchange's symbols, tickers, trades and daily candles.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

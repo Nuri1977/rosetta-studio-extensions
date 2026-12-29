@@ -1,0 +1,273 @@
+{
+  "inlet": 1,
+  "type": "source-lichess",
+  "displayName": "Lichess",
+  "description": "Reads the profiles, rating history and games of chosen players from the Lichess API.",
+  "icon": {
+    "badge": "LI",
+    "color": "#262421"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-lichess",
+  "spec": {
+    "type": "object",
+    "title": "Lichess",
+    "required": [
+      "usernames"
+    ],
+    "properties": {
+      "usernames": {
+        "type": "string",
+        "title": "Usernames",
+        "description": "Lichess usernames separated by commas, such as DrNykterstein.",
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "The first day of games to read, by when the game began. Empty starts on Jan 1 2025.",
+        "order": 1
+      },
+      "token": {
+        "type": "string",
+        "title": "API token",
+        "secret": true,
+        "description": "Optional: a personal API token from lichess.org/account/oauth/token (no scopes needed). With it, games download faster.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "usernames": "{{ (config.usernames ?? '') | replace(' ', '') | lower | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.usernames | length) }}",
+      "message": "Name at least one Lichess username."
+    }
+  ],
+  "requester": {
+    "base": "https://lichess.org/api",
+    "headers": {
+      "authorization": "{{ if(config.token, concat('Bearer ', config.token), null) }}"
+    },
+    "error": "{{ response.error }}"
+  },
+  "check": {
+    "request": {
+      "path": "/user/{{ vars.usernames | first }}"
+    },
+    "errors": [
+      {
+        "status": 404,
+        "message": "Lichess does not know {{ vars.usernames | first }}: {{ error }}"
+      },
+      {
+        "status": 401,
+        "message": "Lichess refused the token: {{ error }}"
+      }
+    ],
+    "success": "Connected to Lichess ({{ response.username }} found)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "slices": {
+      "type": "list",
+      "values": "{{ vars.usernames }}"
+    }
+  },
+  "streams": [
+    {
+      "name": "users",
+      "primaryKey": "id",
+      "request": {
+        "path": "/user/{{ slice.value }}"
+      },
+      "records": "",
+      "columns": {
+        "id": "string",
+        "username": "string",
+        "title": "string",
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "seen_at": {
+          "type": "timestamp",
+          "from": "seenAt"
+        },
+        "patron": "boolean",
+        "tos_violation": {
+          "type": "boolean",
+          "from": "tosViolation"
+        },
+        "disabled": "boolean",
+        "verified": "boolean",
+        "url": "string",
+        "flag": {
+          "type": "string",
+          "from": "profile.flag"
+        },
+        "location": {
+          "type": "string",
+          "from": "profile.location"
+        },
+        "bio": {
+          "type": "string",
+          "from": "profile.bio"
+        },
+        "fide_rating": {
+          "type": "integer",
+          "from": "profile.fideRating"
+        },
+        "play_time_total": {
+          "type": "integer",
+          "from": "playTime.total"
+        },
+        "games_all": {
+          "type": "integer",
+          "from": "count.all"
+        },
+        "games_rated": {
+          "type": "integer",
+          "from": "count.rated"
+        },
+        "wins": {
+          "type": "integer",
+          "from": "count.win"
+        },
+        "losses": {
+          "type": "integer",
+          "from": "count.loss"
+        },
+        "draws": {
+          "type": "integer",
+          "from": "count.draw"
+        },
+        "perfs": {
+          "type": "json",
+          "description": "Games, rating, deviation and progress by kind of game (bullet, blitz, rapid, ...)"
+        }
+      }
+    },
+    {
+      "name": "rating_history",
+      "primaryKey": [
+        "username",
+        "perf",
+        "date"
+      ],
+      "request": {
+        "path": "/user/{{ slice.value }}/rating-history"
+      },
+      "records": {
+        "hook": "ratingPoints"
+      },
+      "columns": {
+        "username": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "perf": {
+          "type": "string",
+          "description": "The kind of game, such as Blitz or Rapid"
+        },
+        "date": "date",
+        "rating": "integer"
+      }
+    },
+    {
+      "name": "games",
+      "primaryKey": "id",
+      "request": {
+        "path": "/games/user/{{ slice.value }}",
+        "headers": {
+          "accept": "application/x-ndjson"
+        },
+        "query": {
+          "since": "{{ start | unix_ms }}",
+          "sort": "dateAsc",
+          "moves": true,
+          "opening": true,
+          "clocks": false,
+          "evals": false,
+          "pgnInJson": false
+        }
+      },
+      "records": {
+        "hook": "ndjson"
+      },
+      "incremental": {
+        "cursor": "created_at",
+        "start": "{{ config.start_date or '2025-01-01' }}",
+        "sorted": true
+      },
+      "columns": {
+        "id": "string",
+        "rated": "boolean",
+        "variant": "string",
+        "speed": "string",
+        "perf": "string",
+        "created_at": {
+          "type": "timestamp",
+          "from": "createdAt"
+        },
+        "last_move_at": {
+          "type": "timestamp",
+          "from": "lastMoveAt"
+        },
+        "status": "string",
+        "winner": "string",
+        "source": "string",
+        "white_name": {
+          "type": "string",
+          "from": "players.white.user.name"
+        },
+        "white_rating": {
+          "type": "integer",
+          "from": "players.white.rating"
+        },
+        "white_rating_diff": {
+          "type": "integer",
+          "from": "players.white.ratingDiff"
+        },
+        "black_name": {
+          "type": "string",
+          "from": "players.black.user.name"
+        },
+        "black_rating": {
+          "type": "integer",
+          "from": "players.black.rating"
+        },
+        "black_rating_diff": {
+          "type": "integer",
+          "from": "players.black.ratingDiff"
+        },
+        "opening_eco": {
+          "type": "string",
+          "from": "opening.eco"
+        },
+        "opening_name": {
+          "type": "string",
+          "from": "opening.name"
+        },
+        "clock_initial": {
+          "type": "integer",
+          "from": "clock.initial"
+        },
+        "clock_increment": {
+          "type": "integer",
+          "from": "clock.increment"
+        },
+        "moves": "string",
+        "player": {
+          "type": "string",
+          "value": "{{ slice.value }}",
+          "description": "The player whose games it was read from"
+        }
+      }
+    }
+  ]
+}
