@@ -1,0 +1,20 @@
+{
+  "name": "microsoft-365",
+  "publisher": "rosetta-studio",
+  "displayName": "Microsoft 365",
+  "description": "Lets the AI assistant work in Microsoft 365: find and work with Outlook mail and calendar, Teams messages and OneDrive files, through Microsoft's Work IQ, through Microsoft 365's official MCP server. Asks before each change, except in Autopilot. Signs in with your browser and an app of your own.",
+  "category": "ai-connector",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.ai-connectors"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
