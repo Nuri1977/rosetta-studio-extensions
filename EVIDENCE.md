@@ -17,6 +17,7 @@ AI connectors have screenshots of their own:
 | AI connector | Screenshots |
 |---|---|
 | [Rosetta AI connectors](ai-connectors/core) | [logos 1 page](ai-connectors/core/evidence/logos-1-page.png), [logos 2 all](ai-connectors/core/evidence/logos-2-all.png) |
+| [Context7](ai-connectors/context7) | [settings](ai-connectors/context7/evidence/1-settings.png), [tools](ai-connectors/context7/evidence/2-tools.png), [chat](ai-connectors/context7/evidence/3-chat.png) |
 | [DataHub](ai-connectors/datahub) | [wrong token](ai-connectors/datahub/evidence/1-wrong-token.png), [settings](ai-connectors/datahub/evidence/2-settings.png), [tools](ai-connectors/datahub/evidence/3-tools.png), [read](ai-connectors/datahub/evidence/4-read.png), [asks](ai-connectors/datahub/evidence/5-asks.png), [denied](ai-connectors/datahub/evidence/6-denied.png), [allowed](ai-connectors/datahub/evidence/7-allowed.png) |
 | [Exa](ai-connectors/exa) | [settings](ai-connectors/exa/evidence/1-settings.png), [tools](ai-connectors/exa/evidence/2-tools.png), [chat](ai-connectors/exa/evidence/3-chat.png) |
 | [Firecrawl](ai-connectors/firecrawl) | [settings](ai-connectors/firecrawl/evidence/1-settings.png), [tools](ai-connectors/firecrawl/evidence/2-tools.png), [chat](ai-connectors/firecrawl/evidence/3-chat.png) |

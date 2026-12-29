@@ -1281,6 +1281,7 @@ Each one adds an MCP server to **Settings → AI → MCP Servers** while it is s
 | Extension | Id | Tier | Adds |
 |---|---|---|---|
 | [Rosetta AI connectors](ai-connectors/core) | `rosetta-studio.ai-connectors` | official | One AI connectors page in Settings for every connector; keeps their keys, runs their servers and asks before changes |
+| [Context7](ai-connectors/context7) | `rosetta-studio.context7` | official | Look up current documentation and code examples of programming libraries (Context7's official MCP server); only reads, no account needed |
 | [DataHub](ai-connectors/datahub) | `rosetta-studio.datahub` | official | Search the DataHub catalog, and look at tables, lineage, owners and queries (DataHub's official MCP server); asks before changes except in Autopilot, signs in with the browser |
 | [Exa](ai-connectors/exa) | `rosetta-studio.exa` | official | Search the web with Exa and read the pages it finds (Exa's official MCP server); asks before changes except in Autopilot, no account needed |
 | [Firecrawl](ai-connectors/firecrawl) | `rosetta-studio.firecrawl` | official | Search the web and turn pages and documents into clean text with Firecrawl (Firecrawl's official MCP server); asks before changes except in Autopilot, no account needed |
