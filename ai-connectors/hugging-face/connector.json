@@ -1,0 +1,28 @@
+{
+  "id": "hugging-face",
+  "name": "Hugging Face",
+  "description": "Find and look into models, datasets, Spaces and papers on Hugging Face, and use the tools you choose there. Before a change it asks you in the chat, unless the chat is on Autopilot.",
+  "upstream": {
+    "name": "Hugging Face's official MCP server, hosted by Hugging Face",
+    "repository": "https://huggingface.co/docs/hub/hf-mcp-server",
+    "license": "Hugging Face's terms"
+  },
+  "signIn": true,
+  "server": {
+    "url": "https://huggingface.co/mcp",
+    "headers": {
+      "Authorization": "Bearer {token}"
+    }
+  },
+  "target": "{single_call}",
+  "settings": [
+    {
+      "key": "token",
+      "label": "Hugging Face token (only without the browser sign-in)",
+      "type": "secret",
+      "required": false,
+      "help": "Not needed when you sign in with the browser. A token with read access is enough to look things up.",
+      "link": "https://huggingface.co/settings/tokens"
+    }
+  ]
+}
