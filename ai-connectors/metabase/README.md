@@ -38,5 +38,5 @@ When there is no answer, or the prompt cannot be shown, nothing is changed. When
 ## Tested
 
 - Unit tests for the definition here, and for the sign-in, the connection, the prompt and refused changes in the [core](../core).
-- In the Rosetta Studio 2.0.0 desktop app on Linux: the settings. There was no Metabase to try it with. Screenshots in [`evidence/`](evidence).
-- **Not yet tested with a real Metabase**: the sign-in, and the tools.
+- In the Rosetta Studio 2.0.0 desktop app on Linux, against a real Metabase 0.66.3.5 from its official Docker image: signing in with the browser, the list of tools, finding questions, metrics and tables, Deny (nothing was made) and Allow (it made a collection, also checked in Metabase itself). Screenshots in [`evidence/`](evidence).
+- Not tested with Metabase Cloud, only with Metabase's own image.
