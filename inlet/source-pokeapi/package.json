@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-pokeapi",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: PokeAPI",
+  "description": "A PokeAPI source for Rosetta Inlet: reads Pokémon with their stats, types and abilities, and the lists of types and abilities, from the free PokeAPI.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

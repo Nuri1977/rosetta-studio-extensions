@@ -1,0 +1,174 @@
+{
+  "inlet": 1,
+  "type": "source-cleveland-art",
+  "displayName": "Cleveland Museum of Art",
+  "description": "Reads artworks with their creators, images and open access status, the artists and the exhibitions of the Cleveland Museum of Art, from its Open Access API.",
+  "icon": {
+    "badge": "CMA",
+    "color": "#8b1a1a"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-cleveland-art",
+  "spec": {
+    "type": "object",
+    "title": "Cleveland Museum of Art",
+    "properties": {
+      "search": {
+        "type": "string",
+        "title": "Search",
+        "description": "Only artworks that match these words (in title, creator, description and more). Empty reads every artwork.",
+        "order": 0
+      },
+      "department": {
+        "type": "string",
+        "title": "Department",
+        "description": "Only artworks of one department, like Modern European Painting and Sculpture.",
+        "order": 1
+      },
+      "type": {
+        "type": "string",
+        "title": "Type",
+        "description": "Only artworks of one type, like Painting, Print or Textile.",
+        "order": 2
+      },
+      "open_access_only": {
+        "type": "boolean",
+        "title": "Open access only",
+        "description": "Only artworks shared under CC0 (free to use).",
+        "default": false,
+        "order": 3
+      },
+      "with_images_only": {
+        "type": "boolean",
+        "title": "With images only",
+        "description": "Only artworks that have an image.",
+        "default": false,
+        "order": 4
+      }
+    }
+  },
+  "requester": {
+    "base": "https://openaccess-api.clevelandart.org/api",
+    "error": [
+      "{{ response.detail }}",
+      "{{ response.error }}",
+      "{{ response }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/artworks/",
+      "query": {
+        "q": "{{ config.search or null }}",
+        "department": "{{ config.department or null }}",
+        "type": "{{ config.type or null }}",
+        "cc0": "{{ if(config.open_access_only, '1', null) }}",
+        "has_image": "{{ if(config.with_images_only, '1', null) }}",
+        "limit": 1
+      }
+    },
+    "success": "Connected to the Cleveland Museum of Art; {{ response.info.total ?? 0 }} artworks match."
+  },
+  "streams": [
+    {
+      "name": "artworks",
+      "primaryKey": "id",
+      "records": "data",
+      "paginate": {
+        "type": "offset",
+        "size": 1000
+      },
+      "request": {
+        "path": "/artworks/",
+        "query": {
+          "q": "{{ config.search or null }}",
+          "department": "{{ config.department or null }}",
+          "type": "{{ config.type or null }}",
+          "cc0": "{{ if(config.open_access_only, '1', null) }}",
+          "has_image": "{{ if(config.with_images_only, '1', null) }}",
+          "skip": "{{ page.offset }}",
+          "limit": 1000
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "accession_number": "string",
+        "title": "string",
+        "title_in_original_language": "string",
+        "tombstone": "string",
+        "creation_date": "string",
+        "creation_date_earliest": "integer",
+        "creation_date_latest": "integer",
+        "type": "string",
+        "department": "string",
+        "collection": "string",
+        "technique": "string",
+        "culture": "json",
+        "measurements": "string",
+        "creditline": "string",
+        "copyright": "string",
+        "share_license_status": "string",
+        "current_location": "string",
+        "description": "string",
+        "url": "string",
+        "image_url": {
+          "type": "string",
+          "from": "images.web.url"
+        },
+        "creators": "json",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "name": "creators",
+      "primaryKey": "id",
+      "records": "data",
+      "paginate": {
+        "type": "offset",
+        "size": 1000
+      },
+      "request": {
+        "path": "/creators/",
+        "query": {
+          "skip": "{{ page.offset }}",
+          "limit": 1000
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "nationality": "string",
+        "description": "string",
+        "birth_year": "string",
+        "death_year": "string",
+        "biography": "string"
+      }
+    },
+    {
+      "name": "exhibitions",
+      "primaryKey": "id",
+      "records": "data",
+      "paginate": {
+        "type": "offset",
+        "size": 1000
+      },
+      "request": {
+        "path": "/exhibitions/",
+        "query": {
+          "skip": "{{ page.offset }}",
+          "limit": 1000
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "title": "string",
+        "opening_date": "date",
+        "closing_date": "date",
+        "organizer": "string",
+        "description": "string",
+        "is_venue_only": "boolean",
+        "url": "string",
+        "venues": "json"
+      }
+    }
+  ]
+}
