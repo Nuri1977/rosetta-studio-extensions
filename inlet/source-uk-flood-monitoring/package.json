@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-uk-flood-monitoring",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Environment Agency Flood Monitoring",
+  "description": "An Environment Agency Flood Monitoring source for Rosetta Inlet: reads England's flood warnings, flood areas, stations, measures and readings.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

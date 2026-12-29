@@ -1,0 +1,253 @@
+{
+  "inlet": 1,
+  "type": "source-pionex",
+  "displayName": "Pionex",
+  "description": "Reads Pionex's symbols and 24 hour tickers, and the recent trades and daily candles of chosen symbols, from its public API.",
+  "icon": {
+    "badge": "PX",
+    "color": "#F28C28"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-pionex",
+  "spec": {
+    "type": "object",
+    "title": "Pionex",
+    "required": [],
+    "properties": {
+      "symbols": {
+        "type": "string",
+        "title": "Symbols",
+        "default": "BTC_USDT,ETH_USDT",
+        "description": "Symbols, separated by commas, such as BTC_USDT, to read the trades and candles of. Empty leaves those out.",
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "The first day of candles to keep on later syncs. The first sync reads up to the latest 500 days. Empty starts 30 days ago.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "symbols": "{{ (config.symbols or '') | replace(' ', '') | upper | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.symbols | join(',') | matches('[^A-Z0-9_,]') }}",
+      "message": "Symbols are names such as BTC_USDT, separated by commas."
+    }
+  ],
+  "requester": {
+    "base": "https://api.pionex.com/api/v1",
+    "error": [
+      "{{ response.message }}",
+      "{{ response.code }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/common/symbols"
+    },
+    "success": "Connected to Pionex ({{ response.data.symbols | length }} symbols)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "symbols",
+      "primaryKey": "symbol",
+      "request": {
+        "path": "/common/symbols",
+        "query": {
+          "type": "SPOT"
+        }
+      },
+      "records": "data.symbols",
+      "columns": {
+        "symbol": "string",
+        "type": "string",
+        "base_currency": {
+          "type": "string",
+          "from": "baseCurrency"
+        },
+        "quote_currency": {
+          "type": "string",
+          "from": "quoteCurrency"
+        },
+        "base_precision": {
+          "type": "integer",
+          "from": "basePrecision"
+        },
+        "quote_precision": {
+          "type": "integer",
+          "from": "quotePrecision"
+        },
+        "amount_precision": {
+          "type": "integer",
+          "from": "amountPrecision"
+        },
+        "min_amount": {
+          "type": "number",
+          "from": "minAmount"
+        },
+        "min_trade_size": {
+          "type": "number",
+          "from": "minTradeSize"
+        },
+        "max_trade_size": {
+          "type": "number",
+          "from": "maxTradeSize"
+        },
+        "min_trade_dumping": {
+          "type": "number",
+          "from": "minTradeDumping"
+        },
+        "max_trade_dumping": {
+          "type": "number",
+          "from": "maxTradeDumping"
+        },
+        "enable": "boolean",
+        "buy_ceiling": {
+          "type": "number",
+          "from": "buyCeiling"
+        },
+        "sell_floor": {
+          "type": "number",
+          "from": "sellFloor"
+        }
+      }
+    },
+    {
+      "name": "tickers",
+      "primaryKey": [
+        "symbol",
+        "time"
+      ],
+      "request": {
+        "path": "/market/tickers",
+        "query": {
+          "type": "SPOT"
+        }
+      },
+      "records": "data.tickers",
+      "columns": {
+        "symbol": "string",
+        "open": "number",
+        "close": "number",
+        "high": "number",
+        "low": "number",
+        "volume": {
+          "type": "number",
+          "from": "volume",
+          "description": "24 hour volume in the base currency"
+        },
+        "amount": {
+          "type": "number",
+          "from": "amount",
+          "description": "24 hour volume in the quote currency"
+        },
+        "count": {
+          "type": "integer",
+          "from": "count",
+          "description": "Trades in 24 hours"
+        },
+        "time": {
+          "type": "timestamp",
+          "from": "time",
+          "description": "When the ticker was made"
+        }
+      }
+    },
+    {
+      "name": "trades",
+      "primaryKey": [
+        "symbol",
+        "trade_id"
+      ],
+      "enabled": "{{ vars.symbols | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.symbols }}"
+      },
+      "request": {
+        "path": "/market/trades",
+        "query": {
+          "symbol": "{{ slice.value }}",
+          "limit": 500
+        }
+      },
+      "records": "data.trades",
+      "incremental": {
+        "cursor": "timestamp",
+        "start": "{{ null }}",
+        "filter": true
+      },
+      "columns": {
+        "symbol": "string",
+        "trade_id": {
+          "type": "string",
+          "from": "tradeId",
+          "description": "The trade id"
+        },
+        "price": "number",
+        "size": "number",
+        "side": {
+          "type": "string",
+          "from": "side",
+          "description": "BUY or SELL (the taker side)"
+        },
+        "timestamp": {
+          "type": "timestamp",
+          "from": "timestamp",
+          "description": "When the trade was made"
+        }
+      }
+    },
+    {
+      "name": "candles",
+      "primaryKey": [
+        "symbol",
+        "time"
+      ],
+      "enabled": "{{ vars.symbols | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.symbols }}"
+      },
+      "request": {
+        "path": "/market/klines",
+        "query": {
+          "symbol": "{{ slice.value }}",
+          "interval": "1D",
+          "limit": 500
+        }
+      },
+      "records": "data.klines",
+      "incremental": {
+        "cursor": "time",
+        "start": "{{ config.start_date or (now | minus('30d') | date) }}",
+        "filter": true
+      },
+      "columns": {
+        "symbol": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "time": {
+          "type": "timestamp",
+          "from": "time",
+          "description": "The start of the day"
+        },
+        "open": "number",
+        "high": "number",
+        "low": "number",
+        "close": "number",
+        "volume": "number"
+      }
+    }
+  ]
+}

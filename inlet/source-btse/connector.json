@@ -1,0 +1,161 @@
+{
+  "inlet": 1,
+  "type": "source-btse",
+  "displayName": "BTSE",
+  "description": "Reads BTSE's spot market summaries, and the trades of chosen markets from a start time, from the public BTSE spot API v3.2.",
+  "icon": {
+    "badge": "BT",
+    "color": "#101820"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-btse",
+  "spec": {
+    "type": "object",
+    "title": "BTSE",
+    "required": [],
+    "properties": {
+      "symbols": {
+        "type": "string",
+        "title": "Markets",
+        "default": "BTC-USD,ETH-USD",
+        "description": "Markets, separated by commas, such as BTC-USD, to read trades of. Empty leaves that stream out.",
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "symbols": "{{ (config.symbols or '') | replace(' ', '') | upper | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.symbols | join(',') | matches('[^A-Z0-9,-]') }}",
+      "message": "Markets are written like BTC-USD, separated by commas."
+    }
+  ],
+  "requester": {
+    "base": "https://api.btse.com/spot/api/v3.2",
+    "error": [
+      "{{ response.message }}",
+      "{{ response.errorCode }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/time"
+    },
+    "success": "Connected to BTSE (server time {{ response.iso }})."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "records": ""
+  },
+  "streams": [
+    {
+      "name": "markets",
+      "primaryKey": "symbol",
+      "request": {
+        "path": "/market_summary"
+      },
+      "columns": {
+        "symbol": "string",
+        "base": "string",
+        "quote": "string",
+        "active": "boolean",
+        "last": "number",
+        "lowest_ask": {
+          "type": "number",
+          "from": "lowestAsk"
+        },
+        "highest_bid": {
+          "type": "number",
+          "from": "highestBid"
+        },
+        "percentage_change": {
+          "type": "number",
+          "from": "percentageChange"
+        },
+        "volume": "number",
+        "high24_hr": {
+          "type": "number",
+          "from": "high24Hr"
+        },
+        "low24_hr": {
+          "type": "number",
+          "from": "low24Hr"
+        },
+        "size": "number",
+        "min_valid_price": {
+          "type": "number",
+          "from": "minValidPrice"
+        },
+        "min_price_increment": {
+          "type": "number",
+          "from": "minPriceIncrement"
+        },
+        "min_order_size": {
+          "type": "number",
+          "from": "minOrderSize"
+        },
+        "max_order_size": {
+          "type": "number",
+          "from": "maxOrderSize"
+        },
+        "min_size_increment": {
+          "type": "number",
+          "from": "minSizeIncrement"
+        },
+        "futures": "boolean",
+        "available_settlement": {
+          "type": "json",
+          "from": "availableSettlement"
+        }
+      }
+    },
+    {
+      "name": "trades",
+      "primaryKey": [
+        "symbol",
+        "serial_id"
+      ],
+      "enabled": "{{ vars.symbols | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.symbols }}"
+      },
+      "request": {
+        "path": "/trades",
+        "query": {
+          "symbol": "{{ slice.value }}",
+          "count": 500,
+          "startTime": "{{ if(start, (start | unix) * 1000, null) }}"
+        }
+      },
+      "incremental": {
+        "cursor": "timestamp",
+        "start": "{{ null }}",
+        "filter": true
+      },
+      "columns": {
+        "symbol": "string",
+        "serial_id": {
+          "type": "integer",
+          "from": "serialId",
+          "description": "The trade id"
+        },
+        "price": "number",
+        "size": "number",
+        "side": {
+          "type": "string",
+          "from": "side",
+          "description": "BUY or SELL"
+        },
+        "timestamp": {
+          "type": "timestamp",
+          "from": "timestamp",
+          "description": "Sent as Unix milliseconds"
+        }
+      }
+    }
+  ]
+}
