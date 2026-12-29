@@ -3,6 +3,7 @@
 ## 0.6.0
 
 - Where the address is a setting, it can be a server on this computer (`http://localhost:<port>/…`), which needs no sign-in.
+- Tools with a list that does not say what is in it, such as Grafana's `update_dashboard`, no longer stop the chat with Gemini models.
 
 ## 0.5.0
 
