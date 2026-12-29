@@ -21,7 +21,7 @@
       "label": "MCP address",
       "type": "text",
       "required": true,
-      "help": "For DataHub Cloud it is https://YOUR-NAME.acryl.io/mcp, or https://YOUR-NAME.acryl.io/integrations/ai/mcp on older versions."
+      "help": "For DataHub Cloud it is https://YOUR-NAME.acryl.io/mcp, or https://YOUR-NAME.acryl.io/integrations/ai/mcp on older versions. For your own DataHub, 1.10 or newer, it is its address with /mcp at the end, starting with https, and it needs an access token."
     },
     {
       "key": "token",

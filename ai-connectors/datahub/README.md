@@ -5,7 +5,7 @@ Lets Studio's AI assistant work in DataHub in every chat: search the DataHub cat
 ## Install
 
 1. **Settings → Extensions → Install from file**: first `rosetta-studio.ai-connectors-<version>.zip` (the [core](../core), 0.3.0 or newer), then `rosetta-studio.datahub-<version>.zip`, both from this repository's `dist/` folder. Switch both on.
-2. **Settings → AI connectors**: under DataHub, fill in the address, then press **Sign in with DataHub**. For DataHub Cloud it is https://YOUR-NAME.acryl.io/mcp, or https://YOUR-NAME.acryl.io/integrations/ai/mcp on older versions. Your browser opens; check what is asked for and allow it. DataHub is then switched on.
+2. **Settings → AI connectors**: under DataHub, fill in the address, then press **Sign in with DataHub**. For DataHub Cloud it is https://YOUR-NAME.acryl.io/mcp, or https://YOUR-NAME.acryl.io/integrations/ai/mcp on older versions. For your own DataHub, 1.10 or newer, it is its address with `/mcp` at the end, starting with https; paste an access token there instead of signing in with the browser. Your browser opens; check what is asked for and allow it. DataHub is then switched on.
 
    Or paste a [DataHub access token](https://docs.datahub.com/docs/features/feature-guides/mcp) instead, press **Save** and switch DataHub on. The browser sign-in needs DataHub Cloud 1.0.2 or newer; a token also works on older ones. Make it in DataHub under Settings, Access Tokens.
 3. **Settings → AI Settings → MCP Servers**, press **Connect** next to DataHub. Studio does not connect MCP servers by itself, so do this again after a restart.
@@ -40,5 +40,5 @@ When there is no answer, or the prompt cannot be shown, nothing is changed. When
 ## Tested
 
 - Unit tests for the definition here, and for the sign-in, the connection, the prompt and refused changes in the [core](../core).
-- In the Rosetta Studio 2.0.0 desktop app on Linux: the settings. There was no DataHub to try it with. Screenshots in [`evidence/`](evidence).
-- **Not yet tested with a real DataHub**: the sign-in, and the tools.
+- In the Rosetta Studio 2.0.0 desktop app on Linux, against a real DataHub 1.10.0 from its official Docker images: a wrong token is refused, then with an access token the list of tools, finding a dataset, Deny (nothing was made) and Allow (it made a tag, also checked in DataHub itself). Screenshots in [`evidence/`](evidence).
+- **Not yet tested**: the browser sign-in, which only DataHub Cloud has.
