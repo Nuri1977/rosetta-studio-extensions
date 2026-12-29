@@ -1,0 +1,19 @@
+{
+  "id": "trello",
+  "name": "Trello",
+  "description": "Read Trello boards, lists and cards, and create or change them. Before a change it asks you in the chat, unless the chat is on Autopilot.",
+  "upstream": {
+    "name": "Trello's official MCP server, hosted by Trello",
+    "repository": "https://github.com/atlassian/trello-mcp-server",
+    "license": "Trello's terms"
+  },
+  "signIn": true,
+  "server": {
+    "url": "https://mcp.trello.com/v1",
+    "headers": {
+      "Authorization": "Bearer {token}"
+    }
+  },
+  "target": "{single_call}",
+  "settings": []
+}
