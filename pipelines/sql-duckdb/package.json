@@ -1,0 +1,18 @@
+{
+  "name": "pipeline-sql-duckdb",
+  "publisher": "rosetta-studio",
+  "displayName": "Pipeline: DuckDB SQL",
+  "description": "DuckDB SQL steps for Rosetta Studio pipelines: run SQL on a DuckDB file or MotherDuck, save a query's result to CSV, Parquet or JSON, and check data (row count, not null, unique, accepted values, freshness, custom SQL). Runs on the local runner with the DuckDB engine that ships inside Rosetta Studio, so it needs no other extension.",
+  "category": "pipeline",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.1.0"
+  },
+  "main": "main.js",
+  "pipelinePlugins": "plugins.json",
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "readme": "Inlet sync step: runs a saved Rosetta Inlet connection from a pipeline and fails the step when the sync does not succeed",
+  "testing": {
+    "how": "Unit tests against a stand-in bridge; the sample pipeline in example/ run end to end by the real local runner in CI, Inlet syncing DuckDB into DuckDB",
+    "realAccount": "DuckDB to DuckDB: yes. Other sources: as tested for each Inlet source",
+    "tester": "",
+    "evidence": "",
+    "notes": "Needs Rosetta Inlet 0.4.0 and the Studio change that runs pipeline extensions and opens the step bridge"
+  }
+}

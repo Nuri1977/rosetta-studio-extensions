@@ -1164,3 +1164,10 @@ Install the extension from the latest pre-release, in the Rosetta Studio desktop
 | [Inlet source: Zulip](inlet/source-zulip) | `inlet/source-zulip` | Unit tests; sample data in the API's documented shape (not yet in the desktop app) | not yet | | | Never run against the real service yet; a config file run by the core engine |
 | [Inlet source: Zuora](inlet/source-zuora) | `inlet/source-zuora` | Unit tests; sample data in the API's documented shape (not yet in the desktop app) | not yet | | | Never run against the real service yet; a config file run by the core engine |
 <!-- inlet-list end -->
+
+## Pipeline extensions
+
+| Extension | Folder | How it was tested | Real account | Notes |
+|---|---|---|---|---|
+| [Pipeline: DuckDB SQL](pipelines/sql-duckdb) | `pipelines/sql-duckdb` | Unit tests; the sample pipeline in example/ run end to end by the real local runner in CI (Pipelines workflow) | DuckDB file: yes. MotherDuck: not yet | Needs the Studio change that runs pipeline extensions |
+| [Pipeline: Inlet sync](pipelines/inlet-sync) | `pipelines/inlet-sync` | Unit tests against a stand-in bridge; the sample pipeline in example/ run end to end by the real local runner in CI, Inlet syncing DuckDB into DuckDB | DuckDB to DuckDB: yes. Other sources: as tested for each Inlet source | Needs Rosetta Inlet 0.4.0 and the Studio change that runs pipeline extensions and opens the step bridge |

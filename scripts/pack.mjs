@@ -1,5 +1,5 @@
 // Builds dist/<publisher.name>-<version>.zip from extensions/<name> (or
-// inlet/<name>), the file
+// inlet/<name>, pipelines/<name>), the file
 // Studio installs with Settings > Extensions > Install from file. Tests, the
 // evidence screenshots, build tools (tools/), an Inlet folder's listing.json (text for the repo's lists) and dot files stay out. No dependencies: the zip is written with node:zlib.
 import fs from 'node:fs';
@@ -27,7 +27,8 @@ const id = `${manifest.publisher}.${manifest.name}`;
 const outDir = process.env.PACK_OUT_DIR ? path.resolve(process.env.PACK_OUT_DIR) : path.join(root, 'dist');
 const target = path.join(outDir, `${id}-${manifest.version}.zip`);
 
-const SKIP = new Set(['tests', 'evidence', 'tools', 'node_modules', '__pycache__']);
+// example/ is a pipeline extension's sample project, kept in the repo only.
+const SKIP = new Set(['tests', 'evidence', 'tools', 'node_modules', '__pycache__', 'example']);
 const files = [];
 const walk = (folder) => {
   for (const entry of fs.readdirSync(folder, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {

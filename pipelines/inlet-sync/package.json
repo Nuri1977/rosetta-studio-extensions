@@ -1,0 +1,18 @@
+{
+  "name": "pipeline-inlet-sync",
+  "publisher": "rosetta-studio",
+  "displayName": "Pipeline: Inlet sync",
+  "description": "An Inlet sync step for Rosetta Studio pipelines: runs one saved Rosetta Inlet connection (its streams, sync modes and saved state, as in the Inlet screen) and fails the step when the sync does not succeed. Runs on the local runner; Studio runs the sync through its pipeline step bridge, so the extension shares no code with Inlet. Needs Rosetta Inlet 0.4.0 or later installed.",
+  "category": "pipeline",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.1.0"
+  },
+  "main": "main.js",
+  "pipelinePlugins": "plugins.json",
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

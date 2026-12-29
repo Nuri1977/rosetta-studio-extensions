@@ -1,0 +1,32 @@
+name: duckdb-sample
+jobs:
+  - name: warehouse
+    steps:
+      - name: load orders
+        plugin: duckdb.sql@v1
+        database: warehouse.duckdb
+        sql_file: sql/load.sql
+      - name: orders are unique
+        plugin: duckdb.check@v1
+        database: warehouse.duckdb
+        check: unique
+        table: orders
+        column: order_id
+      - name: status values
+        plugin: duckdb.check@v1
+        database: warehouse.duckdb
+        check: accepted_values
+        table: orders
+        column: status
+        values: paid,refunded,pending
+      - name: at least 3 orders
+        plugin: duckdb.check@v1
+        database: warehouse.duckdb
+        check: row_count
+        table: orders
+        min_rows: 3
+      - name: export revenue
+        plugin: duckdb.sql@v1
+        database: warehouse.duckdb
+        sql: SELECT * FROM revenue_by_customer
+        output: out/revenue_by_customer.parquet

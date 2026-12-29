@@ -12,6 +12,7 @@ extensions/<name>/     one folder per database extension (package.json + main.js
   evidence/            screenshots from the desktop app that show the extension working
 inlet/<name>/          Rosetta Inlet, data ingestion: the core and one folder per source connector
 ai-connectors/<name>/  one folder per AI connector (an MCP server for the AI assistant)
+pipelines/<name>/      one folder per pipeline extension (new step types for the pipeline designer)
 dist/                  the installable .zip of each released version
 scripts/               validate the registry, pack an extension
 CONTRIBUTING.md        how to add or update an extension
@@ -1185,6 +1186,15 @@ Each one adds an MCP server to **Settings → AI → MCP Servers** while it is s
 | [GitHub](ai-connectors/github) | `rosetta-studio.github` | official | Read and change repositories, files, issues and pull requests (GitHub's official MCP server); asks before changes except in Autopilot, needs a GitHub token |
 | [Slack](ai-connectors/slack) | `rosetta-studio.slack` | official | Search and read messages, files, canvases and people in Slack, send messages and make other changes (Slack's official MCP server); asks before changes except in Autopilot, needs a Slack user token |
 <!-- ai-connector-list end -->
+
+### Pipeline extensions (`pipeline`)
+
+Rosetta Studio pipeline extensions add step types to the pipeline designer that run on the local runner, beside its own steps. Studio marks them Local only and warns before a Rosetta Cloud run. [pipelines/README.md](pipelines/README.md) has the format and how to run a pipeline locally.
+
+| Extension | Id | Tier | Adds |
+|---|---|---|---|
+| [Pipeline: DuckDB SQL](pipelines/sql-duckdb) | `rosetta-studio.pipeline-sql-duckdb` | official | DuckDB SQL and DuckDB check steps: run SQL on a DuckDB file or MotherDuck, save a query result to CSV, Parquet or JSON, and check data |
+| [Pipeline: Inlet sync](pipelines/inlet-sync) | `rosetta-studio.pipeline-inlet-sync` | official | Inlet sync step: runs a saved Rosetta Inlet connection from a pipeline and fails the step when the sync does not succeed |
 
 ### Test evidence
 

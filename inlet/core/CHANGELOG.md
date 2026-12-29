@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.0
+
+- Pipelines: Inlet exports `pipelineActions.sync`, which Rosetta Studio's pipeline step bridge calls for the `inlet.sync@v1` step (the Inlet sync pipeline extension). It runs a saved Inlet connection by name or id, passes its log lines to the step and fails the step when the sync does not succeed. Syncs started this way show the trigger `pipeline`.
+
 ## 0.3.0
 
 - `kit.createStudioSqlSource` takes `connection` ({ properties, required, open }): the source then has its own driver and its own login fields in the Inlet form, and reads with no Studio connection. `kit.pooledLogins` keeps one open connection per login while a sync uses it.

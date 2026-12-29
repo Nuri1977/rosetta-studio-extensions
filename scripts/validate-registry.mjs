@@ -6,17 +6,19 @@
 // writes its entry into registry.json on main.
 import fs from 'node:fs';
 import path from 'node:path';
-import { root, aiConnectorFolders, buildRegistry, inletFolders } from './lists.mjs';
+import { root, aiConnectorFolders, buildRegistry, inletFolders, pipelineFolders } from './lists.mjs';
+import { readPipelineExtension } from './pipelines.mjs';
 
 const NAME = /^[a-z0-9-]+$/;
 const VERSION = /^\d+\.\d+\.\d+$/;
 const TIERS = ['official', 'community'];
 // Database: database connections (extensions/). Ingestion: Rosetta Inlet and
 // its sources (inlet/). AI connectors: MCP servers for the AI assistant
-// (ai-connectors/). The rest are kept for kinds of extension still to come.
-const CATEGORIES = ['database', 'ingestion', 'ai-connector', 'screen', 'agent', 'file-view', 'tool', 'other'];
+// (ai-connectors/). Pipeline: steps for the pipeline designer that run on
+// the local runner (pipelines/). The rest are kept for kinds of extension still to come.
+const CATEGORIES = ['database', 'ingestion', 'ai-connector', 'pipeline', 'screen', 'agent', 'file-view', 'tool', 'other'];
 // Which folder each category's extensions live in.
-const FOLDER_OF = { database: 'extensions', ingestion: 'inlet', 'ai-connector': 'ai-connectors' };
+const FOLDER_OF = { database: 'extensions', ingestion: 'inlet', 'ai-connector': 'ai-connectors', pipeline: 'pipelines' };
 const REQUIRED = ['id', 'name', 'displayName', 'description', 'version', 'tier', 'category', 'path', 'download', 'studio'];
 
 const problems = [];
@@ -24,6 +26,10 @@ const problem = (where, text) => problems.push(`${where}: ${text}`);
 
 for (const item of inletFolders()) item.problems.forEach((text) => problem(`inlet/${item.folder}`, text));
 for (const item of aiConnectorFolders()) item.problems.forEach((text) => problem(`ai-connectors/${item.folder}`, text));
+for (const item of pipelineFolders()) {
+  item.problems.forEach((text) => problem(`pipelines/${item.folder}`, text));
+  readPipelineExtension(path.join(root, 'pipelines', item.folder)).problems.forEach((text) => problem(`pipelines/${item.folder}`, text));
+}
 const registry = buildRegistry();
 if (registry.schemaVersion !== 1) problem('registry.json', 'schemaVersion must be 1');
 const entries = Array.isArray(registry.extensions) ? registry.extensions : [];
@@ -85,9 +91,9 @@ for (const entry of entries) {
   }
 }
 
-// Every extension folder is listed: extensions/<name>, inlet/<name> and
-// ai-connectors/<name>.
-for (const parent of ['extensions', 'inlet', 'ai-connectors']) {
+// Every extension folder is listed: extensions/<name>, inlet/<name>,
+// ai-connectors/<name> and pipelines/<name>.
+for (const parent of ['extensions', 'inlet', 'ai-connectors', 'pipelines']) {
   const dir = path.join(root, parent);
   if (!fs.existsSync(dir)) continue;
   for (const folder of fs.readdirSync(dir)) {

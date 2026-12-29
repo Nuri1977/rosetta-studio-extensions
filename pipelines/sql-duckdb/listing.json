@@ -1,0 +1,10 @@
+{
+  "readme": "DuckDB SQL and DuckDB check steps: run SQL on a DuckDB file or MotherDuck, save a query result to CSV, Parquet or JSON, and check data",
+  "testing": {
+    "how": "Unit tests; the sample pipeline in example/ run end to end by the real local runner in CI (Pipelines workflow)",
+    "realAccount": "DuckDB file: yes. MotherDuck: not yet",
+    "tester": "",
+    "evidence": "",
+    "notes": "Uses the DuckDB engine that ships inside Rosetta Studio; needs the Studio change that runs pipeline extensions"
+  }
+}

@@ -1,0 +1,65 @@
+[
+  {
+    "name": "duckdb.sql@v1",
+    "entry": "steps/sql/run.js",
+    "label": "DuckDB SQL",
+    "description": "Runs SQL on a DuckDB file or MotherDuck. Can save the last query's result to a CSV, Parquet or JSON file.",
+    "category": "SQL",
+    "icon": "database",
+    "color": "#FFC700",
+    "addable": true,
+    "widgets": [
+      { "key": "database", "type": "input", "label": "Database", "description": "A .duckdb file (relative to the project folder), md:<name> for MotherDuck, or :memory:.", "required": true, "placeholder": "data/warehouse.duckdb" },
+      { "key": "sql_file", "type": "file", "label": "SQL file", "description": "A .sql file; statements run in order." },
+      { "key": "sql", "type": "code", "language": "sql", "label": "SQL" },
+      { "key": "output", "type": "input", "label": "Save last result to", "description": "A .csv, .parquet or .json file. The last statement must be a query.", "placeholder": "out/result.parquet", "group": "Output" },
+      { "key": "motherduck_token_env", "type": "input", "label": "MotherDuck token variable", "description": "The name of the environment variable that holds the MotherDuck token.", "default": "MOTHERDUCK_TOKEN", "group": "MotherDuck" }
+    ],
+    "rules": [
+      { "type": "exactly_one", "keys": ["sql_file", "sql"], "message": "Give a SQL file or SQL, not both." }
+    ],
+    "requires": []
+  },
+  {
+    "name": "duckdb.check@v1",
+    "entry": "steps/check/run.js",
+    "label": "DuckDB check",
+    "description": "Checks data in a DuckDB file or MotherDuck and fails the step (or only warns) when the check does not pass.",
+    "category": "Data quality",
+    "icon": "check",
+    "color": "#FFC700",
+    "addable": true,
+    "widgets": [
+      { "key": "database", "type": "input", "label": "Database", "description": "A .duckdb file (relative to the project folder), md:<name> for MotherDuck, or :memory:.", "required": true },
+      { "key": "check", "type": "dropdown", "label": "Check", "required": true, "default": "row_count", "options": [
+        { "value": "row_count", "label": "At least N rows" },
+        { "value": "not_null", "label": "Column has no nulls" },
+        { "value": "unique", "label": "Column values are unique" },
+        { "value": "accepted_values", "label": "Column has only these values" },
+        { "value": "freshness", "label": "Newest row is recent" },
+        { "value": "custom_sql", "label": "Query returns no rows" }
+      ] },
+      { "key": "table", "type": "input", "label": "Table", "placeholder": "main.orders" },
+      { "key": "column", "type": "input", "label": "Column" },
+      { "key": "min_rows", "type": "number", "label": "Minimum rows", "default": 1, "min": 0, "visibleWhen": { "key": "check", "equals": "row_count" } },
+      { "key": "values", "type": "list", "label": "Accepted values", "visibleWhen": { "key": "check", "equals": "accepted_values" } },
+      { "key": "max_age_hours", "type": "number", "label": "Max age (hours)", "default": 24, "min": 0, "visibleWhen": { "key": "check", "equals": "freshness" } },
+      { "key": "sql", "type": "code", "language": "sql", "label": "Query that must return no rows", "visibleWhen": { "key": "check", "equals": "custom_sql" } },
+      { "key": "where", "type": "input", "label": "Only rows where", "placeholder": "status <> 'test'", "group": "Options" },
+      { "key": "on_fail", "type": "radio", "label": "When the check fails", "default": "fail", "options": [
+        { "value": "fail", "label": "Fail the step" },
+        { "value": "warn", "label": "Only warn" }
+      ], "group": "Options" },
+      { "key": "motherduck_token_env", "type": "input", "label": "MotherDuck token variable", "default": "MOTHERDUCK_TOKEN", "group": "MotherDuck" }
+    ],
+    "rules": [
+      { "type": "required_if", "keys": ["table"], "when": { "key": "check", "equals": "row_count" } },
+      { "type": "required_if", "keys": ["table", "column"], "when": { "key": "check", "equals": "not_null" } },
+      { "type": "required_if", "keys": ["table", "column"], "when": { "key": "check", "equals": "unique" } },
+      { "type": "required_if", "keys": ["table", "column", "values"], "when": { "key": "check", "equals": "accepted_values" } },
+      { "type": "required_if", "keys": ["table", "column"], "when": { "key": "check", "equals": "freshness" } },
+      { "type": "required_if", "keys": ["sql"], "when": { "key": "check", "equals": "custom_sql" } }
+    ],
+    "requires": []
+  }
+]

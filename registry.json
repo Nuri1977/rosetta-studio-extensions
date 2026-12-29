@@ -16,6 +16,11 @@
       "id": "ai-connector",
       "displayName": "AI connectors",
       "description": "MCP servers for the AI assistant: each one gives it the tools of one app or data source."
+    },
+    {
+      "id": "pipeline",
+      "displayName": "Pipeline extensions",
+      "description": "Rosetta Studio pipeline extensions: new step types for the pipeline designer (SQL, checks, files, notifications and more) that run on the local runner."
     }
   ],
   "extensions": [
@@ -1550,11 +1555,11 @@
       "name": "inlet",
       "displayName": "Rosetta Inlet",
       "description": "Data ingestion for Rosetta Studio: Inlet connections move data from a source connector into one of your Studio connections, full refresh or incremental, on demand or on a schedule. Source connectors are separate extensions that plug into Inlet, written in code or as a config file that the core's connector engine runs.",
-      "version": "0.3.0",
+      "version": "0.4.0",
       "tier": "official",
       "category": "ingestion",
       "path": "inlet/core",
-      "download": "dist/rosetta-studio.inlet-0.3.0.zip",
+      "download": "dist/rosetta-studio.inlet-0.4.0.zip",
       "studio": ">=2.0.0",
       "author": "Rosetta Studio core team",
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
@@ -15710,6 +15715,34 @@
       "path": "ai-connectors/slack",
       "download": "dist/rosetta-studio.slack-0.1.0.zip",
       "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
+      "id": "rosetta-studio.pipeline-sql-duckdb",
+      "name": "pipeline-sql-duckdb",
+      "displayName": "Pipeline: DuckDB SQL",
+      "description": "DuckDB SQL steps for Rosetta Studio pipelines: run SQL on a DuckDB file or MotherDuck, save a query's result to CSV, Parquet or JSON, and check data (row count, not null, unique, accepted values, freshness, custom SQL). Runs on the local runner with the DuckDB engine that ships inside Rosetta Studio, so it needs no other extension.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "pipeline",
+      "path": "pipelines/sql-duckdb",
+      "download": "dist/rosetta-studio.pipeline-sql-duckdb-0.1.0.zip",
+      "studio": ">=2.1.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
+      "id": "rosetta-studio.pipeline-inlet-sync",
+      "name": "pipeline-inlet-sync",
+      "displayName": "Pipeline: Inlet sync",
+      "description": "An Inlet sync step for Rosetta Studio pipelines: runs one saved Rosetta Inlet connection (its streams, sync modes and saved state, as in the Inlet screen) and fails the step when the sync does not succeed. Runs on the local runner; Studio runs the sync through its pipeline step bridge, so the extension shares no code with Inlet. Needs Rosetta Inlet 0.4.0 or later installed.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "pipeline",
+      "path": "pipelines/inlet-sync",
+      "download": "dist/rosetta-studio.pipeline-inlet-sync-0.1.0.zip",
+      "studio": ">=2.1.0",
       "author": "Rosetta Studio core team",
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
     }

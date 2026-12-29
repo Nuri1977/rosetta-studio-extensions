@@ -1,0 +1,17 @@
+[
+  {
+    "name": "inlet.sync@v1",
+    "entry": "steps/sync/run.js",
+    "label": "Inlet sync",
+    "description": "Runs one saved Rosetta Inlet connection: its streams, sync modes and saved state, as in the Inlet screen. Fails the step when the sync does not succeed.",
+    "category": "Ingestion",
+    "icon": "download",
+    "color": "#1F8A70",
+    "addable": true,
+    "widgets": [
+      { "key": "connection", "type": "input", "label": "Inlet connection", "description": "The name or id of a saved Inlet connection.", "required": true, "placeholder": "Shop to warehouse" }
+    ],
+    "rules": [],
+    "requires": []
+  }
+]

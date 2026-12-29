@@ -364,7 +364,10 @@ exports.activate = (api) => {
   const store = createStore(api.storagePath);
   const studio = createStudioAdapter(api);
   const secrets = createSecrets(api);
+  // Log lines of running syncs also go to pipeline steps that wait on them.
+  const logListeners = new Set();
   const broadcast = (channel, payload) => {
+    if (channel === 'inlet:job-log') for (const listener of logListeners) listener(payload);
     try {
       api.ipc.send(channel, payload);
     } catch (error) {
@@ -408,6 +411,52 @@ exports.activate = (api) => {
     },
   });
 
+  // A saved Inlet connection by id, or by name when exactly one has it.
+  const findConnection = (ref) => {
+    const saved = store.list().filter((c) => !c.draft);
+    const byId = saved.find((c) => c.id === ref);
+    if (byId) return byId;
+    const byName = saved.filter((c) => c.name === ref);
+    if (byName.length === 1) return byName[0];
+    if (byName.length > 1) throw new Error(`${byName.length} Inlet connections are named "${ref}"; use its id`);
+    throw new Error(`No Inlet connection "${ref}"`);
+  };
+
+  // The inlet.sync@v1 pipeline step (the Inlet sync pipeline extension)
+  // calls this through Studio's pipeline step bridge: it runs one saved
+  // connection's sync as it is saved (streams, sync modes, state), passes
+  // each log line to ctx.log, and resolves to the finished job. A sync
+  // that does not succeed rejects, so the step fails.
+  const pipelineSync = async (params = {}, ctx = {}) => {
+    const ref = params.connection && String(params.connection).trim();
+    if (!ref) throw new Error('Give the Inlet connection to sync (its name or id)');
+    const connection = findConnection(ref);
+    const log = typeof ctx.log === 'function' ? ctx.log : () => {};
+    // One sync of a connection runs at a time, so its lines are this job's.
+    const listener = ({ connectionId, line }) => {
+      if (connectionId === connection.id) log(`${line.level} ${line.message}`);
+    };
+    logListeners.add(listener);
+    let started;
+    try {
+      started = await inlet.startSync(connection.id, { trigger: 'pipeline' });
+    } catch (error) {
+      logListeners.delete(listener);
+      throw error;
+    }
+    const onAbort = () => inlet.cancelSync(connection.id);
+    if (ctx.signal) ctx.signal.addEventListener('abort', onAbort, { once: true });
+    try {
+      const job = await started.wait();
+      const result = { connection: connection.name, connectionId: connection.id, jobId: job.id, status: job.status, recordsRead: job.recordsRead, recordsCommitted: job.recordsCommitted, durationMs: job.durationMs };
+      if (job.status !== 'succeeded') throw Object.assign(new Error(`Sync of "${connection.name}" ${job.status}${job.error ? `: ${job.error}` : ''}`), { result });
+      return result;
+    } finally {
+      logListeners.delete(listener);
+      if (ctx.signal) ctx.signal.removeEventListener('abort', onAbort);
+    }
+  };
+
   const exportsStudio = { listConnections: studio.listConnections, describe: studio.describe, query: studio.select, queryWith: studio.queryWith };
   // What connector extensions (and other extensions) get.
   return {
@@ -421,6 +470,8 @@ exports.activate = (api) => {
     listConnectors: inlet.listConnectors,
     // Runs a sync of a saved Inlet connection; resolves to the finished job.
     sync: async (id) => (await inlet.startSync(id, { trigger: 'api' })).wait(),
+    // Actions pipeline steps run through Studio's pipeline step bridge.
+    pipelineActions: { sync: pipelineSync },
     protocol,
     spec: specTools,
     kit: { ...kit, files, http, config: { createSource: declarative.createConfigSource, loadSource: declarative.loadConfigSource, validate: declarative.validateDefinition, expr }, SqlTableStream: sql.SqlTableStream, createStudioSqlSource: (def) => studioSql.createStudioSqlSource({ kit, protocol, studio: exportsStudio }, def), pooledLogins: studioSql.pooledLogins },

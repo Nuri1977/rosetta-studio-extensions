@@ -1,0 +1,70 @@
+name: Pipelines
+
+# Runs every pipeline extension's sample project with the real local runner
+# from the latest Rosetta Studio release, the way Studio does: the runner's
+# own plugins plus the extension's steps in one runner home. The DuckDB
+# engine Studio ships is installed into a folder that stands in for
+# STUDIO_NODE_PATH.
+
+on:
+  pull_request:
+    paths: ['pipelines/**', 'inlet/core/**', 'scripts/pipelines.mjs', '.github/workflows/pipelines.yml']
+  push:
+    branches: [main]
+    paths: ['pipelines/**', 'scripts/pipelines.mjs', '.github/workflows/pipelines.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Get the local runner and its plugins
+        run: |
+          mkdir -p "$RUNNER_TEMP/runner/plugins-home"
+          curl -sSfL -o "$RUNNER_TEMP/runner/rosetta-runner" https://github.com/rosettadb/dbt-studio/releases/latest/download/rosetta-runner-linux-amd64
+          chmod +x "$RUNNER_TEMP/runner/rosetta-runner"
+          curl -sSfL -o "$RUNNER_TEMP/runner/plugins.zip" https://github.com/rosettadb/dbt-studio/releases/latest/download/rosetta-runner-plugins.zip
+          unzip -q "$RUNNER_TEMP/runner/plugins.zip" -d "$RUNNER_TEMP/runner/plugins-home"
+      - name: Install the DuckDB engine Studio ships
+        run: |
+          mkdir -p "$RUNNER_TEMP/studio-node" && cd "$RUNNER_TEMP/studio-node"
+          npm init -y > /dev/null
+          npm install --no-audit --no-fund @duckdb/node-api@1.5.2-r.1
+      - name: Step tests with the engine
+        working-directory: pipelines/sql-duckdb
+        env:
+          STUDIO_NODE_PATH: ${{ runner.temp }}/studio-node/node_modules
+        run: node --test
+      - name: DuckDB SQL sample pipeline
+        run: |
+          cp -r pipelines/sql-duckdb/example "$RUNNER_TEMP/duckdb-sample"
+          node scripts/pipelines.mjs run \
+            --runner "$RUNNER_TEMP/runner/rosetta-runner" \
+            --plugins "$RUNNER_TEMP/runner/plugins-home" \
+            --workspace "$RUNNER_TEMP/duckdb-sample" \
+            --node-path "$RUNNER_TEMP/studio-node/node_modules" \
+            pipelines/sql-duckdb
+          test -s "$RUNNER_TEMP/duckdb-sample/out/revenue_by_customer.parquet"
+      - name: Inlet core pipeline action with the engine
+        working-directory: inlet/core
+        env:
+          INLET_DUCKDB_NODE_API: ${{ runner.temp }}/studio-node/node_modules/@duckdb/node-api
+        run: node --test tests/pipeline.test.js
+      - name: Inlet sync sample pipeline (Inlet through the step bridge, then DuckDB steps)
+        run: |
+          cp -r pipelines/inlet-sync/example "$RUNNER_TEMP/inlet-sample"
+          node scripts/pipelines.mjs run \
+            --runner "$RUNNER_TEMP/runner/rosetta-runner" \
+            --plugins "$RUNNER_TEMP/runner/plugins-home" \
+            --workspace "$RUNNER_TEMP/inlet-sample" \
+            --node-path "$RUNNER_TEMP/studio-node/node_modules" \
+            --bridge pipelines/inlet-sync/example/bridge-setup.cjs \
+            pipelines/sql-duckdb pipelines/inlet-sync
+          grep -q '^Cleo,230' "$RUNNER_TEMP/inlet-sample/out/paid_revenue.csv"

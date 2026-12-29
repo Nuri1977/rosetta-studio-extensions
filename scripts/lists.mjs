@@ -127,12 +127,42 @@ function replaceEntries(list, category, parent, built) {
   return [...others.slice(0, at), ...built, ...others.slice(at)];
 }
 
-// registry.json as it should be: the committed file with its Inlet and AI
-// connector entries replaced by ones built from the folders.
+// Every pipeline extension folder with a package.json (pipelines/<name>),
+// by display name, in the same shape. listing.json holds "readme" (the
+// README.md table text) and "testing" (the TESTING.md cells, as for Inlet).
+export function pipelineFolders(base = root) {
+  const dir = path.join(base, 'pipelines');
+  if (!fs.existsSync(dir)) return [];
+  const out = [];
+  for (const folder of fs.readdirSync(dir)) {
+    const manifestPath = path.join(dir, folder, 'package.json');
+    if (!fs.existsSync(manifestPath)) continue;
+    const manifest = readJson(manifestPath);
+    const listingPath = path.join(dir, folder, 'listing.json');
+    const problems = [];
+    let listing = {};
+    if (!fs.existsSync(listingPath)) problems.push('listing.json missing (copy one from another pipeline extension)');
+    else {
+      listing = readJson(listingPath);
+      if (!listing.readme) problems.push('listing.json needs "readme" (the README.md table text)');
+      if (!listing.testing || !listing.testing.how || !listing.testing.realAccount) problems.push('listing.json needs "testing" with "how" and "realAccount"');
+      const text = JSON.stringify(listing);
+      if (text.includes('|') || text.includes('\\n')) problems.push('listing.json text may not contain | or line breaks (it goes in a table)');
+    }
+    if (manifest.category !== 'pipeline') problems.push('package.json category must be "pipeline"');
+    if (!manifest.pipelinePlugins || !fs.existsSync(path.join(dir, folder, manifest.pipelinePlugins))) problems.push('package.json "pipelinePlugins" must name the steps file');
+    out.push({ parent: 'pipelines', folder, manifest, listing, problems });
+  }
+  return out.sort((a, b) => String(a.manifest.displayName).localeCompare(String(b.manifest.displayName), 'en', { sensitivity: 'base', numeric: true }) || a.folder.localeCompare(b.folder));
+}
+
+// registry.json as it should be: the committed file with its Inlet, AI
+// connector and pipeline entries replaced by ones built from the folders.
 export function buildRegistry(base = root) {
   const registry = readJson(path.join(base, 'registry.json'));
   const inlet = replaceEntries(registry.extensions || [], 'ingestion', 'inlet', inletFolders(base).map(registryEntry));
-  registry.extensions = replaceEntries(inlet, 'ai-connector', 'ai-connectors', aiConnectorFolders(base).map(registryEntry));
+  const ai = replaceEntries(inlet, 'ai-connector', 'ai-connectors', aiConnectorFolders(base).map(registryEntry));
+  registry.extensions = replaceEntries(ai, 'pipeline', 'pipelines', pipelineFolders(base).map(registryEntry));
   return registry;
 }
 
@@ -191,7 +221,7 @@ export function buildFiles(base = root) {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const check = process.argv.includes('--check');
-  const problems = [...inletFolders(), ...aiConnectorFolders()]
+  const problems = [...inletFolders(), ...aiConnectorFolders(), ...pipelineFolders()]
     .flatMap((item) => item.problems.map((text) => `${item.parent || 'inlet'}/${item.folder}: ${text}`));
   if (problems.length) {
     console.error(problems.map((line) => `- ${line}`).join('\n'));

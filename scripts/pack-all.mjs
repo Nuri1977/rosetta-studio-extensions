@@ -1,5 +1,5 @@
-// Packs every extension listed in registry.json (extensions/<name> and
-// inlet/<name>, the Inlet ones as scripts/lists.mjs builds them from inlet/) into one folder, the same way `npm run pack` does, and
+// Packs every extension listed in registry.json (extensions/<name>,
+// pipelines/<name> and inlet/<name>, the Inlet ones as scripts/lists.mjs builds them from inlet/) into one folder, the same way `npm run pack` does, and
 // checks that each zip is there. The release workflow attaches the folder's
 // zips to a GitHub release.
 //
