@@ -38,5 +38,5 @@ When there is no answer, or the prompt cannot be shown, nothing is changed. When
 ## Tested
 
 - Unit tests for the definition here, and for the sign-in, the connection, the prompt and refused changes in the [core](../core).
-- In the Rosetta Studio 2.0.0 desktop app on Linux, against GitLab's real server without an account: the sign-in registers Rosetta Studio and GitLab accepts the request and sends the browser on to its login, which could not be opened on that machine. Screenshots in [`evidence/`](evidence).
-- **Not yet tested with a real GitLab account**: a finished sign-in, and the tools.
+- In the Rosetta Studio 2.0.0 desktop app on Linux, against a real GitLab 19.7.0 (Community Edition) from its official Docker image: signing in with the browser, the list of tools, finding issues of a project, Deny (nothing was made) and Allow (it made an issue, also checked in GitLab itself). Screenshots in [`evidence/`](evidence).
+- Not tested with an account at gitlab.com, only with GitLab's own image.
