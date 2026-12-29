@@ -1,0 +1,251 @@
+{
+  "inlet": 1,
+  "type": "source-blockstream-esplora",
+  "displayName": "Blockstream Esplora",
+  "description": "Reads Bitcoin blocks, and the balances and transactions of chosen addresses, from Blockstream's public Esplora API (or another Esplora server).",
+  "icon": {
+    "badge": "BE",
+    "color": "#00AEEF"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-blockstream-esplora",
+  "spec": {
+    "type": "object",
+    "title": "Blockstream Esplora",
+    "required": [],
+    "properties": {
+      "base_url": {
+        "type": "string",
+        "title": "API address",
+        "default": "https://blockstream.info/api",
+        "description": "The Esplora API to read. https://blockstream.info/testnet/api reads testnet; any other Esplora server works too.",
+        "order": 0
+      },
+      "addresses": {
+        "type": "string",
+        "title": "Addresses",
+        "description": "Bitcoin addresses, separated by commas, to read the balances and transactions of. Empty leaves those out.",
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "The first day of blocks to read. Empty starts 1 day ago (about 144 blocks).",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "base": "{{ (config.base_url or 'https://blockstream.info/api') | trim | replace(' ', '') }}",
+    "addresses": "{{ (config.addresses or '') | replace(' ', '') | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.base | matches('^https://[^/]+')) }}",
+      "message": "The API address starts with https://, such as https://blockstream.info/api."
+    },
+    {
+      "when": "{{ vars.addresses | join(',') | matches('[^A-Za-z0-9,]') }}",
+      "message": "Addresses are Bitcoin addresses, separated by commas."
+    }
+  ],
+  "requester": {
+    "base": "{{ vars.base }}",
+    "error": [
+      "{{ response }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/blocks"
+    },
+    "success": "Connected to Esplora (tip at block {{ response[0].height }})."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "records": ""
+  },
+  "streams": [
+    {
+      "name": "blocks",
+      "primaryKey": "id",
+      "request": {
+        "path": "/blocks/{{ page.token }}"
+      },
+      "records": {
+        "path": "",
+        "where": "{{ record.timestamp >= (start | unix) }}"
+      },
+      "paginate": {
+        "type": "token",
+        "token": "{{ page.lastRecord.height - 1 }}",
+        "stop": "{{ (response | length) < 10 or (response | last).height < 1 or (response | last).timestamp < (start | unix) }}"
+      },
+      "incremental": {
+        "cursor": "timestamp",
+        "start": "{{ config.start_date or (now | minus('1d') | date) }}",
+        "filter": true
+      },
+      "columns": {
+        "id": {
+          "type": "string",
+          "from": "id",
+          "description": "The block hash"
+        },
+        "height": "integer",
+        "version": "integer",
+        "timestamp": {
+          "type": "timestamp",
+          "from": "timestamp",
+          "description": "The block time"
+        },
+        "median_time": {
+          "type": "timestamp",
+          "from": "mediantime"
+        },
+        "tx_count": "integer",
+        "size": "integer",
+        "weight": "integer",
+        "merkle_root": "string",
+        "previous_block_hash": {
+          "type": "string",
+          "from": "previousblockhash"
+        },
+        "nonce": "integer",
+        "bits": "integer",
+        "difficulty": "number"
+      }
+    },
+    {
+      "name": "addresses",
+      "primaryKey": [
+        "address",
+        "read_at"
+      ],
+      "enabled": "{{ vars.addresses | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.addresses }}"
+      },
+      "request": {
+        "path": "/address/{{ slice.value }}"
+      },
+      "columns": {
+        "address": "string",
+        "funded_txo_count": {
+          "type": "integer",
+          "from": "chain_stats.funded_txo_count"
+        },
+        "funded_txo_sum": {
+          "type": "integer",
+          "from": "chain_stats.funded_txo_sum",
+          "description": "Satoshis received (confirmed)"
+        },
+        "spent_txo_count": {
+          "type": "integer",
+          "from": "chain_stats.spent_txo_count"
+        },
+        "spent_txo_sum": {
+          "type": "integer",
+          "from": "chain_stats.spent_txo_sum",
+          "description": "Satoshis spent (confirmed)"
+        },
+        "tx_count": {
+          "type": "integer",
+          "from": "chain_stats.tx_count"
+        },
+        "balance": {
+          "type": "integer",
+          "value": "{{ record.chain_stats.funded_txo_sum - record.chain_stats.spent_txo_sum }}",
+          "description": "Confirmed balance in satoshis"
+        },
+        "mempool_tx_count": {
+          "type": "integer",
+          "from": "mempool_stats.tx_count"
+        },
+        "mempool_funded_txo_sum": {
+          "type": "integer",
+          "from": "mempool_stats.funded_txo_sum"
+        },
+        "mempool_spent_txo_sum": {
+          "type": "integer",
+          "from": "mempool_stats.spent_txo_sum"
+        },
+        "read_at": {
+          "type": "timestamp",
+          "value": "{{ now }}",
+          "description": "When the sync read the address"
+        }
+      }
+    },
+    {
+      "name": "address_transactions",
+      "primaryKey": [
+        "address",
+        "txid"
+      ],
+      "enabled": "{{ vars.addresses | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.addresses }}"
+      },
+      "request": {
+        "path": "/address/{{ slice.value }}/txs{{ if(page.token, concat('/chain/', page.token), '') }}"
+      },
+      "records": {
+        "path": "",
+        "where": "{{ record.status.confirmed }}"
+      },
+      "paginate": {
+        "type": "token",
+        "token": "{{ (response | last).txid }}",
+        "stop": "{{ (response | length) < 25 or ((response | last).status.block_time ?? 0) < (start | unix ?? 0) }}"
+      },
+      "incremental": {
+        "cursor": "block_time",
+        "start": "{{ null }}",
+        "filter": true
+      },
+      "columns": {
+        "address": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "txid": "string",
+        "version": "integer",
+        "locktime": "integer",
+        "size": "integer",
+        "weight": "integer",
+        "fee": {
+          "type": "integer",
+          "from": "fee",
+          "description": "The fee in satoshis"
+        },
+        "block_height": {
+          "type": "integer",
+          "from": "status.block_height"
+        },
+        "block_hash": {
+          "type": "string",
+          "from": "status.block_hash"
+        },
+        "block_time": {
+          "type": "timestamp",
+          "from": "status.block_time"
+        },
+        "vin": {
+          "type": "json",
+          "from": "vin",
+          "description": "The inputs"
+        },
+        "vout": {
+          "type": "json",
+          "from": "vout",
+          "description": "The outputs"
+        }
+      }
+    }
+  ]
+}

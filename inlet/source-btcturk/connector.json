@@ -1,0 +1,243 @@
+{
+  "inlet": 1,
+  "type": "source-btcturk",
+  "displayName": "BtcTurk",
+  "description": "Reads the trading pairs, currencies, 24-hour tickers of every pair and the latest public trades of chosen pairs from the public BtcTurk API.",
+  "icon": {
+    "badge": "BT",
+    "color": "#1A4AAF"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-btcturk",
+  "spec": {
+    "type": "object",
+    "title": "BtcTurk",
+    "required": [],
+    "properties": {
+      "pairs": {
+        "type": "string",
+        "title": "Pairs for trades",
+        "default": "BTCTRY,ETHTRY",
+        "description": "Pair symbols separated by commas, like BTCTRY or USDTTRY. Empty leaves the trades stream out.",
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "pairs": "{{ (config.pairs ?? '') | replace(' ', '') | replace('_', '') | replace('-', '') | replace('/', '') | upper | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.pairs | join(',') | matches('[^A-Z0-9,]') }}",
+      "message": "Pairs are letters and digits, like BTCTRY."
+    }
+  ],
+  "requester": {
+    "base": "https://api.btcturk.com",
+    "error": [
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/api/v2/ticker",
+      "query": {
+        "pairSymbol": "{{ vars.pairs | first or 'BTCTRY' }}"
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          400,
+          404
+        ],
+        "message": "BtcTurk refused the pair: {{ error }}"
+      }
+    ],
+    "fail": [
+      {
+        "when": "{{ not (response.data | length) }}",
+        "message": "BtcTurk does not know the pair {{ vars.pairs | first or 'BTCTRY' }}."
+      }
+    ],
+    "success": "Connected to BtcTurk ({{ response.data[0].pair }} last at {{ response.data[0].last }})."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "pairs",
+      "primaryKey": "id",
+      "request": {
+        "path": "/api/v2/server/exchangeinfo"
+      },
+      "records": "data.symbols",
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "name_normalized": {
+          "type": "string",
+          "from": "nameNormalized"
+        },
+        "status": "string",
+        "numerator": "string",
+        "denominator": "string",
+        "numerator_scale": {
+          "type": "integer",
+          "from": "numeratorScale"
+        },
+        "denominator_scale": {
+          "type": "integer",
+          "from": "denominatorScale"
+        },
+        "has_fraction": {
+          "type": "boolean",
+          "from": "hasFraction"
+        },
+        "minimum_order_amount": {
+          "type": "number",
+          "from": "minimumOrderAmount"
+        },
+        "maximum_order_amount": {
+          "type": "number",
+          "from": "maximumOrderAmount"
+        },
+        "minimum_limit_order_price": {
+          "type": "number",
+          "from": "minimumLimitOrderPrice"
+        },
+        "maximum_limit_order_price": {
+          "type": "number",
+          "from": "maximumLimitOrderPrice"
+        },
+        "price_rounding": {
+          "type": "boolean",
+          "from": "priceRounding"
+        },
+        "is_new": {
+          "type": "boolean",
+          "from": "isNew"
+        },
+        "order": "integer",
+        "order_methods": {
+          "type": "json",
+          "from": "orderMethods"
+        },
+        "filters": "json"
+      }
+    },
+    {
+      "name": "currencies",
+      "primaryKey": "id",
+      "request": {
+        "path": "/api/v2/server/exchangeinfo"
+      },
+      "records": "data.currencies",
+      "columns": {
+        "id": "integer",
+        "symbol": "string",
+        "name": "string",
+        "currency_type": {
+          "type": "string",
+          "from": "currencyType"
+        },
+        "precision": "integer",
+        "min_withdrawal": {
+          "type": "number",
+          "from": "minWithdrawal"
+        },
+        "min_deposit": {
+          "type": "number",
+          "from": "minDeposit"
+        },
+        "is_new": {
+          "type": "boolean",
+          "from": "isNew"
+        },
+        "is_address_renewable": {
+          "type": "boolean",
+          "from": "isAddressRenewable"
+        },
+        "is_partial_withdrawal_enabled": {
+          "type": "boolean",
+          "from": "isPartialWithdrawalEnabled"
+        }
+      }
+    },
+    {
+      "name": "tickers",
+      "primaryKey": "pair",
+      "request": {
+        "path": "/api/v2/ticker"
+      },
+      "records": "data",
+      "columns": {
+        "pair": "string",
+        "pair_normalized": {
+          "type": "string",
+          "from": "pairNormalized"
+        },
+        "timestamp": "timestamp",
+        "last": "number",
+        "high": "number",
+        "low": "number",
+        "bid": "number",
+        "ask": "number",
+        "open": "number",
+        "volume": "number",
+        "average": "number",
+        "daily": "number",
+        "daily_percent": {
+          "type": "number",
+          "from": "dailyPercent"
+        },
+        "denominator_symbol": {
+          "type": "string",
+          "from": "denominatorSymbol"
+        },
+        "numerator_symbol": {
+          "type": "string",
+          "from": "numeratorSymbol"
+        }
+      }
+    },
+    {
+      "name": "trades",
+      "primaryKey": "tid",
+      "enabled": "{{ vars.pairs | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.pairs }}"
+      },
+      "request": {
+        "path": "/api/v2/trades",
+        "query": {
+          "pairSymbol": "{{ slice.value }}",
+          "last": 50
+        }
+      },
+      "records": "data",
+      "incremental": {
+        "cursor": "date",
+        "start": "{{ now | minus_days(7) | date }}",
+        "filter": true
+      },
+      "columns": {
+        "tid": "string",
+        "pair": "string",
+        "pair_normalized": {
+          "type": "string",
+          "from": "pairNormalized"
+        },
+        "numerator": "string",
+        "denominator": "string",
+        "date": "timestamp",
+        "price": "number",
+        "amount": "number",
+        "side": "string"
+      }
+    }
+  ]
+}

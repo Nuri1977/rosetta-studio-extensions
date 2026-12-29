@@ -1,0 +1,275 @@
+{
+  "inlet": 1,
+  "type": "source-postcodes-io",
+  "displayName": "Postcodes.io",
+  "description": "Reads UK postcodes and outward codes with their location and administrative areas, and the postcodes nearest to chosen ones, from Postcodes.io.",
+  "icon": {
+    "badge": "PC",
+    "color": "#2C6E49"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-postcodes-io",
+  "spec": {
+    "type": "object",
+    "title": "Postcodes.io",
+    "required": [
+      "postcodes"
+    ],
+    "properties": {
+      "postcodes": {
+        "type": "string",
+        "title": "Postcodes",
+        "default": "SW1A 2AA",
+        "description": "UK postcodes, separated by commas (100 at most), such as SW1A 2AA, EC1A 1BB.",
+        "order": 0
+      },
+      "outcodes": {
+        "type": "string",
+        "title": "Outward codes",
+        "description": "Outward codes, the first half of a postcode, separated by commas, such as SW1A, M1. Empty leaves the outcodes stream out.",
+        "order": 1
+      },
+      "nearest": {
+        "type": "boolean",
+        "title": "Read nearest postcodes",
+        "default": true,
+        "description": "Also read the postcodes nearest to each of the chosen postcodes.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "postcodes": "{{ (config.postcodes or '') | replace(' ', '') | upper | split(',') | compact }}",
+    "outcodes": "{{ (config.outcodes or '') | replace(' ', '') | upper | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.postcodes | length == 0 }}",
+      "message": "Give at least one postcode."
+    },
+    {
+      "when": "{{ vars.postcodes | length > 100 }}",
+      "message": "Give 100 postcodes at most."
+    },
+    {
+      "when": "{{ concat(vars.postcodes | join(','), ',', vars.outcodes | join(',')) | matches('[^A-Z0-9,]') }}",
+      "message": "Postcodes and outward codes have only letters and digits, such as SW1A 2AA or SW1A."
+    }
+  ],
+  "requester": {
+    "base": "https://api.postcodes.io",
+    "error": "{{ response.error }}"
+  },
+  "check": {
+    "request": {
+      "path": "/postcodes/{{ vars.postcodes[0] }}"
+    },
+    "errors": [
+      {
+        "status": 404,
+        "message": "Postcode {{ vars.postcodes[0] }} was not found: {{ error }}."
+      }
+    ],
+    "success": "Connected to Postcodes.io ({{ response.result.postcode }} is in {{ response.result.admin_district }})."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "postcodes",
+      "primaryKey": "postcode",
+      "request": {
+        "method": "POST",
+        "path": "/postcodes",
+        "json": {
+          "postcodes": "{{ vars.postcodes }}"
+        }
+      },
+      "records": {
+        "path": "result",
+        "where": "{{ record.result }}"
+      },
+      "columns": {
+        "query": {
+          "type": "string",
+          "from": "query",
+          "description": "The postcode as it was asked for"
+        },
+        "postcode": {
+          "type": "string",
+          "from": "result.postcode"
+        },
+        "outcode": {
+          "type": "string",
+          "from": "result.outcode"
+        },
+        "incode": {
+          "type": "string",
+          "from": "result.incode"
+        },
+        "quality": {
+          "type": "integer",
+          "from": "result.quality"
+        },
+        "eastings": {
+          "type": "integer",
+          "from": "result.eastings"
+        },
+        "northings": {
+          "type": "integer",
+          "from": "result.northings"
+        },
+        "country": {
+          "type": "string",
+          "from": "result.country"
+        },
+        "nhs_ha": {
+          "type": "string",
+          "from": "result.nhs_ha"
+        },
+        "longitude": {
+          "type": "number",
+          "from": "result.longitude"
+        },
+        "latitude": {
+          "type": "number",
+          "from": "result.latitude"
+        },
+        "european_electoral_region": {
+          "type": "string",
+          "from": "result.european_electoral_region"
+        },
+        "primary_care_trust": {
+          "type": "string",
+          "from": "result.primary_care_trust"
+        },
+        "region": {
+          "type": "string",
+          "from": "result.region"
+        },
+        "lsoa": {
+          "type": "string",
+          "from": "result.lsoa"
+        },
+        "msoa": {
+          "type": "string",
+          "from": "result.msoa"
+        },
+        "parish": {
+          "type": "string",
+          "from": "result.parish"
+        },
+        "parliamentary_constituency": {
+          "type": "string",
+          "from": "result.parliamentary_constituency"
+        },
+        "admin_district": {
+          "type": "string",
+          "from": "result.admin_district"
+        },
+        "admin_county": {
+          "type": "string",
+          "from": "result.admin_county"
+        },
+        "admin_ward": {
+          "type": "string",
+          "from": "result.admin_ward"
+        },
+        "ced": {
+          "type": "string",
+          "from": "result.ced"
+        },
+        "ccg": {
+          "type": "string",
+          "from": "result.ccg"
+        },
+        "nuts": {
+          "type": "string",
+          "from": "result.nuts"
+        },
+        "pfa": {
+          "type": "string",
+          "from": "result.pfa"
+        },
+        "codes": {
+          "type": "json",
+          "from": "result.codes",
+          "description": "The ONS codes of the areas"
+        }
+      }
+    },
+    {
+      "name": "outcodes",
+      "primaryKey": "outcode",
+      "enabled": "{{ vars.outcodes | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.outcodes }}"
+      },
+      "request": {
+        "path": "/outcodes/{{ slice.value }}"
+      },
+      "records": "result",
+      "columns": {
+        "outcode": "string",
+        "longitude": "number",
+        "latitude": "number",
+        "eastings": "integer",
+        "northings": "integer",
+        "admin_district": {
+          "type": "json",
+          "from": "admin_district",
+          "description": "Lists, as an outward code spans several"
+        },
+        "parish": {
+          "type": "json",
+          "from": "parish"
+        },
+        "admin_county": {
+          "type": "json",
+          "from": "admin_county"
+        },
+        "admin_ward": {
+          "type": "json",
+          "from": "admin_ward"
+        },
+        "country": {
+          "type": "json",
+          "from": "country"
+        }
+      }
+    },
+    {
+      "name": "nearest_postcodes",
+      "primaryKey": [
+        "near",
+        "postcode"
+      ],
+      "enabled": "{{ config.nearest ?? true }}",
+      "slices": {
+        "type": "parent",
+        "stream": "postcodes"
+      },
+      "request": {
+        "path": "/postcodes/{{ slice.parent.postcode | replace(' ', '') }}/nearest"
+      },
+      "records": "result",
+      "columns": {
+        "near": {
+          "type": "string",
+          "value": "{{ slice.parent.postcode }}",
+          "description": "The chosen postcode"
+        },
+        "postcode": "string",
+        "distance": "number",
+        "longitude": "number",
+        "latitude": "number",
+        "admin_district": "string",
+        "admin_ward": "string",
+        "country": "string"
+      }
+    }
+  ]
+}

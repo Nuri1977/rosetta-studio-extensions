@@ -1,0 +1,306 @@
+{
+  "inlet": 1,
+  "type": "source-the-met",
+  "displayName": "The Met Collection",
+  "description": "Reads artworks with their artist, date, medium and images, and the departments, from The Metropolitan Museum of Art Collection API.",
+  "icon": {
+    "badge": "Met",
+    "color": "#e4002b"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-the-met",
+  "spec": {
+    "type": "object",
+    "title": "The Met Collection",
+    "properties": {
+      "department_ids": {
+        "type": "string",
+        "title": "Department IDs",
+        "description": "Only objects of these departments (the departments stream lists them), separated by commas, like 11,21. Empty reads every department.",
+        "order": 0
+      },
+      "search_query": {
+        "type": "string",
+        "title": "Search",
+        "description": "Optional search words for the search_results stream, like sunflowers.",
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read objects whose record changed on or after this day (YYYY-MM-DD). Empty reads the last 30 days.",
+        "order": 2
+      }
+    }
+  },
+  "vars": {
+    "departments": "{{ (config.department_ids ?? '') | replace(' ', '') | split(',') | compact | join('|') }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.departments and not (vars.departments | matches('^[0-9|]+$')) }}",
+      "message": "Department IDs are numbers, like 11,21."
+    }
+  ],
+  "requester": {
+    "base": "https://collectionapi.metmuseum.org/public/collection/v1",
+    "error": [
+      "{{ response.message }}",
+      "{{ response }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/departments"
+    },
+    "success": "Connected to The Met Collection API; it has {{ response.departments | length }} departments."
+  },
+  "streams": [
+    {
+      "name": "departments",
+      "primaryKey": "department_id",
+      "records": "departments",
+      "request": {
+        "path": "/departments"
+      },
+      "columns": {
+        "department_id": {
+          "type": "integer",
+          "from": "departmentId"
+        },
+        "display_name": {
+          "type": "string",
+          "from": "displayName"
+        }
+      }
+    },
+    {
+      "name": "objects",
+      "primaryKey": "object_id",
+      "read": "metChanged",
+      "request": {
+        "path": "/objects"
+      },
+      "incremental": {
+        "cursor": "metadata_date",
+        "start": "{{ config.start_date or (now | minus('30d') | date) }}"
+      },
+      "columns": {
+        "object_id": {
+          "type": "integer",
+          "from": "objectID"
+        },
+        "is_highlight": {
+          "type": "boolean",
+          "from": "isHighlight"
+        },
+        "is_public_domain": {
+          "type": "boolean",
+          "from": "isPublicDomain"
+        },
+        "accession_number": {
+          "type": "string",
+          "from": "accessionNumber"
+        },
+        "accession_year": {
+          "type": "string",
+          "from": "accessionYear"
+        },
+        "department": "string",
+        "object_name": {
+          "type": "string",
+          "from": "objectName"
+        },
+        "title": "string",
+        "culture": "string",
+        "period": "string",
+        "dynasty": "string",
+        "artist_display_name": {
+          "type": "string",
+          "from": "artistDisplayName"
+        },
+        "artist_display_bio": {
+          "type": "string",
+          "from": "artistDisplayBio"
+        },
+        "artist_nationality": {
+          "type": "string",
+          "from": "artistNationality"
+        },
+        "artist_begin_date": {
+          "type": "string",
+          "from": "artistBeginDate"
+        },
+        "artist_end_date": {
+          "type": "string",
+          "from": "artistEndDate"
+        },
+        "object_date": {
+          "type": "string",
+          "from": "objectDate"
+        },
+        "object_begin_date": {
+          "type": "integer",
+          "from": "objectBeginDate"
+        },
+        "object_end_date": {
+          "type": "integer",
+          "from": "objectEndDate"
+        },
+        "medium": "string",
+        "dimensions": "string",
+        "credit_line": {
+          "type": "string",
+          "from": "creditLine"
+        },
+        "country": "string",
+        "city": "string",
+        "classification": "string",
+        "rights_and_reproduction": {
+          "type": "string",
+          "from": "rightsAndReproduction"
+        },
+        "gallery_number": {
+          "type": "string",
+          "from": "GalleryNumber"
+        },
+        "repository": "string",
+        "primary_image": {
+          "type": "string",
+          "from": "primaryImage"
+        },
+        "primary_image_small": {
+          "type": "string",
+          "from": "primaryImageSmall"
+        },
+        "object_url": {
+          "type": "string",
+          "from": "objectURL"
+        },
+        "wikidata_url": {
+          "type": "string",
+          "from": "objectWikidata_URL"
+        },
+        "metadata_date": {
+          "type": "timestamp",
+          "from": "metadataDate"
+        },
+        "tags": "json",
+        "constituents": "json",
+        "measurements": "json"
+      }
+    },
+    {
+      "name": "search_results",
+      "primaryKey": "object_id",
+      "read": "metSearch",
+      "enabled": "{{ config.search_query }}",
+      "request": {
+        "path": "/search"
+      },
+      "columns": {
+        "object_id": {
+          "type": "integer",
+          "from": "objectID"
+        },
+        "is_highlight": {
+          "type": "boolean",
+          "from": "isHighlight"
+        },
+        "is_public_domain": {
+          "type": "boolean",
+          "from": "isPublicDomain"
+        },
+        "accession_number": {
+          "type": "string",
+          "from": "accessionNumber"
+        },
+        "accession_year": {
+          "type": "string",
+          "from": "accessionYear"
+        },
+        "department": "string",
+        "object_name": {
+          "type": "string",
+          "from": "objectName"
+        },
+        "title": "string",
+        "culture": "string",
+        "period": "string",
+        "dynasty": "string",
+        "artist_display_name": {
+          "type": "string",
+          "from": "artistDisplayName"
+        },
+        "artist_display_bio": {
+          "type": "string",
+          "from": "artistDisplayBio"
+        },
+        "artist_nationality": {
+          "type": "string",
+          "from": "artistNationality"
+        },
+        "artist_begin_date": {
+          "type": "string",
+          "from": "artistBeginDate"
+        },
+        "artist_end_date": {
+          "type": "string",
+          "from": "artistEndDate"
+        },
+        "object_date": {
+          "type": "string",
+          "from": "objectDate"
+        },
+        "object_begin_date": {
+          "type": "integer",
+          "from": "objectBeginDate"
+        },
+        "object_end_date": {
+          "type": "integer",
+          "from": "objectEndDate"
+        },
+        "medium": "string",
+        "dimensions": "string",
+        "credit_line": {
+          "type": "string",
+          "from": "creditLine"
+        },
+        "country": "string",
+        "city": "string",
+        "classification": "string",
+        "rights_and_reproduction": {
+          "type": "string",
+          "from": "rightsAndReproduction"
+        },
+        "gallery_number": {
+          "type": "string",
+          "from": "GalleryNumber"
+        },
+        "repository": "string",
+        "primary_image": {
+          "type": "string",
+          "from": "primaryImage"
+        },
+        "primary_image_small": {
+          "type": "string",
+          "from": "primaryImageSmall"
+        },
+        "object_url": {
+          "type": "string",
+          "from": "objectURL"
+        },
+        "wikidata_url": {
+          "type": "string",
+          "from": "objectWikidata_URL"
+        },
+        "metadata_date": {
+          "type": "timestamp",
+          "from": "metadataDate"
+        },
+        "tags": "json",
+        "constituents": "json",
+        "measurements": "json"
+      }
+    }
+  ]
+}
