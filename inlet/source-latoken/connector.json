@@ -1,0 +1,247 @@
+{
+  "inlet": 1,
+  "type": "source-latoken",
+  "displayName": "LATOKEN",
+  "description": "Reads LATOKEN's currencies, pairs and tickers, and the recent trades of chosen pairs, from its public API.",
+  "icon": {
+    "badge": "LA",
+    "color": "#6C4DF5"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-latoken",
+  "spec": {
+    "type": "object",
+    "title": "LATOKEN",
+    "required": [],
+    "properties": {
+      "pairs": {
+        "type": "string",
+        "title": "Pairs",
+        "default": "BTC/USDT,ETH/USDT",
+        "description": "Pairs, separated by commas, written base/quote such as BTC/USDT, to read the trades of. Empty leaves trades out.",
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "pairs": "{{ (config.pairs or '') | replace(' ', '') | upper | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.pairs | join(',') | matches('[^A-Z0-9/,]') or (vars.pairs | length > 0 and not (vars.pairs | join(',') | matches('^[A-Z0-9]+/[A-Z0-9]+(,[A-Z0-9]+/[A-Z0-9]+)*$'))) }}",
+      "message": "Pairs are written base/quote, such as BTC/USDT, separated by commas."
+    }
+  ],
+  "requester": {
+    "base": "https://api.latoken.com/v2",
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/pair"
+    },
+    "success": "Connected to LATOKEN ({{ response | length }} pairs)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "records": ""
+  },
+  "streams": [
+    {
+      "name": "currencies",
+      "primaryKey": "id",
+      "request": {
+        "path": "/currency"
+      },
+      "columns": {
+        "id": "string",
+        "status": "string",
+        "type": "string",
+        "name": "string",
+        "tag": "string",
+        "decimals": "integer",
+        "tier": "integer",
+        "asset_class": {
+          "type": "string",
+          "from": "assetClass"
+        },
+        "min_transfer_amount": {
+          "type": "number",
+          "from": "minTransferAmount"
+        },
+        "created": {
+          "type": "timestamp",
+          "from": "created",
+          "description": "When the currency was listed"
+        }
+      }
+    },
+    {
+      "name": "pairs",
+      "primaryKey": "id",
+      "request": {
+        "path": "/pair"
+      },
+      "columns": {
+        "id": "string",
+        "status": "string",
+        "base_currency": {
+          "type": "string",
+          "from": "baseCurrency"
+        },
+        "quote_currency": {
+          "type": "string",
+          "from": "quoteCurrency"
+        },
+        "price_tick": {
+          "type": "number",
+          "from": "priceTick"
+        },
+        "price_decimals": {
+          "type": "integer",
+          "from": "priceDecimals"
+        },
+        "quantity_tick": {
+          "type": "number",
+          "from": "quantityTick"
+        },
+        "quantity_decimals": {
+          "type": "integer",
+          "from": "quantityDecimals"
+        },
+        "cost_display_decimals": {
+          "type": "integer",
+          "from": "costDisplayDecimals"
+        },
+        "min_order_quantity": {
+          "type": "number",
+          "from": "minOrderQuantity"
+        },
+        "min_order_cost_usd": {
+          "type": "number",
+          "from": "minOrderCostUsd"
+        },
+        "max_order_cost_usd": {
+          "type": "number",
+          "from": "maxOrderCostUsd"
+        },
+        "created": {
+          "type": "timestamp",
+          "from": "created",
+          "description": "When the pair was listed"
+        }
+      }
+    },
+    {
+      "name": "tickers",
+      "primaryKey": [
+        "symbol",
+        "update_timestamp"
+      ],
+      "request": {
+        "path": "/ticker"
+      },
+      "columns": {
+        "symbol": "string",
+        "base_currency": {
+          "type": "string",
+          "from": "baseCurrency"
+        },
+        "quote_currency": {
+          "type": "string",
+          "from": "quoteCurrency"
+        },
+        "last_price": {
+          "type": "number",
+          "from": "lastPrice"
+        },
+        "last_quantity": {
+          "type": "number",
+          "from": "lastQuantity"
+        },
+        "best_bid": {
+          "type": "number",
+          "from": "bestBid"
+        },
+        "best_bid_quantity": {
+          "type": "number",
+          "from": "bestBidQuantity"
+        },
+        "best_ask": {
+          "type": "number",
+          "from": "bestAsk"
+        },
+        "best_ask_quantity": {
+          "type": "number",
+          "from": "bestAskQuantity"
+        },
+        "volume24h": "number",
+        "volume7d": "number",
+        "change24h": "number",
+        "change7d": "number",
+        "amount24h": "number",
+        "amount7d": "number",
+        "update_timestamp": {
+          "type": "timestamp",
+          "from": "updateTimestamp",
+          "description": "When the ticker was made"
+        }
+      }
+    },
+    {
+      "name": "trades",
+      "primaryKey": [
+        "pair",
+        "id"
+      ],
+      "enabled": "{{ vars.pairs | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.pairs }}"
+      },
+      "request": {
+        "path": "/trade/history/{{ slice.value }}",
+        "query": {
+          "limit": 100
+        }
+      },
+      "incremental": {
+        "cursor": "timestamp",
+        "start": "{{ null }}",
+        "filter": true
+      },
+      "columns": {
+        "pair": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "id": "string",
+        "direction": "string",
+        "is_maker_buyer": {
+          "type": "boolean",
+          "from": "isMakerBuyer"
+        },
+        "base_currency": {
+          "type": "string",
+          "from": "baseCurrency"
+        },
+        "quote_currency": {
+          "type": "string",
+          "from": "quoteCurrency"
+        },
+        "price": "number",
+        "quantity": "number",
+        "cost": "number",
+        "timestamp": {
+          "type": "timestamp",
+          "from": "timestamp",
+          "description": "When the trade was made"
+        }
+      }
+    }
+  ]
+}

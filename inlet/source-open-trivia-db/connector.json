@@ -1,0 +1,152 @@
+{
+  "inlet": 1,
+  "type": "source-open-trivia-db",
+  "displayName": "Open Trivia DB",
+  "description": "Reads trivia categories, the number of questions in each, and a set of questions from Open Trivia DB.",
+  "icon": {
+    "badge": "OT",
+    "color": "#1E6FB8"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-open-trivia-db",
+  "spec": {
+    "type": "object",
+    "title": "Open Trivia DB",
+    "required": [],
+    "properties": {
+      "amount": {
+        "type": "integer",
+        "title": "Questions per sync",
+        "default": 50,
+        "minimum": 1,
+        "maximum": 50,
+        "description": "How many random questions to add at each sync (50 at most). Questions already read are kept once.",
+        "order": 0
+      },
+      "category": {
+        "type": "integer",
+        "title": "Category",
+        "description": "A category id, such as 9 (General Knowledge), to take questions from. The categories stream has every id. Empty takes any category.",
+        "order": 1
+      },
+      "difficulty": {
+        "type": "string",
+        "title": "Difficulty",
+        "enum": [
+          "easy",
+          "medium",
+          "hard"
+        ],
+        "description": "Only questions of this difficulty. Empty takes any.",
+        "order": 2
+      }
+    }
+  },
+  "requester": {
+    "base": "https://opentdb.com",
+    "error": "{{ response.response_code }}",
+    "retry": {
+      "when": "{{ response.response_code == 5 }}",
+      "max": 5
+    }
+  },
+  "check": {
+    "request": {
+      "path": "/api_category.php"
+    },
+    "success": "Connected to Open Trivia DB ({{ response.trivia_categories | length }} categories)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "categories",
+      "primaryKey": "id",
+      "request": {
+        "path": "/api_category.php"
+      },
+      "records": "trivia_categories",
+      "columns": {
+        "id": "integer",
+        "name": "string"
+      }
+    },
+    {
+      "name": "category_counts",
+      "primaryKey": "category_id",
+      "slices": {
+        "type": "parent",
+        "stream": "categories"
+      },
+      "request": {
+        "path": "/api_count.php",
+        "query": {
+          "category": "{{ slice.parent.id }}"
+        }
+      },
+      "records": "",
+      "columns": {
+        "category_id": "integer",
+        "total": {
+          "type": "integer",
+          "from": "category_question_count.total_question_count"
+        },
+        "easy": {
+          "type": "integer",
+          "from": "category_question_count.total_easy_question_count"
+        },
+        "medium": {
+          "type": "integer",
+          "from": "category_question_count.total_medium_question_count"
+        },
+        "hard": {
+          "type": "integer",
+          "from": "category_question_count.total_hard_question_count"
+        }
+      }
+    },
+    {
+      "name": "questions",
+      "primaryKey": [
+        "category",
+        "question"
+      ],
+      "dedupe": true,
+      "incremental": {
+        "cursor": "read_at"
+      },
+      "request": {
+        "path": "/api.php",
+        "query": {
+          "amount": "{{ config.amount ?? 50 }}",
+          "category": "{{ config.category or null }}",
+          "difficulty": "{{ config.difficulty or null }}"
+        }
+      },
+      "records": "results",
+      "columns": {
+        "category": "string",
+        "question": {
+          "type": "string",
+          "from": "question",
+          "description": "With HTML entities such as &quot; as the API sends them"
+        },
+        "type": {
+          "type": "string",
+          "from": "type",
+          "description": "multiple or boolean"
+        },
+        "difficulty": "string",
+        "correct_answer": "string",
+        "incorrect_answers": "json",
+        "read_at": {
+          "type": "timestamp",
+          "value": "{{ now }}",
+          "description": "When the sync read the question"
+        }
+      }
+    }
+  ]
+}

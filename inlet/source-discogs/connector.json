@@ -1,0 +1,271 @@
+{
+  "inlet": 1,
+  "type": "source-discogs",
+  "displayName": "Discogs",
+  "description": "Reads the record collection, collection folders, wantlist and marketplace inventory of a Discogs user, from the Discogs API.",
+  "icon": {
+    "badge": "DG",
+    "color": "#333333"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-discogs",
+  "spec": {
+    "type": "object",
+    "title": "Discogs",
+    "required": [
+      "username",
+      "token"
+    ],
+    "properties": {
+      "username": {
+        "type": "string",
+        "title": "Username",
+        "description": "The Discogs username whose collection, wantlist and inventory to read.",
+        "order": 0
+      },
+      "token": {
+        "type": "string",
+        "title": "Personal access token",
+        "secret": true,
+        "description": "A Discogs personal access token (Settings, Developers, Generate new token); it is sent in the Authorization header. A private collection or wantlist is only read for its owner.",
+        "order": 1
+      }
+    }
+  },
+  "assert": [
+    {
+      "when": "{{ not (config.username | trim) }}",
+      "message": "Fill in the Discogs username."
+    }
+  ],
+  "requester": {
+    "base": "https://api.discogs.com",
+    "headers": {
+      "authorization": "{{ concat('Discogs token=', config.token) }}",
+      "user-agent": "RosettaStudioInlet/0.1 +https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/oauth/identity"
+    },
+    "errors": [
+      {
+        "status": [
+          401
+        ],
+        "message": "Discogs refused the personal access token ({{ error ?? \"unauthorized\" }})."
+      }
+    ],
+    "success": "Connected to Discogs as {{ response.username }}."
+  },
+  "streams": [
+    {
+      "name": "collection_releases",
+      "primaryKey": "instance_id",
+      "records": "releases",
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response.pagination.urls.next }}"
+      },
+      "request": {
+        "path": "/users/{{ config.username | trim | urlencode }}/collection/folders/0/releases",
+        "query": {
+          "per_page": 100,
+          "page": 1,
+          "sort": "added",
+          "sort_order": "asc"
+        }
+      },
+      "columns": {
+        "instance_id": "integer",
+        "folder_id": "integer",
+        "date_added": "timestamp",
+        "rating": "integer",
+        "notes": "json",
+        "release_id": {
+          "type": "integer",
+          "from": "basic_information.id"
+        },
+        "master_id": {
+          "type": "integer",
+          "from": "basic_information.master_id"
+        },
+        "title": {
+          "type": "string",
+          "from": "basic_information.title"
+        },
+        "year": {
+          "type": "integer",
+          "from": "basic_information.year"
+        },
+        "artists": {
+          "type": "json",
+          "from": "basic_information.artists"
+        },
+        "labels": {
+          "type": "json",
+          "from": "basic_information.labels"
+        },
+        "formats": {
+          "type": "json",
+          "from": "basic_information.formats"
+        },
+        "genres": {
+          "type": "json",
+          "from": "basic_information.genres"
+        },
+        "styles": {
+          "type": "json",
+          "from": "basic_information.styles"
+        },
+        "cover_image": {
+          "type": "string",
+          "from": "basic_information.cover_image"
+        }
+      }
+    },
+    {
+      "name": "collection_folders",
+      "primaryKey": "id",
+      "records": "folders",
+      "request": {
+        "path": "/users/{{ config.username | trim | urlencode }}/collection/folders"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "count": "integer"
+      }
+    },
+    {
+      "name": "wantlist",
+      "primaryKey": "release_id",
+      "records": "wants",
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response.pagination.urls.next }}"
+      },
+      "request": {
+        "path": "/users/{{ config.username | trim | urlencode }}/wants",
+        "query": {
+          "per_page": 100,
+          "page": 1
+        }
+      },
+      "columns": {
+        "date_added": "timestamp",
+        "rating": "integer",
+        "notes": "string",
+        "release_id": {
+          "type": "integer",
+          "from": "basic_information.id"
+        },
+        "master_id": {
+          "type": "integer",
+          "from": "basic_information.master_id"
+        },
+        "title": {
+          "type": "string",
+          "from": "basic_information.title"
+        },
+        "year": {
+          "type": "integer",
+          "from": "basic_information.year"
+        },
+        "artists": {
+          "type": "json",
+          "from": "basic_information.artists"
+        },
+        "labels": {
+          "type": "json",
+          "from": "basic_information.labels"
+        },
+        "formats": {
+          "type": "json",
+          "from": "basic_information.formats"
+        },
+        "genres": {
+          "type": "json",
+          "from": "basic_information.genres"
+        },
+        "styles": {
+          "type": "json",
+          "from": "basic_information.styles"
+        },
+        "cover_image": {
+          "type": "string",
+          "from": "basic_information.cover_image"
+        }
+      }
+    },
+    {
+      "name": "inventory",
+      "primaryKey": "id",
+      "records": "listings",
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response.pagination.urls.next }}"
+      },
+      "request": {
+        "path": "/users/{{ config.username | trim | urlencode }}/inventory",
+        "query": {
+          "per_page": 100,
+          "page": 1,
+          "sort": "listed",
+          "sort_order": "asc"
+        }
+      },
+      "columns": {
+        "id": "integer",
+        "status": "string",
+        "condition": "string",
+        "sleeve_condition": "string",
+        "price": {
+          "type": "number",
+          "from": "price.value"
+        },
+        "currency": {
+          "type": "string",
+          "from": "price.currency"
+        },
+        "comments": "string",
+        "ships_from": "string",
+        "allow_offers": "boolean",
+        "posted": "timestamp",
+        "release_id": {
+          "type": "integer",
+          "from": "release.id"
+        },
+        "release_description": {
+          "type": "string",
+          "from": "release.description"
+        },
+        "release_title": {
+          "type": "string",
+          "from": "release.title"
+        },
+        "release_artist": {
+          "type": "string",
+          "from": "release.artist"
+        },
+        "release_year": {
+          "type": "integer",
+          "from": "release.year"
+        },
+        "catalog_number": {
+          "type": "string",
+          "from": "release.catalog_number"
+        },
+        "release_format": {
+          "type": "string",
+          "from": "release.format"
+        },
+        "uri": "string"
+      }
+    }
+  ]
+}

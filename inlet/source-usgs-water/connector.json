@@ -1,0 +1,374 @@
+{
+  "inlet": 1,
+  "type": "source-usgs-water",
+  "displayName": "USGS Water Data",
+  "description": "Reads monitoring locations, latest and continuous readings (such as streamflow and gage height) and daily values of chosen USGS water monitoring sites from the USGS Water Data OGC API.",
+  "icon": {
+    "badge": "US",
+    "color": "#00264C"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-usgs-water",
+  "spec": {
+    "type": "object",
+    "title": "USGS Water Data",
+    "required": [
+      "sites"
+    ],
+    "properties": {
+      "sites": {
+        "type": "string",
+        "title": "Sites",
+        "default": "USGS-01646500",
+        "description": "Monitoring location ids, separated by commas, such as USGS-01646500 (Potomac River near Washington). A bare site number gets USGS- in front.",
+        "order": 0
+      },
+      "parameter_codes": {
+        "type": "string",
+        "title": "Parameters",
+        "default": "00060,00065",
+        "description": "Parameter codes, separated by commas, such as 00060 (discharge) and 00065 (gage height). Empty reads every parameter.",
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "The first day of continuous and daily values to read. Empty starts 7 days ago for continuous values and 1 year ago for daily values.",
+        "order": 2
+      },
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "secret": true,
+        "description": "Optional api.data.gov key, for more requests an hour than without one.",
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "sites": "{{ (config.sites or '') | replace(' ', '') | replace('USGS-', '') | split(',') | compact }}",
+    "params": "{{ (config.parameter_codes or '') | replace(' ', '') }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.sites | length == 0 }}",
+      "message": "Give at least one site, such as USGS-01646500."
+    },
+    {
+      "when": "{{ concat(vars.sites | join(','), ',', vars.params) | matches('[^0-9,]') }}",
+      "message": "Sites are ids such as USGS-01646500 and parameters are codes such as 00060, separated by commas."
+    }
+  ],
+  "requester": {
+    "base": "https://api.waterdata.usgs.gov/ogcapi/v0",
+    "headers": {
+      "x-api-key": "{{ config.api_key or null }}"
+    },
+    "error": [
+      "{{ response.description }}",
+      "{{ response.error.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/collections/monitoring-locations/items/USGS-{{ vars.sites[0] }}",
+      "query": {
+        "f": "json"
+      }
+    },
+    "errors": [
+      {
+        "status": 404,
+        "message": "Site USGS-{{ vars.sites[0] }} was not found."
+      }
+    ],
+    "success": "Connected to USGS Water Data ({{ response.properties.monitoring_location_name }})."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "monitoring_locations",
+      "primaryKey": "id",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.sites }}"
+      },
+      "request": {
+        "path": "/collections/monitoring-locations/items/USGS-{{ slice.value }}",
+        "query": {
+          "f": "json"
+        }
+      },
+      "records": "",
+      "columns": {
+        "id": "string",
+        "agency_code": {
+          "type": "string",
+          "from": "properties.agency_code"
+        },
+        "monitoring_location_number": {
+          "type": "string",
+          "from": "properties.monitoring_location_number"
+        },
+        "monitoring_location_name": {
+          "type": "string",
+          "from": "properties.monitoring_location_name"
+        },
+        "site_type": {
+          "type": "string",
+          "from": "properties.site_type"
+        },
+        "state_name": {
+          "type": "string",
+          "from": "properties.state_name"
+        },
+        "county_name": {
+          "type": "string",
+          "from": "properties.county_name"
+        },
+        "hydrologic_unit_code": {
+          "type": "string",
+          "from": "properties.hydrologic_unit_code"
+        },
+        "altitude": {
+          "type": "number",
+          "from": "properties.altitude"
+        },
+        "vertical_datum": {
+          "type": "string",
+          "from": "properties.vertical_datum"
+        },
+        "drainage_area": {
+          "type": "number",
+          "description": "Square miles",
+          "from": "properties.drainage_area"
+        },
+        "longitude": {
+          "type": "number",
+          "from": "geometry.coordinates.0"
+        },
+        "latitude": {
+          "type": "number",
+          "from": "geometry.coordinates.1"
+        }
+      }
+    },
+    {
+      "name": "latest_values",
+      "primaryKey": "id",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.sites }}"
+      },
+      "request": {
+        "path": "/collections/latest-continuous/items",
+        "query": {
+          "f": "json",
+          "limit": 10000,
+          "monitoring_location_id": "USGS-{{ slice.value }}",
+          "parameter_code": "{{ vars.params or null }}"
+        }
+      },
+      "records": "features",
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ nextLink(response.links) }}"
+      },
+      "columns": {
+        "id": "string",
+        "time_series_id": {
+          "type": "string",
+          "from": "properties.time_series_id"
+        },
+        "monitoring_location_id": {
+          "type": "string",
+          "from": "properties.monitoring_location_id"
+        },
+        "parameter_code": {
+          "type": "string",
+          "from": "properties.parameter_code"
+        },
+        "statistic_id": {
+          "type": "string",
+          "description": "00003 for the daily mean, 00001 maximum, 00002 minimum",
+          "from": "properties.statistic_id"
+        },
+        "time": {
+          "type": "timestamp",
+          "from": "properties.time"
+        },
+        "unit_of_measure": {
+          "type": "string",
+          "from": "properties.unit_of_measure"
+        },
+        "approval_status": {
+          "type": "string",
+          "description": "Provisional or Approved",
+          "from": "properties.approval_status"
+        },
+        "qualifier": {
+          "type": "string",
+          "from": "properties.qualifier"
+        },
+        "last_modified": {
+          "type": "timestamp",
+          "from": "properties.last_modified"
+        },
+        "value": {
+          "type": "number",
+          "value": "{{ record.properties.value | number }}"
+        }
+      }
+    },
+    {
+      "name": "continuous_values",
+      "primaryKey": "id",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.sites }}"
+      },
+      "request": {
+        "path": "/collections/continuous/items",
+        "query": {
+          "f": "json",
+          "limit": 10000,
+          "monitoring_location_id": "USGS-{{ slice.value }}",
+          "parameter_code": "{{ vars.params or null }}",
+          "time": "{{ start | iso }}/.."
+        }
+      },
+      "records": "features",
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ nextLink(response.links) }}"
+      },
+      "incremental": {
+        "cursor": "time",
+        "start": "{{ config.start_date or (now | minus('7d') | date) }}",
+        "filter": true
+      },
+      "columns": {
+        "id": "string",
+        "time_series_id": {
+          "type": "string",
+          "from": "properties.time_series_id"
+        },
+        "monitoring_location_id": {
+          "type": "string",
+          "from": "properties.monitoring_location_id"
+        },
+        "parameter_code": {
+          "type": "string",
+          "from": "properties.parameter_code"
+        },
+        "statistic_id": {
+          "type": "string",
+          "description": "00003 for the daily mean, 00001 maximum, 00002 minimum",
+          "from": "properties.statistic_id"
+        },
+        "time": {
+          "type": "timestamp",
+          "from": "properties.time"
+        },
+        "unit_of_measure": {
+          "type": "string",
+          "from": "properties.unit_of_measure"
+        },
+        "approval_status": {
+          "type": "string",
+          "description": "Provisional or Approved",
+          "from": "properties.approval_status"
+        },
+        "qualifier": {
+          "type": "string",
+          "from": "properties.qualifier"
+        },
+        "last_modified": {
+          "type": "timestamp",
+          "from": "properties.last_modified"
+        },
+        "value": {
+          "type": "number",
+          "value": "{{ record.properties.value | number }}"
+        }
+      }
+    },
+    {
+      "name": "daily_values",
+      "primaryKey": "id",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.sites }}"
+      },
+      "request": {
+        "path": "/collections/daily/items",
+        "query": {
+          "f": "json",
+          "limit": 10000,
+          "monitoring_location_id": "USGS-{{ slice.value }}",
+          "parameter_code": "{{ vars.params or null }}",
+          "time": "{{ start | date }}/.."
+        }
+      },
+      "records": "features",
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ nextLink(response.links) }}"
+      },
+      "incremental": {
+        "cursor": "time",
+        "start": "{{ config.start_date or (now | minus('365d') | date) }}",
+        "filter": true
+      },
+      "columns": {
+        "id": "string",
+        "time_series_id": {
+          "type": "string",
+          "from": "properties.time_series_id"
+        },
+        "monitoring_location_id": {
+          "type": "string",
+          "from": "properties.monitoring_location_id"
+        },
+        "parameter_code": {
+          "type": "string",
+          "from": "properties.parameter_code"
+        },
+        "statistic_id": {
+          "type": "string",
+          "description": "00003 for the daily mean, 00001 maximum, 00002 minimum",
+          "from": "properties.statistic_id"
+        },
+        "time": {
+          "type": "date",
+          "from": "properties.time"
+        },
+        "unit_of_measure": {
+          "type": "string",
+          "from": "properties.unit_of_measure"
+        },
+        "approval_status": {
+          "type": "string",
+          "description": "Provisional or Approved",
+          "from": "properties.approval_status"
+        },
+        "qualifier": {
+          "type": "string",
+          "from": "properties.qualifier"
+        },
+        "last_modified": {
+          "type": "timestamp",
+          "from": "properties.last_modified"
+        },
+        "value": {
+          "type": "number",
+          "value": "{{ record.properties.value | number }}"
+        }
+      }
+    }
+  ]
+}
