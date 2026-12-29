@@ -1,0 +1,119 @@
+{
+  "inlet": 1,
+  "type": "source-coinspot",
+  "displayName": "CoinSpot",
+  "description": "Reads CoinSpot's latest prices, and the recent completed orders of chosen coins, from the public CoinSpot API v2.",
+  "icon": {
+    "badge": "CS",
+    "color": "#14346B"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-coinspot",
+  "spec": {
+    "type": "object",
+    "title": "CoinSpot",
+    "required": [],
+    "properties": {
+      "coins": {
+        "type": "string",
+        "title": "Coins",
+        "default": "BTC,ETH",
+        "description": "Coins, separated by commas, such as BTC or ETH, to read recent completed orders of (in Australian dollars). Empty leaves that stream out.",
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "coins": "{{ (config.coins or '') | replace(' ', '') | upper | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.coins | join(',') | matches('[^A-Z0-9,]') }}",
+      "message": "Coins are codes such as BTC, separated by commas."
+    }
+  ],
+  "requester": {
+    "base": "https://www.coinspot.com.au/pubapi/v2",
+    "error": [
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/latest"
+    },
+    "success": "Connected to CoinSpot (status {{ response.status }})."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "prices",
+      "primaryKey": "coin",
+      "request": {
+        "path": "/latest"
+      },
+      "records": {
+        "hook": "prices"
+      },
+      "columns": {
+        "coin": {
+          "type": "string",
+          "from": "key",
+          "description": "The coin, such as btc"
+        },
+        "bid": "number",
+        "ask": "number",
+        "last": "number"
+      }
+    },
+    {
+      "name": "completed_orders",
+      "primaryKey": [
+        "coin",
+        "side",
+        "sold_date",
+        "rate",
+        "amount"
+      ],
+      "enabled": "{{ vars.coins | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.coins }}"
+      },
+      "request": {
+        "path": "/orders/completed/{{ slice.value }}"
+      },
+      "records": {
+        "hook": "completed"
+      },
+      "incremental": {
+        "cursor": "sold_date",
+        "start": "{{ null }}",
+        "filter": true
+      },
+      "columns": {
+        "coin": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "side": {
+          "type": "string",
+          "from": "side",
+          "description": "buy or sell"
+        },
+        "market": "string",
+        "amount": "number",
+        "rate": "number",
+        "total": "number",
+        "sold_date": {
+          "type": "timestamp",
+          "from": "solddate",
+          "description": "Sent as Unix milliseconds"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,235 @@
+{
+  "inlet": 1,
+  "type": "source-hkma",
+  "displayName": "Hong Kong Monetary Authority",
+  "description": "Reads daily exchange rates, interbank interest rates and interbank liquidity figures from the public HKMA Open API.",
+  "icon": {
+    "badge": "HK",
+    "color": "#8C1D40"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-hkma",
+  "spec": {
+    "type": "object",
+    "title": "Hong Kong Monetary Authority",
+    "required": [],
+    "properties": {
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "The first day to read, as YYYY-MM-DD. Empty starts on Jan 1 2020.",
+        "order": 0
+      }
+    }
+  },
+  "assert": [
+    {
+      "when": "{{ config.start_date and not (config.start_date | matches('^\\\\d{4}-\\\\d{2}-\\\\d{2}$')) }}",
+      "message": "Write the start date as YYYY-MM-DD, like 2024-01-31."
+    }
+  ],
+  "requester": {
+    "base": "https://api.hkma.gov.hk/public/market-data-and-statistics",
+    "error": [
+      "{{ response.header.err_msg }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/monthly-statistical-bulletin/er-ir/er-eeri-daily",
+      "query": {
+        "pagesize": 1,
+        "from": "{{ config.start_date or '2020-01-01' }}"
+      }
+    },
+    "fail": [
+      {
+        "when": "{{ not response.header.success }}",
+        "message": "The HKMA API refused the request: {{ response.header.err_msg }} ({{ response.header.err_code }})"
+      }
+    ],
+    "success": "Connected to the HKMA Open API ({{ response.result.datasize }} days of exchange rates from the start date)."
+  },
+  "streams": [
+    {
+      "name": "exchange_rates",
+      "primaryKey": "end_of_day",
+      "request": {
+        "path": "/monthly-statistical-bulletin/er-ir/er-eeri-daily",
+        "query": {
+          "pagesize": 100,
+          "offset": "{{ page.offset }}",
+          "from": "{{ start | date }}",
+          "sortby": "end_of_day",
+          "sortorder": "asc"
+        }
+      },
+      "records": {
+        "hook": "result"
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "incremental": {
+        "cursor": "end_of_day",
+        "start": "{{ config.start_date or '2020-01-01' }}"
+      },
+      "columns": {
+        "end_of_day": {
+          "type": "date",
+          "description": "The day of the rates"
+        },
+        "usd": {
+          "type": "number",
+          "description": "Hong Kong dollars for one unit of USD (100 units for JPY, KRW and IDR, as the HKMA quotes them)"
+        },
+        "gbp": {
+          "type": "number",
+          "description": "Hong Kong dollars for one unit of GBP (100 units for JPY, KRW and IDR, as the HKMA quotes them)"
+        },
+        "jpy": {
+          "type": "number",
+          "description": "Hong Kong dollars for one unit of JPY (100 units for JPY, KRW and IDR, as the HKMA quotes them)"
+        },
+        "cad": {
+          "type": "number",
+          "description": "Hong Kong dollars for one unit of CAD (100 units for JPY, KRW and IDR, as the HKMA quotes them)"
+        },
+        "aud": {
+          "type": "number",
+          "description": "Hong Kong dollars for one unit of AUD (100 units for JPY, KRW and IDR, as the HKMA quotes them)"
+        },
+        "sgd": {
+          "type": "number",
+          "description": "Hong Kong dollars for one unit of SGD (100 units for JPY, KRW and IDR, as the HKMA quotes them)"
+        },
+        "twd": {
+          "type": "number",
+          "description": "Hong Kong dollars for one unit of TWD (100 units for JPY, KRW and IDR, as the HKMA quotes them)"
+        },
+        "chf": {
+          "type": "number",
+          "description": "Hong Kong dollars for one unit of CHF (100 units for JPY, KRW and IDR, as the HKMA quotes them)"
+        },
+        "cny": {
+          "type": "number",
+          "description": "Hong Kong dollars for one unit of CNY (100 units for JPY, KRW and IDR, as the HKMA quotes them)"
+        },
+        "krw": {
+          "type": "number",
+          "description": "Hong Kong dollars for one unit of KRW (100 units for JPY, KRW and IDR, as the HKMA quotes them)"
+        },
+        "thb": {
+          "type": "number",
+          "description": "Hong Kong dollars for one unit of THB (100 units for JPY, KRW and IDR, as the HKMA quotes them)"
+        },
+        "myr": {
+          "type": "number",
+          "description": "Hong Kong dollars for one unit of MYR (100 units for JPY, KRW and IDR, as the HKMA quotes them)"
+        },
+        "eur": {
+          "type": "number",
+          "description": "Hong Kong dollars for one unit of EUR (100 units for JPY, KRW and IDR, as the HKMA quotes them)"
+        },
+        "php": {
+          "type": "number",
+          "description": "Hong Kong dollars for one unit of PHP (100 units for JPY, KRW and IDR, as the HKMA quotes them)"
+        },
+        "inr": {
+          "type": "number",
+          "description": "Hong Kong dollars for one unit of INR (100 units for JPY, KRW and IDR, as the HKMA quotes them)"
+        },
+        "idr": {
+          "type": "number",
+          "description": "Hong Kong dollars for one unit of IDR (100 units for JPY, KRW and IDR, as the HKMA quotes them)"
+        },
+        "zar": {
+          "type": "number",
+          "description": "Hong Kong dollars for one unit of ZAR (100 units for JPY, KRW and IDR, as the HKMA quotes them)"
+        },
+        "eeri": {
+          "type": "number",
+          "description": "The effective exchange rate index of the Hong Kong dollar"
+        }
+      }
+    },
+    {
+      "name": "interbank_rates",
+      "primaryKey": "end_of_day",
+      "request": {
+        "path": "/monthly-statistical-bulletin/er-ir/hk-interbank-ir-daily",
+        "query": {
+          "pagesize": 100,
+          "offset": "{{ page.offset }}",
+          "from": "{{ start | date }}",
+          "sortby": "end_of_day",
+          "sortorder": "asc"
+        }
+      },
+      "records": {
+        "hook": "result"
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "incremental": {
+        "cursor": "end_of_day",
+        "start": "{{ config.start_date or '2020-01-01' }}"
+      },
+      "columns": {
+        "end_of_day": "date",
+        "ir_overnight": "number",
+        "ir_1w": "number",
+        "ir_2w": "number",
+        "ir_1m": "number",
+        "ir_2m": "number",
+        "ir_3m": "number",
+        "ir_6m": "number",
+        "ir_9m": "number",
+        "ir_12m": "number"
+      }
+    },
+    {
+      "name": "interbank_liquidity",
+      "primaryKey": "end_of_date",
+      "request": {
+        "path": "/daily-monetary-statistics/daily-figures-interbank-liquidity",
+        "query": {
+          "pagesize": 100,
+          "offset": "{{ page.offset }}",
+          "from": "{{ start | date }}",
+          "sortby": "end_of_date",
+          "sortorder": "asc"
+        }
+      },
+      "records": {
+        "hook": "result"
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 100
+      },
+      "incremental": {
+        "cursor": "end_of_date",
+        "start": "{{ config.start_date or '2020-01-01' }}"
+      },
+      "columns": {
+        "end_of_date": "date",
+        "cu_weakside": "number",
+        "cu_strongside": "number",
+        "disc_win_base_rate": "number",
+        "hibor_overnight": "number",
+        "hibor_fixing_1m": "number",
+        "twi": "number",
+        "opening_balance": "number",
+        "closing_balance": "number",
+        "market_activities": "number",
+        "discount_window_reversal": "number",
+        "intraday_repo_reversal": "number",
+        "efbn_issuance": "number"
+      }
+    }
+  ]
+}

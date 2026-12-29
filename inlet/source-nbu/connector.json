@@ -1,0 +1,166 @@
+{
+  "inlet": 1,
+  "type": "source-nbu",
+  "displayName": "National Bank of Ukraine",
+  "description": "Reads the National Bank of Ukraine's official exchange rates of the hryvnia, today's and day by day from a start date.",
+  "icon": {
+    "badge": "NBU",
+    "color": "#1C4F8C"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-nbu",
+  "spec": {
+    "type": "object",
+    "title": "National Bank of Ukraine",
+    "required": [],
+    "properties": {
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "The first day of rate history to read. Empty starts 30 days ago; an early day reads that history too (one request per 31 days).",
+        "order": 0
+      },
+      "currencies": {
+        "type": "string",
+        "title": "Currencies",
+        "description": "Currency codes, separated by commas, such as USD,EUR, to keep in the history. Empty keeps every currency.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "cur": "{{ (config.currencies or '') | replace(' ', '') | upper | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.cur | join(',') | matches('[^A-Z,]') }}",
+      "message": "Currencies are three-letter codes, separated by commas, such as USD,EUR."
+    }
+  ],
+  "requester": {
+    "base": "https://bank.gov.ua",
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/NBUStatService/v1/statdirectory/exchange",
+      "query": {
+        "json": ""
+      }
+    },
+    "success": "Connected to the National Bank of Ukraine (rates for {{ response[0].exchangedate }})."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "records": ""
+  },
+  "streams": [
+    {
+      "name": "exchange_rates",
+      "primaryKey": [
+        "exchange_date",
+        "cc"
+      ],
+      "request": {
+        "path": "/NBUStatService/v1/statdirectory/exchange",
+        "query": {
+          "json": ""
+        }
+      },
+      "columns": {
+        "exchange_date": {
+          "type": "date",
+          "value": "{{ if(record.exchangedate, concat(record.exchangedate | match('(\\\\d{4})$', 1), '-', record.exchangedate | match('^\\\\d\\\\d\\\\.(\\\\d\\\\d)', 1), '-', record.exchangedate | match('^(\\\\d\\\\d)', 1))) }}",
+          "description": "Sent as DD.MM.YYYY"
+        },
+        "cc": "string",
+        "r030": {
+          "type": "integer",
+          "from": "r030",
+          "description": "The ISO 4217 number of the currency"
+        },
+        "txt": {
+          "type": "string",
+          "from": "txt",
+          "description": "The currency name in Ukrainian"
+        },
+        "rate": {
+          "type": "number",
+          "from": "rate",
+          "description": "Hryvnias for one unit of the currency"
+        }
+      }
+    },
+    {
+      "name": "exchange_rate_history",
+      "primaryKey": [
+        "exchange_date",
+        "cc"
+      ],
+      "slices": {
+        "type": "time_windows",
+        "step": "31d"
+      },
+      "records": {
+        "path": "",
+        "where": "{{ vars.cur | length == 0 or record.cc in vars.cur }}"
+      },
+      "request": {
+        "path": "/NBU_Exchange/exchange_site",
+        "query": {
+          "start": "{{ slice.start | date | replace('-', '') }}",
+          "end": "{{ slice.end | date | replace('-', '') }}",
+          "sort": "exchangedate",
+          "order": "asc",
+          "json": ""
+        }
+      },
+      "incremental": {
+        "cursor": "exchange_date",
+        "start": "{{ config.start_date or (now | minus('30d') | date) }}",
+        "filter": true
+      },
+      "columns": {
+        "exchange_date": {
+          "type": "date",
+          "value": "{{ if(record.exchangedate, concat(record.exchangedate | match('(\\\\d{4})$', 1), '-', record.exchangedate | match('^\\\\d\\\\d\\\\.(\\\\d\\\\d)', 1), '-', record.exchangedate | match('^(\\\\d\\\\d)', 1))) }}",
+          "description": "Sent as DD.MM.YYYY"
+        },
+        "cc": "string",
+        "r030": "integer",
+        "txt": "string",
+        "enname": {
+          "type": "string",
+          "from": "enname",
+          "description": "The currency name in English"
+        },
+        "rate": {
+          "type": "number",
+          "from": "rate",
+          "description": "Hryvnias for the number of units"
+        },
+        "units": "integer",
+        "rate_per_unit": {
+          "type": "number",
+          "from": "rate_per_unit",
+          "description": "Hryvnias for one unit"
+        },
+        "group": {
+          "type": "string",
+          "from": "group",
+          "description": "The bank's group of the currency (1 set daily, 2 set monthly)"
+        },
+        "calc_date": {
+          "type": "date",
+          "value": "{{ if(record.calcdate, concat(record.calcdate | match('(\\\\d{4})$', 1), '-', record.calcdate | match('^\\\\d\\\\d\\\\.(\\\\d\\\\d)', 1), '-', record.calcdate | match('^(\\\\d\\\\d)', 1))) }}",
+          "description": "Sent as DD.MM.YYYY"
+        }
+      }
+    }
+  ]
+}

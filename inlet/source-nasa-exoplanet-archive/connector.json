@@ -1,0 +1,277 @@
+{
+  "inlet": 1,
+  "type": "source-nasa-exoplanet-archive",
+  "displayName": "NASA Exoplanet Archive",
+  "description": "Reads confirmed exoplanets, the planetary solutions published for them and their host stars from the NASA Exoplanet Archive TAP service.",
+  "icon": {
+    "badge": "EX",
+    "color": "#105BD8"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-nasa-exoplanet-archive",
+  "spec": {
+    "type": "object",
+    "title": "NASA Exoplanet Archive",
+    "required": [],
+    "properties": {
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "Read only rows changed on or after this day at the first sync. Empty reads every row.",
+        "order": 0
+      },
+      "solutions": {
+        "type": "boolean",
+        "title": "Read every published solution",
+        "default": false,
+        "description": "Also read the Planetary Systems table, one row per planet and published solution (about ten times as many rows as planets).",
+        "order": 1
+      }
+    }
+  },
+  "requester": {
+    "base": "https://exoplanetarchive.ipac.caltech.edu",
+    "timeoutSeconds": 300
+  },
+  "check": {
+    "request": {
+      "path": "/TAP/sync",
+      "query": {
+        "query": "select count(*) as n from pscomppars",
+        "format": "json"
+      }
+    },
+    "success": "Connected to the NASA Exoplanet Archive ({{ response[0].n }} confirmed planets)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "records": ""
+  },
+  "streams": [
+    {
+      "name": "planets",
+      "primaryKey": "pl_name",
+      "request": {
+        "path": "/TAP/sync",
+        "query": {
+          "query": "select pl_name,hostname,sy_snum,sy_pnum,sy_mnum,discoverymethod,disc_year,disc_facility,pl_orbper,pl_orbsmax,pl_rade,pl_bmasse,pl_orbeccen,pl_eqt,st_spectype,st_teff,st_rad,st_mass,sy_dist,ra,dec,pl_pubdate,rowupdate from pscomppars where rowupdate >= '{{ start | date }}'",
+          "format": "json"
+        }
+      },
+      "incremental": {
+        "cursor": "rowupdate",
+        "start": "{{ config.start_date or '1990-01-01' }}",
+        "filter": true
+      },
+      "columns": {
+        "pl_name": "string",
+        "hostname": "string",
+        "sy_snum": "integer",
+        "sy_pnum": "integer",
+        "sy_mnum": "integer",
+        "discoverymethod": "string",
+        "disc_year": "integer",
+        "disc_facility": "string",
+        "pl_orbper": {
+          "type": "number",
+          "from": "pl_orbper",
+          "description": "Orbital period, days"
+        },
+        "pl_orbsmax": {
+          "type": "number",
+          "from": "pl_orbsmax",
+          "description": "Orbit semi-major axis, au"
+        },
+        "pl_rade": {
+          "type": "number",
+          "from": "pl_rade",
+          "description": "Planet radius, Earth radii"
+        },
+        "pl_bmasse": {
+          "type": "number",
+          "from": "pl_bmasse",
+          "description": "Planet mass or minimum mass, Earth masses"
+        },
+        "pl_orbeccen": "number",
+        "pl_eqt": {
+          "type": "number",
+          "from": "pl_eqt",
+          "description": "Equilibrium temperature, K"
+        },
+        "st_spectype": "string",
+        "st_teff": {
+          "type": "number",
+          "from": "st_teff",
+          "description": "Star effective temperature, K"
+        },
+        "st_rad": {
+          "type": "number",
+          "from": "st_rad",
+          "description": "Star radius, solar radii"
+        },
+        "st_mass": {
+          "type": "number",
+          "from": "st_mass",
+          "description": "Star mass, solar masses"
+        },
+        "sy_dist": {
+          "type": "number",
+          "from": "sy_dist",
+          "description": "Distance, parsecs"
+        },
+        "ra": {
+          "type": "number",
+          "from": "ra",
+          "description": "Right ascension, degrees"
+        },
+        "dec": {
+          "type": "number",
+          "from": "dec",
+          "description": "Declination, degrees"
+        },
+        "pl_pubdate": {
+          "type": "string",
+          "from": "pl_pubdate",
+          "description": "When the solution was published, as yyyy-mm"
+        },
+        "rowupdate": {
+          "type": "date",
+          "from": "rowupdate",
+          "description": "When the row last changed"
+        }
+      }
+    },
+    {
+      "name": "planetary_solutions",
+      "primaryKey": [
+        "pl_name",
+        "pl_refname"
+      ],
+      "enabled": "{{ config.solutions ?? false }}",
+      "request": {
+        "path": "/TAP/sync",
+        "query": {
+          "query": "select pl_name,hostname,pl_refname,default_flag,disc_year,discoverymethod,pl_orbper,pl_rade,pl_bmasse,pl_eqt,pl_pubdate,rowupdate from ps where rowupdate >= '{{ start | date }}'",
+          "format": "json"
+        }
+      },
+      "incremental": {
+        "cursor": "rowupdate",
+        "start": "{{ config.start_date or '1990-01-01' }}",
+        "filter": true
+      },
+      "columns": {
+        "pl_name": "string",
+        "hostname": "string",
+        "pl_refname": "string",
+        "default_flag": {
+          "type": "integer",
+          "from": "default_flag",
+          "description": "1 for the solution the archive picks as the default"
+        },
+        "disc_year": "integer",
+        "discoverymethod": "string",
+        "pl_orbper": {
+          "type": "number",
+          "from": "pl_orbper",
+          "description": "Orbital period, days"
+        },
+        "pl_rade": {
+          "type": "number",
+          "from": "pl_rade",
+          "description": "Planet radius, Earth radii"
+        },
+        "pl_bmasse": {
+          "type": "number",
+          "from": "pl_bmasse",
+          "description": "Planet mass or minimum mass, Earth masses"
+        },
+        "pl_eqt": {
+          "type": "number",
+          "from": "pl_eqt",
+          "description": "Equilibrium temperature, K"
+        },
+        "pl_pubdate": {
+          "type": "string",
+          "from": "pl_pubdate",
+          "description": "When the solution was published, as yyyy-mm"
+        },
+        "rowupdate": {
+          "type": "date",
+          "from": "rowupdate",
+          "description": "When the row last changed"
+        }
+      }
+    },
+    {
+      "name": "stellar_hosts",
+      "primaryKey": [
+        "hostname",
+        "st_refname"
+      ],
+      "request": {
+        "path": "/TAP/sync",
+        "query": {
+          "query": "select hostname,st_refname,sy_name,hd_name,hip_name,st_spectype,st_teff,st_rad,st_mass,st_met,st_age,sy_dist,ra,dec,rowupdate from stellarhosts where rowupdate >= '{{ start | date }}'",
+          "format": "json"
+        }
+      },
+      "incremental": {
+        "cursor": "rowupdate",
+        "start": "{{ config.start_date or '1990-01-01' }}",
+        "filter": true
+      },
+      "columns": {
+        "hostname": "string",
+        "st_refname": {
+          "type": "string",
+          "from": "st_refname",
+          "description": "The reference the values come from, as an HTML link"
+        },
+        "sy_name": "string",
+        "hd_name": "string",
+        "hip_name": "string",
+        "st_spectype": "string",
+        "st_teff": {
+          "type": "number",
+          "from": "st_teff",
+          "description": "Star effective temperature, K"
+        },
+        "st_rad": {
+          "type": "number",
+          "from": "st_rad",
+          "description": "Star radius, solar radii"
+        },
+        "st_mass": {
+          "type": "number",
+          "from": "st_mass",
+          "description": "Star mass, solar masses"
+        },
+        "st_met": "number",
+        "st_age": "number",
+        "sy_dist": {
+          "type": "number",
+          "from": "sy_dist",
+          "description": "Distance, parsecs"
+        },
+        "ra": {
+          "type": "number",
+          "from": "ra",
+          "description": "Right ascension, degrees"
+        },
+        "dec": {
+          "type": "number",
+          "from": "dec",
+          "description": "Declination, degrees"
+        },
+        "rowupdate": {
+          "type": "date",
+          "from": "rowupdate",
+          "description": "When the row last changed"
+        }
+      }
+    }
+  ]
+}

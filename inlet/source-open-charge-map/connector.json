@@ -1,0 +1,391 @@
+{
+  "inlet": 1,
+  "type": "source-open-charge-map",
+  "displayName": "Open Charge Map",
+  "description": "Reads electric vehicle charging stations with their addresses, connectors and status, and the operators and connector types they use, from the Open Charge Map API.",
+  "icon": {
+    "badge": "OCM",
+    "color": "#1b8a3a"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-open-charge-map",
+  "spec": {
+    "type": "object",
+    "title": "Open Charge Map",
+    "required": [
+      "api_key",
+      "countries"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "secret": true,
+        "description": "Your Open Charge Map API key (My Profile, My Apps, after signing in on openchargemap.org); it is sent in the X-API-Key header.",
+        "order": 0
+      },
+      "countries": {
+        "type": "string",
+        "title": "Countries",
+        "description": "Two-letter country codes whose stations to read, separated by commas, like MK,AL,RS.",
+        "order": 1
+      },
+      "operator_ids": {
+        "type": "string",
+        "title": "Operator IDs",
+        "description": "Only stations of these network operators (Open Charge Map operator IDs), separated by commas. Empty reads every operator.",
+        "order": 2
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read stations changed on or after this day (YYYY-MM-DD). Empty reads every station of the countries.",
+        "order": 3
+      }
+    }
+  },
+  "assert": [
+    {
+      "when": "{{ not (config.countries | replace(' ', '') | matches('^[A-Za-z]{2}(,[A-Za-z]{2})*$')) }}",
+      "message": "Write the countries as two-letter codes separated by commas, like MK,AL."
+    }
+  ],
+  "requester": {
+    "base": "https://api.openchargemap.io/v3",
+    "auth": {
+      "type": "header",
+      "name": "X-API-Key",
+      "value": "{{ config.api_key }}"
+    },
+    "error": [
+      "{{ response }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/poi",
+      "query": {
+        "countrycode": "{{ (config.countries ?? '') | replace(' ', '') | upper or null }}",
+        "operatorid": "{{ (config.operator_ids ?? '') | replace(' ', '') or null }}",
+        "maxresults": 1,
+        "compact": "true",
+        "verbose": "false",
+        "output": "json"
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "Open Charge Map refused the API key."
+      }
+    ],
+    "success": "Connected to Open Charge Map."
+  },
+  "streams": [
+    {
+      "name": "charging_stations",
+      "primaryKey": "id",
+      "records": "",
+      "request": {
+        "path": "/poi",
+        "query": {
+          "countrycode": "{{ (config.countries ?? '') | replace(' ', '') | upper or null }}",
+          "operatorid": "{{ (config.operator_ids ?? '') | replace(' ', '') or null }}",
+          "modifiedsince": "{{ start | iso | before('.') }}",
+          "greaterthanid": "{{ page.token ?? 0 }}",
+          "sortby": "id_asc",
+          "maxresults": 1000,
+          "compact": "true",
+          "verbose": "false",
+          "output": "json"
+        }
+      },
+      "paginate": {
+        "type": "token",
+        "token": "{{ response[-1].ID }}",
+        "stop": "{{ (response | length) < 1000 }}",
+        "stopOnEmpty": false
+      },
+      "incremental": {
+        "cursor": "date_last_status_update",
+        "start": "{{ config.start_date or '2000-01-01' }}",
+        "lookback": "1h",
+        "filter": true
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "ID"
+        },
+        "uuid": {
+          "type": "string",
+          "from": "UUID"
+        },
+        "operator_id": {
+          "type": "integer",
+          "from": "OperatorID"
+        },
+        "usage_type_id": {
+          "type": "integer",
+          "from": "UsageTypeID"
+        },
+        "status_type_id": {
+          "type": "integer",
+          "from": "StatusTypeID"
+        },
+        "data_provider_id": {
+          "type": "integer",
+          "from": "DataProviderID"
+        },
+        "usage_cost": {
+          "type": "string",
+          "from": "UsageCost"
+        },
+        "number_of_points": {
+          "type": "integer",
+          "from": "NumberOfPoints"
+        },
+        "title": {
+          "type": "string",
+          "from": "AddressInfo.Title"
+        },
+        "address": {
+          "type": "string",
+          "from": "AddressInfo.AddressLine1"
+        },
+        "town": {
+          "type": "string",
+          "from": "AddressInfo.Town"
+        },
+        "state_or_province": {
+          "type": "string",
+          "from": "AddressInfo.StateOrProvince"
+        },
+        "postcode": {
+          "type": "string",
+          "from": "AddressInfo.Postcode"
+        },
+        "country_id": {
+          "type": "integer",
+          "from": "AddressInfo.CountryID"
+        },
+        "latitude": {
+          "type": "number",
+          "from": "AddressInfo.Latitude"
+        },
+        "longitude": {
+          "type": "number",
+          "from": "AddressInfo.Longitude"
+        },
+        "access_comments": {
+          "type": "string",
+          "from": "AddressInfo.AccessComments"
+        },
+        "general_comments": {
+          "type": "string",
+          "from": "GeneralComments"
+        },
+        "data_quality_level": {
+          "type": "integer",
+          "from": "DataQualityLevel"
+        },
+        "is_recently_verified": {
+          "type": "boolean",
+          "from": "IsRecentlyVerified"
+        },
+        "date_created": {
+          "type": "timestamp",
+          "from": "DateCreated"
+        },
+        "date_last_verified": {
+          "type": "timestamp",
+          "from": "DateLastVerified"
+        },
+        "date_last_status_update": {
+          "type": "timestamp",
+          "from": "DateLastStatusUpdate"
+        },
+        "submission_status_type_id": {
+          "type": "integer",
+          "from": "SubmissionStatusTypeID"
+        }
+      }
+    },
+    {
+      "name": "connections",
+      "primaryKey": "id",
+      "records": {
+        "path": "",
+        "each": "Connections"
+      },
+      "request": {
+        "path": "/poi",
+        "query": {
+          "countrycode": "{{ (config.countries ?? '') | replace(' ', '') | upper or null }}",
+          "operatorid": "{{ (config.operator_ids ?? '') | replace(' ', '') or null }}",
+          "modifiedsince": "{{ start | iso | before('.') }}",
+          "greaterthanid": "{{ page.token ?? 0 }}",
+          "sortby": "id_asc",
+          "maxresults": 1000,
+          "compact": "true",
+          "verbose": "false",
+          "output": "json"
+        }
+      },
+      "paginate": {
+        "type": "token",
+        "token": "{{ response[-1].ID }}",
+        "stop": "{{ (response | length) < 1000 }}",
+        "stopOnEmpty": false
+      },
+      "incremental": {
+        "cursor": "date_last_status_update",
+        "start": "{{ config.start_date or '2000-01-01' }}",
+        "lookback": "1h",
+        "filter": true
+      },
+      "columns": {
+        "station_id": {
+          "type": "integer",
+          "value": "{{ parent.ID }}"
+        },
+        "date_last_status_update": {
+          "type": "timestamp",
+          "value": "{{ parent.DateLastStatusUpdate }}"
+        },
+        "id": {
+          "type": "integer",
+          "from": "ID"
+        },
+        "connection_type_id": {
+          "type": "integer",
+          "from": "ConnectionTypeID"
+        },
+        "status_type_id": {
+          "type": "integer",
+          "from": "StatusTypeID"
+        },
+        "level_id": {
+          "type": "integer",
+          "from": "LevelID"
+        },
+        "current_type_id": {
+          "type": "integer",
+          "from": "CurrentTypeID"
+        },
+        "amps": {
+          "type": "number",
+          "from": "Amps"
+        },
+        "voltage": {
+          "type": "number",
+          "from": "Voltage"
+        },
+        "power_kw": {
+          "type": "number",
+          "from": "PowerKW"
+        },
+        "quantity": {
+          "type": "integer",
+          "from": "Quantity"
+        },
+        "comments": {
+          "type": "string",
+          "from": "Comments"
+        }
+      }
+    },
+    {
+      "name": "operators",
+      "primaryKey": "id",
+      "records": "Operators",
+      "request": {
+        "path": "/referencedata"
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "ID"
+        },
+        "title": {
+          "type": "string",
+          "from": "Title"
+        },
+        "website_url": {
+          "type": "string",
+          "from": "WebsiteURL"
+        },
+        "phone": {
+          "type": "string",
+          "from": "PhonePrimaryContact"
+        },
+        "is_private_individual": {
+          "type": "boolean",
+          "from": "IsPrivateIndividual"
+        },
+        "is_restricted_edit": {
+          "type": "boolean",
+          "from": "IsRestrictedEdit"
+        }
+      }
+    },
+    {
+      "name": "connection_types",
+      "primaryKey": "id",
+      "records": "ConnectionTypes",
+      "request": {
+        "path": "/referencedata"
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "ID"
+        },
+        "title": {
+          "type": "string",
+          "from": "Title"
+        },
+        "formal_name": {
+          "type": "string",
+          "from": "FormalName"
+        },
+        "is_discontinued": {
+          "type": "boolean",
+          "from": "IsDiscontinued"
+        },
+        "is_obsolete": {
+          "type": "boolean",
+          "from": "IsObsolete"
+        }
+      }
+    },
+    {
+      "name": "status_types",
+      "primaryKey": "id",
+      "records": "StatusTypes",
+      "request": {
+        "path": "/referencedata"
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "from": "ID"
+        },
+        "title": {
+          "type": "string",
+          "from": "Title"
+        },
+        "is_operational": {
+          "type": "boolean",
+          "from": "IsOperational"
+        },
+        "is_user_selectable": {
+          "type": "boolean",
+          "from": "IsUserSelectable"
+        }
+      }
+    }
+  ]
+}
