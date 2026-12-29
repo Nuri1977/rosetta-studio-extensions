@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-nrel",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: NREL Developer Network",
+  "description": "An NREL Developer Network source for Rosetta Inlet: reads alternative fuel stations, utility rates and solar resource data.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
