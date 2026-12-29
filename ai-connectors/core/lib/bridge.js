@@ -9,6 +9,7 @@ const https = require('node:https');
 const readline = require('node:readline');
 const tls = require('node:tls');
 const { ask, askForHeaders } = require('./approvals.js');
+const { oneTypeEach } = require('./schemas.js');
 
 // What the bridge process is given: one JSON object with `connector`, `name`,
 // `url`, `headers` and `approvals`, and `renews` with a `key` when the user
@@ -115,7 +116,7 @@ const createBridge = ({ connector, name, url: address, headers: given = {}, send
     .filter((tool) => !tool._meta?.ui?.visibility || tool._meta.ui.visibility.includes('model'))
     .map(({ icons, ...tool }) => {
       tools.set(tool.name, tool.annotations?.readOnlyHint === true);
-      return tool;
+      return tool.inputSchema ? { ...tool, inputSchema: oneTypeEach(tool.inputSchema) } : tool;
     });
 
   return async (message) => {
