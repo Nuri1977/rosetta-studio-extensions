@@ -1,0 +1,186 @@
+{
+  "inlet": 1,
+  "type": "source-eia",
+  "displayName": "EIA",
+  "description": "Reads energy data series (electricity, petroleum, natural gas, coal and more) with their facets and frequencies from the U.S. Energy Information Administration API.",
+  "icon": {
+    "badge": "EIA",
+    "color": "#0b6e4f"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-eia",
+  "spec": {
+    "type": "object",
+    "title": "EIA",
+    "required": [
+      "api_key",
+      "route"
+    ],
+    "properties": {
+      "api_key": {
+        "type": "string",
+        "title": "API key",
+        "secret": true,
+        "description": "A free key from eia.gov/opendata (Register). It is sent as the api_key parameter.",
+        "order": 0
+      },
+      "route": {
+        "type": "string",
+        "title": "Dataset",
+        "description": "The dataset path as in the EIA API browser, like electricity/retail-sales or petroleum/pri/spt.",
+        "default": "electricity/retail-sales",
+        "order": 1
+      },
+      "data_columns": {
+        "type": "string",
+        "title": "Data columns",
+        "description": "The dataset's data columns to read, separated by commas, like price,sales (the API browser lists them). Empty reads value.",
+        "order": 2
+      },
+      "frequency": {
+        "type": "string",
+        "title": "Frequency",
+        "description": "The dataset's frequency, like monthly, quarterly, annual, weekly, daily or hourly.",
+        "default": "monthly",
+        "order": 3
+      },
+      "start_period": {
+        "type": "string",
+        "title": "Start period",
+        "description": "First period to read, in the frequency's format, like 2020-01 for monthly or 2020 for annual. Empty reads all.",
+        "order": 4
+      }
+    }
+  },
+  "vars": {
+    "route": "{{ (config.route ?? 'electricity/retail-sales') | trim | lower | replace(' ', '') }}",
+    "cols": "{{ (config.data_columns or 'value') | replace(' ', '') | split(',') | compact }}",
+    "freq": "{{ (config.frequency or 'monthly') | trim | lower }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.route | matches('^[a-z0-9-]+(/[a-z0-9-]+)*$')) }}",
+      "message": "The dataset is a path like electricity/retail-sales."
+    }
+  ],
+  "requester": {
+    "base": "https://api.eia.gov/v2",
+    "auth": {
+      "type": "query",
+      "name": "api_key",
+      "value": "{{ config.api_key }}"
+    },
+    "error": [
+      "{{ response.error.message }}",
+      "{{ response.error }}",
+      "{{ response }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/{{ vars.route }}"
+    },
+    "errors": [
+      {
+        "status": [
+          401,
+          403
+        ],
+        "message": "EIA refused the API key ({{ error ?? \"invalid\" }})."
+      },
+      {
+        "status": 404,
+        "message": "EIA has no dataset {{ vars.route }}."
+      }
+    ],
+    "success": "Connected to EIA; the dataset is {{ response.response.name }}."
+  },
+  "streams": [
+    {
+      "name": "series_data",
+      "primaryKey": "row_key",
+      "records": {
+        "hook": "eiaRows"
+      },
+      "paginate": {
+        "type": "offset",
+        "size": 5000
+      },
+      "request": {
+        "path": "/{{ vars.route }}/data",
+        "query": {
+          "frequency": "{{ vars.freq }}",
+          "data[]": "{{ vars.cols }}",
+          "start": "{{ config.start_period or null }}",
+          "sort[0][column]": "period",
+          "sort[0][direction]": "asc",
+          "offset": "{{ page.offset }}",
+          "length": 5000
+        }
+      },
+      "columns": {
+        "row_key": "string",
+        "route": "string",
+        "frequency": "string",
+        "period": "string",
+        "value": "number",
+        "values": "json",
+        "units": "json",
+        "facets": "json"
+      }
+    },
+    {
+      "name": "facets",
+      "primaryKey": "id",
+      "records": "response.facets",
+      "request": {
+        "path": "/{{ vars.route }}/facet"
+      },
+      "columns": {
+        "id": "string",
+        "description": "string"
+      }
+    },
+    {
+      "name": "frequencies",
+      "primaryKey": "id",
+      "records": "response.frequency",
+      "request": {
+        "path": "/{{ vars.route }}"
+      },
+      "columns": {
+        "id": "string",
+        "description": "string",
+        "query": "string",
+        "format": "string"
+      }
+    },
+    {
+      "name": "data_columns",
+      "primaryKey": "id",
+      "records": {
+        "hook": "eiaColumns"
+      },
+      "request": {
+        "path": "/{{ vars.route }}"
+      },
+      "columns": {
+        "id": "string",
+        "alias": "string",
+        "units": "string"
+      }
+    },
+    {
+      "name": "datasets",
+      "primaryKey": "id",
+      "records": "response.routes",
+      "request": {
+        "path": "/"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "description": "string"
+      }
+    }
+  ]
+}

@@ -1,0 +1,193 @@
+{
+  "inlet": 1,
+  "type": "source-bitflyer",
+  "displayName": "bitFlyer",
+  "description": "Reads bitFlyer Lightning's markets, and the tickers, executions and board states of chosen products, from the public bitFlyer API.",
+  "icon": {
+    "badge": "bF",
+    "color": "#1A3C6E"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-bitflyer",
+  "spec": {
+    "type": "object",
+    "title": "bitFlyer",
+    "required": [],
+    "properties": {
+      "products": {
+        "type": "string",
+        "title": "Products",
+        "default": "BTC_JPY,ETH_JPY",
+        "description": "Product codes, separated by commas, such as BTC_JPY or FX_BTC_JPY, to read tickers, executions and board states of. Empty leaves those streams out.",
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Executions start",
+        "format": "date",
+        "description": "The first day of executions to read. Empty starts 24 hours ago. bitFlyer keeps only recent executions, and a busy product has many, so an early day makes a long first sync.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "products": "{{ (config.products or '') | replace(' ', '') | upper | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.products | join(',') | matches('[^A-Z0-9_,]') }}",
+      "message": "Products are codes such as BTC_JPY, separated by commas."
+    }
+  ],
+  "requester": {
+    "base": "https://api.bitflyer.com/v1",
+    "error": [
+      "{{ response.error_message }}",
+      "{{ response.status }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/gethealth"
+    },
+    "success": "Connected to bitFlyer (exchange {{ response.status }})."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "records": ""
+  },
+  "streams": [
+    {
+      "name": "markets",
+      "primaryKey": "product_code",
+      "request": {
+        "path": "/getmarkets"
+      },
+      "columns": {
+        "product_code": "string",
+        "alias": "string",
+        "market_type": "string"
+      }
+    },
+    {
+      "name": "tickers",
+      "primaryKey": [
+        "product_code",
+        "tick_id"
+      ],
+      "enabled": "{{ vars.products | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.products }}"
+      },
+      "request": {
+        "path": "/getticker",
+        "query": {
+          "product_code": "{{ slice.value }}"
+        }
+      },
+      "columns": {
+        "product_code": "string",
+        "tick_id": "integer",
+        "timestamp": {
+          "type": "timestamp",
+          "value": "{{ if(record.timestamp, concat(record.timestamp | replace(' ', 'T'), 'Z')) }}",
+          "description": "Given without a time zone; kept as if it were UTC"
+        },
+        "state": "string",
+        "best_bid": "number",
+        "best_ask": "number",
+        "best_bid_size": "number",
+        "best_ask_size": "number",
+        "total_bid_depth": "number",
+        "total_ask_depth": "number",
+        "market_bid_size": "number",
+        "market_ask_size": "number",
+        "ltp": {
+          "type": "number",
+          "from": "ltp",
+          "description": "The last traded price"
+        },
+        "volume": "number",
+        "volume_by_product": "number"
+      }
+    },
+    {
+      "name": "executions",
+      "primaryKey": [
+        "product_code",
+        "id"
+      ],
+      "enabled": "{{ vars.products | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.products }}"
+      },
+      "request": {
+        "path": "/getexecutions",
+        "query": {
+          "product_code": "{{ slice.value }}",
+          "count": 500,
+          "before": "{{ page.token or null }}"
+        }
+      },
+      "paginate": {
+        "type": "token",
+        "token": "{{ page.lastRecord.id }}",
+        "stop": "{{ response | length < 500 or (concat(page.lastRecord.exec_date, 'Z') | unix) < (start | unix) }}",
+        "maxPages": 5000
+      },
+      "incremental": {
+        "cursor": "exec_date",
+        "start": "{{ config.start_date or (now | minus('1d')) }}",
+        "filter": true
+      },
+      "columns": {
+        "product_code": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "id": "integer",
+        "side": "string",
+        "price": "number",
+        "size": "number",
+        "exec_date": {
+          "type": "timestamp",
+          "value": "{{ if(record.exec_date, concat(record.exec_date | replace(' ', 'T'), 'Z')) }}",
+          "description": "Given without a time zone; kept as if it were UTC"
+        },
+        "buy_child_order_acceptance_id": "string",
+        "sell_child_order_acceptance_id": "string"
+      }
+    },
+    {
+      "name": "board_states",
+      "primaryKey": "product_code",
+      "enabled": "{{ vars.products | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.products }}"
+      },
+      "request": {
+        "path": "/getboardstate",
+        "query": {
+          "product_code": "{{ slice.value }}"
+        }
+      },
+      "columns": {
+        "product_code": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "health": "string",
+        "state": "string",
+        "special_quotation": {
+          "type": "number",
+          "from": "data.special_quotation",
+          "description": "The settlement price, for futures near expiry"
+        }
+      }
+    }
+  ]
+}

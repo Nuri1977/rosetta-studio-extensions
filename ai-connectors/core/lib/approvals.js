@@ -69,18 +69,28 @@ const createApprover = (studio, find) => {
 };
 
 // Listens for the questions of bridge.js. Each is one line of JSON with the
-// `connector`, the `tool` and its `args`; the answer is `{"allowed":true}` or false.
-const listen = async (approve) => {
+// `connector`, the `tool` and its `args`; the answer is `{"allowed":true}` or
+// false. With `renew: true` and the `key` that the core gave to that bridge it
+// asks for a new token instead; the answer is then `{"headers":{...}}`.
+const listen = async (approve, renewedHeaders = async () => null) => {
+  const secret = crypto.randomBytes(32);
+  const keyFor = (connector) => crypto.createHmac('sha256', secret).update(String(connector)).digest('hex');
   const folder = process.platform === 'win32' ? null : fs.mkdtempSync(path.join(os.tmpdir(), 'rosetta-ai-'));
   const address = folder ? path.join(folder, 'approve') : `\\\\.\\pipe\\rosetta-ai-${crypto.randomUUID()}`;
   const server = net.createServer((socket) => {
     socket.on('error', () => undefined);
     readline.createInterface({ input: socket }).once('line', async (line) => {
-      let allowed = false;
+      let answer = { allowed: false };
       try {
-        allowed = (await approve(JSON.parse(line))) === true;
-      } catch { /* not asked, so not allowed */ }
-      socket.end(`${JSON.stringify({ allowed })}\n`);
+        const question = JSON.parse(line);
+        if (question.renew === true) {
+          answer = { headers: question.key === keyFor(question.connector) ? await renewedHeaders(question.connector) : null };
+        } else answer = { allowed: (await approve(question)) === true };
+      } catch (error) {
+        // Not asked, so not allowed. Why a token was not renewed is told.
+        answer.problem = error.message;
+      }
+      socket.end(`${JSON.stringify(answer)}\n`);
     });
   });
   await new Promise((resolve, reject) => {
@@ -89,6 +99,7 @@ const listen = async (approve) => {
   });
   return {
     address,
+    keyFor,
     dispose: () => {
       server.close();
       if (folder) fs.rmSync(folder, { recursive: true, force: true });
@@ -96,23 +107,32 @@ const listen = async (approve) => {
   };
 };
 
-// The side of bridge.js. No answer counts as no.
-const ask = (address, question) => new Promise((resolve) => {
+// The side of bridge.js.
+const exchange = (address, question) => new Promise((resolve) => {
   if (!address) {
-    resolve(false);
+    resolve({});
     return;
   }
   const socket = net.connect(address, () => socket.write(`${JSON.stringify(question)}\n`));
   let answer = '';
   socket.on('data', (chunk) => { answer += chunk; });
-  socket.on('error', () => resolve(false));
+  socket.on('error', () => resolve({}));
   socket.on('close', () => {
     try {
-      resolve(JSON.parse(answer).allowed === true);
+      resolve(JSON.parse(answer) || {});
     } catch {
-      resolve(false);
+      resolve({});
     }
   });
 });
 
-module.exports = { ask, createApprover, describe, fillTarget, listen };
+// No answer counts as no.
+const ask = async (address, question) => (await exchange(address, question)).allowed === true;
+
+const askForHeaders = async (address, connector, key) => {
+  const { headers, problem } = await exchange(address, { connector, renew: true, key });
+  if (problem) throw new Error(problem);
+  return headers || null;
+};
+
+module.exports = { ask, askForHeaders, createApprover, describe, fillTarget, listen };

@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-noaa-tides",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: NOAA Tides and Currents",
+  "description": "A NOAA Tides and Currents source for Rosetta Inlet: reads water level stations, water levels, tide predictions and air temperatures.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
