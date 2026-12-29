@@ -1,0 +1,125 @@
+{
+  "inlet": 1,
+  "type": "source-nbg",
+  "displayName": "National Bank of Georgia",
+  "description": "Reads the National Bank of Georgia's official exchange rates of the lari, today's and day by day from a start date.",
+  "icon": {
+    "badge": "NBG",
+    "color": "#7A1F2B"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-nbg",
+  "spec": {
+    "type": "object",
+    "title": "National Bank of Georgia",
+    "required": [],
+    "properties": {
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "The first day of rate history to read. Empty starts 30 days ago; an early day reads that history too (one request per day).",
+        "order": 0
+      },
+      "currencies": {
+        "type": "string",
+        "title": "Currencies",
+        "description": "Currency codes, separated by commas, such as USD,EUR. Empty reads every currency the bank quotes.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "cur": "{{ (config.currencies or '') | replace(' ', '') | upper | split(',') | compact | join(',') }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.cur | matches('[^A-Z,]') }}",
+      "message": "Currencies are three-letter codes, separated by commas, such as USD,EUR."
+    }
+  ],
+  "requester": {
+    "base": "https://nbg.gov.ge/gw/api/ct/monetarypolicy",
+    "error": [
+      "{{ response.message }}",
+      "{{ response.title }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/currencies/en/json/"
+    },
+    "success": "Connected to the National Bank of Georgia ({{ response[0].currencies | length }} currencies today)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "records": {
+      "path": "",
+      "each": "currencies"
+    },
+    "primaryKey": [
+      "valid_from_date",
+      "code"
+    ],
+    "columns": {
+      "code": "string",
+      "quantity": {
+        "type": "integer",
+        "from": "quantity",
+        "description": "How many units of the currency the rate is for"
+      },
+      "rate": {
+        "type": "number",
+        "from": "rate",
+        "description": "Georgian lari for that quantity"
+      },
+      "diff": {
+        "type": "number",
+        "from": "diff",
+        "description": "The change from the rate before"
+      },
+      "name": "string",
+      "valid_from_date": {
+        "type": "date",
+        "from": "validFromDate",
+        "description": "The day the rate is valid for"
+      },
+      "published_at": {
+        "type": "timestamp",
+        "from": "date",
+        "description": "When the bank set the rate"
+      }
+    }
+  },
+  "streams": [
+    {
+      "name": "currencies",
+      "request": {
+        "path": "/currencies/en/json/",
+        "query": {
+          "currencies": "{{ vars.cur or null }}"
+        }
+      }
+    },
+    {
+      "name": "exchange_rates",
+      "dedupe": true,
+      "slices": {
+        "type": "time_windows",
+        "step": "1d"
+      },
+      "request": {
+        "path": "/currencies/en/json/",
+        "query": {
+          "date": "{{ slice.start | date }}",
+          "currencies": "{{ vars.cur or null }}"
+        }
+      },
+      "incremental": {
+        "cursor": "valid_from_date",
+        "start": "{{ config.start_date or (now | minus('30d') | date) }}"
+      }
+    }
+  ]
+}

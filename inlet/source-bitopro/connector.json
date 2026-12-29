@@ -1,0 +1,250 @@
+{
+  "inlet": 1,
+  "type": "source-bitopro",
+  "displayName": "BitoPro",
+  "description": "Reads BitoPro's currencies, trading pairs and tickers, and the recent trades and daily candles of chosen pairs, from its public API.",
+  "icon": {
+    "badge": "BP",
+    "color": "#1A73E8"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-bitopro",
+  "spec": {
+    "type": "object",
+    "title": "BitoPro",
+    "required": [],
+    "properties": {
+      "pairs": {
+        "type": "string",
+        "title": "Trading pairs",
+        "default": "btc_twd,eth_twd",
+        "description": "Pairs, separated by commas, such as btc_twd, to read the trades and candles of. Empty leaves those out.",
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "The first day of candles to read. Empty starts 30 days ago.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "pairs": "{{ (config.pairs or '') | replace(' ', '') | lower | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.pairs | join(',') | matches('[^a-z0-9_,]') }}",
+      "message": "Trading pairs are names such as btc_twd, separated by commas."
+    }
+  ],
+  "requester": {
+    "base": "https://api.bitopro.com/v3",
+    "error": [
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/provisioning/trading-pairs"
+    },
+    "success": "Connected to BitoPro ({{ response.data | length }} trading pairs)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "records": "data"
+  },
+  "streams": [
+    {
+      "name": "currencies",
+      "primaryKey": "currency",
+      "request": {
+        "path": "/provisioning/currencies"
+      },
+      "columns": {
+        "currency": "string",
+        "withdraw_fee": {
+          "type": "number",
+          "from": "withdrawFee"
+        },
+        "min_withdraw": {
+          "type": "number",
+          "from": "minWithdraw"
+        },
+        "max_withdraw": {
+          "type": "number",
+          "from": "maxWithdraw"
+        },
+        "max_daily_withdraw": {
+          "type": "number",
+          "from": "maxDailyWithdraw"
+        },
+        "withdraw": "boolean",
+        "deposit": "boolean",
+        "deposit_confirmation": {
+          "type": "integer",
+          "from": "depositConfirmation"
+        }
+      }
+    },
+    {
+      "name": "trading_pairs",
+      "primaryKey": "pair",
+      "request": {
+        "path": "/provisioning/trading-pairs"
+      },
+      "columns": {
+        "pair": "string",
+        "base": "string",
+        "quote": "string",
+        "base_precision": {
+          "type": "integer",
+          "from": "basePrecision"
+        },
+        "quote_precision": {
+          "type": "integer",
+          "from": "quotePrecision"
+        },
+        "amount_precision": {
+          "type": "integer",
+          "from": "amountPrecision"
+        },
+        "min_limit_base_amount": {
+          "type": "number",
+          "from": "minLimitBaseAmount"
+        },
+        "max_limit_base_amount": {
+          "type": "number",
+          "from": "maxLimitBaseAmount"
+        },
+        "min_market_buy_quote_amount": {
+          "type": "number",
+          "from": "minMarketBuyQuoteAmount"
+        },
+        "order_open_limit": {
+          "type": "integer",
+          "from": "orderOpenLimit"
+        },
+        "maintain": "boolean"
+      }
+    },
+    {
+      "name": "tickers",
+      "primaryKey": [
+        "pair",
+        "read_at"
+      ],
+      "request": {
+        "path": "/tickers"
+      },
+      "columns": {
+        "pair": "string",
+        "last_price": {
+          "type": "number",
+          "from": "lastPrice"
+        },
+        "is_buyer": {
+          "type": "boolean",
+          "from": "isBuyer"
+        },
+        "price_change24hr": {
+          "type": "number",
+          "from": "priceChange24hr"
+        },
+        "volume24hr": "number",
+        "high24hr": "number",
+        "low24hr": "number",
+        "read_at": {
+          "type": "timestamp",
+          "value": "{{ now }}",
+          "description": "When the sync read the ticker"
+        }
+      }
+    },
+    {
+      "name": "trades",
+      "primaryKey": [
+        "pair",
+        "timestamp",
+        "price",
+        "amount",
+        "is_buyer"
+      ],
+      "enabled": "{{ vars.pairs | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.pairs }}"
+      },
+      "request": {
+        "path": "/trades/{{ slice.value }}"
+      },
+      "incremental": {
+        "cursor": "timestamp",
+        "start": "{{ null }}",
+        "filter": true
+      },
+      "dedupe": true,
+      "columns": {
+        "pair": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "timestamp": {
+          "type": "timestamp",
+          "from": "timestamp",
+          "description": "When the trade was made (to the second)"
+        },
+        "price": "number",
+        "amount": "number",
+        "is_buyer": {
+          "type": "boolean",
+          "from": "isBuyer",
+          "description": "Whether the taker bought"
+        }
+      }
+    },
+    {
+      "name": "candles",
+      "primaryKey": [
+        "pair",
+        "timestamp"
+      ],
+      "enabled": "{{ vars.pairs | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.pairs }}"
+      },
+      "request": {
+        "path": "/trading-history/{{ slice.value }}",
+        "query": {
+          "resolution": "1d",
+          "from": "{{ start | unix }}",
+          "to": "{{ now | unix }}"
+        }
+      },
+      "incremental": {
+        "cursor": "timestamp",
+        "start": "{{ config.start_date or (now | minus('30d') | date) }}",
+        "filter": true
+      },
+      "columns": {
+        "pair": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "timestamp": {
+          "type": "timestamp",
+          "from": "timestamp",
+          "description": "The start of the day"
+        },
+        "open": "number",
+        "high": "number",
+        "low": "number",
+        "close": "number",
+        "volume": "number"
+      }
+    }
+  ]
+}

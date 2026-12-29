@@ -1,0 +1,214 @@
+{
+  "inlet": 1,
+  "type": "source-usaspending",
+  "displayName": "USAspending",
+  "description": "Reads U.S. federal awards (contracts, grants, loans and more) with their recipient, agency and amounts, the agencies and spending by state from the USAspending.gov API.",
+  "icon": {
+    "badge": "US$",
+    "color": "#0f4d90"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-usaspending",
+  "spec": {
+    "type": "object",
+    "title": "USAspending",
+    "properties": {
+      "award_type": {
+        "type": "string",
+        "title": "Award type",
+        "description": "Which awards to read: contracts, idvs (indefinite delivery vehicles), grants, direct_payments, loans or other. USAspending searches one group at a time.",
+        "default": "contracts",
+        "enum": [
+          "contracts",
+          "idvs",
+          "grants",
+          "direct_payments",
+          "loans",
+          "other"
+        ],
+        "order": 0
+      },
+      "agency": {
+        "type": "string",
+        "title": "Awarding agency",
+        "description": "Only awards of this top-tier agency, by its full name as in the agencies stream, like Department of Energy.",
+        "order": 1
+      },
+      "recipient": {
+        "type": "string",
+        "title": "Recipient",
+        "description": "Only awards whose recipient name or UEI matches this text.",
+        "order": 2
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read awards changed on or after this day (YYYY-MM-DD). Empty reads the last 30 days.",
+        "order": 3
+      }
+    }
+  },
+  "assert": [
+    {
+      "when": "{{ not usaCodes(config.award_type) }}",
+      "message": "The award type is contracts, idvs, grants, direct_payments, loans or other."
+    }
+  ],
+  "requester": {
+    "base": "https://api.usaspending.gov/api/v2",
+    "error": [
+      "{{ response.detail }}",
+      "{{ response.messages }}",
+      "{{ response }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/references/toptier_agencies/"
+    },
+    "success": "Connected to USAspending; it lists {{ response.results | length }} agencies."
+  },
+  "streams": [
+    {
+      "name": "awards",
+      "primaryKey": "generated_internal_id",
+      "records": "results",
+      "paginate": {
+        "type": "page_number",
+        "size": 100,
+        "startAt": 1,
+        "stop": "{{ not response.page_metadata.hasNext }}"
+      },
+      "request": {
+        "method": "POST",
+        "path": "/search/spending_by_award/",
+        "json": {
+          "filters": "{{ usaFilters(config, slice.start, slice.end) }}",
+          "fields": "{{ usaFields(config.award_type) }}",
+          "page": "{{ page.number }}",
+          "limit": 100,
+          "sort": "Award ID",
+          "order": "asc",
+          "subawards": false
+        }
+      },
+      "slices": {
+        "type": "time_windows",
+        "from": "{{ start }}",
+        "to": "{{ now }}",
+        "step": "7d"
+      },
+      "incremental": {
+        "cursor": "last_modified_date",
+        "start": "{{ config.start_date or (now | minus('30d') | date) }}",
+        "filter": true
+      },
+      "columns": {
+        "generated_internal_id": "string",
+        "internal_id": "integer",
+        "award_id": {
+          "type": "string",
+          "from": "Award ID"
+        },
+        "recipient_name": {
+          "type": "string",
+          "from": "Recipient Name"
+        },
+        "recipient_id": "string",
+        "award_amount": {
+          "type": "number",
+          "from": "Award Amount"
+        },
+        "total_outlays": {
+          "type": "number",
+          "from": "Total Outlays"
+        },
+        "description": {
+          "type": "string",
+          "from": "Description"
+        },
+        "start_date": {
+          "type": "date",
+          "from": "Start Date"
+        },
+        "end_date": {
+          "type": "date",
+          "from": "End Date"
+        },
+        "last_modified_date": {
+          "type": "date",
+          "from": "Last Modified Date"
+        },
+        "awarding_agency": {
+          "type": "string",
+          "from": "Awarding Agency"
+        },
+        "awarding_sub_agency": {
+          "type": "string",
+          "from": "Awarding Sub Agency"
+        },
+        "funding_agency": {
+          "type": "string",
+          "from": "Funding Agency"
+        },
+        "award_type": {
+          "type": "string",
+          "value": "{{ record['Contract Award Type'] ?? record['Award Type'] }}"
+        },
+        "place_of_performance_state": {
+          "type": "string",
+          "from": "Place of Performance State Code"
+        },
+        "naics": {
+          "type": "json",
+          "from": "NAICS"
+        },
+        "psc": {
+          "type": "json",
+          "from": "PSC"
+        },
+        "cfda_number": {
+          "type": "string",
+          "from": "CFDA Number"
+        }
+      }
+    },
+    {
+      "name": "agencies",
+      "primaryKey": "toptier_code",
+      "records": "results",
+      "request": {
+        "path": "/references/toptier_agencies/"
+      },
+      "columns": {
+        "toptier_code": "string",
+        "agency_id": "integer",
+        "abbreviation": "string",
+        "agency_name": "string",
+        "agency_slug": "string",
+        "active_fy": "string",
+        "active_fq": "string",
+        "outlay_amount": "number",
+        "obligated_amount": "number",
+        "budget_authority_amount": "number",
+        "current_total_budget_authority_amount": "number",
+        "percentage_of_total_budget_authority": "number"
+      }
+    },
+    {
+      "name": "states",
+      "primaryKey": "fips",
+      "records": "",
+      "request": {
+        "path": "/recipient/state/"
+      },
+      "columns": {
+        "fips": "string",
+        "code": "string",
+        "name": "string",
+        "type": "string",
+        "amount": "number",
+        "count": "integer"
+      }
+    }
+  ]
+}
