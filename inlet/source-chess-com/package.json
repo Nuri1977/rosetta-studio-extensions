@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-chess-com",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Chess.com",
+  "description": "A Chess.com source for Rosetta Inlet: reads the profiles, ratings and finished games of chosen players from the Chess.com Published-Data API.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

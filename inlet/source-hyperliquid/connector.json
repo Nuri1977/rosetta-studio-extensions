@@ -1,0 +1,327 @@
+{
+  "inlet": 1,
+  "type": "source-hyperliquid",
+  "displayName": "Hyperliquid",
+  "description": "Reads Hyperliquid's perpetual markets with their live figures, spot tokens and pairs, and the funding history and daily candles of chosen coins, from its public info API.",
+  "icon": {
+    "badge": "HL",
+    "color": "#0F3933"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-hyperliquid",
+  "spec": {
+    "type": "object",
+    "title": "Hyperliquid",
+    "required": [],
+    "properties": {
+      "coins": {
+        "type": "string",
+        "title": "Coins",
+        "default": "BTC,ETH",
+        "description": "Perpetual coins, separated by commas, such as BTC or kPEPE (as Hyperliquid writes them), to read funding history and daily candles of. Empty leaves those out.",
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "The first day (YYYY-MM-DD) to read funding history and candles from. Empty reads the last 14 days of funding and the last 365 days of candles.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "coins": "{{ (config.coins or '') | replace(' ', '') | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.coins | join(',') | matches('[^A-Za-z0-9,]') }}",
+      "message": "Coins are written like BTC or kPEPE, separated by commas."
+    },
+    {
+      "when": "{{ config.start_date and not (config.start_date | trim | matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')) }}",
+      "message": "Start date is written YYYY-MM-DD."
+    }
+  ],
+  "requester": {
+    "base": "https://api.hyperliquid.xyz"
+  },
+  "check": {
+    "request": {
+      "method": "POST",
+      "path": "/info",
+      "json": {
+        "type": "meta"
+      }
+    },
+    "success": "Connected to Hyperliquid ({{ response.universe | length }} perpetual markets)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "records": ""
+  },
+  "streams": [
+    {
+      "name": "perp_markets",
+      "primaryKey": "name",
+      "request": {
+        "method": "POST",
+        "path": "/info",
+        "json": {
+          "type": "metaAndAssetCtxs"
+        }
+      },
+      "records": {
+        "hook": "perps"
+      },
+      "columns": {
+        "name": {
+          "type": "string",
+          "description": "The coin, as Hyperliquid writes it"
+        },
+        "sz_decimals": {
+          "type": "integer",
+          "from": "szDecimals"
+        },
+        "max_leverage": {
+          "type": "integer",
+          "from": "maxLeverage"
+        },
+        "only_isolated": {
+          "type": "boolean",
+          "from": "onlyIsolated"
+        },
+        "is_delisted": {
+          "type": "boolean",
+          "from": "isDelisted"
+        },
+        "mark_price": {
+          "type": "number",
+          "value": "{{ record.markPx | number }}"
+        },
+        "mid_price": {
+          "type": "number",
+          "value": "{{ record.midPx | number }}"
+        },
+        "oracle_price": {
+          "type": "number",
+          "value": "{{ record.oraclePx | number }}"
+        },
+        "prev_day_price": {
+          "type": "number",
+          "value": "{{ record.prevDayPx | number }}"
+        },
+        "funding": {
+          "type": "number",
+          "value": "{{ record.funding | number }}",
+          "description": "The current hourly funding rate"
+        },
+        "premium": {
+          "type": "number",
+          "value": "{{ record.premium | number }}"
+        },
+        "open_interest": {
+          "type": "number",
+          "value": "{{ record.openInterest | number }}",
+          "description": "In the coin"
+        },
+        "day_notional_volume": {
+          "type": "number",
+          "value": "{{ record.dayNtlVlm | number }}",
+          "description": "In USDC"
+        },
+        "day_base_volume": {
+          "type": "number",
+          "value": "{{ record.dayBaseVlm | number }}",
+          "description": "In the coin"
+        },
+        "impact_prices": {
+          "type": "json",
+          "from": "impactPxs"
+        }
+      }
+    },
+    {
+      "name": "spot_tokens",
+      "primaryKey": "index",
+      "request": {
+        "method": "POST",
+        "path": "/info",
+        "json": {
+          "type": "spotMeta"
+        }
+      },
+      "records": "tokens",
+      "columns": {
+        "index": "integer",
+        "name": "string",
+        "full_name": {
+          "type": "string",
+          "from": "fullName"
+        },
+        "sz_decimals": {
+          "type": "integer",
+          "from": "szDecimals"
+        },
+        "wei_decimals": {
+          "type": "integer",
+          "from": "weiDecimals"
+        },
+        "token_id": {
+          "type": "string",
+          "from": "tokenId"
+        },
+        "is_canonical": {
+          "type": "boolean",
+          "from": "isCanonical"
+        },
+        "evm_contract": {
+          "type": "string",
+          "from": "evmContract.address"
+        }
+      }
+    },
+    {
+      "name": "spot_pairs",
+      "primaryKey": "index",
+      "request": {
+        "method": "POST",
+        "path": "/info",
+        "json": {
+          "type": "spotMeta"
+        }
+      },
+      "records": "universe",
+      "columns": {
+        "index": "integer",
+        "name": "string",
+        "is_canonical": {
+          "type": "boolean",
+          "from": "isCanonical"
+        },
+        "base_token": {
+          "type": "integer",
+          "value": "{{ record.tokens | first }}",
+          "description": "The index of the base token in spot_tokens"
+        },
+        "quote_token": {
+          "type": "integer",
+          "value": "{{ record.tokens | last }}",
+          "description": "The index of the quote token in spot_tokens"
+        }
+      }
+    },
+    {
+      "name": "funding_history",
+      "primaryKey": [
+        "coin",
+        "time"
+      ],
+      "enabled": "{{ vars.coins | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.coins }}"
+      },
+      "request": {
+        "method": "POST",
+        "path": "/info",
+        "json": {
+          "type": "fundingHistory",
+          "coin": "{{ slice.value }}",
+          "startTime": "{{ start | unix_ms }}"
+        }
+      },
+      "incremental": {
+        "cursor": "time",
+        "start": "{{ config.start_date or (now | minus('14d') | date) }}",
+        "filter": true,
+        "sorted": true
+      },
+      "columns": {
+        "coin": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "time": "timestamp",
+        "funding_rate": {
+          "type": "number",
+          "value": "{{ record.fundingRate | number }}",
+          "description": "The hourly rate"
+        },
+        "premium": {
+          "type": "number",
+          "value": "{{ record.premium | number }}"
+        }
+      }
+    },
+    {
+      "name": "candles_daily",
+      "primaryKey": [
+        "coin",
+        "open_time"
+      ],
+      "enabled": "{{ vars.coins | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.coins }}"
+      },
+      "request": {
+        "method": "POST",
+        "path": "/info",
+        "json": {
+          "type": "candleSnapshot",
+          "req": {
+            "coin": "{{ slice.value }}",
+            "interval": "1d",
+            "startTime": "{{ start | unix_ms }}",
+            "endTime": "{{ now | unix_ms }}"
+          }
+        }
+      },
+      "incremental": {
+        "cursor": "open_time",
+        "start": "{{ config.start_date or (now | minus('365d') | date) }}",
+        "lookback": "1d"
+      },
+      "columns": {
+        "coin": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "open_time": {
+          "type": "timestamp",
+          "from": "t"
+        },
+        "close_time": {
+          "type": "timestamp",
+          "from": "T"
+        },
+        "open": {
+          "type": "number",
+          "value": "{{ record.o | number }}"
+        },
+        "high": {
+          "type": "number",
+          "value": "{{ record.h | number }}"
+        },
+        "low": {
+          "type": "number",
+          "value": "{{ record.l | number }}"
+        },
+        "close": {
+          "type": "number",
+          "value": "{{ record.c | number }}"
+        },
+        "volume": {
+          "type": "number",
+          "value": "{{ record.v | number }}",
+          "description": "In the coin"
+        },
+        "trades": {
+          "type": "integer",
+          "from": "n"
+        }
+      }
+    }
+  ]
+}
