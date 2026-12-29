@@ -4,8 +4,8 @@ Lets Studio's AI assistant work in Hugging Face in every chat: find and look int
 
 ## Install
 
-1. **Settings → Extensions → Install from file**: first `rosetta-studio.ai-connectors-<version>.zip` (the [core](../core), 0.3.0 or newer), then `rosetta-studio.hugging-face-<version>.zip`, both from this repository's `dist/` folder. Switch both on.
-2. **Settings → AI connectors**: under Hugging Face, press **Sign in with Hugging Face**. Your browser opens; check what is asked for and allow it. Hugging Face is then switched on.
+1. **Settings → Extensions → Install from file**: first `rosetta-studio.ai-connectors-<version>.zip` (the [core](../core), 0.4.0 or newer), then `rosetta-studio.hugging-face-<version>.zip`, both from this repository's `dist/` folder. Switch both on.
+2. **Settings → AI connectors**: switch Hugging Face on. That is enough to look up public things. For your own models and the other tools, press **Sign in with Hugging Face**: your browser opens; check what is asked for and allow it.
 
    Or paste a [Hugging Face token](https://huggingface.co/settings/tokens) instead, press **Save** and switch Hugging Face on. A token with read access is enough to look things up.
 3. **Settings → AI Settings → MCP Servers**, press **Connect** next to Hugging Face. Studio does not connect MCP servers by itself, so do this again after a restart.
@@ -13,7 +13,7 @@ Lets Studio's AI assistant work in Hugging Face in every chat: find and look int
 
 ## What it can do
 
-The sign-in asks to read your profile and repositories, to change repositories, and to use jobs, inference and endpoints. Which tools there are, you choose at [huggingface.co/settings/mcp](https://huggingface.co/settings/mcp).
+Without an account it finds public models, datasets, Spaces and papers, and reads the documentation. The sign-in asks to read your profile and repositories, to change repositories, and to use jobs, inference and endpoints. Which tools there are, you choose at [huggingface.co/settings/mcp](https://huggingface.co/settings/mcp).
 
 Hugging Face decides which tools it offers. Single tools can be switched off under **AI Settings → MCP Servers**, with the arrow next to Hugging Face.
 
@@ -40,5 +40,5 @@ When there is no answer, or the prompt cannot be shown, nothing is changed. When
 ## Tested
 
 - Unit tests for the definition here, and for the sign-in, the connection, the prompt and refused changes in the [core](../core).
-- In the Rosetta Studio 2.0.0 desktop app on Linux, against Hugging Face's real server without an account: the sign-in registers Rosetta Studio and Hugging Face accepts the request and sends the browser on to its login, which could not be opened on that machine, and a wrong key is refused. Screenshots in [`evidence/`](evidence).
+- In the Rosetta Studio 2.0.0 desktop app on Linux, against Hugging Face's real server without an account: switched on, its tools listed, and one used in a chat, with a real answer. The sign-in registers Rosetta Studio and Hugging Face sends the browser on to its login, and a wrong key is refused. Screenshots in [`evidence/`](evidence).
 - **Not yet tested with a real Hugging Face account**: a finished sign-in, and the tools.

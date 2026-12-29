@@ -8,7 +8,7 @@ const extension = require('../main');
 
 test('the core accepts the definition, and asks for what it needs', () => {
   assert.deepEqual(validateDefinition(definition), []);
-  assert.deepEqual(missingSettings(definition, {}), ['the sign-in']);
+  assert.deepEqual(missingSettings(definition, {}), []);
   assert.deepEqual(missingSettings(definition, { token: 't' }), []);
 });
 

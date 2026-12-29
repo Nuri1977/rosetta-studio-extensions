@@ -206,6 +206,20 @@ test('a token the hosted server refuses is not saved', async () => {
   assert.equal(mcp.servers.size, 0);
 });
 
+test('a sign-in can be optional: it starts without a token, and without its header', async () => {
+  const definition = { ...hostedDefinition, signIn: true, signInOptional: true };
+  assert.deepEqual(validateDefinition(definition), []);
+  assert.deepEqual(missingSettings({ ...definition, settings: [] }, {}), []);
+  assert.deepEqual(missingSettings({ ...definition, settings: [], signInOptional: false }, {}), ['the sign-in']);
+  assert.match(validateDefinition({ ...hostedDefinition, signInOptional: true }).join(), /needs "signIn"/);
+});
+
+test('the server of an app on this computer needs no https, any other does', () => {
+  const at = (url) => validateDefinition({ ...hostedDefinition, server: { ...hostedDefinition.server, url } });
+  assert.deepEqual(at('http://127.0.0.1:3845/mcp'), []);
+  for (const url of ['http://127.0.0.1.example.com/mcp', 'http://127.0.0.1:80@example.com/mcp', 'http://192.168.0.1:3845/mcp', 'http://127.0.0.1/mcp']) assert.match(at(url).join(), /https/, url);
+});
+
 test('a secret may not be in the arguments, and a hosted server needs https', () => {
   const text = validateDefinition({ ...definition, server: { script: 'x.mjs', args: ['--token={token}'] } }).join();
   assert.match(text, /may not be in "args"/);
