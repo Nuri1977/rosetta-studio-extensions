@@ -1,0 +1,308 @@
+{
+  "inlet": 1,
+  "type": "source-datacite",
+  "displayName": "DataCite",
+  "description": "Reads DOI records of research data, software and papers, with the repositories (clients) and member organizations (providers), from the DataCite REST API.",
+  "icon": {
+    "badge": "DC",
+    "color": "#243b54"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-datacite",
+  "spec": {
+    "type": "object",
+    "title": "DataCite",
+    "properties": {
+      "client_ids": {
+        "type": "string",
+        "title": "Repository IDs",
+        "description": "DataCite repository (client) IDs, like cern.zenodo, separated by commas.",
+        "order": 0
+      },
+      "provider_ids": {
+        "type": "string",
+        "title": "Member IDs",
+        "description": "DataCite member (provider) IDs, like cern, separated by commas.",
+        "order": 1
+      },
+      "query": {
+        "type": "string",
+        "title": "Search",
+        "description": "Optional search over the DOI records, in DataCite query syntax, like climate or types.resourceTypeGeneral:Dataset.",
+        "order": 2
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read DOI records changed on or after this day (YYYY-MM-DD). Empty reads the last 30 days.",
+        "order": 3
+      }
+    }
+  },
+  "vars": {
+    "clients": "{{ (config.client_ids ?? '') | replace(' ', '') | lower | split(',') | compact }}",
+    "providers": "{{ (config.provider_ids ?? '') | replace(' ', '') | lower | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.clients | length) and not (vars.providers | length) and not config.query }}",
+      "message": "Fill in repository IDs, member IDs or a search, so DataCite is not read whole."
+    }
+  ],
+  "requester": {
+    "base": "https://api.datacite.org",
+    "error": [
+      "{{ response.errors[0].title }}",
+      "{{ response.errors }}",
+      "{{ response }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/dois",
+      "query": {
+        "client-id": "{{ vars.clients | join(',') or null }}",
+        "provider-id": "{{ vars.providers | join(',') or null }}",
+        "query": "{{ config.query or null }}",
+        "page[size]": 0
+      }
+    },
+    "success": "Connected to DataCite; {{ response.meta.total ?? 0 }} DOI records match."
+  },
+  "streams": [
+    {
+      "name": "dois",
+      "primaryKey": "id",
+      "records": "data",
+      "paginate": {
+        "type": "next_url",
+        "url": "{{ response.links.next }}"
+      },
+      "request": {
+        "path": "/dois",
+        "query": {
+          "client-id": "{{ vars.clients | join(',') or null }}",
+          "provider-id": "{{ vars.providers | join(',') or null }}",
+          "query": "{{ concat('updated:[', start | date, ' TO *]', if(config.query, concat(' AND (', config.query, ')'), '')) }}",
+          "page[size]": 1000,
+          "page[cursor]": 1
+        }
+      },
+      "incremental": {
+        "cursor": "updated",
+        "start": "{{ config.start_date or (now | minus('30d') | date) }}",
+        "filter": true
+      },
+      "columns": {
+        "id": "string",
+        "prefix": {
+          "type": "string",
+          "from": "attributes.prefix"
+        },
+        "suffix": {
+          "type": "string",
+          "from": "attributes.suffix"
+        },
+        "url": {
+          "type": "string",
+          "from": "attributes.url"
+        },
+        "publisher": {
+          "type": "string",
+          "from": "attributes.publisher"
+        },
+        "publication_year": {
+          "type": "integer",
+          "from": "attributes.publicationYear"
+        },
+        "resource_type_general": {
+          "type": "string",
+          "from": "attributes.types.resourceTypeGeneral"
+        },
+        "resource_type": {
+          "type": "string",
+          "from": "attributes.types.resourceType"
+        },
+        "state": {
+          "type": "string",
+          "from": "attributes.state"
+        },
+        "version": {
+          "type": "string",
+          "from": "attributes.version"
+        },
+        "language": {
+          "type": "string",
+          "from": "attributes.language"
+        },
+        "titles": {
+          "type": "json",
+          "from": "attributes.titles"
+        },
+        "creators": {
+          "type": "json",
+          "from": "attributes.creators"
+        },
+        "subjects": {
+          "type": "json",
+          "from": "attributes.subjects"
+        },
+        "rights": {
+          "type": "json",
+          "from": "attributes.rightsList"
+        },
+        "related_identifiers": {
+          "type": "json",
+          "from": "attributes.relatedIdentifiers"
+        },
+        "citation_count": {
+          "type": "integer",
+          "from": "attributes.citationCount"
+        },
+        "view_count": {
+          "type": "integer",
+          "from": "attributes.viewCount"
+        },
+        "download_count": {
+          "type": "integer",
+          "from": "attributes.downloadCount"
+        },
+        "created": {
+          "type": "timestamp",
+          "from": "attributes.created"
+        },
+        "registered": {
+          "type": "timestamp",
+          "from": "attributes.registered"
+        },
+        "updated": {
+          "type": "timestamp",
+          "from": "attributes.updated"
+        },
+        "client_id": {
+          "type": "string",
+          "from": "relationships.client.data.id"
+        },
+        "provider_id": {
+          "type": "string",
+          "from": "relationships.provider.data.id"
+        },
+        "title": {
+          "type": "string",
+          "value": "{{ record.attributes.titles[0].title }}"
+        }
+      }
+    },
+    {
+      "name": "clients",
+      "primaryKey": "id",
+      "records": "data",
+      "enabled": "{{ vars.clients | length }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.clients }}"
+      },
+      "request": {
+        "path": "/clients/{{ slice.value }}"
+      },
+      "columns": {
+        "id": "string",
+        "name": {
+          "type": "string",
+          "from": "attributes.name"
+        },
+        "symbol": {
+          "type": "string",
+          "from": "attributes.symbol"
+        },
+        "client_type": {
+          "type": "string",
+          "from": "attributes.clientType"
+        },
+        "url": {
+          "type": "string",
+          "from": "attributes.url"
+        },
+        "domains": {
+          "type": "string",
+          "from": "attributes.domains"
+        },
+        "is_active": {
+          "type": "boolean",
+          "from": "attributes.isActive"
+        },
+        "created": {
+          "type": "timestamp",
+          "from": "attributes.created"
+        },
+        "updated": {
+          "type": "timestamp",
+          "from": "attributes.updated"
+        },
+        "provider_id": {
+          "type": "string",
+          "from": "relationships.provider.data.id"
+        }
+      }
+    },
+    {
+      "name": "providers",
+      "primaryKey": "id",
+      "records": "data",
+      "enabled": "{{ vars.providers | length }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.providers }}"
+      },
+      "request": {
+        "path": "/providers/{{ slice.value }}"
+      },
+      "columns": {
+        "id": "string",
+        "name": {
+          "type": "string",
+          "from": "attributes.name"
+        },
+        "display_name": {
+          "type": "string",
+          "from": "attributes.displayName"
+        },
+        "symbol": {
+          "type": "string",
+          "from": "attributes.symbol"
+        },
+        "member_type": {
+          "type": "string",
+          "from": "attributes.memberType"
+        },
+        "organization_type": {
+          "type": "string",
+          "from": "attributes.organizationType"
+        },
+        "focus_area": {
+          "type": "string",
+          "from": "attributes.focusArea"
+        },
+        "country": {
+          "type": "string",
+          "from": "attributes.country"
+        },
+        "website": {
+          "type": "string",
+          "from": "attributes.website"
+        },
+        "is_active": {
+          "type": "boolean",
+          "from": "attributes.isActive"
+        },
+        "created": {
+          "type": "timestamp",
+          "from": "attributes.created"
+        },
+        "updated": {
+          "type": "timestamp",
+          "from": "attributes.updated"
+        }
+      }
+    }
+  ]
+}
