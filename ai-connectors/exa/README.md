@@ -4,7 +4,7 @@ Lets Studio's AI assistant work in Exa in every chat: search the web with Exa an
 
 ## Install
 
-1. **Settings → Extensions → Install from file**: first `rosetta-studio.ai-connectors-<version>.zip` (the [core](../core), 0.3.0 or newer), then `rosetta-studio.exa-<version>.zip`, both from this repository's `dist/` folder. Switch both on.
+1. **Settings → Extensions → Install from file**: first `rosetta-studio.ai-connectors-<version>.zip` (the [core](../core)), then `rosetta-studio.exa-<version>.zip`, both from this repository's `dist/` folder. Switch both on.
 2. **Settings → AI connectors**: switch Exa on. To get more than the free use, paste your [Exa API key](https://dashboard.exa.ai/api-keys) and press **Save**.
 3. **Settings → AI Settings → MCP Servers**, press **Connect** next to Exa. Studio does not connect MCP servers by itself, so do this again after a restart.
 4. Ask in any chat, for example: *Use the Exa tools to find three recent articles about dbt.*
@@ -37,6 +37,6 @@ When there is no answer, or the prompt cannot be shown, nothing is changed. When
 
 ## Tested
 
-- Unit tests for the definition here, and for the sign-in, the connection, the prompt and refused changes in the [core](../core).
-- In the Rosetta Studio 2.0.0 desktop app on Linux, against Exa's real server without an account: switched on, its tools listed, and one used in a chat, with a real answer. Screenshots in [`evidence/`](evidence).
+- Unit tests for the definition here, and for the connection, the prompt and refused changes in the [core](../core).
+- In the Rosetta Studio 2.0.0 desktop app on Linux, against Exa's real server without an account and with core 0.1.0: switched on, its tools listed, and one used in a chat, with a real answer. Screenshots in [`evidence/`](evidence).
 - **Not yet tested**: a key.
