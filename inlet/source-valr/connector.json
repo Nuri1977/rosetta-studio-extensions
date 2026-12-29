@@ -1,0 +1,272 @@
+{
+  "inlet": 1,
+  "type": "source-valr",
+  "displayName": "VALR",
+  "description": "Reads VALR's currencies, currency pairs and market summaries, and the trades of chosen pairs, from its public API.",
+  "icon": {
+    "badge": "VALR",
+    "color": "#3D7BF7"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-valr",
+  "spec": {
+    "type": "object",
+    "title": "VALR",
+    "required": [],
+    "properties": {
+      "pairs": {
+        "type": "string",
+        "title": "Currency pairs",
+        "default": "BTCZAR,ETHZAR",
+        "description": "Pairs, separated by commas, such as BTCZAR or ETHZAR, to read the trades of. Empty leaves trades out.",
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "The first day of trades to read. Empty starts 1 day ago.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "pairs": "{{ (config.pairs or '') | replace(' ', '') | upper | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.pairs | join(',') | matches('[^A-Z0-9,]') }}",
+      "message": "Currency pairs are symbols such as BTCZAR, separated by commas."
+    }
+  ],
+  "requester": {
+    "base": "https://api.valr.com",
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/v1/public/pairs"
+    },
+    "success": "Connected to VALR ({{ response | length }} pairs)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "records": ""
+  },
+  "streams": [
+    {
+      "name": "currencies",
+      "primaryKey": "symbol",
+      "request": {
+        "path": "/v1/public/currencies"
+      },
+      "columns": {
+        "symbol": "string",
+        "is_active": {
+          "type": "boolean",
+          "from": "isActive"
+        },
+        "short_name": {
+          "type": "string",
+          "from": "shortName"
+        },
+        "long_name": {
+          "type": "string",
+          "from": "longName"
+        },
+        "decimal_places": {
+          "type": "integer",
+          "from": "decimalPlaces"
+        },
+        "withdrawal_decimal_places": {
+          "type": "integer",
+          "from": "withdrawalDecimalPlaces"
+        },
+        "collateral": "boolean",
+        "collateral_weight": {
+          "type": "number",
+          "from": "collateralWeight"
+        }
+      }
+    },
+    {
+      "name": "pairs",
+      "primaryKey": "symbol",
+      "request": {
+        "path": "/v1/public/pairs"
+      },
+      "columns": {
+        "symbol": "string",
+        "base_currency": {
+          "type": "string",
+          "from": "baseCurrency"
+        },
+        "quote_currency": {
+          "type": "string",
+          "from": "quoteCurrency"
+        },
+        "short_name": {
+          "type": "string",
+          "from": "shortName"
+        },
+        "active": "boolean",
+        "min_base_amount": {
+          "type": "number",
+          "from": "minBaseAmount"
+        },
+        "max_base_amount": {
+          "type": "number",
+          "from": "maxBaseAmount"
+        },
+        "min_quote_amount": {
+          "type": "number",
+          "from": "minQuoteAmount"
+        },
+        "max_quote_amount": {
+          "type": "number",
+          "from": "maxQuoteAmount"
+        },
+        "tick_size": {
+          "type": "number",
+          "from": "tickSize"
+        },
+        "base_decimal_places": {
+          "type": "integer",
+          "from": "baseDecimalPlaces"
+        },
+        "margin_trading_allowed": {
+          "type": "boolean",
+          "from": "marginTradingAllowed"
+        },
+        "currency_pair_type": {
+          "type": "string",
+          "from": "currencyPairType"
+        }
+      }
+    },
+    {
+      "name": "market_summaries",
+      "primaryKey": [
+        "currency_pair",
+        "created"
+      ],
+      "request": {
+        "path": "/v1/public/marketsummary"
+      },
+      "columns": {
+        "currency_pair": {
+          "type": "string",
+          "from": "currencyPair"
+        },
+        "ask_price": {
+          "type": "number",
+          "from": "askPrice"
+        },
+        "bid_price": {
+          "type": "number",
+          "from": "bidPrice"
+        },
+        "last_traded_price": {
+          "type": "number",
+          "from": "lastTradedPrice"
+        },
+        "previous_close_price": {
+          "type": "number",
+          "from": "previousClosePrice"
+        },
+        "base_volume": {
+          "type": "number",
+          "from": "baseVolume"
+        },
+        "quote_volume": {
+          "type": "number",
+          "from": "quoteVolume"
+        },
+        "high_price": {
+          "type": "number",
+          "from": "highPrice"
+        },
+        "low_price": {
+          "type": "number",
+          "from": "lowPrice"
+        },
+        "change_from_previous": {
+          "type": "number",
+          "from": "changeFromPrevious"
+        },
+        "mark_price": {
+          "type": "number",
+          "from": "markPrice"
+        },
+        "created": {
+          "type": "timestamp",
+          "from": "created",
+          "description": "When the summary was made"
+        }
+      }
+    },
+    {
+      "name": "trades",
+      "primaryKey": [
+        "currency_pair",
+        "id"
+      ],
+      "enabled": "{{ vars.pairs | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.pairs }}"
+      },
+      "request": {
+        "path": "/v1/public/{{ slice.value }}/trades",
+        "query": {
+          "limit": 100,
+          "startTime": "{{ start | iso }}",
+          "beforeId": "{{ page.token }}"
+        }
+      },
+      "paginate": {
+        "type": "token",
+        "token": "{{ page.lastRecord.id }}",
+        "stop": "{{ response | length < 100 }}"
+      },
+      "incremental": {
+        "cursor": "traded_at",
+        "start": "{{ config.start_date or (now | minus('1d') | date) }}",
+        "filter": true
+      },
+      "columns": {
+        "currency_pair": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "id": {
+          "type": "string",
+          "from": "id",
+          "description": "The trade id"
+        },
+        "price": "number",
+        "quantity": "number",
+        "quote_volume": {
+          "type": "number",
+          "from": "quoteVolume"
+        },
+        "taker_side": {
+          "type": "string",
+          "from": "takerSide"
+        },
+        "sequence_id": {
+          "type": "integer",
+          "from": "sequenceId"
+        },
+        "traded_at": {
+          "type": "timestamp",
+          "from": "tradedAt"
+        }
+      }
+    }
+  ]
+}

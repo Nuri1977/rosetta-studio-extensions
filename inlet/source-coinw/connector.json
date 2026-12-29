@@ -1,0 +1,275 @@
+{
+  "inlet": 1,
+  "type": "source-coinw",
+  "displayName": "CoinW",
+  "description": "Reads CoinW's spot symbols, currencies and tickers, and the recent trades of chosen symbols, from its public spot API.",
+  "icon": {
+    "badge": "CW",
+    "color": "#1F4FE0"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-coinw",
+  "spec": {
+    "type": "object",
+    "title": "CoinW",
+    "required": [],
+    "properties": {
+      "symbols": {
+        "type": "string",
+        "title": "Symbols",
+        "default": "BTC_USDT,ETH_USDT",
+        "description": "Spot symbols, separated by commas, such as BTC_USDT, to read recent trades of. Empty leaves trades out.",
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "symbols": "{{ (config.symbols or '') | replace(' ', '') | upper | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.symbols | join(',') | matches('[^A-Z0-9_,]') }}",
+      "message": "Symbols are written like BTC_USDT, separated by commas."
+    }
+  ],
+  "requester": {
+    "base": "https://api.coinw.com",
+    "error": [
+      "{{ if(response.code and (response.code | string) != '200', coalesce(response.msg, 'CoinW refused the request')) }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/api/v1/public",
+      "query": {
+        "command": "returnSymbol"
+      }
+    },
+    "success": "Connected to CoinW ({{ response.data | length }} symbols)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "records": "data"
+  },
+  "streams": [
+    {
+      "name": "symbols",
+      "primaryKey": "symbol",
+      "request": {
+        "path": "/api/v1/public",
+        "query": {
+          "command": "returnSymbol"
+        }
+      },
+      "columns": {
+        "symbol": {
+          "type": "string",
+          "from": "currencyPair"
+        },
+        "currency_base": {
+          "type": "string",
+          "from": "currencyBase"
+        },
+        "currency_quote": {
+          "type": "string",
+          "from": "currencyQuote"
+        },
+        "price_precision": {
+          "type": "integer",
+          "from": "pricePrecision"
+        },
+        "count_precision": {
+          "type": "integer",
+          "from": "countPrecision"
+        },
+        "state": "integer",
+        "min_buy_count": {
+          "type": "number",
+          "value": "{{ record.minBuyCount | number }}",
+          "description": "The smallest order, in the base currency"
+        },
+        "max_buy_count": {
+          "type": "number",
+          "value": "{{ record.maxBuyCount | number }}"
+        },
+        "min_buy_amount": {
+          "type": "number",
+          "value": "{{ record.minBuyAmount | number }}",
+          "description": "The smallest order, in the quote currency"
+        },
+        "max_buy_amount": {
+          "type": "number",
+          "value": "{{ record.maxBuyAmount | number }}"
+        },
+        "min_buy_price": {
+          "type": "number",
+          "value": "{{ record.minBuyPrice | number }}"
+        },
+        "max_buy_price": {
+          "type": "number",
+          "value": "{{ record.maxBuyPrice | number }}"
+        }
+      }
+    },
+    {
+      "name": "currencies",
+      "primaryKey": "currency",
+      "request": {
+        "path": "/api/v1/public",
+        "query": {
+          "command": "returnCurrencies"
+        }
+      },
+      "records": {
+        "hook": "keyed"
+      },
+      "columns": {
+        "currency": {
+          "type": "string",
+          "from": "key"
+        },
+        "symbol_id": {
+          "type": "integer",
+          "from": "id"
+        },
+        "deposit": {
+          "type": "boolean",
+          "value": "{{ (record.recharge | string) == '1' or record.recharge == true }}",
+          "description": "Whether deposits are on"
+        },
+        "withdraw": {
+          "type": "boolean",
+          "value": "{{ (record.withDraw | string) == '1' or record.withDraw == true }}",
+          "description": "Whether withdrawals are on"
+        },
+        "min_qty": {
+          "type": "number",
+          "value": "{{ record.minQty | number }}"
+        },
+        "max_qty": {
+          "type": "number",
+          "value": "{{ record.maxQty | number }}"
+        },
+        "withdraw_fee": {
+          "type": "number",
+          "value": "{{ record.txFee | number }}"
+        }
+      }
+    },
+    {
+      "name": "tickers",
+      "primaryKey": "symbol",
+      "request": {
+        "path": "/api/v1/public",
+        "query": {
+          "command": "returnTicker"
+        }
+      },
+      "records": {
+        "hook": "keyed"
+      },
+      "columns": {
+        "symbol": {
+          "type": "string",
+          "from": "key"
+        },
+        "symbol_id": {
+          "type": "integer",
+          "from": "id"
+        },
+        "last": {
+          "type": "number",
+          "value": "{{ record.last | number }}"
+        },
+        "lowest_ask": {
+          "type": "number",
+          "value": "{{ record.lowestAsk | number }}"
+        },
+        "highest_bid": {
+          "type": "number",
+          "value": "{{ record.highestBid | number }}"
+        },
+        "percent_change": {
+          "type": "number",
+          "value": "{{ record.percentChange | number }}",
+          "description": "Over 24 hours"
+        },
+        "high_24h": {
+          "type": "number",
+          "value": "{{ record.high24hr | number }}"
+        },
+        "low_24h": {
+          "type": "number",
+          "value": "{{ record.low24hr | number }}"
+        },
+        "base_volume": {
+          "type": "number",
+          "value": "{{ record.baseVolume | number }}",
+          "description": "Over 24 hours"
+        },
+        "is_frozen": {
+          "type": "boolean",
+          "value": "{{ (record.isFrozen | string) == '1' }}"
+        }
+      }
+    },
+    {
+      "name": "trades",
+      "primaryKey": [
+        "symbol",
+        "id"
+      ],
+      "enabled": "{{ vars.symbols | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.symbols }}"
+      },
+      "request": {
+        "path": "/api/v1/public",
+        "query": {
+          "command": "returnTradeHistory",
+          "symbol": "{{ slice.value }}"
+        }
+      },
+      "incremental": {
+        "cursor": "traded_at",
+        "start": "{{ null }}",
+        "filter": true
+      },
+      "columns": {
+        "symbol": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "id": {
+          "type": "string",
+          "value": "{{ record.id | string }}"
+        },
+        "traded_at": {
+          "type": "timestamp",
+          "value": "{{ if(record.time, concat(record.time | replace(' ', 'T'), '+08:00')) }}",
+          "description": "Given in Beijing time (UTC+8) without a zone"
+        },
+        "side": {
+          "type": "string",
+          "from": "type",
+          "description": "buy or sell (the taker side)"
+        },
+        "price": {
+          "type": "number",
+          "value": "{{ record.price | number }}"
+        },
+        "amount": {
+          "type": "number",
+          "value": "{{ record.amount | number }}"
+        },
+        "total": {
+          "type": "number",
+          "value": "{{ record.total | number }}",
+          "description": "In the quote currency"
+        }
+      }
+    }
+  ]
+}

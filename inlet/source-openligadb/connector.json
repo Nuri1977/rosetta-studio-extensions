@@ -1,0 +1,271 @@
+{
+  "inlet": 1,
+  "type": "source-openligadb",
+  "displayName": "OpenLigaDB",
+  "description": "Reads OpenLigaDB's leagues, and the teams, matches and table of one league and season, from the public OpenLigaDB API.",
+  "icon": {
+    "badge": "OL",
+    "color": "#1E6B3A"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-openligadb",
+  "spec": {
+    "type": "object",
+    "title": "OpenLigaDB",
+    "required": [
+      "league",
+      "season"
+    ],
+    "properties": {
+      "league": {
+        "type": "string",
+        "title": "League",
+        "default": "bl1",
+        "description": "The league shortcut, such as bl1 (Bundesliga) or bl2. The leagues stream lists them.",
+        "order": 0
+      },
+      "season": {
+        "type": "string",
+        "title": "Season",
+        "default": "2026",
+        "description": "The year the season starts, such as 2026 for 2026/27.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "league": "{{ (config.league or '') | replace(' ', '') | lower }}",
+    "season": "{{ (config.season or '') | replace(' ', '') }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.league | length == 0 or vars.league | matches('[^a-z0-9_.-]') }}",
+      "message": "The league is a shortcut such as bl1."
+    },
+    {
+      "when": "{{ not (vars.season | matches('^\\\\d{4}$')) }}",
+      "message": "The season is a year such as 2026."
+    }
+  ],
+  "requester": {
+    "base": "https://api.openligadb.de",
+    "error": [
+      "{{ response.title }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/getlastchangedate/{{ vars.league }}/{{ vars.season }}"
+    },
+    "success": "Connected to OpenLigaDB ({{ vars.league }}/{{ vars.season }} last changed {{ response }})."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "records": ""
+  },
+  "streams": [
+    {
+      "name": "leagues",
+      "primaryKey": "league_id",
+      "request": {
+        "path": "/getavailableleagues"
+      },
+      "columns": {
+        "league_id": {
+          "type": "integer",
+          "from": "leagueId"
+        },
+        "league_name": {
+          "type": "string",
+          "from": "leagueName"
+        },
+        "league_shortcut": {
+          "type": "string",
+          "from": "leagueShortcut"
+        },
+        "league_season": {
+          "type": "string",
+          "from": "leagueSeason"
+        },
+        "sport_id": {
+          "type": "integer",
+          "from": "sport.sportId"
+        },
+        "sport_name": {
+          "type": "string",
+          "from": "sport.sportName"
+        }
+      }
+    },
+    {
+      "name": "teams",
+      "primaryKey": "team_id",
+      "request": {
+        "path": "/getavailableteams/{{ vars.league }}/{{ vars.season }}"
+      },
+      "columns": {
+        "team_id": {
+          "type": "integer",
+          "from": "teamId"
+        },
+        "team_name": {
+          "type": "string",
+          "from": "teamName"
+        },
+        "short_name": {
+          "type": "string",
+          "from": "shortName"
+        },
+        "team_icon_url": {
+          "type": "string",
+          "from": "teamIconUrl"
+        },
+        "team_group_name": {
+          "type": "string",
+          "from": "teamGroupName"
+        }
+      }
+    },
+    {
+      "name": "matches",
+      "primaryKey": "match_id",
+      "request": {
+        "path": "/getmatchdata/{{ vars.league }}/{{ vars.season }}"
+      },
+      "records": {
+        "hook": "withFinalScore"
+      },
+      "columns": {
+        "match_id": {
+          "type": "integer",
+          "from": "matchID"
+        },
+        "match_date_time_utc": {
+          "type": "timestamp",
+          "from": "matchDateTimeUTC"
+        },
+        "match_date_time": {
+          "type": "string",
+          "from": "matchDateTime",
+          "description": "Local kick-off time, without a time zone"
+        },
+        "time_zone_id": {
+          "type": "string",
+          "from": "timeZoneID"
+        },
+        "league_id": {
+          "type": "integer",
+          "from": "leagueId"
+        },
+        "league_name": {
+          "type": "string",
+          "from": "leagueName"
+        },
+        "league_season": {
+          "type": "integer",
+          "from": "leagueSeason"
+        },
+        "league_shortcut": {
+          "type": "string",
+          "from": "leagueShortcut"
+        },
+        "group_id": {
+          "type": "integer",
+          "from": "group.groupID"
+        },
+        "group_name": {
+          "type": "string",
+          "from": "group.groupName"
+        },
+        "group_order_id": {
+          "type": "integer",
+          "from": "group.groupOrderID"
+        },
+        "team1_id": {
+          "type": "integer",
+          "from": "team1.teamId"
+        },
+        "team1_name": {
+          "type": "string",
+          "from": "team1.teamName"
+        },
+        "team2_id": {
+          "type": "integer",
+          "from": "team2.teamId"
+        },
+        "team2_name": {
+          "type": "string",
+          "from": "team2.teamName"
+        },
+        "match_is_finished": {
+          "type": "boolean",
+          "from": "matchIsFinished"
+        },
+        "final_points_team1": {
+          "type": "integer",
+          "from": "finalPointsTeam1"
+        },
+        "final_points_team2": {
+          "type": "integer",
+          "from": "finalPointsTeam2"
+        },
+        "number_of_viewers": {
+          "type": "integer",
+          "from": "numberOfViewers"
+        },
+        "last_update_date_time": {
+          "type": "timestamp",
+          "value": "{{ if(record.lastUpdateDateTime, concat(record.lastUpdateDateTime | replace(' ', 'T'), 'Z')) }}",
+          "description": "Given without a time zone (German time); kept as if it were UTC"
+        },
+        "match_results": {
+          "type": "json",
+          "from": "matchResults"
+        },
+        "goals": "json",
+        "location": "json"
+      }
+    },
+    {
+      "name": "table",
+      "primaryKey": "team_info_id",
+      "request": {
+        "path": "/getbltable/{{ vars.league }}/{{ vars.season }}"
+      },
+      "columns": {
+        "team_info_id": {
+          "type": "integer",
+          "from": "teamInfoId"
+        },
+        "team_name": {
+          "type": "string",
+          "from": "teamName"
+        },
+        "short_name": {
+          "type": "string",
+          "from": "shortName"
+        },
+        "team_icon_url": {
+          "type": "string",
+          "from": "teamIconUrl"
+        },
+        "points": "integer",
+        "opponent_goals": {
+          "type": "integer",
+          "from": "opponentGoals"
+        },
+        "goals": "integer",
+        "matches": "integer",
+        "won": "integer",
+        "lost": "integer",
+        "draw": "integer",
+        "goal_diff": {
+          "type": "integer",
+          "from": "goalDiff"
+        }
+      }
+    }
+  ]
+}

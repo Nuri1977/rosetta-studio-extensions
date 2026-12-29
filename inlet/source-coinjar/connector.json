@@ -1,0 +1,203 @@
+{
+  "inlet": 1,
+  "type": "source-coinjar",
+  "displayName": "CoinJar",
+  "description": "Reads CoinJar Exchange's products, and the tickers, recent trades and daily candles of chosen products, from its public API.",
+  "icon": {
+    "badge": "CJ",
+    "color": "#1B6EF3"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-coinjar",
+  "spec": {
+    "type": "object",
+    "title": "CoinJar",
+    "required": [],
+    "properties": {
+      "products": {
+        "type": "string",
+        "title": "Products",
+        "default": "BTCAUD,ETHAUD",
+        "description": "Product ids, separated by commas, such as BTCAUD or ETHAUD, to read tickers, trades and candles of. Empty leaves those streams out.",
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "products": "{{ (config.products or '') | replace(' ', '') | upper | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.products | join(',') | matches('[^A-Z0-9,]') }}",
+      "message": "Products are ids such as BTCAUD, separated by commas."
+    }
+  ],
+  "requester": {
+    "base": "https://api.exchange.coinjar.com",
+    "error": [
+      "{{ response.error }}",
+      "{{ response.message }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/products"
+    },
+    "success": "Connected to CoinJar Exchange ({{ response | length }} products)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "records": ""
+  },
+  "streams": [
+    {
+      "name": "products",
+      "primaryKey": "id",
+      "request": {
+        "path": "/products"
+      },
+      "columns": {
+        "id": "string",
+        "name": "string",
+        "base_currency": {
+          "type": "string",
+          "from": "base_currency.iso_code"
+        },
+        "base_currency_name": {
+          "type": "string",
+          "from": "base_currency.name"
+        },
+        "counter_currency": {
+          "type": "string",
+          "from": "counter_currency.iso_code"
+        },
+        "counter_currency_name": {
+          "type": "string",
+          "from": "counter_currency.name"
+        },
+        "tick_size": "number",
+        "price_decimals": "integer",
+        "size_decimals": "integer",
+        "trading_state": "string"
+      }
+    },
+    {
+      "name": "tickers",
+      "primaryKey": [
+        "product_id",
+        "current_time"
+      ],
+      "enabled": "{{ vars.products | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.products }}"
+      },
+      "request": {
+        "url": "https://data.exchange.coinjar.com/products/{{ slice.value }}/ticker"
+      },
+      "columns": {
+        "product_id": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "current_time": {
+          "type": "timestamp",
+          "from": "current_time",
+          "description": "When the ticker was read"
+        },
+        "status": "string",
+        "session": "integer",
+        "bid": "number",
+        "ask": "number",
+        "last": "number",
+        "prior_close_price": "number",
+        "volume": "number",
+        "volume_24h": "number",
+        "transition_time": "timestamp"
+      }
+    },
+    {
+      "name": "trades",
+      "primaryKey": [
+        "product_id",
+        "tid"
+      ],
+      "enabled": "{{ vars.products | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.products }}"
+      },
+      "request": {
+        "url": "https://data.exchange.coinjar.com/products/{{ slice.value }}/trades"
+      },
+      "incremental": {
+        "cursor": "timestamp",
+        "start": "{{ null }}",
+        "filter": true
+      },
+      "columns": {
+        "product_id": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "tid": {
+          "type": "integer",
+          "from": "tid",
+          "description": "The trade id"
+        },
+        "price": "number",
+        "size": "number",
+        "value": "number",
+        "taker_side": {
+          "type": "string",
+          "from": "taker_side",
+          "description": "buy or sell"
+        },
+        "timestamp": "timestamp"
+      }
+    },
+    {
+      "name": "candles",
+      "primaryKey": [
+        "product_id",
+        "time"
+      ],
+      "enabled": "{{ vars.products | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.products }}"
+      },
+      "request": {
+        "url": "https://data.exchange.coinjar.com/products/{{ slice.value }}/candles",
+        "query": {
+          "interval": "1day"
+        }
+      },
+      "records": {
+        "hook": "candles"
+      },
+      "incremental": {
+        "cursor": "time",
+        "start": "{{ null }}",
+        "filter": true
+      },
+      "columns": {
+        "product_id": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "time": {
+          "type": "timestamp",
+          "from": "time",
+          "description": "The start of the day"
+        },
+        "open": "number",
+        "high": "number",
+        "low": "number",
+        "close": "number",
+        "volume": "number"
+      }
+    }
+  ]
+}
