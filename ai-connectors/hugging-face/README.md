@@ -42,3 +42,7 @@ When there is no answer, or the prompt cannot be shown, nothing is changed. When
 - Unit tests for the definition here, and for the sign-in, the connection, the prompt and refused changes in the [core](../core).
 - In the Rosetta Studio 2.0.0 desktop app on Linux, against Hugging Face's real server without an account: switched on, its tools listed, and one used in a chat, with a real answer. The sign-in registers Rosetta Studio and Hugging Face sends the browser on to its login, and a wrong key is refused. Screenshots in [`evidence/`](evidence).
 - **Not yet tested with a real Hugging Face account**: a finished sign-in, and the tools.
+
+## Logo
+
+`assets/logo.svg` is the Hugging Face logo as packaged by [Simple Icons](https://simpleicons.org) (CC0). It is Hugging Face's trademark and is used only to name the connector.

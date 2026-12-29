@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.0
+
+- The AI connectors page shows each connector's logo.
+
 ## 0.4.0
 
 - A sign-in can be optional (`"signInOptional": true`), for services that also work without an account, such as Hugging Face.

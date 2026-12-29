@@ -281,3 +281,18 @@ test('an address of the user\'s own: https only, and a new one forgets the keys 
   await Promise.all([assert.rejects(late, /cancelled/), connectors.save(id, { values: { address: 'https://eu.example/mcp' } })]);
   assert.equal(await secrets.get(id, 'token'), null);
 });
+
+test('the logo comes from the connector\'s folder; a missing or very big one is left out', async () => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'logo-'));
+  const logoOf = (id) => {
+    const connectors = createConnectors({ storagePath: path.join(folder, id), mcp: {}, secrets: { get: async () => null }, log: console });
+    connectors.registerConnector({ ...hostedDefinition, id }, { baseDir: folder });
+    return connectors.list().then(([one]) => one.logo);
+  };
+  assert.equal(await logoOf('none'), null);
+  fs.mkdirSync(path.join(folder, 'assets'));
+  fs.writeFileSync(path.join(folder, 'assets', 'logo.svg'), '<svg/>');
+  assert.equal(await logoOf('small'), `data:image/svg+xml;base64,${Buffer.from('<svg/>').toString('base64')}`);
+  fs.writeFileSync(path.join(folder, 'assets', 'logo.svg'), 'x'.repeat(201 * 1024));
+  assert.equal(await logoOf('big'), null);
+});
