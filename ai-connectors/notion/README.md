@@ -40,3 +40,7 @@ When there is no answer, or the prompt cannot be shown, nothing is changed. When
 - The assistant reaches what you can reach in the workspace you chose. What it reads is sent to the AI provider you chose.
 - Pages and comments can be written by other people, and may contain text meant to mislead the assistant. Keep that in mind before using Autopilot.
 - `HTTPS_PROXY` and `NO_PROXY` are followed where they are set.
+
+## Logo
+
+`assets/logo.svg` is the Notion logo as packaged by [SVG Logos](https://github.com/gilbarbara/logos) (CC0). It is Notion's trademark and is used only to name the connector.
