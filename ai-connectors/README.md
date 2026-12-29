@@ -7,7 +7,7 @@ Connectors for Studio's built-in AI assistant. Each one is an extension that add
 |---|---|---|
 | [Rosetta AI connectors](core) | `ai-connectors/core` | no |
 | [Firecrawl](firecrawl) | `ai-connectors/firecrawl` | no (a key is optional) |
-| [GitHub](github) | `ai-connectors/github` | GitHub token |
+| [GitHub](github) | `ai-connectors/github` | GitHub token, or a browser sign-in |
 | [Slack](slack) | `ai-connectors/slack` | Slack user token |
 <!-- ai-connector-list end -->
 
