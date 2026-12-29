@@ -18,7 +18,7 @@ const { checkServer } = require('./lib/bridge');
 const { createConnectors } = require('./lib/connectors');
 const { renew, runsOut, startSignIn } = require('./lib/signin');
 
-const API_VERSION = 4; // 2: "signIn"; 3: "signIn" with the user's own app; 4: "signInOptional", and an app on this computer
+const API_VERSION = 5; // 2: "signIn"; 3: "signIn" with the user's own app; 4: "signInOptional", and an app on this computer; 5: an address on this computer
 
 // Secret settings (API keys, tokens) go to Studio's keystore, never to a file.
 const createSecrets = (api) => {

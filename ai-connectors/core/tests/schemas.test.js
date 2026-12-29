@@ -41,3 +41,12 @@ test('everything else stays as the server wrote it', () => {
   assert.deepEqual(schema, before);
   assert.equal(oneTypeEach(undefined), undefined);
 });
+
+test('a list that does not say what is in it may have anything', () => {
+  assert.deepEqual(oneTypeEach({ type: 'array' }), { type: 'array', items: {} });
+  assert.deepEqual(oneTypeEach({ type: 'object', properties: { value: { description: 'New value', type: ['string', 'array', 'null'] } } }), {
+    type: 'object',
+    properties: { value: { description: 'New value', anyOf: [{ type: 'string' }, { type: 'array', items: {} }, { type: 'null' }] } },
+  });
+  assert.deepEqual(oneTypeEach({ type: 'array', prefixItems: [{ type: 'string' }] }), { type: 'array', prefixItems: [{ type: 'string' }] });
+});
