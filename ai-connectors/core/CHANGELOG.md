@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.1
+
+- Tools with fixed choices that are not text, such as n8n's agent settings, no longer stop the chat with Gemini models.
+
 ## 0.6.0
 
 - Where the address is a setting, it can be a server on this computer (`http://localhost:<port>/…`), which needs no sign-in.

@@ -50,3 +50,14 @@ test('a list that does not say what is in it may have anything', () => {
   });
   assert.deepEqual(oneTypeEach({ type: 'array', prefixItems: [{ type: 'string' }] }), { type: 'array', prefixItems: [{ type: 'string' }] });
 });
+
+test('choices that are not text, or are empty, go in the description', () => {
+  assert.deepEqual(oneTypeEach({ type: 'number', enum: [3600, 86400], description: 'Seconds' }), { type: 'number', description: 'Seconds. One of: 3600, 86400' });
+  assert.deepEqual(oneTypeEach({ anyOf: [{ const: 3600 }, { type: 'string', const: '' }, { const: null }] }), {
+    anyOf: [{ type: 'number', description: 'Always: 3600' }, { type: 'string', description: 'Always: ""' }, { type: 'null', description: 'Always: null' }],
+  });
+  assert.deepEqual(oneTypeEach({ enum: ['a', 1] }), { type: ['string', 'number'], description: 'One of: "a", 1' });
+  assert.deepEqual(oneTypeEach({ type: 'string', enum: ['a', 'b'] }), { type: 'string', enum: ['a', 'b'] });
+  // A setting that happens to be called "const" or "enum" is not a choice.
+  assert.deepEqual(oneTypeEach({ type: 'object', properties: { const: { type: 'number' } } }), { type: 'object', properties: { const: { type: 'number' } } });
+});
