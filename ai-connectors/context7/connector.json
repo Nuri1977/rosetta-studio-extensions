@@ -1,0 +1,27 @@
+{
+  "id": "context7",
+  "name": "Context7",
+  "description": "Look up current documentation and code examples of programming libraries in Context7. It only reads.",
+  "upstream": {
+    "name": "Context7's official MCP server, hosted by Upstash",
+    "repository": "https://github.com/upstash/context7",
+    "license": "MIT; the hosted service under Upstash's terms"
+  },
+  "server": {
+    "url": "https://mcp.context7.com/mcp",
+    "headers": {
+      "Authorization": "Bearer {token}"
+    }
+  },
+  "target": "{single_call}",
+  "settings": [
+    {
+      "key": "token",
+      "label": "Context7 API key (optional)",
+      "type": "secret",
+      "required": false,
+      "help": "Not needed to start: without a key the free use is limited.",
+      "link": "https://context7.com/dashboard"
+    }
+  ]
+}
