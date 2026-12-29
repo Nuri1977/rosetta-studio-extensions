@@ -1,0 +1,168 @@
+{
+  "inlet": 1,
+  "type": "source-pokeapi",
+  "displayName": "PokeAPI",
+  "description": "Reads Pokémon, their stats, types and abilities, and the lists of types and abilities from PokeAPI, the free and open Pokémon data API.",
+  "icon": {
+    "badge": "PK",
+    "color": "#EF5350"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-pokeapi",
+  "spec": {
+    "type": "object",
+    "title": "PokeAPI",
+    "required": [],
+    "properties": {
+      "details": {
+        "type": "boolean",
+        "title": "Read Pokémon details",
+        "default": true,
+        "description": "Read each Pokémon's height, weight, stats, types and abilities (one call per Pokémon, about 1,300 calls). Off reads only the lists.",
+        "order": 0
+      }
+    }
+  },
+  "requester": {
+    "base": "https://pokeapi.co/api/v2"
+  },
+  "check": {
+    "request": {
+      "path": "/pokemon",
+      "query": {
+        "limit": 1
+      }
+    },
+    "success": "Connected to PokeAPI ({{ response.count }} Pokémon)."
+  },
+  "streams": [
+    {
+      "name": "pokemon",
+      "primaryKey": "id",
+      "request": {
+        "path": "/pokemon",
+        "query": {
+          "limit": 200,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "records": "results",
+      "paginate": {
+        "type": "offset",
+        "size": 200
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "value": "{{ record.url | match('/(\\\\d+)/?$', 1) | int }}",
+          "description": "The ID at the end of its address"
+        },
+        "name": "string",
+        "url": "string"
+      }
+    },
+    {
+      "name": "pokemon_details",
+      "primaryKey": "id",
+      "enabled": "{{ config.details ?? true }}",
+      "slices": {
+        "type": "parent",
+        "stream": "pokemon"
+      },
+      "request": {
+        "path": "/pokemon/{{ slice.parent.id }}"
+      },
+      "records": "",
+      "paginate": {
+        "type": "none"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "base_experience": {
+          "type": "integer",
+          "from": "baseExperience"
+        },
+        "height": "integer",
+        "weight": "integer",
+        "order": "integer",
+        "is_default": {
+          "type": "boolean",
+          "from": "isDefault"
+        },
+        "species": {
+          "type": "string",
+          "from": "species.name"
+        },
+        "types": {
+          "type": "json",
+          "value": "{{ record.types | map('type') | map('name') }}",
+          "description": "Its type names, in slot order"
+        },
+        "abilities": {
+          "type": "json",
+          "value": "{{ record.abilities | map('ability') | map('name') }}",
+          "description": "Its ability names"
+        },
+        "stats": {
+          "type": "json",
+          "value": "{{ statsOf(record.stats) }}",
+          "description": "Its base stats by name, such as hp and speed"
+        },
+        "sprite": {
+          "type": "string",
+          "from": "sprites.front_default"
+        }
+      }
+    },
+    {
+      "name": "types",
+      "primaryKey": "id",
+      "request": {
+        "path": "/type",
+        "query": {
+          "limit": 200,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "records": "results",
+      "paginate": {
+        "type": "offset",
+        "size": 200
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "value": "{{ record.url | match('/(\\\\d+)/?$', 1) | int }}",
+          "description": "The ID at the end of its address"
+        },
+        "name": "string",
+        "url": "string"
+      }
+    },
+    {
+      "name": "abilities",
+      "primaryKey": "id",
+      "request": {
+        "path": "/ability",
+        "query": {
+          "limit": 200,
+          "offset": "{{ page.offset }}"
+        }
+      },
+      "records": "results",
+      "paginate": {
+        "type": "offset",
+        "size": 200
+      },
+      "columns": {
+        "id": {
+          "type": "integer",
+          "value": "{{ record.url | match('/(\\\\d+)/?$', 1) | int }}",
+          "description": "The ID at the end of its address"
+        },
+        "name": "string",
+        "url": "string"
+      }
+    }
+  ]
+}

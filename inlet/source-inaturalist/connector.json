@@ -1,0 +1,296 @@
+{
+  "inlet": 1,
+  "type": "source-inaturalist",
+  "displayName": "iNaturalist",
+  "description": "Reads nature observations, species counts, places, taxa and projects from the iNaturalist API.",
+  "icon": {
+    "badge": "iN",
+    "color": "#74ac00"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-inaturalist",
+  "spec": {
+    "type": "object",
+    "title": "iNaturalist",
+    "properties": {
+      "place_ids": {
+        "type": "string",
+        "title": "Place IDs",
+        "description": "iNaturalist place IDs (the number in an inaturalist.org/places/ address or the place_id in a search address), separated by commas.",
+        "order": 0
+      },
+      "taxon_ids": {
+        "type": "string",
+        "title": "Taxon IDs",
+        "description": "iNaturalist taxon IDs (the number in an inaturalist.org/taxa/ address), separated by commas, like 3 for birds.",
+        "order": 1
+      },
+      "user_logins": {
+        "type": "string",
+        "title": "Users",
+        "description": "iNaturalist user names, separated by commas.",
+        "order": 2
+      },
+      "project_ids": {
+        "type": "string",
+        "title": "Project IDs",
+        "description": "iNaturalist project IDs or slugs, separated by commas.",
+        "order": 3
+      },
+      "quality_grade": {
+        "type": "string",
+        "title": "Quality grade",
+        "description": "Only observations of this grade: research, needs_id or casual. Empty reads all.",
+        "enum": [
+          "research",
+          "needs_id",
+          "casual"
+        ],
+        "order": 4
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read observations changed on or after this day (YYYY-MM-DD). Empty reads the last 30 days.",
+        "order": 5
+      }
+    }
+  },
+  "vars": {
+    "places": "{{ (config.place_ids ?? '') | replace(' ', '') | split(',') | compact | join(',') }}",
+    "taxa": "{{ (config.taxon_ids ?? '') | replace(' ', '') | split(',') | compact | join(',') }}",
+    "users": "{{ (config.user_logins ?? '') | replace(' ', '') | split(',') | compact | join(',') }}",
+    "projects": "{{ (config.project_ids ?? '') | replace(' ', '') | split(',') | compact | join(',') }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not vars.places and not vars.taxa and not vars.users and not vars.projects }}",
+      "message": "Fill in places, taxa, users or projects, so iNaturalist is not read whole."
+    }
+  ],
+  "requester": {
+    "base": "https://api.inaturalist.org/v1",
+    "error": [
+      "{{ response.error.original.error }}",
+      "{{ response.error }}",
+      "{{ response }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/observations",
+      "query": {
+        "place_id": "{{ vars.places or null }}",
+        "taxon_id": "{{ vars.taxa or null }}",
+        "user_login": "{{ vars.users or null }}",
+        "project_id": "{{ vars.projects or null }}",
+        "quality_grade": "{{ config.quality_grade or null }}",
+        "per_page": 0
+      }
+    },
+    "success": "Connected to iNaturalist; {{ response.total_results ?? 0 }} observations match."
+  },
+  "streams": [
+    {
+      "name": "observations",
+      "primaryKey": "id",
+      "records": "results",
+      "paginate": {
+        "type": "token",
+        "token": "{{ page.lastRecord.id }}",
+        "stop": "{{ (response.results | length) < 200 }}"
+      },
+      "request": {
+        "path": "/observations",
+        "query": {
+          "place_id": "{{ vars.places or null }}",
+          "taxon_id": "{{ vars.taxa or null }}",
+          "user_login": "{{ vars.users or null }}",
+          "project_id": "{{ vars.projects or null }}",
+          "quality_grade": "{{ config.quality_grade or null }}",
+          "updated_since": "{{ start }}",
+          "order_by": "id",
+          "order": "asc",
+          "per_page": 200,
+          "id_above": "{{ page.token or null }}"
+        }
+      },
+      "incremental": {
+        "cursor": "updated_at",
+        "start": "{{ config.start_date or (now | minus('30d') | date) }}",
+        "filter": true
+      },
+      "columns": {
+        "id": "integer",
+        "uuid": "string",
+        "quality_grade": "string",
+        "species_guess": "string",
+        "observed_on": "date",
+        "time_observed_at": "timestamp",
+        "created_at": "timestamp",
+        "updated_at": "timestamp",
+        "taxon_id": {
+          "type": "integer",
+          "from": "taxon.id"
+        },
+        "taxon_name": {
+          "type": "string",
+          "from": "taxon.name"
+        },
+        "taxon_rank": {
+          "type": "string",
+          "from": "taxon.rank"
+        },
+        "taxon_common_name": {
+          "type": "string",
+          "from": "taxon.preferred_common_name"
+        },
+        "iconic_taxon": {
+          "type": "string",
+          "from": "taxon.iconic_taxon_name"
+        },
+        "user_id": {
+          "type": "integer",
+          "from": "user.id"
+        },
+        "user_login": {
+          "type": "string",
+          "from": "user.login"
+        },
+        "place_guess": "string",
+        "latitude": {
+          "type": "number",
+          "value": "{{ record.geojson.coordinates[1] }}"
+        },
+        "longitude": {
+          "type": "number",
+          "value": "{{ record.geojson.coordinates[0] }}"
+        },
+        "positional_accuracy": "integer",
+        "obscured": "boolean",
+        "captive": "boolean",
+        "num_identification_agreements": "integer",
+        "num_identification_disagreements": "integer",
+        "identifications_count": "integer",
+        "comments_count": "integer",
+        "faves_count": "integer",
+        "license_code": "string",
+        "uri": "string",
+        "photo_count": {
+          "type": "integer",
+          "value": "{{ record.photos | length }}"
+        },
+        "place_ids": "json"
+      }
+    },
+    {
+      "name": "species_counts",
+      "primaryKey": "taxon_id",
+      "records": "results",
+      "paginate": {
+        "type": "page_number",
+        "size": 500,
+        "startAt": 1
+      },
+      "request": {
+        "path": "/observations/species_counts",
+        "query": {
+          "place_id": "{{ vars.places or null }}",
+          "taxon_id": "{{ vars.taxa or null }}",
+          "user_login": "{{ vars.users or null }}",
+          "project_id": "{{ vars.projects or null }}",
+          "quality_grade": "{{ config.quality_grade or null }}",
+          "per_page": 500,
+          "page": "{{ page.number }}"
+        }
+      },
+      "columns": {
+        "count": "integer",
+        "taxon_id": {
+          "type": "integer",
+          "from": "taxon.id"
+        },
+        "taxon_name": {
+          "type": "string",
+          "from": "taxon.name"
+        },
+        "taxon_rank": {
+          "type": "string",
+          "from": "taxon.rank"
+        },
+        "taxon_common_name": {
+          "type": "string",
+          "from": "taxon.preferred_common_name"
+        },
+        "iconic_taxon": {
+          "type": "string",
+          "from": "taxon.iconic_taxon_name"
+        },
+        "observations_count": {
+          "type": "integer",
+          "from": "taxon.observations_count"
+        }
+      }
+    },
+    {
+      "name": "places",
+      "primaryKey": "id",
+      "records": "results",
+      "enabled": "{{ vars.places }}",
+      "request": {
+        "path": "/places/{{ vars.places }}"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "display_name": "string",
+        "place_type": "integer",
+        "admin_level": "integer",
+        "bbox_area": "number",
+        "location": "string",
+        "ancestor_place_ids": "json"
+      }
+    },
+    {
+      "name": "taxa",
+      "primaryKey": "id",
+      "records": "results",
+      "enabled": "{{ vars.taxa }}",
+      "request": {
+        "path": "/taxa/{{ vars.taxa }}"
+      },
+      "columns": {
+        "id": "integer",
+        "name": "string",
+        "rank": "string",
+        "rank_level": "number",
+        "preferred_common_name": "string",
+        "iconic_taxon_name": "string",
+        "observations_count": "integer",
+        "is_active": "boolean",
+        "parent_id": "integer",
+        "ancestor_ids": "json",
+        "wikipedia_url": "string"
+      }
+    },
+    {
+      "name": "projects",
+      "primaryKey": "id",
+      "records": "results",
+      "enabled": "{{ vars.projects }}",
+      "request": {
+        "path": "/projects/{{ vars.projects }}"
+      },
+      "columns": {
+        "id": "integer",
+        "title": "string",
+        "slug": "string",
+        "project_type": "string",
+        "place_id": "integer",
+        "created_at": "timestamp",
+        "updated_at": "timestamp",
+        "description": "string",
+        "icon": "string"
+      }
+    }
+  ]
+}

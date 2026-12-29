@@ -1,0 +1,160 @@
+{
+  "inlet": 1,
+  "type": "source-frankfurter",
+  "displayName": "Frankfurter",
+  "description": "Reads daily foreign exchange reference rates published by the European Central Bank, the latest rates and the list of currencies, from the Frankfurter API.",
+  "icon": {
+    "badge": "Fx",
+    "color": "#2e7d5b"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-frankfurter",
+  "spec": {
+    "type": "object",
+    "title": "Frankfurter",
+    "properties": {
+      "base": {
+        "type": "string",
+        "title": "Base currency",
+        "description": "The three-letter currency the rates are quoted against, like EUR or USD.",
+        "default": "EUR",
+        "order": 0
+      },
+      "symbols": {
+        "type": "string",
+        "title": "Currencies",
+        "description": "Three-letter currencies to read rates for, separated by commas, like USD,GBP,JPY. Empty reads every currency Frankfurter has.",
+        "order": 1
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "description": "Read daily rates from this day on (YYYY-MM-DD; the data starts on 1999-01-04). Empty reads the last 365 days.",
+        "order": 2
+      },
+      "lookback_days": {
+        "type": "integer",
+        "title": "Days read again",
+        "description": "Each sync reads this many days before the last day read again, in case a rate came late.",
+        "default": 3,
+        "order": 3
+      },
+      "base_url": {
+        "type": "string",
+        "title": "API address",
+        "description": "For a self-hosted Frankfurter, its address up to /v1. Empty uses the public API.",
+        "order": 4
+      }
+    }
+  },
+  "assert": [
+    {
+      "when": "{{ not (config.base | default('EUR') | trim | matches('^[A-Za-z]{3}$')) }}",
+      "message": "The base currency is a three-letter code, like EUR."
+    },
+    {
+      "when": "{{ config.symbols and not (config.symbols | replace(' ', '') | matches('^[A-Za-z]{3}(,[A-Za-z]{3})*$')) }}",
+      "message": "Write the currencies as three-letter codes separated by commas, like USD,GBP."
+    }
+  ],
+  "requester": {
+    "base": "{{ config.base_url | default('https://api.frankfurter.dev/v1') | replace(' ', '') }}",
+    "error": [
+      "{{ response.message }}",
+      "{{ response }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/latest",
+      "query": {
+        "base": "{{ config.base | default('EUR') | upper | trim }}",
+        "symbols": "{{ (config.symbols ?? '') | replace(' ', '') | upper or null }}"
+      }
+    },
+    "errors": [
+      {
+        "status": [
+          404,
+          422
+        ],
+        "message": "Frankfurter does not know one of the currencies ({{ error ?? \"not found\" }})."
+      }
+    ],
+    "success": "Connected to Frankfurter; it has rates for {{ response.date }}."
+  },
+  "streams": [
+    {
+      "name": "daily_rates",
+      "primaryKey": [
+        "date",
+        "base",
+        "currency"
+      ],
+      "records": {
+        "hook": "fxRows"
+      },
+      "request": {
+        "path": "/{{ slice.start | date }}..{{ slice.end | minus('1d') | date }}",
+        "query": {
+          "base": "{{ config.base | default('EUR') | upper | trim }}",
+          "symbols": "{{ (config.symbols ?? '') | replace(' ', '') | upper or null }}"
+        }
+      },
+      "slices": {
+        "type": "time_windows",
+        "from": "{{ start }}",
+        "to": "{{ now | plus('1d') | date }}",
+        "step": "180d"
+      },
+      "incremental": {
+        "cursor": "date",
+        "start": "{{ config.start_date or (now | minus('365d') | date) }}",
+        "lookback": "{{ config.lookback_days ?? 3 }}d",
+        "filter": true
+      },
+      "columns": {
+        "date": "date",
+        "base": "string",
+        "currency": "string",
+        "rate": "number"
+      }
+    },
+    {
+      "name": "latest_rates",
+      "primaryKey": [
+        "base",
+        "currency"
+      ],
+      "records": {
+        "hook": "fxRows"
+      },
+      "request": {
+        "path": "/latest",
+        "query": {
+          "base": "{{ config.base | default('EUR') | upper | trim }}",
+          "symbols": "{{ (config.symbols ?? '') | replace(' ', '') | upper or null }}"
+        }
+      },
+      "columns": {
+        "base": "string",
+        "currency": "string",
+        "rate": "number",
+        "date": "date"
+      }
+    },
+    {
+      "name": "currencies",
+      "primaryKey": "code",
+      "records": {
+        "hook": "fxCurrencies"
+      },
+      "request": {
+        "path": "/currencies"
+      },
+      "columns": {
+        "code": "string",
+        "name": "string"
+      }
+    }
+  ]
+}
