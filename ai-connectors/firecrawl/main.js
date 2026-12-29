@@ -8,7 +8,6 @@ exports.activate = (api) => {
   if (!connectors || typeof connectors.registerConnector !== 'function') {
     throw new Error('Rosetta AI connectors (rosetta-studio.ai-connectors) is not running. Install it and switch it on, then switch this extension on again.');
   }
-  if (!(connectors.apiVersion >= 3)) throw new Error('Firecrawl needs Rosetta AI connectors 0.3.0 or newer. Update it, then switch this extension on again.');
   api.subscriptions.push(connectors.registerConnector(require('./connector.json'), { baseDir: __dirname, extensionId: 'rosetta-studio.firecrawl' }));
 };
 
