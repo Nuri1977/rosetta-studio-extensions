@@ -1,0 +1,181 @@
+{
+  "inlet": 1,
+  "type": "source-cex-io",
+  "displayName": "CEX.IO",
+  "description": "Reads CEX.IO's currency pair limits and tickers, and the recent trades of chosen pairs, from the public CEX.IO API.",
+  "icon": {
+    "badge": "CX",
+    "color": "#0B2948"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-cex-io",
+  "spec": {
+    "type": "object",
+    "title": "CEX.IO",
+    "required": [
+      "quotes"
+    ],
+    "properties": {
+      "quotes": {
+        "type": "string",
+        "title": "Quote currencies",
+        "default": "USD,EUR,USDT",
+        "description": "Quote currencies, separated by commas, whose pairs the tickers stream reads.",
+        "order": 0
+      },
+      "pairs": {
+        "type": "string",
+        "title": "Pairs",
+        "default": "BTC:USD,ETH:USD",
+        "description": "Pairs, separated by commas, such as BTC:USD, to read recent trades of. Empty leaves that stream out.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "quotes": "{{ (config.quotes or '') | replace(' ', '') | upper | split(',') | compact }}",
+    "pairs": "{{ (config.pairs or '') | replace(' ', '') | upper | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ vars.quotes | length == 0 or vars.quotes | join(',') | matches('[^A-Z0-9,]') }}",
+      "message": "Quote currencies are codes such as USD, separated by commas."
+    },
+    {
+      "when": "{{ vars.pairs | join(',') | matches('[^A-Z0-9:,]') }}",
+      "message": "Pairs are written like BTC:USD, separated by commas."
+    }
+  ],
+  "requester": {
+    "base": "https://cex.io/api",
+    "error": [
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/currency_limits"
+    },
+    "success": "Connected to CEX.IO ({{ response.data.pairs | length }} pairs)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "records": ""
+  },
+  "streams": [
+    {
+      "name": "pair_limits",
+      "primaryKey": [
+        "symbol1",
+        "symbol2"
+      ],
+      "request": {
+        "path": "/currency_limits"
+      },
+      "records": "data.pairs",
+      "columns": {
+        "symbol1": "string",
+        "symbol2": "string",
+        "min_lot_size": {
+          "type": "number",
+          "from": "minLotSize"
+        },
+        "min_lot_size_s2": {
+          "type": "number",
+          "from": "minLotSizeS2"
+        },
+        "max_lot_size": {
+          "type": "number",
+          "from": "maxLotSize"
+        },
+        "min_price": {
+          "type": "number",
+          "from": "minPrice"
+        },
+        "max_price": {
+          "type": "number",
+          "from": "maxPrice"
+        }
+      }
+    },
+    {
+      "name": "tickers",
+      "primaryKey": "pair",
+      "request": {
+        "path": "/tickers/{{ vars.quotes | join('/') }}"
+      },
+      "records": "data",
+      "columns": {
+        "pair": {
+          "type": "string",
+          "from": "pair",
+          "description": "The pair, such as BTC:USD"
+        },
+        "low": "number",
+        "high": "number",
+        "last": "number",
+        "volume": "number",
+        "volume30d": "number",
+        "bid": "number",
+        "ask": "number",
+        "price_change": {
+          "type": "number",
+          "from": "priceChange"
+        },
+        "price_change_percentage": {
+          "type": "number",
+          "from": "priceChangePercentage"
+        },
+        "timestamp": {
+          "type": "timestamp",
+          "from": "timestamp",
+          "description": "Sent as Unix seconds"
+        }
+      }
+    },
+    {
+      "name": "trades",
+      "primaryKey": [
+        "pair",
+        "tid"
+      ],
+      "enabled": "{{ vars.pairs | length > 0 }}",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.pairs }}"
+      },
+      "request": {
+        "path": "/trade_history/{{ slice.value | replace(':', '/') }}/"
+      },
+      "incremental": {
+        "cursor": "date",
+        "start": "{{ null }}",
+        "filter": true
+      },
+      "columns": {
+        "pair": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "tid": {
+          "type": "integer",
+          "from": "tid",
+          "description": "The trade id"
+        },
+        "type": {
+          "type": "string",
+          "from": "type",
+          "description": "buy or sell"
+        },
+        "amount": "number",
+        "price": "number",
+        "date": {
+          "type": "timestamp",
+          "from": "date",
+          "description": "Sent as Unix seconds"
+        }
+      }
+    }
+  ]
+}

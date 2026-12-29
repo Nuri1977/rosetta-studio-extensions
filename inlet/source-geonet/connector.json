@@ -1,0 +1,194 @@
+{
+  "inlet": 1,
+  "type": "source-geonet",
+  "displayName": "GeoNet",
+  "description": "Reads New Zealand earthquakes, volcanic alert levels, felt reports and GeoNet news from the GeoNet API (Earth Sciences New Zealand).",
+  "icon": {
+    "badge": "GN",
+    "color": "#C8102E"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-geonet",
+  "spec": {
+    "type": "object",
+    "title": "GeoNet",
+    "required": [],
+    "properties": {
+      "mmi": {
+        "type": "integer",
+        "title": "Smallest intensity",
+        "default": -1,
+        "minimum": -1,
+        "maximum": 8,
+        "description": "The smallest Modified Mercalli intensity of the quakes to read, from -1 (every quake) to 8. The API gives the latest 100 quakes at or above it.",
+        "order": 0
+      }
+    }
+  },
+  "vars": {
+    "mmi": "{{ config.mmi ?? -1 }}"
+  },
+  "requester": {
+    "base": "https://api.geonet.org.nz",
+    "headers": {
+      "accept": "application/vnd.geo+json;version=2"
+    },
+    "error": [
+      "{{ response.message }}",
+      "{{ response.error }}"
+    ]
+  },
+  "check": {
+    "request": {
+      "path": "/volcano/val"
+    },
+    "success": "Connected to GeoNet ({{ response.features | length }} volcanoes)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    },
+    "records": "features"
+  },
+  "streams": [
+    {
+      "name": "quakes",
+      "primaryKey": "public_id",
+      "request": {
+        "path": "/quake",
+        "query": {
+          "MMI": "{{ vars.mmi }}"
+        }
+      },
+      "columns": {
+        "public_id": {
+          "type": "string",
+          "from": "properties.publicID"
+        },
+        "time": {
+          "type": "timestamp",
+          "from": "properties.time"
+        },
+        "depth": {
+          "type": "number",
+          "from": "properties.depth"
+        },
+        "magnitude": {
+          "type": "number",
+          "from": "properties.magnitude"
+        },
+        "mmi": {
+          "type": "integer",
+          "from": "properties.mmi"
+        },
+        "locality": {
+          "type": "string",
+          "from": "properties.locality"
+        },
+        "quality": {
+          "type": "string",
+          "from": "properties.quality"
+        },
+        "longitude": {
+          "type": "number",
+          "from": "geometry.coordinates.0"
+        },
+        "latitude": {
+          "type": "number",
+          "from": "geometry.coordinates.1"
+        }
+      }
+    },
+    {
+      "name": "volcano_alert_levels",
+      "primaryKey": "volcano_id",
+      "request": {
+        "path": "/volcano/val"
+      },
+      "columns": {
+        "volcano_id": {
+          "type": "string",
+          "from": "properties.volcanoID"
+        },
+        "volcano_title": {
+          "type": "string",
+          "from": "properties.volcanoTitle"
+        },
+        "level": {
+          "type": "integer",
+          "from": "properties.level"
+        },
+        "acc": {
+          "type": "string",
+          "from": "properties.acc"
+        },
+        "activity": {
+          "type": "string",
+          "from": "properties.activity"
+        },
+        "hazards": {
+          "type": "string",
+          "from": "properties.hazards"
+        },
+        "longitude": {
+          "type": "number",
+          "from": "geometry.coordinates.0"
+        },
+        "latitude": {
+          "type": "number",
+          "from": "geometry.coordinates.1"
+        }
+      }
+    },
+    {
+      "name": "felt_reports",
+      "primaryKey": [
+        "longitude",
+        "latitude"
+      ],
+      "request": {
+        "path": "/intensity",
+        "query": {
+          "type": "reported"
+        }
+      },
+      "columns": {
+        "longitude": {
+          "type": "number",
+          "from": "geometry.coordinates.0"
+        },
+        "latitude": {
+          "type": "number",
+          "from": "geometry.coordinates.1"
+        },
+        "mmi": {
+          "type": "integer",
+          "from": "properties.mmi"
+        },
+        "count": {
+          "type": "integer",
+          "from": "properties.count"
+        }
+      }
+    },
+    {
+      "name": "news",
+      "primaryKey": "link",
+      "request": {
+        "path": "/news/geonet",
+        "headers": {
+          "accept": "application/json;version=2"
+        }
+      },
+      "records": "feed",
+      "columns": {
+        "link": "string",
+        "title": "string",
+        "published": "timestamp",
+        "mobile_link": {
+          "type": "string",
+          "from": "mlink"
+        }
+      }
+    }
+  ]
+}

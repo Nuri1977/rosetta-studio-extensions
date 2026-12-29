@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-financial-modeling-prep",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: Financial Modeling Prep",
+  "description": "A Financial Modeling Prep source for Rosetta Inlet: reads company profiles, quotes, daily end-of-day prices and income statements of chosen stock symbols.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

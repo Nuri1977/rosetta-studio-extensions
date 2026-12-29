@@ -1,0 +1,27 @@
+{
+  "id": "metabase",
+  "name": "Metabase",
+  "description": "Ask questions about your data in Metabase, and find or make questions and dashboards. Before a change it asks you in the chat, unless the chat is on Autopilot.",
+  "upstream": {
+    "name": "Metabase's official MCP server",
+    "repository": "https://www.metabase.com/docs/latest/ai/mcp",
+    "license": "Metabase's terms"
+  },
+  "signIn": true,
+  "server": {
+    "url": "{address}",
+    "headers": {
+      "Authorization": "Bearer {token}"
+    }
+  },
+  "target": "{single_call}",
+  "settings": [
+    {
+      "key": "address",
+      "label": "MCP address",
+      "type": "text",
+      "required": true,
+      "help": "The address of your Metabase with /api/metabase-mcp at the end, for example https://metabase.example.com/api/metabase-mcp. Some versions use /api/mcp."
+    }
+  ]
+}
