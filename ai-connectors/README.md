@@ -13,7 +13,7 @@ Connectors for Studio's built-in AI assistant. Each one is an extension that add
 | [GitLab](gitlab) | `ai-connectors/gitlab` | no (browser sign-in) |
 | [Hugging Face](hugging-face) | `ai-connectors/hugging-face` | no (browser sign-in optional), or a Hugging Face token |
 | [Metabase](metabase) | `ai-connectors/metabase` | no (browser sign-in) |
-| [Slack](slack) | `ai-connectors/slack` | Slack user token |
+| [Slack](slack) | `ai-connectors/slack` | Slack User OAuth Token (xoxp) |
 <!-- ai-connector-list end -->
 
 ## Adding a connector
