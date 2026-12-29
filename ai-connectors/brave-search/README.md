@@ -27,3 +27,7 @@ Nine tools: search the web, news, images, videos, places and local businesses, g
 - **Not yet tested**: a search, which needs a real key.
 
 The licenses of the included server and its parts are in [`server/THIRD_PARTY_LICENSES.txt`](server/THIRD_PARTY_LICENSES.txt); `tools/build.mjs` makes the file again.
+
+## Logo
+
+`assets/logo.svg` is the Brave Search logo as packaged by [SVG Logos](https://github.com/gilbarbara/logos) (CC0). It is Brave's trademark and is used only to name the connector.
