@@ -3,10 +3,13 @@
 // { type: ['array', 'null'], items: … }. Studio's Gemini models refuse a tool
 // like that. The same as alternatives, { anyOf: [{ type: 'array', items: … },
 // { type: 'null' }] }, means the same and works with every model.
+// They also refuse a list that does not say what is in it, so it then says
+// that anything may be.
 const ONLY_FOR = {
   array: ['items', 'prefixItems', 'minItems', 'maxItems', 'uniqueItems', 'contains', 'minContains', 'maxContains'],
   object: ['properties', 'required', 'additionalProperties', 'patternProperties', 'propertyNames', 'minProperties', 'maxProperties', 'dependentRequired'],
 };
+const ANYTHING = {};
 const LISTS = ['anyOf', 'oneOf', 'allOf', 'prefixItems'];
 const MAPS = ['properties', 'patternProperties', '$defs', 'definitions'];
 const SINGLE = ['items', 'additionalProperties', 'not'];
@@ -24,13 +27,14 @@ const oneTypeEach = (schema) => {
   SINGLE.filter((key) => key in result).forEach((key) => { result[key] = Array.isArray(result[key]) ? result[key].map(oneTypeEach) : oneTypeEach(result[key]); });
 
   const special = Object.values(ONLY_FOR).flat();
+  if (result.type === 'array' && !('items' in result) && !('prefixItems' in result)) result.items = ANYTHING;
   // Several plain types are fine as they are.
-  if (!Array.isArray(result.type) || result.anyOf || !special.some((key) => key in result)) return result;
+  if (!Array.isArray(result.type) || result.anyOf || !(result.type.includes('array') || special.some((key) => key in result))) return result;
   const moved = pick(result, (key) => special.includes(key));
   const { type: types } = result;
   return {
     ...pick(result, (key) => key !== 'type' && !special.includes(key)),
-    anyOf: types.map((type) => ({ type, ...pick(moved, (key) => (ONLY_FOR[type] || []).includes(key)) })),
+    anyOf: types.map((type) => ({ type, ...(type === 'array' && !moved.prefixItems ? { items: ANYTHING } : {}), ...pick(moved, (key) => (ONLY_FOR[type] || []).includes(key)) })),
   };
 };
 
