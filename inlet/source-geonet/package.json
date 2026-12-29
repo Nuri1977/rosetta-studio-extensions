@@ -1,0 +1,20 @@
+{
+  "name": "inlet-source-geonet",
+  "publisher": "rosetta-studio",
+  "displayName": "Inlet source: GeoNet",
+  "description": "A GeoNet source for Rosetta Inlet: reads New Zealand earthquakes, volcanic alert levels, felt reports and news.",
+  "category": "ingestion",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.inlet"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

@@ -1,0 +1,253 @@
+{
+  "inlet": 1,
+  "type": "source-chess-com",
+  "displayName": "Chess.com",
+  "description": "Reads the profiles, ratings and finished games of chosen players from the Chess.com Published-Data API.",
+  "icon": {
+    "badge": "CC",
+    "color": "#81B64C"
+  },
+  "documentationUrl": "https://github.com/Nuri1977/rosetta-studio-extensions/tree/main/inlet/source-chess-com",
+  "spec": {
+    "type": "object",
+    "title": "Chess.com",
+    "required": [
+      "usernames"
+    ],
+    "properties": {
+      "usernames": {
+        "type": "string",
+        "title": "Usernames",
+        "description": "Chess.com usernames separated by commas, such as hikaru or magnuscarlsen.",
+        "order": 0
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Start date",
+        "format": "date",
+        "description": "The first month of games to read (games are kept by month). Empty starts on Jan 1 2025.",
+        "order": 1
+      }
+    }
+  },
+  "vars": {
+    "usernames": "{{ (config.usernames ?? '') | replace(' ', '') | lower | split(',') | compact }}"
+  },
+  "assert": [
+    {
+      "when": "{{ not (vars.usernames | length) }}",
+      "message": "Name at least one Chess.com username."
+    }
+  ],
+  "requester": {
+    "base": "https://api.chess.com/pub",
+    "headers": {
+      "user-agent": "Rosetta Inlet (Chess.com source)"
+    },
+    "error": "{{ response.message }}"
+  },
+  "check": {
+    "request": {
+      "path": "/player/{{ vars.usernames | first }}"
+    },
+    "errors": [
+      {
+        "status": 404,
+        "message": "Chess.com does not know {{ vars.usernames | first }}: {{ error }}"
+      }
+    ],
+    "success": "Connected to Chess.com ({{ response.username }} found)."
+  },
+  "defaults": {
+    "paginate": {
+      "type": "none"
+    }
+  },
+  "streams": [
+    {
+      "name": "players",
+      "primaryKey": "player_id",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.usernames }}"
+      },
+      "request": {
+        "path": "/player/{{ slice.value }}"
+      },
+      "records": "",
+      "columns": {
+        "player_id": "integer",
+        "username": "string",
+        "name": "string",
+        "title": "string",
+        "status": "string",
+        "followers": "integer",
+        "league": "string",
+        "is_streamer": "boolean",
+        "verified": "boolean",
+        "url": "string",
+        "avatar": "string",
+        "country": {
+          "type": "string",
+          "value": "{{ record.country | match('/country/([A-Z0-9]+)$', 1) }}",
+          "description": "The country code at the end of its country address"
+        },
+        "joined": "timestamp",
+        "last_online": "timestamp"
+      }
+    },
+    {
+      "name": "stats",
+      "primaryKey": [
+        "username",
+        "rules"
+      ],
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.usernames }}"
+      },
+      "request": {
+        "path": "/player/{{ slice.value }}/stats"
+      },
+      "records": {
+        "hook": "stats"
+      },
+      "columns": {
+        "username": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "rules": {
+          "type": "string",
+          "description": "The kind of chess, such as chess_blitz or chess_rapid"
+        },
+        "last_rating": {
+          "type": "integer",
+          "from": "last.rating"
+        },
+        "last_date": {
+          "type": "timestamp",
+          "from": "last.date"
+        },
+        "best_rating": {
+          "type": "integer",
+          "from": "best.rating"
+        },
+        "best_date": {
+          "type": "timestamp",
+          "from": "best.date"
+        },
+        "wins": {
+          "type": "integer",
+          "from": "record.win"
+        },
+        "losses": {
+          "type": "integer",
+          "from": "record.loss"
+        },
+        "draws": {
+          "type": "integer",
+          "from": "record.draw"
+        },
+        "other": {
+          "type": "json",
+          "description": "Its fields when the kind keeps a highest score instead of ratings (tactics, puzzle rush)"
+        }
+      }
+    },
+    {
+      "name": "game_archives",
+      "primaryKey": "url",
+      "slices": {
+        "type": "list",
+        "values": "{{ vars.usernames }}"
+      },
+      "request": {
+        "path": "/player/{{ slice.value }}/games/archives"
+      },
+      "records": {
+        "hook": "archives"
+      },
+      "columns": {
+        "url": "string",
+        "username": {
+          "type": "string",
+          "value": "{{ slice.value }}"
+        },
+        "month": {
+          "type": "string",
+          "description": "The month, as YYYY-MM"
+        }
+      }
+    },
+    {
+      "name": "games",
+      "primaryKey": "uuid",
+      "slices": {
+        "type": "parent",
+        "stream": "game_archives",
+        "where": "{{ record.month >= monthOf(start) }}"
+      },
+      "request": {
+        "url": "{{ slice.parent.url }}"
+      },
+      "records": "games",
+      "incremental": {
+        "cursor": "end_time",
+        "start": "{{ config.start_date or '2025-01-01' }}",
+        "filter": true
+      },
+      "columns": {
+        "uuid": "string",
+        "url": "string",
+        "time_control": "string",
+        "time_class": "string",
+        "rules": "string",
+        "rated": "boolean",
+        "end_time": "timestamp",
+        "start_time": "timestamp",
+        "eco": "string",
+        "fen": "string",
+        "initial_setup": "string",
+        "tcn": "string",
+        "archive_username": {
+          "type": "string",
+          "value": "{{ slice.parent.username }}"
+        },
+        "white_username": {
+          "type": "string",
+          "from": "white.username"
+        },
+        "white_rating": {
+          "type": "integer",
+          "from": "white.rating"
+        },
+        "white_result": {
+          "type": "string",
+          "from": "white.result"
+        },
+        "black_username": {
+          "type": "string",
+          "from": "black.username"
+        },
+        "black_rating": {
+          "type": "integer",
+          "from": "black.rating"
+        },
+        "black_result": {
+          "type": "string",
+          "from": "black.result"
+        },
+        "white_accuracy": {
+          "type": "number",
+          "from": "accuracies.white"
+        },
+        "black_accuracy": {
+          "type": "number",
+          "from": "accuracies.black"
+        },
+        "pgn": "string"
+      }
+    }
+  ]
+}
