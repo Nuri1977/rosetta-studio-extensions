@@ -9,6 +9,7 @@ Connectors for Studio's built-in AI assistant. Each one is an extension that add
 | [Context7](context7) | `ai-connectors/context7` | no (a key is optional) |
 | [DataHub](datahub) | `ai-connectors/datahub` | no (browser sign-in), or a DataHub access token |
 | [Exa](exa) | `ai-connectors/exa` | no (a key is optional) |
+| [Figma](figma) | `ai-connectors/figma` | no, but a Dev or Full seat on a paid Figma plan |
 | [Firecrawl](firecrawl) | `ai-connectors/firecrawl` | no (a key is optional) |
 | [GitHub](github) | `ai-connectors/github` | GitHub token, or a browser sign-in |
 | [GitLab](gitlab) | `ai-connectors/gitlab` | no (browser sign-in) |
