@@ -1,0 +1,28 @@
+{
+  "id": "neon",
+  "name": "Neon",
+  "description": "Manage Neon Postgres projects and branches, look at schemas and run SQL. Before a change it asks you in the chat, unless the chat is on Autopilot.",
+  "upstream": {
+    "name": "Neon's official MCP server, hosted by Neon",
+    "repository": "https://github.com/neondatabase/mcp-server-neon",
+    "license": "Neon's terms"
+  },
+  "signIn": true,
+  "server": {
+    "url": "https://mcp.neon.tech/mcp",
+    "headers": {
+      "Authorization": "Bearer {token}"
+    }
+  },
+  "target": "{single_call}",
+  "settings": [
+    {
+      "key": "token",
+      "label": "Neon API key (only without the browser sign-in)",
+      "type": "secret",
+      "required": false,
+      "help": "Not needed when you sign in with the browser. An organization's key limits the assistant to the projects of that organization.",
+      "link": "https://console.neon.tech/app/settings?modal=create_api_key"
+    }
+  ]
+}
