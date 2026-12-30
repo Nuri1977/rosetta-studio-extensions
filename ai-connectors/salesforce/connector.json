@@ -1,0 +1,45 @@
+{
+  "id": "salesforce",
+  "name": "Salesforce",
+  "description": "Search, read, create and update records in Salesforce. Before a change it asks you in the chat, unless the chat is on Autopilot.",
+  "upstream": {
+    "name": "Salesforce's official MCP server, hosted by Salesforce",
+    "repository": "https://developer.salesforce.com/docs/platform/hosted-mcp-servers/guide",
+    "license": "Salesforce's terms"
+  },
+  "signIn": {
+    "clientId": "{clientId}",
+    "scopes": [
+      "mcp_api",
+      "refresh_token"
+    ],
+    "authorizeUrl": "https://login.salesforce.com/services/oauth2/authorize",
+    "tokenUrl": "https://login.salesforce.com/services/oauth2/token",
+    "port": 47813
+  },
+  "server": {
+    "url": "{address}",
+    "headers": {
+      "Authorization": "Bearer {token}"
+    }
+  },
+  "target": "{single_call}",
+  "settings": [
+    {
+      "key": "address",
+      "label": "MCP address",
+      "type": "text",
+      "required": true,
+      "default": "https://api.salesforce.com/platform/mcp/v1/platform/sobject-all",
+      "help": "Put sobject-reads in place of sobject-all to only read. A sandbox has /sandbox before /platform/sobject-all."
+    },
+    {
+      "key": "clientId",
+      "label": "Client ID",
+      "type": "text",
+      "required": true,
+      "help": "The consumer key of an External Client App, with the callback URL http://localhost:47813/callback. The README has the steps.",
+      "link": "https://developer.salesforce.com/docs/platform/hosted-mcp-servers/guide/create-external-client-app.html"
+    }
+  ]
+}
