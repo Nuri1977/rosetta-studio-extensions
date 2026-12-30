@@ -1,0 +1,37 @@
+{
+  "id": "microsoft-365",
+  "name": "Microsoft 365",
+  "description": "Find and work with Outlook mail and calendar, Teams messages and OneDrive files, through Microsoft's Work IQ. Before a change it asks you in the chat, unless the chat is on Autopilot.",
+  "upstream": {
+    "name": "Microsoft 365's official MCP server, hosted by Microsoft 365",
+    "repository": "https://learn.microsoft.com/en-us/microsoft-365/copilot/extensibility/work-iq/mcp/overview",
+    "license": "Microsoft 365's terms"
+  },
+  "signIn": {
+    "clientId": "{clientId}",
+    "scopes": [
+      "api://workiq.svc.cloud.microsoft/WorkIQAgent.Ask",
+      "offline_access"
+    ],
+    "authorizeUrl": "https://login.microsoftonline.com/organizations/oauth2/v2.0/authorize",
+    "tokenUrl": "https://login.microsoftonline.com/organizations/oauth2/v2.0/token",
+    "port": 47813
+  },
+  "server": {
+    "url": "https://workiq.svc.cloud.microsoft/mcp",
+    "headers": {
+      "Authorization": "Bearer {token}"
+    }
+  },
+  "target": "{single_call}",
+  "settings": [
+    {
+      "key": "clientId",
+      "label": "Client ID",
+      "type": "text",
+      "required": true,
+      "help": "The application (client) ID of a Microsoft Entra app, with the redirect URI http://localhost:47813/callback. The README has the steps.",
+      "link": "https://learn.microsoft.com/en-us/microsoft-365/copilot/extensibility/work-iq/mcp/overview"
+    }
+  ]
+}
