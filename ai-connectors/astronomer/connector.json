@@ -1,0 +1,19 @@
+{
+  "id": "astronomer",
+  "name": "Astronomer",
+  "description": "Look into Airflow Deployments, DAGs and runs on Astro, and start or change them. Before a change it asks you in the chat, unless the chat is on Autopilot.",
+  "upstream": {
+    "name": "Astronomer's official MCP server, hosted by Astronomer",
+    "repository": "https://www.astronomer.io/docs/astro/astro-mcp-server",
+    "license": "Astronomer's terms"
+  },
+  "signIn": true,
+  "server": {
+    "url": "https://api.astronomer.io/labs/v1/astro/mcp",
+    "headers": {
+      "Authorization": "Bearer {token}"
+    }
+  },
+  "target": "{single_call}",
+  "settings": []
+}
