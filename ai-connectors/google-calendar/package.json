@@ -1,0 +1,20 @@
+{
+  "name": "google-calendar",
+  "publisher": "rosetta-studio",
+  "displayName": "Google Calendar",
+  "description": "Lets the AI assistant work in Google Calendar: read events and find free time, and create, change, delete or answer events, through Google's official MCP server. Asks before each change, except in Autopilot. Signs in with your browser and a Google OAuth client of your own.",
+  "category": "ai-connector",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.ai-connectors"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

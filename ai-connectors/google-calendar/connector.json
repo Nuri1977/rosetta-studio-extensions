@@ -1,0 +1,50 @@
+{
+  "id": "google-calendar",
+  "name": "Google Calendar",
+  "description": "Read events and find free time in Google Calendar, and create, change, delete or answer events. Before a change it asks you in the chat, unless the chat is on Autopilot.",
+  "upstream": {
+    "name": "Google's official Calendar MCP server, hosted by Google",
+    "repository": "https://calendarmcp.googleapis.com/mcp/v1",
+    "license": "Google's terms"
+  },
+  "signIn": {
+    "clientId": "{clientId}",
+    "clientSecret": "{clientSecret}",
+    "scopes": [
+      "https://www.googleapis.com/auth/calendar.events",
+      "https://www.googleapis.com/auth/calendar.calendarlist.readonly",
+      "https://www.googleapis.com/auth/calendar.freebusy"
+    ],
+    "issuer": "https://accounts.google.com",
+    "authorizeUrl": "https://accounts.google.com/o/oauth2/v2/auth",
+    "tokenUrl": "https://oauth2.googleapis.com/token",
+    "params": {
+      "access_type": "offline",
+      "prompt": "consent"
+    }
+  },
+  "server": {
+    "url": "https://calendarmcp.googleapis.com/mcp/v1",
+    "headers": {
+      "Authorization": "Bearer {token}"
+    }
+  },
+  "target": "{eventId}",
+  "settings": [
+    {
+      "key": "clientId",
+      "label": "Client ID",
+      "type": "text",
+      "required": true,
+      "help": "Of an OAuth client of your own, of the type Desktop app. The README has the steps.",
+      "link": "https://console.cloud.google.com/auth/clients"
+    },
+    {
+      "key": "clientSecret",
+      "label": "Client secret",
+      "type": "secret",
+      "required": true,
+      "help": "Of the same client. It is kept in the system's keystore."
+    }
+  ]
+}
