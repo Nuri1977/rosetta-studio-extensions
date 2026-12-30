@@ -1,0 +1,19 @@
+{
+  "id": "amplitude",
+  "name": "Amplitude",
+  "description": "Ask about product analytics in Amplitude, and create or change charts, dashboards and more. Before a change it asks you in the chat, unless the chat is on Autopilot.",
+  "upstream": {
+    "name": "Amplitude's official MCP server, hosted by Amplitude",
+    "repository": "https://amplitude.com/docs/amplitude-ai/amplitude-mcp",
+    "license": "Amplitude's terms"
+  },
+  "signIn": true,
+  "server": {
+    "url": "https://mcp.amplitude.com/mcp",
+    "headers": {
+      "Authorization": "Bearer {token}"
+    }
+  },
+  "target": "{single_call}",
+  "settings": []
+}

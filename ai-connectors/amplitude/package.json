@@ -1,0 +1,20 @@
+{
+  "name": "amplitude",
+  "publisher": "rosetta-studio",
+  "displayName": "Amplitude",
+  "description": "Lets the AI assistant work in Amplitude: ask about product analytics in Amplitude, and create or change charts, dashboards and more, through Amplitude's official MCP server. Asks before each change, except in Autopilot. Signs in with your browser.",
+  "category": "ai-connector",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.ai-connectors"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
