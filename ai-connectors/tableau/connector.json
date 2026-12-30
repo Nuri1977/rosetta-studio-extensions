@@ -1,0 +1,55 @@
+{
+  "id": "tableau",
+  "name": "Tableau",
+  "description": "Find workbooks, views, data sources and flows in Tableau, and ask questions about their data. It only reads.",
+  "upstream": {
+    "name": "Tableau's official MCP server 8.2.4",
+    "repository": "https://github.com/tableau/tableau-mcp",
+    "license": "Apache-2.0"
+  },
+  "server": {
+    "script": "server/index.cjs",
+    "args": [],
+    "env": {
+      "TRANSPORT": "stdio",
+      "AUTH": "pat",
+      "SERVER": "{server}",
+      "SITE_NAME": "{site}",
+      "PAT_NAME": "{tokenName}",
+      "PAT_VALUE": "{token}",
+      "INCLUDE_TOOLS": "get-datasource-metadata,list-datasources,query-datasource,list-flows,get-flow,list-flow-tasks,get-flow-task,get-workbook,get-view,get-view-data,get-view-image,list-workbooks,list-projects,list-views,list-custom-views,get-custom-view-data,get-custom-view-image,search-content",
+      "PRODUCT_TELEMETRY_ENABLED": "false"
+    }
+  },
+  "settings": [
+    {
+      "key": "server",
+      "label": "Tableau address",
+      "type": "text",
+      "required": true,
+      "help": "Where you open Tableau, up to the name of the server, for example https://prod-useast-a.online.tableau.com."
+    },
+    {
+      "key": "site",
+      "label": "Site",
+      "type": "text",
+      "required": false,
+      "help": "The name after /site/ in the address when you are signed in. Leave it empty for the default site of a Tableau Server."
+    },
+    {
+      "key": "tokenName",
+      "label": "Name of the token",
+      "type": "text",
+      "required": true,
+      "help": "The name you gave the personal access token, not your own name."
+    },
+    {
+      "key": "token",
+      "label": "Personal access token",
+      "type": "secret",
+      "required": true,
+      "help": "Kept in the system's keystore. Make it in Tableau under My Account Settings, Personal Access Tokens. Use it only here: Tableau ends one session of a token when it is used a second time.",
+      "link": "https://help.tableau.com/current/pro/desktop/en-us/useracct.htm#create-and-revoke-personal-access-tokens"
+    }
+  ]
+}

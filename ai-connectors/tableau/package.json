@@ -1,0 +1,20 @@
+{
+  "name": "tableau",
+  "publisher": "rosetta-studio",
+  "displayName": "Tableau",
+  "description": "Lets the AI assistant look into Tableau: find workbooks, views, data sources and flows, and query their data, through Tableau's official MCP server. It only reads. Needs a personal access token.",
+  "category": "ai-connector",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.ai-connectors"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
