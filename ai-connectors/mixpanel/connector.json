@@ -1,0 +1,28 @@
+{
+  "id": "mixpanel",
+  "name": "Mixpanel",
+  "description": "Ask about product analytics in Mixpanel, and create or change reports, dashboards and more. Before a change it asks you in the chat, unless the chat is on Autopilot.",
+  "upstream": {
+    "name": "Mixpanel's official MCP server, hosted by Mixpanel",
+    "repository": "https://docs.mixpanel.com/docs/mcp",
+    "license": "Mixpanel's terms"
+  },
+  "signIn": true,
+  "server": {
+    "url": "{address}",
+    "headers": {
+      "Authorization": "Bearer {token}"
+    }
+  },
+  "target": "{single_call}",
+  "settings": [
+    {
+      "key": "address",
+      "label": "MCP address of your region",
+      "type": "text",
+      "required": true,
+      "default": "https://mcp.mixpanel.com/mcp",
+      "help": "This is for the US. For the EU it is https://mcp-eu.mixpanel.com/mcp, for India https://mcp-in.mixpanel.com/mcp."
+    }
+  ]
+}
