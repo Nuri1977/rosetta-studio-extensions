@@ -1,0 +1,48 @@
+{
+  "id": "gmail",
+  "name": "Gmail",
+  "description": "Search and read mail in Gmail, write drafts, send, reply and forward, and sort mail with labels. Before a change it asks you in the chat, unless the chat is on Autopilot.",
+  "upstream": {
+    "name": "Google's official Gmail MCP server, hosted by Google",
+    "repository": "https://gmailmcp.googleapis.com/mcp/v1",
+    "license": "Google's terms"
+  },
+  "signIn": {
+    "clientId": "{clientId}",
+    "clientSecret": "{clientSecret}",
+    "scopes": [
+      "https://www.googleapis.com/auth/gmail.modify"
+    ],
+    "issuer": "https://accounts.google.com",
+    "authorizeUrl": "https://accounts.google.com/o/oauth2/v2/auth",
+    "tokenUrl": "https://oauth2.googleapis.com/token",
+    "params": {
+      "access_type": "offline",
+      "prompt": "consent"
+    }
+  },
+  "server": {
+    "url": "https://gmailmcp.googleapis.com/mcp/v1",
+    "headers": {
+      "Authorization": "Bearer {token}"
+    }
+  },
+  "target": "{threadId}",
+  "settings": [
+    {
+      "key": "clientId",
+      "label": "Client ID",
+      "type": "text",
+      "required": true,
+      "help": "Of an OAuth client of your own, of the type Desktop app. The README has the steps.",
+      "link": "https://console.cloud.google.com/auth/clients"
+    },
+    {
+      "key": "clientSecret",
+      "label": "Client secret",
+      "type": "secret",
+      "required": true,
+      "help": "Of the same client. It is kept in the system's keystore."
+    }
+  ]
+}
