@@ -1,0 +1,19 @@
+{
+  "id": "sentry",
+  "name": "Sentry",
+  "description": "Look into errors and performance in Sentry, and update issues, projects and alerts. Before a change it asks you in the chat, unless the chat is on Autopilot.",
+  "upstream": {
+    "name": "Sentry's official MCP server, hosted by Sentry",
+    "repository": "https://github.com/getsentry/sentry-mcp",
+    "license": "Sentry's terms"
+  },
+  "signIn": true,
+  "server": {
+    "url": "https://mcp.sentry.dev/mcp",
+    "headers": {
+      "Authorization": "Bearer {token}"
+    }
+  },
+  "target": "{organizationSlug}/{issueId}",
+  "settings": []
+}
