@@ -16,7 +16,10 @@ const DAY = 86400;
 
 const createUptimerobotApi = () => {
   let calls = 0;
-  const NOW = Math.floor(Date.now() / 1000 / DAY) * DAY;
+  // Midnight UTC of yesterday, not today: the newest log is NOW + 3600 and the
+  // syncs read up to the real time, so anchoring on today made the tests fail
+  // in the first hour of every UTC day. A day back keeps every log in the past.
+  const NOW = Math.floor(Date.now() / 1000 / DAY) * DAY - DAY;
   const monitors = Array.from({ length: 120 }, (_, k) => ({ id: 780000 + k, friendly_name: `Site ${k}`, url: `https://site${k}.acme.example`, type: 1, sub_type: '', keyword_type: null, keyword_value: '', http_username: '', port: '', interval: 300, timeout: 30, status: k % 25 ? 2 : 9, create_datetime: NOW - 300 * DAY }));
   // Each monitor: one down and one up event a day over the last 10 days, for
   // the first 30 monitors only (the others have no logs).
