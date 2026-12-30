@@ -1,0 +1,20 @@
+{
+  "name": "figma",
+  "publisher": "rosetta-studio",
+  "displayName": "Figma",
+  "description": "Lets the AI assistant read the design you selected in Figma's desktop app, with its layout, styles and images, through Figma's official MCP server. Asks before each change, except in Autopilot. Needs a Dev or Full seat on a paid plan.",
+  "category": "ai-connector",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.ai-connectors"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

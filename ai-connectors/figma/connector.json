@@ -1,0 +1,15 @@
+{
+  "id": "figma",
+  "name": "Figma",
+  "description": "Read the design you selected in Figma, with its layout, styles and images. The Figma desktop app has to be open. Before a change it asks you in the chat, unless the chat is on Autopilot.",
+  "upstream": {
+    "name": "Figma's official MCP server, in its desktop app",
+    "repository": "https://developers.figma.com/docs/figma-mcp-server/local-server-installation",
+    "license": "Figma's terms"
+  },
+  "server": {
+    "url": "http://127.0.0.1:3845/mcp"
+  },
+  "target": "{single_call}",
+  "settings": []
+}
