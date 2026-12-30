@@ -1,0 +1,49 @@
+{
+  "id": "google-drive",
+  "name": "Google Drive",
+  "description": "Search and read files in Google Drive, and create, copy, share, comment on or change them. Before a change it asks you in the chat, unless the chat is on Autopilot.",
+  "upstream": {
+    "name": "Google's official Drive MCP server, hosted by Google",
+    "repository": "https://developers.google.com/workspace/drive/api/guides/configure-mcp-server",
+    "license": "Google's terms"
+  },
+  "signIn": {
+    "clientId": "{clientId}",
+    "clientSecret": "{clientSecret}",
+    "scopes": [
+      "https://www.googleapis.com/auth/drive.readonly",
+      "https://www.googleapis.com/auth/drive.file"
+    ],
+    "issuer": "https://accounts.google.com",
+    "authorizeUrl": "https://accounts.google.com/o/oauth2/v2/auth",
+    "tokenUrl": "https://oauth2.googleapis.com/token",
+    "params": {
+      "access_type": "offline",
+      "prompt": "consent"
+    }
+  },
+  "server": {
+    "url": "https://drivemcp.googleapis.com/mcp/v1",
+    "headers": {
+      "Authorization": "Bearer {token}"
+    }
+  },
+  "target": "{fileId}",
+  "settings": [
+    {
+      "key": "clientId",
+      "label": "Client ID",
+      "type": "text",
+      "required": true,
+      "help": "Of an OAuth client of your own, of the type Desktop app. The README has the steps.",
+      "link": "https://console.cloud.google.com/auth/clients"
+    },
+    {
+      "key": "clientSecret",
+      "label": "Client secret",
+      "type": "secret",
+      "required": true,
+      "help": "Of the same client. It is kept in the system's keystore."
+    }
+  ]
+}
