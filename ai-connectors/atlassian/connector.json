@@ -1,0 +1,19 @@
+{
+  "id": "atlassian",
+  "name": "Atlassian",
+  "description": "Search, read, create and update Jira work items and Confluence pages. Before a change it asks you in the chat, unless the chat is on Autopilot.",
+  "upstream": {
+    "name": "Atlassian's official MCP server, hosted by Atlassian",
+    "repository": "https://www.atlassian.com/platform/remote-mcp-server",
+    "license": "Atlassian's terms"
+  },
+  "signIn": true,
+  "server": {
+    "url": "https://mcp.atlassian.com/v2/mcp",
+    "headers": {
+      "Authorization": "Bearer {token}"
+    }
+  },
+  "target": "{single_call}",
+  "settings": []
+}
