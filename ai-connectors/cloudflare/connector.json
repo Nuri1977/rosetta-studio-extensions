@@ -1,0 +1,28 @@
+{
+  "id": "cloudflare",
+  "name": "Cloudflare",
+  "description": "Look up and change anything in your Cloudflare account, such as Workers, DNS, storage and databases. Before a change it asks you in the chat, unless the chat is on Autopilot.",
+  "upstream": {
+    "name": "Cloudflare's official MCP server, hosted by Cloudflare",
+    "repository": "https://github.com/cloudflare/mcp",
+    "license": "Cloudflare's terms"
+  },
+  "signIn": true,
+  "server": {
+    "url": "https://mcp.cloudflare.com/mcp",
+    "headers": {
+      "Authorization": "Bearer {token}"
+    }
+  },
+  "target": "{single_call}",
+  "settings": [
+    {
+      "key": "token",
+      "label": "Cloudflare API token (only without the browser sign-in)",
+      "type": "secret",
+      "required": false,
+      "help": "Not needed when you sign in with the browser. Give it only the permissions the assistant may use. Tokens limited to IP addresses do not work.",
+      "link": "https://dash.cloudflare.com/profile/api-tokens"
+    }
+  ]
+}
