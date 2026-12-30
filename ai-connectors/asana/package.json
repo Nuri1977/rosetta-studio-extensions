@@ -1,0 +1,20 @@
+{
+  "name": "asana",
+  "publisher": "rosetta-studio",
+  "displayName": "Asana",
+  "description": "Lets the AI assistant work in Asana: search, read, create and update tasks and projects in Asana, through Asana's official MCP server. Asks before each change, except in Autopilot. Signs in with your browser and an app of your own.",
+  "category": "ai-connector",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.ai-connectors"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
