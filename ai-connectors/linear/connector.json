@@ -1,0 +1,28 @@
+{
+  "id": "linear",
+  "name": "Linear",
+  "description": "Find, create and update issues, projects and comments in Linear. Before a change it asks you in the chat, unless the chat is on Autopilot.",
+  "upstream": {
+    "name": "Linear's official MCP server, hosted by Linear",
+    "repository": "https://linear.app/docs/mcp",
+    "license": "Linear's terms"
+  },
+  "signIn": true,
+  "server": {
+    "url": "https://mcp.linear.app/mcp",
+    "headers": {
+      "Authorization": "Bearer {token}"
+    }
+  },
+  "target": "{id}",
+  "settings": [
+    {
+      "key": "token",
+      "label": "Linear API key (only without the browser sign-in)",
+      "type": "secret",
+      "required": false,
+      "help": "Not needed when you sign in with the browser. Create a personal API key in Linear, under Settings, Security & access.",
+      "link": "https://linear.app/settings/account/security"
+    }
+  ]
+}
