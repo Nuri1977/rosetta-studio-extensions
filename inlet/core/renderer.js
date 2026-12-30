@@ -26,11 +26,10 @@ window.rosettaStudio.define('rosetta-studio.inlet', ['react', '@mui/material', '
     }, [channel]);
   };
 
-  // The Rosetta Inlet mark: streams flowing through the mouth of a bay into
-  // the data it holds. The same drawing as assets/inlet-mark.svg.
-  const RING = 'M21.45 19.79 A19 19 0 1 1 21.45 44.21';
-  const SIDE_STREAMS = 'M6 19.5L13.5 25.5M6 44.5L13.5 38.5';
-  const MAIN_STREAM = 'M4 32H22.5';
+  // The Rosetta Inlet mark: three streams joining as they flow into one
+  // store. The same drawing as assets/inlet-mark.svg.
+  const STREAMS = 'M7 14Q21 14 35 29M7 50Q21 50 35 35M5 32H35';
+  const STORE = 'M45 17H52A8 8 0 0 1 60 25V39A8 8 0 0 1 52 47H45A8 8 0 0 1 37 39V25A8 8 0 0 1 45 17Z';
 
   // One colour, for the sidebar: Studio's primary colour like the other
   // sidebar icons, so it follows light and dark. The mark fills its whole
@@ -39,22 +38,19 @@ window.rosettaStudio.define('rosetta-studio.inlet', ['react', '@mui/material', '
     h(
       Mui.SvgIcon,
       { color: 'primary', viewBox: '0 0 64 64', ...props, sx: { fontSize: 22, ...(props && props.sx) } },
-      h('path', { d: RING, fill: 'none', stroke: 'currentColor', strokeWidth: 10, strokeLinecap: 'round' }),
-      h('path', { d: SIDE_STREAMS, fill: 'none', stroke: 'currentColor', strokeWidth: 5.5, strokeLinecap: 'round' }),
-      h('path', { d: MAIN_STREAM, fill: 'none', stroke: 'currentColor', strokeWidth: 6, strokeLinecap: 'round' }),
-      h('circle', { cx: 36, cy: 32, r: 6.5, fill: 'currentColor' }),
+      h('path', { d: STREAMS, fill: 'none', stroke: 'currentColor', strokeWidth: 6.5, strokeLinecap: 'round' }),
+      h('path', { d: STORE, fill: 'currentColor' }),
     );
 
-  // Full colour, for the Home card and the Inlet screen's header.
+  // Full colour, for the Home card and the Inlet screen's header. Both
+  // colours stay visible on light and dark backgrounds.
   const InletLogo = (props) =>
     h(
       Mui.SvgIcon,
       { viewBox: '0 0 64 64', ...props },
-      h('defs', null, h('linearGradient', { id: 'rosetta-inlet-ring', x1: '0.2', y1: '0', x2: '0.8', y2: '1' }, h('stop', { offset: '0', stopColor: '#FF9A3C' }), h('stop', { offset: '1', stopColor: '#E5481F' }))),
-      h('path', { d: RING, fill: 'none', stroke: 'url(#rosetta-inlet-ring)', strokeWidth: 10, strokeLinecap: 'round' }),
-      h('path', { d: SIDE_STREAMS, fill: 'none', stroke: '#3E73C4', strokeWidth: 5.5, strokeLinecap: 'round' }),
-      h('path', { d: MAIN_STREAM, fill: 'none', stroke: '#1E3A6B', strokeWidth: 6, strokeLinecap: 'round' }),
-      h('circle', { cx: 36, cy: 32, r: 6.5, fill: '#1E3A6B' }),
+      h('defs', null, h('linearGradient', { id: 'rosetta-inlet-store', x1: '0.2', y1: '0', x2: '0.8', y2: '1' }, h('stop', { offset: '0', stopColor: '#FF9A3C' }), h('stop', { offset: '1', stopColor: '#E5481F' }))),
+      h('path', { d: STREAMS, fill: 'none', stroke: '#3E73C4', strokeWidth: 6.5, strokeLinecap: 'round' }),
+      h('path', { d: STORE, fill: 'url(#rosetta-inlet-store)' }),
     );
 
   const STATUS_COLOR = { succeeded: 'success', failed: 'error', cancelled: 'warning', running: 'info' };

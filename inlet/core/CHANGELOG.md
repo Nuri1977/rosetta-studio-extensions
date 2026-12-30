@@ -2,6 +2,7 @@
 
 ## 0.3.0
 
+- A new Rosetta Inlet mark: three streams joining as they flow into one store. It reads at 16 px and stays visible on dark themes.
 - `kit.createStudioSqlSource` takes `connection` ({ properties, required, open }): the source then has its own driver and its own login fields in the Inlet form, and reads with no Studio connection. `kit.pooledLogins` keeps one open connection per login while a sync uses it.
 
 ## 0.2.0
