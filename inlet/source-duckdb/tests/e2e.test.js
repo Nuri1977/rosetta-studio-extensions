@@ -51,7 +51,10 @@ test('setup: the source database and both extensions', { skip }, async () => {
   );
   await run(sourcePath, 'CREATE TABLE shop.shop.orders (order_id BIGINT, customer_id INTEGER, total DOUBLE, paid BOOLEAN)');
   await run(sourcePath, "INSERT INTO shop.shop.orders SELECT i, (i % 3) + 1, i * 1.5, i % 2 = 0 FROM range(1, 2501) t(i)");
-  await run(sourcePath, "CREATE VIEW shop.shop.paid_orders AS SELECT order_id, total FROM shop.shop.orders WHERE paid");
+  // The view's body names the table without its database: DuckDB 2.0 calls
+  // shop.shop.orders ambiguous inside a view when the database and schema share
+  // a name, and binds an unqualified name in the view's own schema (1.4 too).
+  await run(sourcePath, 'CREATE VIEW shop.shop.paid_orders AS SELECT order_id, total FROM orders WHERE paid');
   await run(warehousePath, 'SELECT 1');
 
   coreApi = fakeApi({ studio: kit.studio });
