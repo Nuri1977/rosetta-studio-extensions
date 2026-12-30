@@ -1,0 +1,28 @@
+{
+  "id": "hex",
+  "name": "Hex",
+  "description": "Search Hex projects and ask questions about your data there. Before a change it asks you in the chat, unless the chat is on Autopilot.",
+  "upstream": {
+    "name": "Hex's official MCP server, hosted by Hex",
+    "repository": "https://learn.hex.tech/docs/administration/mcp-server",
+    "license": "Hex's terms"
+  },
+  "signIn": true,
+  "server": {
+    "url": "{address}",
+    "headers": {
+      "Authorization": "Bearer {token}"
+    }
+  },
+  "target": "{single_call}",
+  "settings": [
+    {
+      "key": "address",
+      "label": "MCP address",
+      "type": "text",
+      "required": true,
+      "default": "https://app.hex.tech/mcp",
+      "help": "If your organization has its own Hex address, put it in place of app.hex.tech."
+    }
+  ]
+}
