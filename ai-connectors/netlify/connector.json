@@ -1,0 +1,19 @@
+{
+  "id": "netlify",
+  "name": "Netlify",
+  "description": "Look at and manage sites, deploys and settings in Netlify. Before a change it asks you in the chat, unless the chat is on Autopilot.",
+  "upstream": {
+    "name": "Netlify's official MCP server, hosted by Netlify",
+    "repository": "https://github.com/netlify/netlify-mcp",
+    "license": "Netlify's terms"
+  },
+  "signIn": true,
+  "server": {
+    "url": "https://netlify-mcp.netlify.app/mcp",
+    "headers": {
+      "Authorization": "Bearer {token}"
+    }
+  },
+  "target": "{single_call}",
+  "settings": []
+}
