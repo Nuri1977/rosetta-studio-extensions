@@ -1,0 +1,28 @@
+{
+  "id": "zapier",
+  "name": "Zapier",
+  "description": "Use the actions you choose in Zapier, across the apps connected there. Before a change it asks you in the chat, unless the chat is on Autopilot.",
+  "upstream": {
+    "name": "Zapier's official MCP server, hosted by Zapier",
+    "repository": "https://docs.zapier.com/mcp/clients",
+    "license": "Zapier's terms"
+  },
+  "signIn": true,
+  "server": {
+    "url": "https://mcp.zapier.com/api/v1/connect",
+    "headers": {
+      "Authorization": "Bearer {token}"
+    }
+  },
+  "target": "{single_call}",
+  "settings": [
+    {
+      "key": "token",
+      "label": "Zapier connection token (only without the browser sign-in)",
+      "type": "secret",
+      "required": false,
+      "help": "Not needed when you sign in with the browser. Zapier shows it when you add a server for another client.",
+      "link": "https://mcp.zapier.com"
+    }
+  ]
+}
