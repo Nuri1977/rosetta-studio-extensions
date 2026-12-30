@@ -1,0 +1,19 @@
+{
+  "id": "todoist",
+  "name": "Todoist",
+  "description": "Find, add, change and complete tasks and projects in Todoist. Before a change it asks you in the chat, unless the chat is on Autopilot.",
+  "upstream": {
+    "name": "Todoist's official MCP server, hosted by Todoist",
+    "repository": "https://github.com/Doist/todoist-mcp",
+    "license": "Todoist's terms"
+  },
+  "signIn": true,
+  "server": {
+    "url": "https://ai.todoist.net/mcp",
+    "headers": {
+      "Authorization": "Bearer {token}"
+    }
+  },
+  "target": "{single_call}",
+  "settings": []
+}
