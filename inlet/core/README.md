@@ -45,7 +45,7 @@ Rows are written with `INSERT ... VALUES` in batches (500 by default), through t
 
 ## The mark
 
-Streams flowing through the mouth of a bay into the data it holds. [`assets/inlet-mark.svg`](assets/inlet-mark.svg) is the full-colour mark (the Home card, the Inlet screen, listings); [`assets/inlet-mark-mono.svg`](assets/inlet-mark-mono.svg) is the one-colour mark in `currentColor` (the sidebar), so it follows light and dark themes.
+Three streams joining as they flow into one store. [`assets/inlet-mark.svg`](assets/inlet-mark.svg) is the full-colour mark (the Home card, the Inlet screen, listings); [`assets/inlet-mark-mono.svg`](assets/inlet-mark-mono.svg) is the one-colour mark in `currentColor` (the sidebar), so it follows light and dark themes.
 
 ## For connector authors
 
