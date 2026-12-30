@@ -1,0 +1,27 @@
+{
+  "id": "notion",
+  "name": "Notion",
+  "description": "Search and read pages, databases and comments in Notion, and create or change them as you. Before a change it asks you in the chat, unless the chat is on Autopilot.",
+  "upstream": {
+    "name": "Notion's official MCP server, hosted by Notion",
+    "repository": "https://developers.notion.com/guides/mcp/overview",
+    "license": "Notion's terms"
+  },
+  "signIn": true,
+  "server": {
+    "url": "https://mcp.notion.com/mcp",
+    "headers": {
+      "Authorization": "Bearer {token}"
+    }
+  },
+  "target": "{page_id}",
+  "settings": [
+    {
+      "key": "token",
+      "label": "Notion MCP token (only without the browser sign-in)",
+      "type": "secret",
+      "required": false,
+      "help": "Not needed when you sign in with the browser. A workspace owner on Notion's Business or Enterprise plan can make one in Notion's Developer portal with New MCP token. Tokens of integrations do not work here."
+    }
+  ]
+}
