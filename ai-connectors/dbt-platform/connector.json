@@ -1,0 +1,43 @@
+{
+  "id": "dbt-platform",
+  "name": "dbt Platform",
+  "description": "Look into models, metrics, lineage and jobs of dbt platform, query the Semantic Layer and run jobs. Before a change it asks you in the chat, unless the chat is on Autopilot.",
+  "upstream": {
+    "name": "dbt Platform's official MCP server, hosted by dbt Platform",
+    "repository": "https://docs.getdbt.com/docs/dbt-ai/setup-remote-mcp",
+    "license": "dbt Platform's terms"
+  },
+  "signIn": true,
+  "server": {
+    "url": "{address}",
+    "headers": {
+      "Authorization": "Bearer {token}",
+      "x-dbt-prod-environment-id": "{environment}"
+    }
+  },
+  "target": "{single_call}",
+  "settings": [
+    {
+      "key": "address",
+      "label": "MCP address",
+      "type": "text",
+      "required": true,
+      "help": "In dbt platform it is under Account settings, Access URLs, MCP Endpoint URL."
+    },
+    {
+      "key": "token",
+      "label": "dbt access token (only without the browser sign-in)",
+      "type": "secret",
+      "required": false,
+      "help": "Not needed when you sign in with the browser. It needs the production environment ID as well.",
+      "link": "https://docs.getdbt.com/docs/dbt-ai/setup-remote-mcp"
+    },
+    {
+      "key": "environment",
+      "label": "Production environment ID (only with a token)",
+      "type": "text",
+      "required": false,
+      "help": "The number under Orchestration, Environments."
+    }
+  ]
+}
