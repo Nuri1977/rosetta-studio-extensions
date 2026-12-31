@@ -1,0 +1,28 @@
+{
+  "id": "new-relic",
+  "name": "New Relic",
+  "description": "Query New Relic data and look into alerts, entities, dashboards and logs. Before a change it asks you in the chat, unless the chat is on Autopilot.",
+  "upstream": {
+    "name": "New Relic's official MCP server, hosted by New Relic",
+    "repository": "https://docs.newrelic.com/docs/agentic-ai/mcp/overview",
+    "license": "New Relic's terms"
+  },
+  "signIn": true,
+  "server": {
+    "url": "{address}",
+    "headers": {
+      "Authorization": "Bearer {token}"
+    }
+  },
+  "target": "{single_call}",
+  "settings": [
+    {
+      "key": "address",
+      "label": "Address",
+      "type": "text",
+      "required": true,
+      "default": "https://mcp.newrelic.com/mcp/",
+      "help": "The EU region uses https://mcp.eu.newrelic.com/mcp/ and Japan https://mcp.jp.newrelic.com/mcp/."
+    }
+  ]
+}
