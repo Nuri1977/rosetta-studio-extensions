@@ -17072,6 +17072,20 @@
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
     },
     {
+      "id": "rosetta-studio.chrome-devtools",
+      "name": "chrome-devtools",
+      "displayName": "Chrome DevTools",
+      "description": "Lets the AI assistant check web pages with Chrome DevTools: console errors, network requests, speed and layout, through Google's official MCP server. Asks before each action, except in Autopilot. No account; needs Node.js and Chrome.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ai-connector",
+      "path": "ai-connectors/chrome-devtools",
+      "download": "dist/rosetta-studio.chrome-devtools-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
       "id": "rosetta-studio.context7",
       "name": "context7",
       "displayName": "Context7",
@@ -17123,6 +17137,20 @@
       "category": "ai-connector",
       "path": "ai-connectors/figma",
       "download": "dist/rosetta-studio.figma-0.1.0.zip",
+      "studio": ">=2.0.0",
+      "author": "Rosetta Studio core team",
+      "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
+    },
+    {
+      "id": "rosetta-studio.firebase",
+      "name": "firebase",
+      "displayName": "Firebase",
+      "description": "Lets the AI assistant work with a Firebase project: apps, users, Firestore, Realtime Database, functions and rules, through Google's official Firebase MCP server. Asks before each change, except in Autopilot. Needs Node.js and, except for the emulator, a Firebase sign-in.",
+      "version": "0.1.0",
+      "tier": "official",
+      "category": "ai-connector",
+      "path": "ai-connectors/firebase",
+      "download": "dist/rosetta-studio.firebase-0.1.0.zip",
       "studio": ">=2.0.0",
       "author": "Rosetta Studio core team",
       "repository": "https://github.com/Nuri1977/rosetta-studio-extensions"
