@@ -17,6 +17,7 @@ Connectors for Studio's built-in AI assistant. Each one is an extension that add
 | [Hugging Face](hugging-face) | `ai-connectors/hugging-face` | no (browser sign-in optional), or a Hugging Face token |
 | [Metabase](metabase) | `ai-connectors/metabase` | no (browser sign-in) |
 | [n8n](n8n) | `ai-connectors/n8n` | yes (your n8n's access token) |
+| [Playwright](playwright) | `ai-connectors/playwright` | no (needs Node.js) |
 | [Prefect](prefect) | `ai-connectors/prefect` | no (browser sign-in, or none for a Prefect server of your own) |
 | [Slack](slack) | `ai-connectors/slack` | Slack User OAuth Token (xoxp) |
 | [Supabase](supabase) | `ai-connectors/supabase` | no (browser sign-in, or none for a Supabase on your computer) |
