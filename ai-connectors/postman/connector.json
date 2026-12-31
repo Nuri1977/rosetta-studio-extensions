@@ -1,0 +1,36 @@
+{
+  "id": "postman",
+  "name": "Postman",
+  "description": "Work with your Postman workspaces, collections, environments, mocks and monitors. Before a change it asks you in the chat, unless the chat is on Autopilot.",
+  "upstream": {
+    "name": "Postman's official MCP server, hosted by Postman",
+    "repository": "https://github.com/postmanlabs/postman-mcp-server",
+    "license": "Postman's terms"
+  },
+  "signIn": true,
+  "server": {
+    "url": "{address}",
+    "headers": {
+      "Authorization": "Bearer {token}"
+    }
+  },
+  "target": "{single_call}",
+  "settings": [
+    {
+      "key": "address",
+      "label": "Address",
+      "type": "text",
+      "required": true,
+      "default": "https://mcp.postman.com/minimal",
+      "help": "/minimal has the essential tools, /mcp all of them. An account in the EU uses https://mcp.eu.postman.com/minimal, with an API key."
+    },
+    {
+      "key": "token",
+      "label": "Postman API key (only without the browser sign-in)",
+      "type": "secret",
+      "required": false,
+      "help": "Not needed when you sign in with the browser. Create one in Postman, under Settings, API keys. An account in the EU needs it.",
+      "link": "https://go.postman.co/settings/me/api-keys"
+    }
+  ]
+}
