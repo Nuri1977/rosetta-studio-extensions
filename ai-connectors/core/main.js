@@ -18,7 +18,7 @@ const { checkServer } = require('./lib/bridge');
 const { createConnectors } = require('./lib/connectors');
 const { renew, runsOut, startSignIn } = require('./lib/signin');
 
-const API_VERSION = 6; // 2: "signIn"; 3: "signIn" with the user's own app; 4: "signInOptional", and an app on this computer; 5: an address on this computer; 6: choices Gemini refuses
+const API_VERSION = 7; // 2: "signIn"; 3: "signIn" with the user's own app; 4: "signInOptional", and an app on this computer; 5: an address on this computer; 6: choices Gemini refuses; 7: a program on this computer asks too
 
 // Secret settings (API keys, tokens) go to Studio's keystore, never to a file.
 const createSecrets = (api) => {

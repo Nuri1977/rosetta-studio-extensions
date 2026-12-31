@@ -1,0 +1,20 @@
+{
+  "name": "playwright",
+  "publisher": "rosetta-studio",
+  "displayName": "Playwright",
+  "description": "Lets the AI assistant use a web browser: open pages, read them, click, type and take screenshots, through Microsoft's official Playwright MCP server. Asks before each action, except in Autopilot. No account; needs Node.js.",
+  "category": "ai-connector",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.ai-connectors"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

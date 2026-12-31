@@ -60,7 +60,7 @@ const createApprover = (studio, find) => {
       conversationId: chat.context.conversationId,
       toolName: tool,
       command: describe(definition.name, tool, args),
-      cwd: `${definition.name}: ${target || 'your account'}`,
+      cwd: `${definition.name}: ${target || definition.place || 'your account'}`,
       // What "Allow for this chat" covers: this tool on this target. Only
       // this call when the target or the chat that made it is not known.
       allowScope: `${connector}:${chat.several || (definition.target && !target) ? crypto.randomUUID() : `${tool}:${target || ''}`}`,

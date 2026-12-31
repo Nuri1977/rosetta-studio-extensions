@@ -1,7 +1,8 @@
 'use strict';
 // Passes MCP messages between Studio (stdin and stdout, one JSON message per
-// line) and a connector's hosted MCP server (HTTPS), and adds the connector's
-// headers, such as the user's token. Tools that the server does not mark as
+// line) and a connector's MCP server: a hosted one (HTTPS), with the
+// connector's headers, such as the user's token, or a program on this
+// computer (see local.js). Tools that the server does not mark as
 // read-only run only when the user, or the chat's Autopilot, allows it: see
 // approvals.js.
 const http = require('node:http');
@@ -9,17 +10,18 @@ const https = require('node:https');
 const readline = require('node:readline');
 const tls = require('node:tls');
 const { ask, askForHeaders } = require('./approvals.js');
+const { startLocal } = require('./local.js');
 const { oneTypeEach } = require('./schemas.js');
 
 // What the bridge process is given: one JSON object with `connector`, `name`,
-// `url`, `headers` and `approvals`, and `renews` with a `key` when the user
-// signed in, so the token can be renewed.
+// `url` and `headers`, or `local` with the program to start; `approvals`, and
+// `renews` with a `key` when the user signed in, so the token can be renewed.
 const VARIABLE = 'ROSETTA_AI_CONNECTOR';
 const TIMEOUT_MS = 120000;
 
-const createBridge = ({ connector, name, url: address, headers: given = {}, send, renewHeaders = null, approve = async () => false, agent }) => {
-  const url = new URL(address);
-  const client = url.protocol === 'http:' ? http : https; // http: only in the tests
+const createBridge = ({ connector, name, url: address, headers: given = {}, send, renewHeaders = null, approve = async () => false, agent, local = null }) => {
+  const url = local ? null : new URL(address);
+  const client = url?.protocol === 'http:' ? http : https; // http: only in the tests
   const tools = new Map(); // name -> whether it only reads
   let headers = given;
   let renewing = null;
@@ -35,6 +37,7 @@ const createBridge = ({ connector, name, url: address, headers: given = {}, send
       headers: {
         'Content-Type': 'application/json',
         Accept: 'application/json, text/event-stream',
+        'User-Agent': 'Rosetta-Studio', // some servers refuse a request without it
         ...headers,
         ...(session ? { 'Mcp-Session-Id': session } : {}),
         ...(protocolVersion ? { 'MCP-Protocol-Version': protocolVersion } : {}),
@@ -90,6 +93,8 @@ const createBridge = ({ connector, name, url: address, headers: given = {}, send
     return messagesIn(answer);
   };
 
+  const program = local && startLocal({ ...local, name, send });
+
   const start = async () => {
     session = null;
     protocolVersion = null;
@@ -129,7 +134,9 @@ const createBridge = ({ connector, name, url: address, headers: given = {}, send
         }
       }
       if (message.method === 'initialize') initialize = message;
-      const messages = message.method === 'initialize' ? await start() : await exchangeAgain(message);
+      let messages;
+      if (program) messages = await program(message);
+      else messages = message.method === 'initialize' ? await start() : await exchangeAgain(message);
       messages.forEach((answer) => {
         if (message.method === 'tools/list' && answer.id === message.id && answer.result?.tools) {
           send({ ...answer, result: { ...answer.result, tools: forTheAssistant(answer.result.tools) } });
@@ -206,7 +213,7 @@ if (require.main === module) {
   delete process.env[VARIABLE];
   const handle = createBridge({
     ...server,
-    agent: proxyAgent(new URL(server.url).hostname),
+    agent: server.url && proxyAgent(new URL(server.url).hostname),
     approve: (question) => ask(approvals, question),
     renewHeaders: renews ? () => askForHeaders(approvals, server.connector, key) : null,
     send: (message) => process.stdout.write(`${JSON.stringify(message)}\n`),
