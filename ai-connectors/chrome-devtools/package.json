@@ -1,0 +1,20 @@
+{
+  "name": "chrome-devtools",
+  "publisher": "rosetta-studio",
+  "displayName": "Chrome DevTools",
+  "description": "Lets the AI assistant check web pages with Chrome DevTools: console errors, network requests, speed and layout, through Google's official MCP server. Asks before each action, except in Autopilot. No account; needs Node.js and Chrome.",
+  "category": "ai-connector",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.ai-connectors"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
