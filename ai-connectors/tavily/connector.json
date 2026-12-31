@@ -1,0 +1,28 @@
+{
+  "id": "tavily",
+  "name": "Tavily",
+  "description": "Search the web, and read, map and crawl websites, with Tavily. It only reads.",
+  "upstream": {
+    "name": "Tavily's official MCP server, hosted by Tavily",
+    "repository": "https://docs.tavily.com/documentation/mcp",
+    "license": "Tavily's terms"
+  },
+  "signIn": true,
+  "server": {
+    "url": "https://mcp.tavily.com/mcp/",
+    "headers": {
+      "Authorization": "Bearer {token}"
+    }
+  },
+  "target": "{single_call}",
+  "settings": [
+    {
+      "key": "token",
+      "label": "Tavily API key (only without the browser sign-in)",
+      "type": "secret",
+      "required": false,
+      "help": "Not needed when you sign in with the browser. Copy a key from your Tavily dashboard. It starts with tvly-.",
+      "link": "https://app.tavily.com/home"
+    }
+  ]
+}
