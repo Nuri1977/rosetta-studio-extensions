@@ -21,6 +21,7 @@ Connectors for Studio's built-in AI assistant. Each one is an extension that add
 | [Prefect](prefect) | `ai-connectors/prefect` | no (browser sign-in, or none for a Prefect server of your own) |
 | [Slack](slack) | `ai-connectors/slack` | Slack User OAuth Token (xoxp) |
 | [Supabase](supabase) | `ai-connectors/supabase` | no (browser sign-in, or none for a Supabase on your computer) |
+| [Tavily](tavily) | `ai-connectors/tavily` | no (browser sign-in), or a Tavily API key |
 <!-- ai-connector-list end -->
 
 ## Adding a connector

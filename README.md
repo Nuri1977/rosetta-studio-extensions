@@ -1296,6 +1296,7 @@ Each one adds an MCP server to **Settings → AI → MCP Servers** while it is s
 | [Prefect](ai-connectors/prefect) | `rosetta-studio.prefect` | official | See how Prefect flows, runs, deployments and work pools are doing, and why a run failed (Prefect's official MCP server); only reads, signs in with the browser |
 | [Slack](ai-connectors/slack) | `rosetta-studio.slack` | official | Search and read messages, files, canvases and people in Slack, send messages and make other changes (Slack's official MCP server); asks before changes except in Autopilot, needs a Slack User OAuth Token (xoxp) |
 | [Supabase](ai-connectors/supabase) | `rosetta-studio.supabase-assistant` | official | Manage Supabase projects, look at databases and run SQL (Supabase's official MCP server); asks before changes except in Autopilot, signs in with the browser |
+| [Tavily](ai-connectors/tavily) | `rosetta-studio.tavily` | official | Search the web, and read, map and crawl websites, with Tavily (Tavily's official MCP server); only reads, signs in with the browser |
 <!-- ai-connector-list end -->
 
 ### Test evidence
