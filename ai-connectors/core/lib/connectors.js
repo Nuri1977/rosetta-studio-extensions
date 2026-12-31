@@ -149,12 +149,13 @@ const secretEnv = (def) => {
 };
 
 // The entry Studio's MCP client starts. A "url" connector runs bridge.js,
-// which gets the address and the headers at the start; a "script" one runs on
+// which gets the address and the headers at the start; so does a "command"
+// one, and bridge.js then starts that program. A "script" one runs on
 // Studio's own Node (Electron in Node mode), so the user needs no Node or
 // npx of their own.
 const buildServerEntry = (def, values, { baseDir, execPath }) => {
   const server = def.server || {};
-  if (server.url) {
+  if (server.url || server.command) {
     return {
       name: def.name,
       description: def.description || '',
@@ -165,26 +166,14 @@ const buildServerEntry = (def, values, { baseDir, execPath }) => {
       env: { ELECTRON_RUN_AS_NODE: '1' },
     };
   }
-  const env = expandEnv(server.env, values);
-  if (server.script) {
-    return {
-      name: def.name,
-      description: def.description || '',
-      disabled: false,
-      transport: 'stdio',
-      command: execPath,
-      args: [path.join(baseDir, server.script), ...expandArgs(server.args, values)],
-      env: { ...env, ELECTRON_RUN_AS_NODE: '1' },
-    };
-  }
   return {
     name: def.name,
     description: def.description || '',
     disabled: false,
     transport: 'stdio',
-    command: server.command,
-    args: expandArgs(server.args, values),
-    env,
+    command: execPath,
+    args: [path.join(baseDir, server.script), ...expandArgs(server.args, values)],
+    env: { ...expandEnv(server.env, values), ELECTRON_RUN_AS_NODE: '1' },
   };
 };
 
@@ -264,6 +253,7 @@ const createConnectors = ({ storagePath, mcp, secrets, execPath, approvals = asy
   // The browser a user is signing in with, by connector.
   const waiting = new Map();
 
+  const local = (def, values) => ({ connector: def.id, name: def.name, local: { command: def.server.command, args: expandArgs(def.server.args, values), env: expandEnv(def.server.env, values), needs: def.server.needs || '' } });
   const hosted = (def, values) => ({ connector: def.id, name: def.name, url: addressOf(def, values), headers: headersOf(def, values) });
 
   // The part of `env` that holds secrets. Studio reads `env` right after the
@@ -276,8 +266,9 @@ const createConnectors = ({ storagePath, mcp, secrets, execPath, approvals = asy
     const values = await valuesWithSecrets(item);
     const missing = missingSettings(item.def, values);
     if (missing.length) throw new Error(`${toDo(missing)} under Settings > AI connectors first`);
-    const extra = item.def.server.url
-      ? { [VARIABLE]: JSON.stringify({ ...hosted(item.def, values), renews: !!signedIn, ...(await approvals(item.def.id)) }) }
+    const { url, command } = item.def.server;
+    const extra = url || command
+      ? { [VARIABLE]: JSON.stringify({ ...(url ? hosted(item.def, values) : local(item.def, values)), renews: !!signedIn, ...(await approvals(item.def.id)) }) }
       : expandEnv(secretEnv(item.def), values);
     Object.assign(entry.env, extra);
     setImmediate(() => Object.keys(extra).forEach((name) => { delete entry.env[name]; }));
@@ -375,7 +366,7 @@ const createConnectors = ({ storagePath, mcp, secrets, execPath, approvals = asy
     // What approvals.js needs to know about a connector.
     find(id) {
       const item = connectors.get(id);
-      return item ? { name: item.def.name, target: item.def.target } : null;
+      return item ? { name: item.def.name, target: item.def.target, place: item.def.server.command ? 'this computer' : 'your account' } : null;
     },
     // Opens the browser; resolves once the user has signed in there. It is
     // then switched on, as that is what a sign-in is for.

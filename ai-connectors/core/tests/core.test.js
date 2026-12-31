@@ -312,3 +312,24 @@ test('a server on this computer is started without a sign-in; http elsewhere is 
   const view = await connectors.save('own', { enabled: true, values: { address: 'http://localhost:54321/mcp' } });
   assert.deepEqual([view.running, view.error, view.signIn.optional], [true, null, true]);
 });
+
+test('a program on this computer runs through the bridge, which gets its settings only at the start', async () => {
+  const program = {
+    id: 'tool', name: 'Tool',
+    server: { command: 'npx', args: ['-y', 'tool@latest', '--dir', '{folder}'], env: { KEY: '{token}' }, needs: 'Install Node.js.' },
+    settings: [{ key: 'folder', type: 'text', required: true }, { key: 'token', type: 'secret', required: false }],
+  };
+  assert.deepEqual(validateDefinition(program), []);
+  const mcp = fakeMcp();
+  const connectors = createConnectors({ storagePath: tmp(), mcp, secrets: fakeSecrets(), execPath: '/Studio', approvals: async () => ({ approvals: '/socket', key: 'k' }) });
+  await connectors.registerConnector(program, {}).ready;
+  const view = await connectors.save('tool', { enabled: true, values: { folder: '/p', token: 's3cret' } });
+  assert.deepEqual([view.running, view.hosted], [true, false]);
+  const entry = mcp.servers.get(`${SERVER_PREFIX}tool`);
+  assert.match(entry.args[0], /bridge\.js$/);
+  assert.equal(entry.command, '/Studio');
+  await mcp.commands.get(`${SERVER_PREFIX}tool`)();
+  assert.deepEqual(JSON.parse(entry.env.ROSETTA_AI_CONNECTOR), { connector: 'tool', name: 'Tool', local: { command: 'npx', args: ['-y', 'tool@latest', '--dir', '/p'], env: { KEY: 's3cret' }, needs: 'Install Node.js.' }, renews: false, approvals: '/socket', key: 'k' });
+  await new Promise((done) => { setImmediate(done); });
+  assert.ok(!JSON.stringify(entry).includes('s3cret'));
+});

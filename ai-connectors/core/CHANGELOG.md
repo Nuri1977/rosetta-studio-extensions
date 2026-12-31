@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.0
+
+- A connector can start a program on this computer (`"server": { "command": … }`), such as Playwright, and Studio asks before its changes as it does for hosted servers. Programs are also found where Studio, started from the Dock or a menu, does not look by itself, such as Homebrew's folder.
+- The browser sign-in also works with servers of the first MCP specification, such as ThoughtSpot's.
+
 ## 0.6.1
 
 - Tools with fixed choices that are not text, such as n8n's agent settings, no longer stop the chat with Gemini models.

@@ -29,6 +29,8 @@ const signInServer = async (t, change = {}) => {
       const { origin } = state;
       const json = (status, value, headers = {}) => response.writeHead(status, { 'Content-Type': 'application/json', ...headers }).end(JSON.stringify(value));
       const url = new URL(request.url, origin);
+      assert.ok(request.headers['user-agent']); // some servers refuse a request without it
+      if (state.older && url.pathname.includes('protected-resource')) return json(404, {});
       if (url.pathname === '/.well-known/oauth-protected-resource/mcp') return json(200, { resource: state.resource ?? `${origin}/mcp`, authorization_servers: [origin] });
       if (url.pathname === '/.well-known/oauth-authorization-server') {
         return json(200, {
@@ -53,7 +55,7 @@ const signInServer = async (t, change = {}) => {
         if (state.over || fields.refresh_token !== state.refresh) return json(400, { error: 'invalid_grant', error_description: fields.refresh_token });
         return json(200, issue());
       }
-      if (request.headers.authorization !== `Bearer ${state.access}`) return json(401, {}, { 'WWW-Authenticate': `Bearer resource_metadata="${origin}/.well-known/oauth-protected-resource/mcp", scope="read write"` });
+      if (request.headers.authorization !== `Bearer ${state.access}`) return json(401, {}, { 'WWW-Authenticate': state.older ? 'Bearer realm="OAuth"' : `Bearer resource_metadata="${origin}/.well-known/oauth-protected-resource/mcp", scope="read write"` });
       const message = JSON.parse(body);
       return message.id === undefined ? response.writeHead(202).end() : json(200, { jsonrpc: '2.0', id: message.id, result: { ok: message.method } });
     });
@@ -105,6 +107,12 @@ test('an answer with the wrong state changes nothing, and the wait can end', asy
   const started = await startSignIn({ url, openBrowser: async () => {} });
   started.cancel();
   await assert.rejects(started.done, /was cancelled/);
+});
+
+test('signs in to a server of the first MCP specification, which signs in users itself', async (t) => {
+  const server = await signInServer(t, { older: true });
+  const kept = await signInWith(server);
+  assert.deepEqual([kept.token, kept.resource, server.scope || ''], ['access-1', `${server.origin}/mcp`, '']);
 });
 
 test('a server may name its whole site, but not another place', async (t) => {

@@ -34,7 +34,7 @@ const send = (address, { method = 'GET', headers = {}, body } = {}) => new Promi
     method,
     agent: url.protocol === 'http:' ? undefined : proxyAgent(url.hostname),
     timeout: TIMEOUT_MS,
-    headers: { Accept: 'application/json', ...headers, ...(body ? { 'Content-Length': Buffer.byteLength(body) } : {}) },
+    headers: { Accept: 'application/json', 'User-Agent': 'Rosetta-Studio', ...headers, ...(body ? { 'Content-Length': Buffer.byteLength(body) } : {}) },
   }, (response) => {
     const chunks = [];
     response.on('data', (chunk) => chunks.push(chunk));
@@ -64,7 +64,11 @@ const discover = async (serverUrl) => {
   const challenge = refused.headers['www-authenticate'] || '';
   const named = /resource_metadata="([^"]+)"/.exec(challenge);
   const server = new URL(serverUrl);
-  const resource = await getJson(named ? named[1] : `${server.origin}/.well-known/oauth-protected-resource${server.pathname.replace(/\/$/, '')}`);
+  const about = named ? named[1] : `${server.origin}/.well-known/oauth-protected-resource${server.pathname.replace(/\/$/, '')}`;
+  // Servers of the first MCP specification do not have that page: they sign in
+  // users themselves.
+  const older = !named && (await send(about)).status === 404;
+  const resource = older ? { resource: server.href } : await getJson(about);
   // Its name for itself may be the whole address or a part of it, such as
   // the site, as long as this server lies within it.
   const within = new URL(resource.resource || 'about:blank');
