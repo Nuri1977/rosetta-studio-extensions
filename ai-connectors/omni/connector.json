@@ -1,0 +1,19 @@
+{
+  "id": "omni",
+  "name": "Omni",
+  "description": "Ask questions about your Omni data, and find and build dashboards and documents. Before a change it asks you in the chat, unless the chat is on Autopilot.",
+  "upstream": {
+    "name": "Omni's official MCP server, hosted by Omni",
+    "repository": "https://docs.omni.co/ai/mcp",
+    "license": "Omni's terms"
+  },
+  "signIn": true,
+  "server": {
+    "url": "https://callbacks.omniapp.co/callback/mcp",
+    "headers": {
+      "Authorization": "Bearer {token}"
+    }
+  },
+  "target": "{single_call}",
+  "settings": []
+}
