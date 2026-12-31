@@ -1,0 +1,19 @@
+{
+  "id": "monte-carlo",
+  "name": "Monte Carlo",
+  "description": "Look into data quality alerts, monitors, tables and lineage in Monte Carlo. Before a change it asks you in the chat, unless the chat is on Autopilot.",
+  "upstream": {
+    "name": "Monte Carlo's official MCP server, hosted by Monte Carlo",
+    "repository": "https://docs.getmontecarlo.com/docs/mcp-server",
+    "license": "Monte Carlo's terms"
+  },
+  "signIn": true,
+  "server": {
+    "url": "https://mcp.getmontecarlo.com/mcp",
+    "headers": {
+      "Authorization": "Bearer {token}"
+    }
+  },
+  "target": "{single_call}",
+  "settings": []
+}

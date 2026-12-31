@@ -1,0 +1,20 @@
+{
+  "name": "monte-carlo",
+  "publisher": "rosetta-studio",
+  "displayName": "Monte Carlo",
+  "description": "Lets the AI assistant look into data quality alerts, monitors, tables and lineage, through Monte Carlo's official MCP server. Asks before each change, except in Autopilot. Signs in with your browser.",
+  "category": "ai-connector",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.ai-connectors"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
