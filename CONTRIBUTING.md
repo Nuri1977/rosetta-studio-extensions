@@ -18,3 +18,13 @@ To release a new version, raise `version` in both `package.json` and `registry.j
 - Tests where the extension has logic of its own (`npm test` in its folder).
 - For an AI connector, `evidence/` holds `1-installed.png`, `2-connected.png` and `3-chat.png` instead of the screenshots below, and `EVIDENCE.md` is filled in from them.
 - Screenshots in an `evidence/` folder that show it working in the desktop app: `1-connection.png`, `2-sql-editor.png`, `3-notebook.png`, and `4-dbt-debug.png` when the database has a dbt adapter. Add a row for it to [EVIDENCE.md](EVIDENCE.md). `npm run pack` leaves this folder out of the zip.
+
+## Releases
+
+Releases are made by [release-please](https://github.com/googleapis/release-please), so nobody bumps versions or pushes tags by hand.
+
+1. Give every pull request a [Conventional Commits](https://www.conventionalcommits.org/) title, such as `fix: read empty columns in the Vercel source` or `feat: add a Teradata connection`. The PR title check enforces this, and a squash merge uses the title as the commit message. `fix:` and `feat:` start a new release; `docs:`, `chore:`, `test:` and the like do not. Add `!` (`feat!:`) for a breaking change.
+2. After each such merge, release-please opens or updates one release PR on main. It raises `version` in the root `package.json` (the release version, separate from each extension's own version) and writes `CHANGELOG.md`.
+3. Merging the release PR tags `v<version>` and publishes a GitHub **pre-release** (beta). The Release workflow then builds every extension's install zip and attaches them: one zip per database extension and AI connector, Rosetta Inlet's own zip, and all Inlet sources in one bundle, `rosetta-studio.inlet-sources-<version>.zip`, which keeps the release well under GitHub's limit of 1,000 files per release.
+
+Versions stay betas: each release adds one to the beta number (`0.0.3-beta.1`, then `0.0.3-beta.2`), and a breaking change moves to the next minor (`0.1.0-beta.1`). To build the zips without a release, run Actions → Release → Run workflow, or locally `node scripts/pack-all.mjs release-zips --bundle-inlet`.
