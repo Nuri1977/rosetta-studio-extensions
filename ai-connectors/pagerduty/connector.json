@@ -1,0 +1,34 @@
+{
+  "id": "pagerduty",
+  "name": "PagerDuty",
+  "description": "Look into PagerDuty incidents, services, schedules and who is on call, and act on incidents. Before a change it asks you in the chat, unless the chat is on Autopilot.",
+  "upstream": {
+    "name": "PagerDuty's official MCP server, hosted by PagerDuty",
+    "repository": "https://support.pagerduty.com/main/docs/pagerduty-mcp-server",
+    "license": "PagerDuty's terms"
+  },
+  "server": {
+    "url": "{address}",
+    "headers": {
+      "Authorization": "Token token={token}"
+    }
+  },
+  "target": "{single_call}",
+  "settings": [
+    {
+      "key": "address",
+      "label": "Address",
+      "type": "text",
+      "required": true,
+      "default": "https://mcp.pagerduty.com/mcp",
+      "help": "An account in the EU region uses https://mcp.eu.pagerduty.com/mcp."
+    },
+    {
+      "key": "token",
+      "label": "PagerDuty user API token",
+      "type": "secret",
+      "required": true,
+      "help": "In PagerDuty: your profile, User Settings, Create API User Token."
+    }
+  ]
+}
