@@ -1,0 +1,19 @@
+{
+  "id": "thoughtspot",
+  "name": "ThoughtSpot",
+  "description": "Ask questions about your ThoughtSpot data, and make charts and Liveboards from the answers. Before a change it asks you in the chat, unless the chat is on Autopilot.",
+  "upstream": {
+    "name": "ThoughtSpot's official MCP server, hosted by ThoughtSpot",
+    "repository": "https://developers.thoughtspot.com/docs/mcp-integration",
+    "license": "ThoughtSpot's terms"
+  },
+  "signIn": true,
+  "server": {
+    "url": "https://agent.thoughtspot.app/mcp",
+    "headers": {
+      "Authorization": "Bearer {token}"
+    }
+  },
+  "target": "{single_call}",
+  "settings": []
+}
