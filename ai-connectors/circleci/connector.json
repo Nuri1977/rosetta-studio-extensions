@@ -1,0 +1,28 @@
+{
+  "id": "circleci",
+  "name": "CircleCI",
+  "description": "Look into CircleCI pipelines, failed builds and tests, and run pipelines again. Before a change it asks you in the chat, unless the chat is on Autopilot.",
+  "upstream": {
+    "name": "CircleCI's official MCP server, hosted by CircleCI",
+    "repository": "https://circleci.com/docs/guides/toolkit/circleci-mcp-overview/",
+    "license": "CircleCI's terms"
+  },
+  "signIn": true,
+  "server": {
+    "url": "https://mcp.circleci.com/v1/mcp",
+    "headers": {
+      "Authorization": "Bearer {token}"
+    }
+  },
+  "target": "{single_call}",
+  "settings": [
+    {
+      "key": "token",
+      "label": "CircleCI personal API token (only without the browser sign-in)",
+      "type": "secret",
+      "required": false,
+      "help": "Not needed when you sign in with the browser. Create one in CircleCI, under User Settings, Personal API Tokens.",
+      "link": "https://app.circleci.com/settings/user/tokens"
+    }
+  ]
+}
