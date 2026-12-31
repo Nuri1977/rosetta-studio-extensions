@@ -1,0 +1,20 @@
+{
+  "name": "thoughtspot",
+  "publisher": "rosetta-studio",
+  "displayName": "ThoughtSpot",
+  "description": "Lets the AI assistant ask questions about your data, and make charts and Liveboards from the answers, through ThoughtSpot's official MCP server. Asks before each change, except in Autopilot. Signs in with your browser.",
+  "category": "ai-connector",
+  "version": "0.1.0",
+  "engines": {
+    "rosettaStudio": ">=2.0.0"
+  },
+  "main": "main.js",
+  "extensionDependencies": [
+    "rosetta-studio.ai-connectors"
+  ],
+  "requiresRestart": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
