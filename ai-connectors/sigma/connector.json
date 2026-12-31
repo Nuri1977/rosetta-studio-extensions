@@ -1,0 +1,27 @@
+{
+  "id": "sigma",
+  "name": "Sigma",
+  "description": "Find and query your Sigma workbooks and data models. Before a change it asks you in the chat, unless the chat is on Autopilot.",
+  "upstream": {
+    "name": "Sigma's official MCP server, hosted by Sigma",
+    "repository": "https://help.sigmacomputing.com/docs/connect-to-the-sigma-mcp-server",
+    "license": "Sigma's terms"
+  },
+  "signIn": true,
+  "server": {
+    "url": "{address}",
+    "headers": {
+      "Authorization": "Bearer {token}"
+    }
+  },
+  "target": "{single_call}",
+  "settings": [
+    {
+      "key": "address",
+      "label": "Address",
+      "type": "text",
+      "required": true,
+      "help": "In Sigma: your initials, Profile, Integrations. Copy the Sigma MCP URL; it differs by region, for example https://aws-api.sigmacomputing.com/mcp/v2."
+    }
+  ]
+}
