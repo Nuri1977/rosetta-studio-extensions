@@ -1,0 +1,23 @@
+{
+  "id": "chrome-devtools",
+  "name": "Chrome DevTools",
+  "description": "Check a web page with Chrome DevTools: errors, network requests, speed and layout. Before an action it asks you in the chat, unless the chat is on Autopilot.",
+  "upstream": {
+    "name": "Chrome's official DevTools MCP server, by Google",
+    "repository": "https://github.com/ChromeDevTools/chrome-devtools-mcp",
+    "license": "BSD-3-Clause"
+  },
+  "server": {
+    "command": "npx",
+    "args": [
+      "-y",
+      "chrome-devtools-mcp@latest",
+      "--isolated",
+      "--no-usage-statistics",
+      "--no-performance-crux"
+    ],
+    "needs": "Install Node.js 22 or newer from nodejs.org, then connect again."
+  },
+  "target": "{single_call}",
+  "settings": []
+}
