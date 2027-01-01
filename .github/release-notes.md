@@ -1,9 +1,9 @@
 Early beta (pre-release).
 
-Install zips for the extensions in this repository:
+One install zip per extension:
 
 - **Database**: one zip per database connection extension (`rosetta-studio.<database>-<version>.zip`).
-- **Ingestion**: Rosetta Inlet (`rosetta-studio.inlet-<version>.zip`), and all Inlet sources in one bundle (`rosetta-studio.inlet-sources-<release>.zip`). Unzip the bundle to get one install zip per source.
+- **Ingestion**: Rosetta Inlet (`rosetta-studio.inlet-<version>.zip`) on this release. Its sources (`rosetta-studio.inlet-source-<name>-<version>.zip`, one zip each) are on the Inlet sources releases linked below, because GitHub allows up to 1,000 files on one release.
 - **AI connectors**: one zip per MCP server for the AI assistant.
 
 In Rosetta Studio: Settings → Extensions → Install from file, then pick a zip. Inlet sources need Rosetta Inlet installed and switched on first.
