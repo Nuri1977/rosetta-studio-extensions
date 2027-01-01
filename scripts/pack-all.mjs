@@ -3,8 +3,15 @@
 // checks that each zip is there. The release workflow attaches the folder's
 // zips to a GitHub release.
 //
+// Zips in the folder are named by category, after the publisher:
+//   rosetta-studio.database.<name>-<version>.zip   (extensions/<name>)
+//   rosetta-studio.ai.<name>-<version>.zip         (ai-connectors/<name>; the core is ai.core)
+//   rosetta-studio.inlet.<name>-<version>.zip      (inlet/source-<name>; Rosetta Inlet is inlet.core)
+// Only the file name changes: each extension's id inside its package.json
+// stays the same, and dist/ (which registry.json points to) keeps its names.
+//
 // With --bundle-inlet, the Inlet source zips go into one download,
-// rosetta-studio.inlet-sources-<version>.zip (version from the root
+// rosetta-studio.inlet.all-sources-<version>.zip (version from the root
 // package.json), so a release stays well under GitHub's limit of 1,000 files
 // per release. Rosetta Inlet itself stays its own zip. Studio installs one
 // extension per zip, so people unzip the bundle and install the sources they
@@ -42,6 +49,29 @@ if (problems.length) {
   process.exit(1);
 }
 
+// The release file name of an entry, by category.
+const releaseName = (entry) => {
+  const publisher = entry.id.split('.')[0];
+  const [folder, sub] = entry.path.split('/');
+  let category;
+  let short;
+  if (folder === 'extensions') [category, short] = ['database', sub];
+  else if (folder === 'ai-connectors') [category, short] = ['ai', sub];
+  else if (folder === 'inlet') [category, short] = ['inlet', sub === 'core' ? 'core' : sub.replace(/^source-/, '')];
+  else throw new Error(`No release category for ${entry.path}`);
+  return `${publisher}.${category}.${short}-${entry.version}.zip`;
+};
+const renamed = new Set();
+for (const entry of entries) {
+  const name = releaseName(entry);
+  if (renamed.has(name)) {
+    console.error(`Two extensions would both be ${name}`);
+    process.exit(1);
+  }
+  renamed.add(name);
+  fs.renameSync(path.join(out, path.basename(entry.download)), path.join(out, name));
+}
+
 let bundled = 0;
 if (bundleInlet) {
   const { version } = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
@@ -50,18 +80,18 @@ if (bundleInlet) {
     process.exit(1);
   }
   const sources = entries.filter((e) => e.path.startsWith('inlet/') && e.path !== 'inlet/core');
-  const names = sources.map((e) => path.basename(e.download)).sort();
+  const names = sources.map(releaseName).sort();
   const readme = [
     `Rosetta Inlet sources, release ${version}: ${names.length} install zips.`,
     '',
     'Unzip this file, then in Rosetta Studio go to Settings > Extensions >',
     'Install from file and pick the zip of each source you want.',
-    'Install Rosetta Inlet (rosetta-studio.inlet-<version>.zip, a separate',
+    'Install Rosetta Inlet (rosetta-studio.inlet.core-<version>.zip, a separate',
     'download on the release) and switch it on first.',
     '',
   ].join('\n');
   writeZip(
-    path.join(out, `rosetta-studio.inlet-sources-${version}.zip`),
+    path.join(out, `rosetta-studio.inlet.all-sources-${version}.zip`),
     [{ name: 'README.txt', data: Buffer.from(readme) }, ...names.map((n) => ({ name: n, data: fs.readFileSync(path.join(out, n)) }))],
     { store: true },
   );
