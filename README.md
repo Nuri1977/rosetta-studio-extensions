@@ -1319,7 +1319,7 @@ An extension runs with the same access as Studio itself. Install only what you t
 
 ## Releases
 
-Every extension's zip is also attached to the repository's [GitHub releases](https://github.com/Nuri1977/rosetta-studio-extensions/releases). Pushing a version tag such as `v0.0.1-beta.1` runs the Release workflow (`.github/workflows/release.yml`): it checks the registry, runs the tests, builds a zip for every extension (`node scripts/pack-all.mjs`) and publishes them as a **pre-release**.
+Every extension's zip is also attached to the repository's [GitHub releases](https://github.com/Nuri1977/rosetta-studio-extensions/releases). The Release workflow (`.github/workflows/release.yml`) makes them with release-please: merging its release PR publishes a **pre-release**, then the workflow checks the registry, runs the tests and attaches one zip per extension, with the Inlet sources in one bundle (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
 These releases are an early beta. The zip names keep each extension's own version; the tag names the release as a whole.
 
