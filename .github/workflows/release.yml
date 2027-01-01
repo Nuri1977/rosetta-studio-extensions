@@ -1,22 +1,48 @@
 name: Release
 
-# Push a version tag (for example v0.0.1-beta.1) to publish a GitHub
-# pre-release with every extension as an install zip. Releases are always
-# marked as pre-releases (beta), never as the latest full release. Run it by hand (Actions → Release →
-# Run workflow) to build the zips as a download without making a release.
+# release-please keeps one release PR open on main. It collects the fix: and
+# feat: changes merged since the last release, raises the version in
+# package.json and writes CHANGELOG.md. Merging that PR tags v<version> and
+# publishes a GitHub pre-release (beta, never the latest full release); the
+# zips job then builds every extension's install zip (the Inlet sources in one
+# bundle, so the release stays under GitHub's 1,000-file limit) and attaches
+# them. Run it by hand (Actions → Release → Run workflow) to build the zips as
+# a download without making a release.
 on:
   push:
-    tags: ['v*']
+    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: write
+  pull-requests: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
-  release:
+  release-please:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    outputs:
+      release_created: ${{ steps.rp.outputs.release_created }}
+      tag_name: ${{ steps.rp.outputs.tag_name }}
+    steps:
+      - id: rp
+        uses: googleapis/release-please-action@v4
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  zips:
+    needs: release-please
+    if: ${{ always() && (github.event_name == 'workflow_dispatch' || needs.release-please.outputs.release_created == 'true') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.release-please.outputs.tag_name || github.ref }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -25,22 +51,20 @@ jobs:
           python-version: '3.12'
       - run: npm run validate
       - run: npm test
-      - run: node scripts/pack-all.mjs release-zips
+      - run: node scripts/pack-all.mjs release-zips --bundle-inlet
       - name: Keep the zips as a download (manual runs)
         if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v4
         with:
           name: extension-zips
           path: release-zips/*.zip
-      - name: Publish the release
-        if: startsWith(github.ref, 'refs/tags/')
+      - name: Attach the zips to the pre-release
+        if: needs.release-please.outputs.release_created == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ needs.release-please.outputs.tag_name }}
         run: |
-          gh release create "$TAG" release-zips/*.zip \
-            --title "Extensions $TAG (pre-release)" \
-            --prerelease \
-            --latest=false \
-            --notes-file .github/release-notes.md \
-            --verify-tag
+          gh release upload "$TAG" release-zips/*.zip --clobber
+          gh release view "$TAG" --json body -q .body > changes.md
+          { cat .github/release-notes.md; printf '\n## Changes\n\n'; cat changes.md; } > notes.md
+          gh release edit "$TAG" --prerelease --latest=false --notes-file notes.md
