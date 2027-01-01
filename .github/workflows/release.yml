@@ -4,15 +4,24 @@ name: Release
 # feat: changes merged since the last release, raises the version in
 # package.json and writes CHANGELOG.md. Merging that PR tags v<version> and
 # publishes a GitHub pre-release (beta, never the latest full release); the
-# zips job then builds every extension's install zip. GitHub allows 1,000
-# files per release, so the database extensions, AI connectors and Rosetta
-# Inlet go on that release, and the Inlet sources, one zip each, go on extra
-# pre-releases tagged inlet-sources-v<version>-part1, -part2 and so on. Run it by hand (Actions → Release → Run workflow) to build the zips as
-# a download without making a release.
+# zips job then builds every extension's install zip and attaches them to that
+# one release: one zip per database extension and AI connector, Rosetta
+# Inlet's own zip, and all Inlet sources in one bundle zip, well under GitHub's
+# limit of 1,000 files per release.
+#
+# Run it by hand (Actions → Release → Run workflow) to build the zips as a
+# download. Give a tag there (for example v0.0.3-beta.1) to build that tag's
+# extensions and attach the zips to its existing release instead; zips the
+# release already has are skipped, so it can be run again after a failure.
 on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Attach the zips to this existing release tag (leave empty to only build them)'
+        required: false
+        default: ''
 
 permissions:
   contents: write
@@ -40,10 +49,17 @@ jobs:
     needs: release-please
     if: ${{ always() && (github.event_name == 'workflow_dispatch' || needs.release-please.outputs.release_created == 'true') }}
     runs-on: ubuntu-latest
+    env:
+      TAG: ${{ needs.release-please.outputs.tag_name || inputs.tag }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ needs.release-please.outputs.tag_name || github.ref }}
+          fetch-depth: 0
+      - name: Use the extensions as they are at the release tag
+        if: env.TAG != ''
+        run: |
+          git rev-parse --verify --quiet "refs/tags/$TAG" >/dev/null || { echo "::error::No tag $TAG"; exit 1; }
+          git checkout "$TAG" -- extensions inlet ai-connectors package.json registry.json
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -52,34 +68,22 @@ jobs:
           python-version: '3.12'
       - run: npm run validate
       - run: npm test
-      - run: node scripts/pack-all.mjs release-zips --split-inlet
-      - name: Keep the zips as a download (manual runs)
-        if: github.event_name == 'workflow_dispatch'
+      - run: node scripts/pack-all.mjs release-zips --bundle-inlet
+      - name: Keep the zips as a download (manual runs without a tag)
+        if: env.TAG == ''
         uses: actions/upload-artifact@v4
         with:
           name: extension-zips
-          path: release-zips/
-      - name: Attach the zips to the pre-releases
-        if: needs.release-please.outputs.release_created == 'true'
+          path: release-zips/*.zip
+      - name: Attach the zips to the pre-release
+        if: env.TAG != ''
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.release-please.outputs.tag_name }}
         run: |
-          sha=$(git rev-parse HEAD)
-          links=""
-          total=$(ls -d release-zips/inlet-part-* | wc -l)
-          for dir in release-zips/inlet-part-*; do
-            part=${dir##*-}
-            tag="inlet-sources-$TAG-part$part"
-            if ! gh release view "$tag" >/dev/null 2>&1; then
-              gh release create "$tag" --target "$sha" --prerelease --latest=false \
-                --title "Inlet sources $TAG (part $part of $total)" \
-                --notes "Inlet source install zips for release $TAG, part $part of $total. Install Rosetta Inlet from the $TAG release first, then Settings → Extensions → Install from file and pick a source's zip."
-            fi
-            scripts/upload-release-assets.sh "$tag" "$dir"
-            links="$links"$'\n'"- [Inlet sources, part $part](https://github.com/$GITHUB_REPOSITORY/releases/tag/$tag)"
-          done
           scripts/upload-release-assets.sh "$TAG" release-zips
           gh release view "$TAG" --json body -q .body > changes.md
-          { cat .github/release-notes.md; printf '\n## Inlet sources\n%s\n\n## Changes\n\n' "$links"; cat changes.md; } > notes.md
-          gh release edit "$TAG" --prerelease --latest=false --notes-file notes.md
+          if ! grep -q 'One install zip per' changes.md; then
+            { cat .github/release-notes.md; printf '\n## Changes\n\n'; cat changes.md; } > notes.md
+            gh release edit "$TAG" --notes-file notes.md
+          fi
+          gh release edit "$TAG" --prerelease --latest=false
