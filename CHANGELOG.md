@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.0.3-beta.2](https://github.com/Nuri1977/rosetta-studio-extensions/compare/v0.0.3-beta.1...v0.0.3-beta.2) (2027-01-01)
+
+
+### Bug Fixes
+
+* one release per version with the Inlet bundle, and a PR title check without an outside action ([#193](https://github.com/Nuri1977/rosetta-studio-extensions/issues/193)) ([a8c73e7](https://github.com/Nuri1977/rosetta-studio-extensions/commit/a8c73e7419df32bc55899aed0a17bcc4eeb11e01))
+
 ## [0.0.3-beta.1](https://github.com/Nuri1977/rosetta-studio-extensions/compare/v0.0.3-beta.0...v0.0.3-beta.1) (2027-01-01)
 
 
